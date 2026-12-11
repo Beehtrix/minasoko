@@ -293,6 +293,19 @@ describe('o Mogu reage ao que a Nagi faz', () => {
     expect(sc.run(2).some((c) => c.kind === 'mogu' && c.act === 'stretch')).toBe(false);
   });
 
+  it('a imitação não se perde no silêncio depois de outra cena', () => {
+    const sc = scene();
+    sc.settle();
+    sc.s.nagi.speed = 0;
+    // Uma cena acabou de acontecer (o chamado): agora vem o silêncio
+    sc.s.mogu.feet = { x: 8, y: 0, z: 0 };
+    sc.s.interact = true;
+    sc.run(2);
+    sc.s.mogu.feet = { x: 1.5, y: 0, z: 0 };
+    happen(sc, { gesture: 'lookSky' });
+    expect(sc.run(2).some((c) => c.kind === 'mogu' && c.act === 'lookUp')).toBe(true);
+  });
+
   it('o giro ou o mergulho dela perto: ele encolhe e pula para trás, de mais longe que um golpe comum', () => {
     const sc = scene();
     sc.settle();
