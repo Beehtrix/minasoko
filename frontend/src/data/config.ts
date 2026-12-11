@@ -57,6 +57,11 @@ export const playerConfig = {
   // No raso ela perde velocidade a partir desta fundura (m), até `wadeSlow` com a água no peito
   wadeFrom: 0.25,
   wadeSlow: 0.5,
+  // Animação de locomoção (só pose: nada disto muda o movimento)
+  headLead: 0.5, // fração da curva que a cabeça vira antes do corpo
+  brakeFrom: 1.5, // m/s: freando a partir disto, a pose de freada entra
+  skidFrom: 5, // m/s: freando a partir disto, vira derrapagem
+  turnStepAngle: 45, // graus girados parada para cada passinho
 };
 
 export const cameraConfig = {

@@ -69,6 +69,16 @@ gesto ela se vira para o alvo. Regras:
   inimigo a menos de 14 m, um item no chão a menos de 4 m e, por fim, o Mogu (a menos de 6 m, ou de
   14 m logo depois de algo entre os dois). Só o que estiver no campo de visão dela.
 
+**Locomoção** (só pose e efeito: nada disto muda o controle):
+
+| Situação | O que se vê |
+|---|---|
+| Virando (o comando aponta para outro lado) | a cabeça vira antes do corpo, metade da curva (até 50°) |
+| Girando parada (comando ou o giro de um gesto) | um passinho a cada 45°, o pé de dentro da curva primeiro, alternando |
+| Solta o comando trotando | freada de passo: um pé à frente de calcanhar, tronco para trás |
+| Solta o comando correndo (acima de 5 m/s) | derrapagem: mais baixa, de lado, braços abertos |
+| Inverte o comando correndo | o corpo vira na hora (como sempre) e, enquanto ainda escorrega para trás, empurra o chão para a nova direção |
+
 Com "reduzir movimento" ligado no sistema, a câmera não treme e a queda é mais curta. A sonda da
 beira (`player/edge-sense.ts`) desce um raio no chão à frente dos pés: ponte e deque contam como
 chão.
