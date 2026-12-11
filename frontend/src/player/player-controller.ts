@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RAPIER, type Physics } from '../core/physics';
 import type { Input } from '../core/input';
 import { playerConfig as cfg } from '../data/config';
+import { ATTACKS, attackConfig, type AttackDef, type AttackId } from './attacks';
 
 /**
  * move: chão/ar normal · roll: rolando no chão · attack: golpeando ·
@@ -55,8 +56,12 @@ export class PlayerController {
   jumpCount = 0;
   /** Yaw do visual já interpolado (o que está na tela neste frame). */
   visualFacing = 0;
-  /** Qual golpe do combo está em curso (0, 1 ou 2). */
+  /** O passo do combo em curso (0, 1 ou 2): o som varia por ele. */
   attackIndex = 0;
+  /** Qual golpe está em curso (ou foi o último), da tabela `ATTACKS`. */
+  attackId: AttackId = 'slash1';
+  /** Quantos golpes já começaram (cada um, mesmo emendado no mesmo passo, é um som). */
+  attackCount = 0;
   /** Quantas coisas os golpes já acertaram (para efeitos e testes). */
   attackHits = 0;
   /**
@@ -79,8 +84,9 @@ export class PlayerController {
   private flipT = -1;
   private attackT = 0;
   private attackQueued = false;
-  private attackHitDone = false;
-  private readonly hitShape = new RAPIER.Ball(cfg.attackRadius);
+  /** Quantos dos instantes de acerto do golpe já passaram. */
+  private attackHitsDone = 0;
+  private readonly hitShapes = new Map<number, RAPIER.Ball>();
   private rollCooldown = 0;
   private readonly rollDir = new THREE.Vector3();
   private grabCooldown = 0;
@@ -200,7 +206,7 @@ export class PlayerController {
 
     // Atacar (só no chão; agachada, levanta para golpear se houver espaço)
     if (this.grounded && input.consume('attack') && this.setCrouch(false)) {
-      this.startAttack(0);
+      this.startAttack('slash1');
       this.updateAttack(dt, input);
       return;
     }
@@ -237,10 +243,7 @@ export class PlayerController {
     this.airTime = this.grounded ? 0 : this.airTime + dt;
     const canJump = this.grounded || this.airTime < cfg.coyoteTime;
     if (canJump && input.consume('jump') && (!this.crouching || this.setCrouch(false))) {
-      this.velocity.y = Math.sqrt(2 * cfg.gravity * cfg.jumpHeight);
-      this.airTime = cfg.coyoteTime; // impede pulo duplo via coyote
-      this.jumpRising = true;
-      this.jumpCount++;
+      this.jump();
     } else if (!canJump && this.airJumpsLeft > 0 && !this.groundIsClose() && input.consume('jump')) {
       // Segundo pulo, no ar, com mortal
       this.velocity.y = Math.sqrt(2 * cfg.gravity * cfg.airJumpHeight);
@@ -372,12 +375,32 @@ export class PlayerController {
 
   // ---------- estado: atacando ----------
 
-  private startAttack(index: number): void {
+  /** O golpe em curso (ou o último). */
+  get attack(): AttackDef {
+    return ATTACKS[this.attackId];
+  }
+
+  /** O clipe do golpe em curso, para a animação. */
+  get attackClip(): AttackDef['clip'] {
+    return ATTACKS[this.attackId].clip;
+  }
+
+  private startAttack(id: AttackId): void {
     this.state = 'attack';
-    this.attackIndex = index;
+    this.attackId = id;
+    this.attackIndex = ATTACKS[id].step;
+    this.attackCount++;
     this.attackT = 0;
     this.attackQueued = false;
-    this.attackHitDone = false;
+    this.attackHitsDone = 0;
+  }
+
+  /** Pulo do chão (o botão, ou soltando um golpe). */
+  private jump(): void {
+    this.velocity.y = Math.sqrt(2 * cfg.gravity * cfg.jumpHeight);
+    this.airTime = cfg.coyoteTime; // impede pulo duplo via coyote
+    this.jumpRising = true;
+    this.jumpCount++;
   }
 
   private updateAttack(dt: number, input: Input): void {
@@ -387,21 +410,32 @@ export class PlayerController {
       this.updateRoll(dt);
       return;
     }
-    if (this.attackIndex < cfg.attackTimes.length - 1 && input.consume('attack')) this.attackQueued = true;
-    this.attackT = Math.min(1, this.attackT + dt / cfg.attackTimes[this.attackIndex]);
+    const def = this.attack;
+    if (def.next && input.consume('attack')) this.attackQueued = true;
+    this.attackT = Math.min(1, this.attackT + dt / def.time);
     const t = this.attackT;
+    const fx = Math.sin(this.facing);
+    const fz = Math.cos(this.facing);
+
+    // Depois do acerto, pular solta o golpe (a recuperação não prende)
+    const lastHit = def.hits[def.hits.length - 1];
+    if (this.grounded && t >= lastHit + attackConfig.jumpCancelAfter && input.consume('jump')) {
+      this.state = 'move';
+      this.jump();
+      this.updateMove(dt, input);
+      return;
+    }
 
     // No começo do golpe ainda dá para mirar com o direcional
-    if (t < 0.3 && this.wish.lengthSq() > 0.01) {
+    if (t < attackConfig.aimUntil && this.wish.lengthSq() > 0.01) {
       const diff = angleDiff(this.facing, Math.atan2(this.wish.x, this.wish.z));
       const maxStep = cfg.maxTurnSpeed * dt;
       this.facing += THREE.MathUtils.clamp(diff, -maxStep, maxStep);
     }
 
     // Passo à frente junto com o golpe: sobe e desce como um arco
-    const lunge = cfg.attackLunge[this.attackIndex] * Math.sin(Math.PI * THREE.MathUtils.clamp((t - 0.1) / 0.5, 0, 1));
-    const fx = Math.sin(this.facing);
-    const fz = Math.cos(this.facing);
+    const [from, to] = def.lungeAt;
+    const lunge = def.lunge * Math.sin(Math.PI * THREE.MathUtils.clamp((t - from) / (to - from), 0, 1));
     this.velocity.x = fx * lunge;
     this.velocity.z = fz * lunge;
 
@@ -410,25 +444,29 @@ export class PlayerController {
     this.applyGravity(dt);
     this.moveWithCollision(dt, wasGrounded);
 
-    if (!this.attackHitDone && t >= cfg.attackHitAt) {
-      this.attackHitDone = true;
-      this.strike(fx, fz);
+    while (this.attackHitsDone < def.hits.length && t >= def.hits[this.attackHitsDone]) {
+      this.attackHitsDone++;
+      this.strike(def, Math.sin(this.facing), Math.cos(this.facing));
     }
 
-    if (this.attackQueued && t >= cfg.attackChainAt) this.startAttack(this.attackIndex + 1);
+    if (this.attackQueued && def.next && t >= def.chainAt) this.startAttack(def.next);
     else if (t >= 1 || this.airTime > 0.15) this.state = 'move'; // acabou, ou o chão sumiu
+    // No fim da recuperação, o direcional já leva embora
+    else if (!this.attackQueued && t >= attackConfig.moveCancelAt && this.wish.lengthSq() > 0.09) this.state = 'move';
   }
 
   /** O golpe acerta: empurra o que for empurrável dentro do alcance, à frente. */
-  private strike(fx: number, fz: number): void {
+  private strike(def: AttackDef, fx: number, fz: number): void {
     const t = this.body.translation();
-    const center = { x: t.x + fx * cfg.attackReach, y: t.y + 0.1, z: t.z + fz * cfg.attackReach };
+    const center = { x: t.x + fx * def.reach, y: t.y + def.height, z: t.z + fz * def.reach };
+    let shape = this.hitShapes.get(def.radius);
+    if (!shape) this.hitShapes.set(def.radius, (shape = new RAPIER.Ball(def.radius)));
     // Primeiro junta os corpos, depois empurra: o Rapier não deixa mexer num corpo no meio da consulta
     const struck = new Map<number, RAPIER.RigidBody>();
     this.physics.world.intersectionsWithShape(
       center,
       IDENTITY,
-      this.hitShape,
+      shape,
       (collider) => {
         const body = collider.parent();
         if (body && body.isDynamic()) struck.set(body.handle, body);
@@ -437,8 +475,8 @@ export class PlayerController {
       RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
     );
     for (const body of struck.values()) {
-      const push = body.mass() * cfg.attackKnockback;
-      body.applyImpulse({ x: fx * push, y: push * 0.35, z: fz * push }, true);
+      const push = body.mass() * def.knockback;
+      body.applyImpulse({ x: fx * push, y: push * def.lift, z: fz * push }, true);
       this.attackHits++;
     }
   }

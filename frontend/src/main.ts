@@ -75,6 +75,8 @@ import { HealthStrokes } from './ui/health-strokes';
 const AUTOSAVE_EVERY = 15;
 /** O impacto do golpe: a pose parada por este tempo (s), e o clarão some neste. */
 const HIT_STOP = 0.06;
+/** O impacto do golpe dela num alvo: a pose parada por este tempo (s). */
+const STRIKE_STOP = 0.05;
 const FLASH_TIME = 0.28;
 
 const STATE_LABEL: Record<string, string | undefined> = { hang: 'pendurada', climb: 'subindo', roll: 'rolando', attack: 'atacando', ride: 'no Mogu' };
@@ -226,6 +228,8 @@ async function main(): Promise<void> {
   /** Segundos em que a animação fica parada (o impacto) e quanto do clarão ainda resta. */
   let hitStop = 0;
   let flash = 0;
+  /** Os acertos dos golpes dela até o passo anterior. */
+  let lastHits = 0;
   health.onChange((_hp, delta, source) => {
     if (delta >= 0 || source === null) return;
     animator.pulse('hurt');
@@ -1244,6 +1248,13 @@ async function main(): Promise<void> {
         }
       }
       player.fixedUpdate(dt, input, cam.yaw);
+      // O golpe acertou: a pose para um instante e a câmera dá um tranco (maior no finalizador)
+      if (player.attackHits !== lastHits) {
+        const heavy = !!player.attack.finisher;
+        hitStop = Math.max(hitStop, heavy ? STRIKE_STOP * 1.6 : STRIKE_STOP);
+        cam.shake(heavy ? 0.32 : 0.16);
+        lastHits = player.attackHits;
+      }
       if (moguOn) {
         mogu!.fixedUpdate(dt, player.feet, player.facing);
         // Os jatos que saíram da boca dele neste passo

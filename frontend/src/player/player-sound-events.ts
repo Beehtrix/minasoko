@@ -30,6 +30,8 @@ export interface PlayerSoundInput {
   readonly landImpact: number;
   readonly jumpCount: number;
   readonly attackIndex: number;
+  /** Quantos golpes já começaram: cada um soa, mesmo emendado no mesmo passo do combo. */
+  readonly attackCount?: number;
   readonly attackHits: number;
   readonly flipProgress: number;
 }
@@ -45,6 +47,7 @@ export class PlayerSoundTracker {
   private grounded = true;
   private jumpCount = 0;
   private attackIndex = 0;
+  private attackCount = 0;
   private attackHits = 0;
   private flipping = false;
   private wet = false;
@@ -75,7 +78,7 @@ export class PlayerSoundTracker {
         if (p.state === 'climb') emit('climb', 0.6);
       }
       // Cada golpe do combo é um som, inclusive o encadeado (o estado não muda, o índice sim)
-      if (p.state === 'attack' && (this.state !== 'attack' || p.attackIndex !== this.attackIndex)) {
+      if (p.state === 'attack' && (this.state !== 'attack' || p.attackIndex !== this.attackIndex || (p.attackCount ?? 0) !== this.attackCount)) {
         emit('attack', 0.6 + p.attackIndex * 0.15, p.attackIndex);
       }
       if (p.attackHits > this.attackHits) emit('hit', 0.8);
@@ -102,6 +105,7 @@ export class PlayerSoundTracker {
     this.grounded = p.grounded;
     this.jumpCount = p.jumpCount;
     this.attackIndex = p.attackIndex;
+    this.attackCount = p.attackCount ?? 0;
     this.attackHits = p.attackHits;
     this.flipping = flipping;
     this.wet = wet;
