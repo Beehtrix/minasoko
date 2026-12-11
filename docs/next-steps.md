@@ -62,8 +62,8 @@ Depois entraram os **sons do lugar**, sintetizados (sem arquivo) e posicionais: 
 as cascatinhas nas soleiras, as ondas do mar, as marolas do lago, o Mogu chapinhando ao nadar, o
 trabalho dos aldeões (vassoura, enxada, roldana e balde do poço, palha do varal, rede, fardo
 largado, passos), o sino do templo a cada um ou dois minutos e o crepitar das lanternas acesas.
-Ficaram de fora os sons dos bichos e da mata (pássaros, cigarras, bambuzal) e os toques de impacto
-(respingos, poeira, tremor de câmera).
+Ficaram de fora os sons dos bichos e da mata (pássaros, cigarras, bambuzal); os toques de impacto
+(poeira, respingos, câmera) entraram depois, com a locomoção.
 
 O **mapa ganhou zoom**: três níveis (região, bairro, perto), abrindo centrado na Nagi. Q/E, LB/RB ou
 a roda do mouse trocam o nível; setas, analógico ou arrastar movem. As trilhas de Minasoko viraram
@@ -88,6 +88,12 @@ sair dela, hesita diante da água funda e se equilibra na beira de quedas. Por f
 parada**: gestos à toa quando fica parada (lenço, céu, alongar, katana, sandália), fôlego que acaba
 correndo (ofegante, mãos nos joelhos) e um olhar que procura o que interessa (o alvo do botão, um
 inimigo, um item no chão), não só o Mogu.
+
+Depois, a **locomoção** ([regras em mecânicas](design/mechanics.md#gestos-e-reações-da-nagi)), só
+pose e efeito, sem mudar o controle: a cabeça vira antes do corpo nas curvas, passinhos ao girar
+parada, freada de passo e derrapagem, o corpo inclinado na rampa, mãos acima da água no raso, a mão
+na parede; poeira, respingos e ondinhas nos pés; e a câmera que abre o campo de visão correndo,
+inclina nas curvas e cede no pouso forte.
 
 ## 4. Vida e inventário
 

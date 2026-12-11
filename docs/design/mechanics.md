@@ -97,6 +97,10 @@ gesto ela se vira para o alvo. Regras:
 A poeira tem uma cor só (terra clara), em qualquer chão. Na qualidade gráfica baixa sai metade das
 partículas.
 
+**Câmera em movimento** (`player/camera-rig.ts`): correndo, o campo de visão abre até 6° além do das
+configurações (de volta ao parar); nas curvas a câmera inclina até 1,5° para dentro; no pouso forte a
+mira desce até 12 cm e volta como mola. Com "reduzir movimento", nada disso (nem o tranco do golpe).
+
 Com "reduzir movimento" ligado no sistema, a câmera não treme e a queda é mais curta. A sonda da
 beira (`player/edge-sense.ts`) desce um raio no chão à frente dos pés: ponte e deque contam como
 chão.
