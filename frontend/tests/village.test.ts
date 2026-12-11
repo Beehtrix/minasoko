@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Physics } from '../src/core/physics';
-import { GREET_LINES, VillageDirector, villageConfig, type VillageCue, type VillageSense } from '../src/villagers/village-director';
+import { GIFT_LINES, GREET_LINES, VILLAGER_GIFTS, VillageDirector, villageConfig, type VillageCue, type VillageSense } from '../src/villagers/village-director';
 import { VILLAGER_GESTURE_TIME } from '../src/villagers/villager-gestures';
 import { Villagers, type Villager, type VillagerAct } from '../src/villagers';
 import { siteLanterns, type Lantern } from '../src/world/lanterns';
@@ -161,5 +161,47 @@ describe('vida própria', () => {
     });
     expect(seen.has('nod')).toBe(true);
     expect(seen.has('wipe')).toBe(true);
+  });
+});
+
+describe('presentes dos aldeões', () => {
+  const greetFor = (act: VillagerAct, hurt = false): VillageCue[] => {
+    const v = of(act);
+    sense.nagi.feet.copy(before(v, 1.5));
+    const now = director.greet(v, hurt);
+    run(villageConfig.replyDelay + villageConfig.giftAt + 0.2);
+    return [...now, ...cues.splice(0)];
+  };
+  const gifts = (list: VillageCue[]) => list.filter((c) => c.kind === 'gift').map((c) => c.kind === 'gift' && `${c.item}:${c.count}`);
+
+  it('o lavrador dá pepino; quem seca o arroz e o velho sentado dão onigiri; os outros, nada', () => {
+    expect(gifts(greetFor('hoe'))).toEqual(['cucumber:2']);
+    expect(gifts(greetFor('tend-rack'))).toEqual(['onigiri:1']);
+    expect(gifts(greetFor('sit'))).toEqual(['onigiri:1']);
+    expect(gifts(greetFor('sweep'))).toEqual([]);
+    expect(gifts(greetFor('mend-net'))).toEqual([]);
+  });
+
+  it('quem dá se curva oferecendo', () => {
+    const v = of('hoe');
+    sense.nagi.feet.copy(before(v, 1.5));
+    director.greet(v);
+    run(villageConfig.replyDelay + 0.2);
+    expect(v.doing).toBe('bowDeep');
+  });
+
+  it('não dá de novo logo em seguida; ferida, o onigiri vem mais cedo', () => {
+    expect(gifts(greetFor('hoe'))).toHaveLength(1);
+    run(villageConfig.greetWait + 1);
+    expect(gifts(greetFor('hoe'))).toEqual([]);
+    expect(gifts(greetFor('sit'))).toHaveLength(1);
+    run(villageConfig.giftWaitHurt + 1);
+    expect(gifts(greetFor('sit'))).toEqual([]); // inteira, ainda não
+    run(villageConfig.greetWait + 1);
+    expect(gifts(greetFor('sit', true))).toHaveLength(1); // ferida, já pode
+  });
+
+  it('cada agradecimento existe para o que se dá', () => {
+    for (const gift of Object.values(VILLAGER_GIFTS)) expect(GIFT_LINES[gift!.item]?.length).toBeGreaterThan(0);
   });
 });

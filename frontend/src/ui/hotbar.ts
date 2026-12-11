@@ -47,6 +47,8 @@ export class Hotbar {
   private dirty = true;
   private since = 99;
   private nameLeft = 0;
+  /** Um aviso (item ganho) no lugar do nome, por quanto tempo ainda. */
+  private noticeLeft = 0;
   private lastSelected = -1;
   private lastName = '';
   private keys = '';
@@ -95,8 +97,17 @@ export class Hotbar {
       this.paint();
     } else this.since += dt;
     this.nameLeft = Math.max(0, this.nameLeft - dt);
-    this.name.classList.toggle('shown', this.nameLeft > 0 && this.lastName !== '');
+    this.noticeLeft = Math.max(0, this.noticeLeft - dt);
+    this.name.classList.toggle('shown', this.noticeLeft > 0 || (this.nameLeft > 0 && this.lastName !== ''));
     this.root.style.opacity = String(this.since < cfg.linger ? cfg.lit : cfg.calm);
+  }
+
+  /** Mostra um aviso no lugar do nome do item (ex.: "+1 Onigiri"), e a barra acende. */
+  notify(text: string): void {
+    this.name.textContent = text;
+    this.noticeLeft = cfg.nameFor + 0.6;
+    this.nameLeft = 0;
+    this.since = 0;
   }
 
   /** O item escolhido não pôde ser usado agora: a barra dá um tranco. */
@@ -127,9 +138,14 @@ export class Hotbar {
     // Trocou de espaço (ou o item do espaço mudou): o nome aparece acima
     const chosen = view[this.inventory.selected];
     if (this.inventory.selected !== this.lastSelected || chosen.name !== this.lastName) {
-      if (this.lastSelected >= 0 && chosen.name) this.nameLeft = cfg.nameFor;
+      const moved = this.inventory.selected !== this.lastSelected;
+      const first = this.lastSelected < 0;
       this.lastSelected = this.inventory.selected;
       this.lastName = chosen.name;
+      // Um aviso na tela só sai se o jogador trocou de espaço
+      if (this.noticeLeft > 0 && !moved) return;
+      this.noticeLeft = 0;
+      if (chosen.name && !first) this.nameLeft = cfg.nameFor;
       this.name.textContent = chosen.name;
     }
   }

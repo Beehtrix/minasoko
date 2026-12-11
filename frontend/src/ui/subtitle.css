@@ -1,6 +1,6 @@
 /* Legenda das falas da Nagi: uma linha de pincel na base da tela, sobre um traço de tinta */
 .subtitle {
-  position: absolute; left: 0; right: 0; bottom: clamp(40px, 9vh, 96px);
+  position: absolute; left: 0; right: 0; bottom: calc(var(--belt-bottom) + var(--belt-slot) + 60px); /* acima do cinto: barra, pinceladas e aviso */
   display: flex; justify-content: center; padding: 0 24px;
   opacity: 0; transform: translateY(6px); transition: opacity 0.35s ease, transform 0.35s ease; pointer-events: none;
 }
