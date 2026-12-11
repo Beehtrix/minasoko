@@ -9,7 +9,7 @@
 |---|---|
 | 1. Movimento | ✅ pronta (andar, correr, pular, agachar, pendurar e subir bordas) |
 | 2. Personagem | ✅ aprovada em 2026-12-11 (Nagi com 11 animações em código e lenço com vento) |
-| Troca de assets (retrô realista) | tudo aprovado até 2026-12-11; falta o último item, as carpas do lago |
+| Troca de assets (retrô realista) | tudo aprovado até 2026-12-11; fechada com as carpas do lago |
 | 3. Água e Mogu | ✅ pronta: água com ondas, raso (mais lento) e fundo, Mogu seguindo e evitando a luz, prato d'água, microinterações, resgate, montaria, comando contextual, jato d'água e lanternas de pedra acesas |
 | Vida e inventário (adiantados das fases 5 e 8) | ✅ pronta: vida, morte e checkpoint, modelo de inventário, barra de atalhos e tela de inventário (ainda sem itens de verdade) |
 | 4 a 8 | não começadas |
@@ -31,8 +31,7 @@ vista no visualizador (`?scene=viewer&model=<modelo>`), e aprovação antes de e
 - **Backend sem autenticação** (`backend/src/routes/saves.ts`): fica como está por decisão de
   2026-12-11. O jogo salva no navegador e não usa o backend; ele serve só para desenvolvimento e
   não deve ser publicado. Contas e ranking ficam para a fase 8.
-- **No Mac (Blender):** gerar e aprovar as **carpas** (script na branch `feat/carpas`,
-  `npm run assets:build -- carp`) e a **lanterna de papel** (`npm run assets:build -- paper-lantern`);
+- **No Mac (Blender):** gerar e aprovar a **lanterna de papel** (`npm run assets:build -- paper-lantern`);
   depois de aprovada, ela ganha lugares no mapa (ruas, portões, postos de guarda).
 - **Adiado da fase 3:** o jato empurrando inimigos (fase 5) e a reverência despejando água em
   mecanismos (fase 4 e dungeon).
@@ -143,17 +142,16 @@ mochila no chão (G; Shift+G, a pilha toda). A lista completa de itens planejado
 
 Em ordem, cada um termina com algo jogável.
 
-1. **Fechar a troca de assets:** fazer as **carpas do lago** (o último item).
-2. **Fase 4, Maré:** ciclo automático de ~6 min com variação por Perlin, sino que controla o nível,
+1. **Fase 4, Maré:** ciclo automático de ~6 min com variação por Perlin, sino que controla o nível,
    objetos que boiam, marcas de nível nas paredes.
-3. **Fase 5, Combate:** espada curta, combo leve, rolamento, vida em pinceladas, knockback,
+2. **Fase 5, Combate:** espada curta, combo leve, rolamento, vida em pinceladas, knockback,
    invencibilidade, trava de mira, kunai, boneco de treino.
-4. **Fase 6, Furtividade e inimigos:** visão, luz e suspeita dos inimigos (hoje só fazem ronda e
+3. **Fase 6, Furtividade e inimigos:** visão, luz e suspeita dos inimigos (hoje só fazem ronda e
    guarda), reverência do Kawauso, Afogados que se regeneram na água, apagar lanternas, ataque
    furtivo, esconderijos. Aldeões como testemunhas.
-5. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
+4. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
    *mizugumo*, chefe Abade).
-6. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e
+5. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e
    deploy estático.
 
 ## Em aberto (decisões de design)

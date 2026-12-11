@@ -1,0 +1,89 @@
+{
+  "generatedBy": "tools/blender/build-carp.py",
+  "variants": [
+    "carp-magoi",
+    "carp-kohaku",
+    "carp-yamabuki"
+  ],
+  "measures": {
+    "length": 0.59,
+    "height": 0.192,
+    "width": 0.156,
+    "snout": 0.28,
+    "tailTip": -0.31
+  },
+  "bones": [
+    {
+      "name": "root",
+      "parent": null,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "body",
+      "parent": "root",
+      "position": [
+        0.0,
+        0.0,
+        0.03
+      ]
+    },
+    {
+      "name": "head",
+      "parent": "body",
+      "position": [
+        0.0,
+        0.0,
+        0.13
+      ]
+    },
+    {
+      "name": "tail_1",
+      "parent": "body",
+      "position": [
+        0.0,
+        0.0,
+        -0.09
+      ]
+    },
+    {
+      "name": "tail_2",
+      "parent": "tail_1",
+      "position": [
+        0.0,
+        0.0,
+        -0.08
+      ]
+    },
+    {
+      "name": "tail_3",
+      "parent": "tail_2",
+      "position": [
+        0.0,
+        0.0,
+        -0.06
+      ]
+    },
+    {
+      "name": "fin_L",
+      "parent": "body",
+      "position": [
+        0.047,
+        -0.036,
+        0.095
+      ]
+    },
+    {
+      "name": "fin_R",
+      "parent": "body",
+      "position": [
+        -0.047,
+        -0.036,
+        0.095
+      ]
+    }
+  ]
+}

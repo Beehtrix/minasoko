@@ -149,6 +149,8 @@ export const MINASOKO: MapDefinition = {
   gates: [{ id: 'norte', site: 'portão do norte', to: { map: 'iwane', gate: 'sul' } }],
   // O lago é a casa do Mogu e o fundo da tela de início: os Afogados ficam no mar
   enemies: { avoid: [{ x: LAKE.x, z: LAKE.z, radius: LAKE.radius + 14 }] },
+  // Carpas selvagens e algumas ornamentais, fugidas dos tanques da vila
+  carps: { water: 'lago', count: 14 },
   villagers: MINASOKO_VILLAGERS,
   pickups: MINASOKO_PICKUPS,
 };

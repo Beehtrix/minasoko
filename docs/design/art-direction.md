@@ -30,6 +30,7 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
 | Inimigos e NPCs | 1.500 a 2.500 | 256 px |
 | Animais | 300 a 1.200 | 128 px |
 | Pássaros | 100 a 300 | 64 a 128 px |
+| Peixes | 100 a 250 | 1 atlas de 128 px para todas as pelagens |
 | Árvores | 200 a 600 | 128 a 256 px |
 | Pedras | rochedo até 200, pedra até 120, pedrinhas até 60 | 64 a 128 px |
 | Grama | 4 a 12 por tufo, até 24 no capim alto | 1 atlas de 128 px para tudo |
@@ -128,8 +129,9 @@ Luz e hora do dia:
 | Aldeão (lavrador) | aprovada em 2026-12-11 | `villager-man.png`, `world-villagers.png` |
 | Aldeã | aprovada em 2026-12-11 | `villager-woman.png`, `world-villagers.png` |
 | Lanterna de papel vermelha (*aka-chōchin*) num poste de rua | script pronto, falta gerar no Mac e aprovar | `paper-lantern.png` |
+| Carpas do lago (selvagem *magoi*, *kohaku* e *yamabuki*) | aprovadas em 2026-12-11 | `carp.png` |
 
-Próximo: as carpas do lago, num lote próprio. Os inimigos por enquanto só fazem ronda e guarda; visão, suspeita e combate entram com as mecânicas de furtividade.
+As carpas já nadam no lago de Minasoko (14, em cardumes no raso, onde a água ainda deixa ver; a cauda ondula em código e elas disparam quando a Nagi chega perto). Os inimigos por enquanto só fazem ronda e guarda; visão, suspeita e combate entram com as mecânicas de furtividade.
 
 ### Terreno e água (como é feito)
 
