@@ -74,6 +74,11 @@ export const cameraConfig = {
   maxPitch: 1.1,
   collisionRadius: 0.2,
   followLerp: 18,
+  // Em movimento (desligado com "reduzir movimento")
+  fovKick: 6, // graus a mais no campo de visão correndo
+  rollMax: 1.5, // graus de inclinação nas curvas
+  rollGain: 0.0045, // inclinação (rad) por (rad/s de giro × m/s)
+  landDip: 0.12, // m que a mira desce no pouso mais pesado
 };
 
 /** Vida da Nagi, em pontos: cada pincelada na tela vale 2 (dá para perder meia). */

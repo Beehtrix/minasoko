@@ -891,6 +891,9 @@ async function main(): Promise<void> {
   gc.add(cameraConfig, 'distance', 2, 12);
   gc.add(cameraConfig, 'height', 0.5, 3);
   gc.add(cameraConfig, 'sensitivity', 0.2, 3);
+  gc.add(cameraConfig, 'fovKick', 0, 15, 0.5).name('Fov a mais correndo (°)');
+  gc.add(cameraConfig, 'rollMax', 0, 5, 0.1).name('Inclinação nas curvas (°)');
+  gc.add(cameraConfig, 'landDip', 0, 0.4, 0.01).name('Mola do pouso (m)');
   // O campo de visão é configuração do jogador: o debug escreve na mesma
   const shared = {
     get fov(): number {
@@ -1345,6 +1348,8 @@ async function main(): Promise<void> {
         for (const event of heard) {
           sounds.play(event);
           footFx.play(event, footing);
+          // Pouso forte: a mira desce e volta
+          if (event.name === 'land' && event.strength > 0.6) cam.land((event.strength - 0.6) / 0.4);
         }
         footFx.step(dt, footing, player.grounded ? Math.max(animator.stopping.skid, animator.stopping.pushOff, player.state === 'roll' ? 1 : 0) : 0);
       }
@@ -1377,7 +1382,16 @@ async function main(): Promise<void> {
           attention = Math.max(0, attention - frameDt);
         }
         subtitle.update(frameDt);
+        // A câmera em movimento: abre o campo de visão correndo, inclina nas curvas (fora da partida, nada)
+        cam.follow(game.playing ? Math.hypot(player.velocity.x, player.velocity.z) : 0, player.visualFacing, frameDt);
         cam.update(player.object.position, frameDt, -0.55 * player.crouchBlend);
+        if (game.playing && !title?.showing) {
+          const fov = settings.value.camera.fov + cam.fovKick;
+          if (Math.abs(camera.fov - fov) > 0.01) {
+            camera.fov = fov;
+            camera.updateProjectionMatrix();
+          }
+        }
         if (title) {
           title.fire.update(time);
           // Por cima da câmera do jogo: o plano do título, ou o caminho dele até ela
