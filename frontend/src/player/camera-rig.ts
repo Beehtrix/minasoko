@@ -1,6 +1,12 @@
 import * as THREE from 'three';
+import { noise } from '../core/noise';
 import { RAPIER, type Physics } from '../core/physics';
 import { cameraConfig as cfg } from '../data/config';
+
+/** Tremor da câmera: giro máximo (rad), rapidez do ruído e quanto trauma some por segundo. */
+const SHAKE_ANGLE = 0.035;
+const SHAKE_RATE = 24;
+const SHAKE_DECAY = 2.2;
 
 /**
  * Câmera em terceira pessoa orbitando o jogador.
@@ -17,6 +23,10 @@ export class CameraRig {
   private readonly dir = new THREE.Vector3();
   private readonly probe: RAPIER.Ball;
   private initialized = false;
+  /** Tremor (0 a 1): sobe com `shake` e assenta sozinho. Com reduzir movimento, nada treme. */
+  private trauma = 0;
+  private time = 0;
+  reducedMotion = false;
 
   constructor(
     readonly camera: THREE.PerspectiveCamera,
@@ -24,6 +34,12 @@ export class CameraRig {
     private readonly ignore: RAPIER.RigidBody,
   ) {
     this.probe = new RAPIER.Ball(cfg.collisionRadius);
+  }
+
+  /** Um tranco na câmera (o golpe que ela levou): `strength` de 0 a 1. */
+  shake(strength: number): void {
+    if (this.reducedMotion) return;
+    this.trauma = Math.min(1, this.trauma + strength);
   }
 
   addLook(dx: number, dy: number): void {
@@ -68,5 +84,16 @@ export class CameraRig {
 
     this.camera.position.copy(this.smoothTarget).addScaledVector(this.dir, this.currentDistance);
     this.camera.lookAt(this.smoothTarget);
+
+    // Tremor: o quadrado do trauma (o fraco quase não se vê), em ruído (nunca o mesmo vai e vem)
+    this.time += frameDt;
+    if (this.trauma > 0) {
+      const k = this.trauma * this.trauma * SHAKE_ANGLE;
+      const t = this.time * SHAKE_RATE;
+      this.camera.rotateX(noise.noise1(t) * k);
+      this.camera.rotateY(noise.noise1(t + 31) * k);
+      this.camera.rotateZ(noise.noise1(t + 67) * k * 0.6);
+      this.trauma = Math.max(0, this.trauma - frameDt * SHAKE_DECAY);
+    }
   }
 }

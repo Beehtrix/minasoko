@@ -82,7 +82,9 @@ se cumprem ao chegar perto, no mapa e na faixa, salvos no jogo. Regras em
 Depois, a **Nagi ganhou corpo nas ações** ([regras em mecânicas](design/mechanics.md#gestos-e-reações-da-nagi)):
 gestos de acender lanterna, pegar do chão (parada, ou só o braço andando), comer o onigiri, dar o
 pepino ao Mogu, receber presente e largar item, com o efeito no instante certo do gesto e ela
-virada para o alvo.
+virada para o alvo. E **reações**: ela sente o golpe (recuo, pausa curta, clarão e tranco na
+câmera), cai de joelhos antes de a tela escurecer e se levanta diante da lanterna, sacode a água ao
+sair dela, hesita diante da água funda e se equilibra na beira de quedas.
 
 ## 4. Vida e inventário
 

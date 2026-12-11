@@ -293,6 +293,48 @@ describe('animação da Nagi', () => {
     expect(worst.deg, `pior giro: ${worst.bone}`).toBeLessThan(MAX_DEG_PER_FRAME);
   });
 
+  it('cair de joelhos, levantar, recuo do golpe e as camadas mantidas: sem estalar', () => {
+    const animator = sim.animator!;
+    sim.placeAt(-5, 4);
+    sim.step(1);
+    resetTracking();
+    Object.assign(worst, { deg: 0, hips: 0 });
+    sim.onStep = trackPops;
+    // O golpe: o tronco recua e volta
+    animator.pulse('hurt');
+    sim.step(0.8);
+    // Caída: de joelhos, os quadris descem até perto do chão
+    const fall = animator.collapse();
+    sim.step(fall + 0.3);
+    expect(animator.fallen).toBe(true);
+    expect(sim.nagi!.bones.hips.getWorldPosition(new THREE.Vector3()).y - sim.player.feet.y).toBeLessThan(0.6);
+    // De joelhos de uma vez (o reaparecer) e levantar
+    animator.kneel();
+    resetTracking(); // ajoelhar de uma vez é um corte, de propósito (a tela está escura)
+    sim.step(0.3);
+    const rise = animator.rise();
+    expect(rise).toBeGreaterThan(1);
+    sim.step(rise + 0.5);
+    expect(animator.fallen).toBe(false);
+    for (const foot of ['foot_L', 'foot_R'] as const) expect(Math.abs(worldPos(foot).y - ANKLE_HEIGHT)).toBeLessThan(0.04);
+    // Cautela e equilíbrio entram e saem aos poucos, parada e andando
+    animator.hold('wary', 1);
+    sim.step(1);
+    expect(animator.holding('wary')).toBe(1);
+    sim.move(0.3, 0);
+    sim.step(0.6);
+    animator.hold('wary', 0);
+    animator.hold('teeter', 1);
+    sim.move(0, 0);
+    sim.step(2);
+    animator.hold('teeter', 0);
+    sim.step(1);
+    expect(animator.holding('teeter')).toBe(0);
+    sim.onStep = null;
+    expect(worst.deg, `pior giro: ${worst.bone} em "${worst.group}"`).toBeLessThan(MAX_DEG_PER_FRAME);
+    expect(worst.hips).toBeLessThan(MAX_HIPS_M_PER_FRAME);
+  });
+
   it('pendurada: as mãos ficam na quina do muro', () => {
     sim.placeAt(-15.5, -4.5); // muro de 2,4 m, face em x = -17
     sim.move(-1, 0);

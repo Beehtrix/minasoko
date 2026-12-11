@@ -190,6 +190,24 @@ export class NagiModel {
     this.scarf = new Scarf(anchor);
   }
 
+  /** Clarão do golpe (0 a 1): a roupa acende num vermelho quente e apaga. */
+  setFlash(amount: number): void {
+    if (amount === this.flashAmount) return;
+    this.flashAmount = amount;
+    if (!this.materials) {
+      const set = new Set<THREE.MeshLambertMaterial>();
+      this.rig.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if ((m as THREE.MeshLambertMaterial).emissive) set.add(m as THREE.MeshLambertMaterial);
+      });
+      this.materials = [...set];
+    }
+    for (const m of this.materials) m.emissive.setRGB(0.75 * amount, 0.18 * amount, 0.1 * amount);
+  }
+  private flashAmount = 0;
+  private materials: THREE.MeshLambertMaterial[] | null = null;
+
   /** Qual item vai na mão no próximo gesto (o id do catálogo); null, nenhum. */
   setHeld(item: string | null): void {
     const piece = item === null ? null : (this.heldPieces.get(item) ?? this.heldBundle);
