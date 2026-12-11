@@ -46,6 +46,11 @@ export class MoguVoice {
       case 'curious':
         // Gorgolejo curto que sobe, como uma pergunta
         return this.gurgle(t, 300 * p, 520 * p, 0.34, 0.2 * v);
+      case 'found':
+        // "Achei!": dois estalos subindo e um pio curto
+        this.click(t, 2300 * p, 0.4 * v);
+        this.click(t + 0.09, 3100 * p, 0.42 * v);
+        return this.whistle(t + 0.2, 1700 * p, 2300 * p, 0.12, 0.15 * v);
       case 'clack':
         // O bico fechando de uma vez (pegou um mosquito)
         this.click(t, 3200 * p, 0.45 * v);

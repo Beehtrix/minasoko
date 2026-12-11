@@ -21,6 +21,7 @@ import { NagiModel } from './player/nagi-model';
 import { NagiAnimator } from './player/nagi-animator';
 import { STAND_GESTURES, type StandGesture } from './player/nagi-clips';
 import { EdgeSense, edgeConfig, edgeReaction } from './player/edge-sense';
+import { HintScout } from './companion/mogu-hints';
 import { FootFx } from './render/foot-fx';
 import { chooseLook } from './player/look-target';
 import { IdleDirector } from './player/nagi-idle';
@@ -518,6 +519,8 @@ async function main(): Promise<void> {
 
   // O vínculo entre os dois: o diretor decide as deixas; aqui elas viram legenda, gesto e som
   const bond = new BondDirector();
+  // As dicas do Mogu: itens que ela não viu, lanternas apagadas (companion/mogu-hints.ts)
+  const scout = new HintScout();
   const moguVoice = new MoguVoice(audio.context, audio.channelInput('sfx'));
   const subtitle = new Subtitle(uiRoot);
   // Dicas dos primeiros minutos: cada uma uma vez só, quando faz sentido
@@ -577,6 +580,11 @@ async function main(): Promise<void> {
     if (cue.come) mogu.come();
     if (cue.offer) mogu.offerRide(player.feet, player.facing);
     if (cue.dodge) mogu.dodge(player.feet);
+    // Prato secando: se ele já sabe onde há água, mostra para onde vai
+    if (cue.pointWater && mogu.waterSpot) {
+      mogu.play('point', mogu.waterSpot);
+      moguVoice.play('found', 0.8);
+    }
     // De longe a voz dele chega mais fraca
     const far = mogu.feet.distanceTo(player.feet);
     if (cue.sound) moguVoice.play(cue.sound, 1 / (1 + (far / 9) ** 2));
@@ -841,6 +849,7 @@ async function main(): Promise<void> {
       if (!title) player.teleport(level.spawn);
       soundTracker.reset();
       bond.reset();
+      scout.reset();
       subtitle.clear();
     }
     // Saindo do acampamento, o Mogu está no lago, onde espiava: vem nadando até ela
@@ -1011,6 +1020,7 @@ async function main(): Promise<void> {
       pickups = makePickups();
       soundTracker.reset();
       bond.reset();
+      scout.reset();
       subtitle.clear();
       mapData = null;
       mapMarks = null;
@@ -1397,6 +1407,14 @@ async function main(): Promise<void> {
         footFx.step(dt, footing, player.grounded ? Math.max(animator.stopping.skid, animator.stopping.pushOff, player.state === 'roll' ? 1 : 0) : 0);
       }
       // A Nagi e o Mogu um com o outro: só durante o jogo, com ele em cena
+      if (game.playing && moguOn && !mogu!.ridden && !mogu!.swimming) {
+        const hint = scout.update(dt, {
+          nagi: { x: feet.x, y: feet.y, z: feet.z, facing: player.facing },
+          items: pickups?.visible(Date.now()) ?? [],
+          lanterns: mapOf()?.lanterns ?? [],
+        });
+        if (hint) bond.hint(hint.kind, { x: hint.at.x, y: hint.at.y + (hint.kind === 'item' ? pickupConfig.hover : 0), z: hint.at.z });
+      }
       if (game.playing && moguOn) {
         const cues = bond.update(dt, {
           nagi: { feet, speed: Math.hypot(player.velocity.x, player.velocity.z), state: player.state, grounded: player.grounded, waterDepth: level.waterDepthAt?.(feet.x, feet.y, feet.z) ?? 0 },
