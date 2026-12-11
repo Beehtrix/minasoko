@@ -14,8 +14,12 @@ import { lean } from './villager-acts';
  *   wipe     enxuga a testa com o dorso da mão
  *   pour     ergue o balde com as duas mãos e verte para a frente
  *   kindle   inclina-se e acende a lanterna à frente
+ *   clap     aplaude (o golpe final da Nagi)
+ *   gasp     mão na boca, aflito (ela levou um golpe ou caiu)
+ *   callDown olha para cima e abana "desce daí" (ela num telhado)
+ *   warn     "não, não" com as duas mãos (ela na beira da água funda)
  */
-export type VillagerGesture = 'bowDeep' | 'nod' | 'wave' | 'point' | 'startle' | 'cower' | 'chat' | 'wipe' | 'pour' | 'kindle';
+export type VillagerGesture = 'bowDeep' | 'nod' | 'wave' | 'point' | 'startle' | 'cower' | 'chat' | 'wipe' | 'pour' | 'kindle' | 'clap' | 'gasp' | 'callDown' | 'warn';
 
 /** Duração (s) de cada gesto. */
 export const VILLAGER_GESTURE_TIME: Record<VillagerGesture, number> = {
@@ -29,10 +33,14 @@ export const VILLAGER_GESTURE_TIME: Record<VillagerGesture, number> = {
   wipe: 2.2,
   pour: 2.6,
   kindle: 1.8,
+  clap: 2.2,
+  gasp: 2.4,
+  callDown: 2.6,
+  warn: 2.4,
 };
 
 /** Gestos em que ele vira o corpo para quem (ou o quê) o gesto se dirige. */
-export const FACING_GESTURES: ReadonlySet<VillagerGesture> = new Set<VillagerGesture>(['bowDeep', 'wave', 'point', 'chat', 'pour', 'kindle']);
+export const FACING_GESTURES: ReadonlySet<VillagerGesture> = new Set<VillagerGesture>(['bowDeep', 'wave', 'point', 'chat', 'pour', 'kindle', 'clap', 'gasp', 'callDown', 'warn']);
 
 /** Instante (s) em que a água sai do balde, e em que a lanterna pega fogo. */
 export const POUR_AT = 1.3;
@@ -143,6 +151,52 @@ export function poseGesture(g: VillagerGesture, t: number, figure: Figure, out: 
       lean(b.upperArm_R, w, -70 - 20 * tip, 0, 10);
       lean(b.forearm_R, w, -40);
       out.bow = (0.15 + 0.2 * tip) * w;
+      out.toTarget = w;
+      break;
+    }
+    case 'clap': {
+      // As mãos à frente do peito, batendo
+      const w = envelope(t, total, 0.3, 0.5);
+      const beat = Math.abs(Math.sin(t * Math.PI * 3.2)) * smooth((t - 0.3) / 0.15) * smooth((total - 0.4 - t) / 0.2);
+      lean(b.upperArm_L, w, -52, 0, -8 + 14 * beat);
+      lean(b.forearm_L, w, -88);
+      lean(b.upperArm_R, w, -52, 0, 8 - 14 * beat);
+      lean(b.forearm_R, w, -88);
+      out.headPitch = -4 * w;
+      out.toTarget = w;
+      break;
+    }
+    case 'gasp': {
+      // A mão na boca, um meio passo para trás, e fica olhando
+      const w = envelope(t, total, 0.18, 0.7);
+      lean(b.upperArm_R, w, -40, 0, 22);
+      lean(b.forearm_R, w, -138);
+      lean(b.upperArm_L, w, -14, 0, 10);
+      lean(b.forearm_L, w, -60);
+      lean(b.spine, w, -5);
+      out.back = 0.12 * smooth(t / 0.3);
+      out.toTarget = w;
+      break;
+    }
+    case 'callDown': {
+      // Olha para cima e abana a mão de cima para baixo: "desce daí"
+      const w = envelope(t, total, 0.4, 0.5);
+      const flap = Math.sin(t * Math.PI * 2 * 1.6);
+      lean(b.upperArm_R, w, -110 + 26 * flap, 0, 6);
+      lean(b.forearm_R, w, -30 - 20 * flap);
+      out.headPitch = -26 * w;
+      out.toTarget = w;
+      break;
+    }
+    case 'warn': {
+      // "Não, não": as duas mãos à frente, abanando de um lado para o outro, a cabeça balançando
+      const w = envelope(t, total, 0.3, 0.5);
+      const shake = Math.sin(t * Math.PI * 2 * 2.2);
+      lean(b.upperArm_L, w, -62, 0, -10 + 16 * shake);
+      lean(b.forearm_L, w, -60);
+      lean(b.upperArm_R, w, -62, 0, 10 + 16 * shake);
+      lean(b.forearm_R, w, -60);
+      out.headRoll = 8 * shake * w;
       out.toTarget = w;
       break;
     }

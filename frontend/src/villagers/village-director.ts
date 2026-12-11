@@ -77,12 +77,42 @@ export const villageConfig = {
   nodWait: 30,
   chatWait: [60, 90] as [number, number],
   wipeWait: [40, 80] as [number, number],
+  /** Quem a vê treinar: de `watchFrom` a `watchTo` m, de frente para ela; alguns aplaudem o golpe final. */
+  watchFrom: 3,
+  watchTo: 12,
+  clapChance: 0.5,
+  clapWait: 25,
+  /** O giro e o mergulho assustam a até isto (m). */
+  bigScare: 5.5,
+  /** Golpe ou queda dela a até isto (m): mão na boca. */
+  gaspReach: 10,
+  gaspWait: 12,
+  /** Ela num telhado (pés acima do chão de terra mais que `roof` m) a até `roofReach` m: "desce daí". */
+  roof: 1.5,
+  roofReach: 12,
+  roofWait: 25,
+  /** Ela na beira da água funda, a até isto (m): "não, não". */
+  warnReach: 10,
+  warnWait: 30,
+  /** Comendo o onigiri que alguém deu há menos disto (s), a até `thanksReach` m dele: ele acena contente. */
+  thanksWithin: 180,
+  thanksReach: 12,
 };
 const cfg = villageConfig;
 
 /** O que o diretor lê do jogo a cada quadro. */
 export interface VillageSense {
-  nagi: { feet: THREE.Vector3; speed: number; state: string };
+  nagi: {
+    feet: THREE.Vector3;
+    speed: number;
+    state: string;
+    /** Quanto os pés dela estão acima do chão de terra (m): num telhado, bem acima. */
+    aloft?: number;
+    /** Hesitando na beira da água funda. */
+    wary?: boolean;
+    /** O que ela fez desde o último quadro. */
+    events?: readonly VillageEvent[];
+  };
   mogu: { feet: THREE.Vector3; dish: number; swimming: boolean; visible: boolean } | null;
   lanterns: readonly Lantern[];
 }
@@ -96,6 +126,9 @@ export type VillageCue =
   | { kind: 'kindled'; lantern: Lantern }
   /** Um aldeão deu um item à Nagi. */
   | { kind: 'gift'; item: string; count: number; at: THREE.Vector3 };
+
+/** O que a Nagi fez, para a vila reagir: um golpe que começou (qual), golpe sofrido, comer. */
+export type VillageEvent = { kind: 'strike'; finisher: boolean; around: boolean } | { kind: 'hurt' } | { kind: 'eat'; item: string };
 
 type Later = { at: number; run: () => void };
 
@@ -118,6 +151,8 @@ export class VillageDirector {
   private readonly gifts = new Map<number, number>();
   /** Lanternas que alguém já vai reacender. */
   private readonly pending = new Set<Lantern>();
+  /** Quem deu o último presente, o quê e quando (relógio do diretor). */
+  private lastGift: { v: Villager; item: string; at: number } | null = null;
 
   constructor(private readonly village: Villagers) {
     // Os primeiros passeios e enxugadas de testa ficam espalhados no tempo
@@ -157,7 +192,10 @@ export class VillageDirector {
     if (gift && this.clock - (this.gifts.get(v.index) ?? -Infinity) >= wait) {
       this.gifts.set(v.index, this.clock);
       this.after(cfg.replyDelay, () => v.play('bowDeep'));
-      this.after(cfg.replyDelay + cfg.giftAt, () => this.cues.push({ kind: 'gift', item: gift.item, count: gift.count, at: v.position.clone() }));
+      this.after(cfg.replyDelay + cfg.giftAt, () => {
+        this.cues.push({ kind: 'gift', item: gift.item, count: gift.count, at: v.position.clone() });
+        this.lastGift = { v, item: gift.item, at: this.clock };
+      });
       return cues;
     }
     // Quem está de mãos livres faz a reverência inteira; quem carrega ou trabalha acena; às vezes, um adeus
@@ -185,6 +223,11 @@ export class VillageDirector {
     this.after(this.span(cfg.relight), () => this.sendToRelight(l));
   }
 
+  /** A vida dela acabou ali: quem está perto leva a mão à boca (a tela escurece logo depois). */
+  nagiDown(feet: THREE.Vector3): void {
+    this.gaspAround(feet, true);
+  }
+
   /** A cada quadro, com o jogo rodando. Devolve as deixas do quadro. */
   update(dt: number, s: VillageSense): VillageCue[] {
     this.clock += dt;
@@ -195,6 +238,7 @@ export class VillageDirector {
       job.run();
     }
     const villagers = this.village.villagers;
+    for (const e of s.nagi.events ?? []) this.nagiDid(e, s);
     for (const v of villagers) {
       if (!v.object.visible) continue;
       this.reactToNagi(v, s);
@@ -206,9 +250,70 @@ export class VillageDirector {
 
   // ---------- reações ----------
 
+  /** Um acontecimento dela: o golpe (quem vê fica olhando, alguns aplaudem o final), o golpe sofrido, comer. */
+  private nagiDid(e: VillageEvent, s: VillageSense): void {
+    const feet = s.nagi.feet;
+    const head = feet.clone().setY(feet.y + 1.4);
+    if (e.kind === 'hurt') return this.gaspAround(feet, false);
+    if (e.kind === 'eat') {
+      // Quem deu o onigiri e a vê comendo acena contente
+      const g = this.lastGift;
+      if (!g || g.item !== e.item || this.clock - g.at > cfg.thanksWithin || g.v.occupied) return;
+      if (Math.hypot(g.v.position.x - feet.x, g.v.position.z - feet.z) > cfg.thanksReach) return;
+      this.lastGift = null;
+      this.after(0.8, () => !g.v.occupied && g.v.play('wave', head));
+      return;
+    }
+    for (const v of this.village.villagers) {
+      if (!v.object.visible || v.occupied) continue;
+      const d = Math.hypot(v.position.x - feet.x, v.position.z - feet.z);
+      // O giro e o mergulho assustam de mais longe
+      if (e.around && d < cfg.bigScare) {
+        if (this.ready(`scare:${v.index}`, cfg.scareWait)) v.play('startle', null, feet);
+        continue;
+      }
+      if (d < cfg.watchFrom || d > cfg.watchTo || !this.sees(v, feet)) continue;
+      v.watch(head, 3);
+      if (e.finisher && this.random() < cfg.clapChance && this.ready(`clap:${v.index}`, cfg.clapWait)) {
+        this.after(0.35 + 0.4 * this.random(), () => !v.occupied && v.play('clap', head));
+      }
+    }
+  }
+
+  /** Ela de frente para ele (dentro do que ele enxerga). */
+  private sees(v: Villager, at: { x: number; z: number }): boolean {
+    const bearing = Math.atan2(at.x - v.position.x, at.z - v.position.z);
+    return Math.abs(Math.atan2(Math.sin(bearing - v.facing), Math.cos(bearing - v.facing))) < 1.9;
+  }
+
+  /** Golpe sofrido ou queda: quem está perto leva a mão à boca e fica olhando, cada um num instante. */
+  private gaspAround(feet: THREE.Vector3, always: boolean): void {
+    const head = feet.clone().setY(feet.y + 1.2);
+    for (const v of this.village.villagers) {
+      if (!v.object.visible || v.state === 'errand') continue;
+      if (Math.hypot(v.position.x - feet.x, v.position.z - feet.z) > cfg.gaspReach) continue;
+      if (!always && (v.occupied || !this.ready(`gasp:${v.index}`, cfg.gaspWait))) continue;
+      v.watch(head, 4);
+      const delay = always ? 0.1 * this.random() : 0.15 + 0.35 * this.random();
+      if (always) v.play('gasp', head);
+      else this.after(delay, () => !v.occupied && v.play('gasp', head));
+    }
+  }
+
   private reactToNagi(v: Villager, s: VillageSense): void {
     if (v.occupied) return;
     const d = Math.hypot(v.position.x - s.nagi.feet.x, v.position.z - s.nagi.feet.z);
+    const head = s.nagi.feet.clone().setY(s.nagi.feet.y + 1.4);
+    // Num telhado: olha para cima e abana "desce daí"
+    if ((s.nagi.aloft ?? 0) > cfg.roof && d < cfg.roofReach && this.sees(v, s.nagi.feet) && this.ready(`roof:${v.index}`, cfg.roofWait)) {
+      v.play('callDown', head);
+      return;
+    }
+    // Na beira da água funda: "não, não"
+    if (s.nagi.wary && d < cfg.warnReach && this.sees(v, s.nagi.feet) && this.ready(`warn:${v.index}`, cfg.warnWait)) {
+      v.play('warn', head);
+      return;
+    }
     if (s.nagi.state === 'attack' && d < cfg.cower && this.ready(`scare:${v.index}`, cfg.scareWait)) {
       v.play('cower', null, s.nagi.feet);
       return;
