@@ -54,6 +54,17 @@ describe('comandos', () => {
     expect(sanitize({ bindings: taken }, createDefaults()).bindings).toEqual(DEFAULT_BINDINGS);
   });
 
+  it('uma tabela de antes da barra de atalhos ganha Usar (R) e os números 1–9, guardando as trocas', () => {
+    const fresh = ['useItem', 'hotbar1', 'hotbar2', 'hotbar3', 'hotbar4', 'hotbar5', 'hotbar6', 'hotbar7', 'hotbar8', 'hotbar9'] as const;
+    const old: Record<string, string> = { ...DEFAULT_BINDINGS, jump: 'KeyG' };
+    for (const a of fresh) delete old[a];
+    const s = sanitize({ bindings: old }, createDefaults());
+    expect(s.bindings.jump).toBe('KeyG');
+    expect(s.bindings.useItem).toBe('KeyR');
+    expect(s.bindings.hotbar1).toBe('Digit1');
+    expect(s.bindings.hotbar9).toBe('Digit9');
+  });
+
   it('trocar para uma tecla em uso faz as duas ações trocarem de tecla', () => {
     const next = rebind(DEFAULT_BINDINGS, 'jump', DEFAULT_BINDINGS.attack);
     expect(next.jump).toBe('KeyJ');

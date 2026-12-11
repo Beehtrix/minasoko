@@ -1,0 +1,49 @@
+/* A barra de atalhos: o cinto do centro de baixo (medidas no hud.css), embaixo das pinceladas */
+.hotbar {
+  position: absolute; left: 50%; bottom: var(--belt-bottom); transform: translateX(-50%);
+  width: var(--belt-w);
+  display: flex; flex-direction: column; align-items: center;
+  opacity: 0; transition: opacity 0.6s ease; pointer-events: none;
+}
+.hotbar:not(.visible) { opacity: 0 !important; }
+.hotbar[hidden] { display: none; }
+.hotbar-row { display: flex; justify-content: space-between; width: 100%; }
+.hotbar-slot {
+  position: relative; width: var(--belt-slot); height: var(--belt-slot);
+  display: grid; place-items: center;
+  background: rgb(26 20 32 / 0.55);
+  border: 2px solid rgb(232 217 181 / 0.35); border-radius: 3px;
+  box-shadow: inset 0 0 8px rgb(13 10 16 / 0.6);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+/* O escolhido: moldura de selo vermelho, um pouco maior */
+.hotbar-slot.selected { border-color: var(--seal); border-width: 3px; transform: scale(1.08); background: rgb(26 20 32 / 0.72); }
+.hotbar-icon {
+  font: 400 calc(var(--belt-slot) * 0.5)/1 "Yuji Syuku", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  color: var(--paper); text-shadow: 0 1px 2px rgb(13 10 16 / 0.95);
+}
+.hotbar-count {
+  position: absolute; right: 3px; bottom: 1px;
+  font: 600 12px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  color: var(--paper); text-shadow: 0 1px 2px rgb(13 10 16 / 1), 0 0 3px rgb(13 10 16 / 1);
+}
+.hotbar-key {
+  position: absolute; left: 3px; top: 2px;
+  font: 400 10px/1 "Yuji Syuku", Georgia, serif; color: var(--paper); opacity: 0.6;
+}
+.hotbar-slot.selected .hotbar-key { opacity: 1; }
+/* O nome do item escolhido: acima das pinceladas, no meio */
+.hotbar-name {
+  position: absolute; left: 50%; bottom: calc(var(--belt-slot) + 30px); transform: translateX(-50%);
+  white-space: nowrap; padding: 0 10px;
+  font: 400 15px/1.2 "Yuji Syuku", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif; letter-spacing: 0.08em;
+  color: var(--paper); text-shadow: 0 1px 3px rgb(13 10 16 / 0.95);
+  opacity: 0; transition: opacity 0.4s ease;
+}
+.hotbar-name.shown { opacity: 1; transition-duration: 0.15s; }
+.hotbar-slot.refused { animation: hotbar-refuse 0.3s ease-out; }
+@keyframes hotbar-refuse { 25% { translate: -3px 0; } 60% { translate: 3px 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .hotbar, .hotbar-slot, .hotbar-name { transition: none; }
+  .hotbar-slot.refused { animation: none; }
+}

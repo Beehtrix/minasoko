@@ -78,4 +78,7 @@ export const healthConfig = {
   iframes: 0.8,
   // Ao voltar depois de cair, quanto tempo (s) nada a fere
   respawnGrace: 2,
+  // Quanto custa voltar sozinha da água funda (sem o Mogu) e cair no vazio
+  drownCost: 2,
+  voidCost: 2,
 };

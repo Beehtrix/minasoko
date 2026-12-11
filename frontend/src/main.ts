@@ -58,6 +58,11 @@ import { ScrollCutscene } from './story/scroll-cutscene';
 import { groveAt, trailAt } from './world/ground-cover';
 import { PHYSICS_STEP, cameraConfig, healthConfig, playerConfig } from './data/config';
 import { Health } from './player/health';
+import { CheckpointTracker } from './player/checkpoint';
+import { HOTBAR_SLOTS, Inventory } from './inventory/inventory';
+import { itemUseConfig, registerGameUses, useSelected, type MoguFeeding } from './inventory/item-use';
+import { Hotbar } from './ui/hotbar';
+import { DEV_ITEMS, GAME_ITEMS, registerItems } from './data/items';
 import { HealthStrokes } from './ui/health-strokes';
 
 /** Segundos entre um salvamento automático e outro, durante o jogo. */
@@ -134,6 +139,14 @@ async function main(): Promise<void> {
   const waterGuard = new DeepWaterGuard(level, player);
   /** A vida da Nagi (pinceladas na tela; vai no save). */
   const health = new Health();
+  /** Aonde ela volta se a vida acabar: a última lanterna de pedra acesa (vai no save). */
+  const checkpoints = new CheckpointTracker();
+  // Os itens do jogo e, em desenvolvimento, os de teste
+  registerItems(GAME_ITEMS);
+  registerGameUses();
+  if (import.meta.env.DEV) registerItems(DEV_ITEMS);
+  /** O que a Nagi carrega: barra de atalhos, mochila e itens-chave (vai no save). */
+  const inventory = new Inventory();
   // Na água rasa ela anda mais devagar
   player.waterDepthAt = (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0;
   // O Mogu acompanha a Nagi pelo mundo aberto; sem o modelo, o jogo segue sem ele
@@ -324,6 +337,7 @@ async function main(): Promise<void> {
           run: () => {
             dark!.lit = true;
             sounds.kindle();
+            if (checkpoints.kindled(world.def.id, dark!, waterGuard.safe, player.facing)) healthStrokes.rest();
           },
         };
       case 'greet':
@@ -383,6 +397,8 @@ async function main(): Promise<void> {
   // O prato do Mogu no canto da tela, e o aviso do botão de interagir em cima de quem recebe
   const dishMeter = new DishMeter(uiRoot);
   const healthStrokes = new HealthStrokes(uiRoot);
+  const hotbar = new Hotbar(uiRoot, inventory);
+  const HOTBAR_KEYS = ['hotbar1', 'hotbar2', 'hotbar3', 'hotbar4', 'hotbar5', 'hotbar6', 'hotbar7', 'hotbar8', 'hotbar9'] as const;
   const waypoint = new Waypoint(uiRoot);
   const prompt = new InteractPrompt(uiRoot);
   /** As teclas de uma dica: as do jogador no teclado, ou os botões do controle. */
@@ -409,6 +425,24 @@ async function main(): Promise<void> {
     // De longe a voz dele chega mais fraca
     const far = mogu.feet.distanceTo(player.feet);
     if (cue.sound) moguVoice.play(cue.sound, 1 / (1 + (far / 9) ** 2));
+  };
+  /** O Mogu, se estiver perto da Nagi, para ganhar comida (o pepino); senão, null. */
+  const moguToFeed = (): MoguFeeding | null => {
+    if (!mogu?.object.visible || mogu.feet.distanceTo(player.feet) > itemUseConfig.moguReach) return null;
+    const m = mogu;
+    return {
+      get dish() {
+        return m.dish;
+      },
+      set dish(v: number) {
+        m.dish = v;
+      },
+      cheer: () => {
+        attention = 3.5;
+        if (!m.ridden) m.play('hop', null);
+        moguVoice.play('happy', 0.9);
+      },
+    };
   };
   /** O inimigo mais perto da Nagi, para o Mogu apontar. */
   const nearestThreat = (): THREE.Vector3 | null => {
@@ -496,7 +530,7 @@ async function main(): Promise<void> {
     const world = mapOf();
     if (!world || !canSave() || swapping) return;
     const safe = waterGuard.safe;
-    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}) });
+    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize() });
   };
   let saveClock = 0;
   // O mapa é amostrado do terreno na primeira vez que o jogador abre; só o mundo aberto tem
@@ -512,6 +546,8 @@ async function main(): Promise<void> {
         saves.clear();
         pin = null;
         health.fill();
+        checkpoints.reset();
+        inventory.clear();
         objectives.reset();
         announceGoal = true;
         // Jogo novo: o tutorial começa do zero (as dicas só existem nele; continuar não mostra nenhuma)
@@ -577,11 +613,13 @@ async function main(): Promise<void> {
     },
     menuSounds,
     new GenerativeMusic(audio.context, audio.channelInput('music'), MENU_SCORE),
+    inventory,
   );
   // Abertura: o pergaminho que conta a história, com a música dela
   const intro = new ScrollCutscene(uiRoot, { panels: INTRO, text: text.story, reducedMotion, sounds: menuSounds });
   const storyMusic = new GenerativeMusic(audio.context, audio.channelInput('music'), STORY_SCORE);
   let openMap = false; // a tecla do mapa pausa já abrindo o mapa
+  let openInventory = false; // e a do inventário, já no inventário
   const enterMode = (): void => {
     // Na viagem ninguém joga nem vê menu: o véu cobre tudo, e o mouse continua preso
     if (game.mode === 'travel') {
@@ -607,6 +645,7 @@ async function main(): Promise<void> {
     tipBox.setVisible(playing);
     dishMeter.setVisible(playing);
     healthStrokes.setVisible(playing);
+    hotbar.setVisible(playing);
     waypoint.setVisible(playing);
     prompt.setVisible(playing);
     const onTitle = game.mode === 'title';
@@ -625,8 +664,9 @@ async function main(): Promise<void> {
       input.lockPointer();
     } else {
       if (document.pointerLockElement) document.exitPointerLock();
-      menu.show(game.mode === 'title' ? 'title' : 'paused', openMap ? 'map' : undefined);
+      menu.show(game.mode === 'title' ? 'title' : 'paused', openMap ? 'map' : openInventory ? 'inventory' : undefined);
       openMap = false;
+      openInventory = false;
     }
   };
   game.onChange((mode, previous) => {
@@ -728,6 +768,15 @@ async function main(): Promise<void> {
   gh.add({ fill: () => health.fill() }, 'fill').name('Encher');
   gh.add({ kill: () => health.kill('debug') }, 'kill').name('Morrer');
   gh.add(healthConfig, 'iframes', 0, 3, 0.1).name('Invencibilidade (s)');
+  if (import.meta.env.DEV) {
+    const gi = debug.gui.addFolder('Itens');
+    gi.add({ stone: () => inventory.add('dev-stone', 16) }, 'stone').name('Pedra de teste ×16');
+    gi.add({ onigiri: () => inventory.add('onigiri', 4) }, 'onigiri').name('Onigiri ×4');
+    gi.add({ cucumber: () => inventory.add('cucumber', 4) }, 'cucumber').name('Pepino ×4');
+    gi.add({ charm: () => inventory.add('dev-charm', 1) }, 'charm').name('Amuleto de teste');
+    gi.add({ key: () => inventory.add('dev-key', 1) }, 'key').name('Chave de teste');
+    gi.add({ clear: () => inventory.clear() }, 'clear').name('Esvaziar');
+  }
   // Troca de cena: recarrega a página com ?scene=...
   const SCENES: Record<string, string> = {
     'Fase de movimento': 'test',
@@ -818,8 +867,9 @@ async function main(): Promise<void> {
       if (hadPointer && !input.pointerLocked) pause();
     }
   };
-  // A vida acabou: a tela escurece e a Nagi volta ao ponto de partida do mapa, com a vida cheia e um
-  // instante de invencibilidade. Os itens ficam como estavam. (O retorno às lanternas vem depois.)
+  // A vida acabou: a tela escurece e a Nagi volta à última lanterna (ou, sem nenhuma, à partida do
+  // mapa), em outro mapa se for o caso, com a vida cheia e um instante de invencibilidade. Os itens
+  // ficam como estavam.
   const respawn = async (): Promise<void> => {
     if (!game.set('travel')) {
       health.fill();
@@ -829,9 +879,20 @@ async function main(): Promise<void> {
     try {
       await veil.cover();
       ride?.reset();
+      const back = checkpoints.current;
+      if (back && back.map !== mapOf()?.def.id && MAPS[back.map]) await loadMap(back.map);
       const world = mapOf();
-      player.teleport(level.spawn);
-      if (world) waterGuard.setLevel({ spawn: level.spawn, waterDepthAt: (x, y, z) => world.waterDepthAt(x, y, z) });
+      if (back && world && back.map === world.def.id) {
+        const at = new THREE.Vector3(back.x, Math.max(back.y, world.terrain.heightAt(back.x, back.z) + 0.05), back.z);
+        player.teleport(at);
+        player.face(back.facing);
+        cam.yaw = back.facing + Math.PI;
+        cam.pitch = 0.22;
+        waterGuard.setLevel({ spawn: at, waterDepthAt: (x, y, z) => world.waterDepthAt(x, y, z) });
+      } else {
+        player.teleport(level.spawn);
+        if (world) waterGuard.setLevel({ spawn: level.spawn, waterDepthAt: (x, y, z) => world.waterDepthAt(x, y, z) });
+      }
       moguBeside();
       await wait(reducedMotion ? 200 : 600);
     } finally {
@@ -880,6 +941,8 @@ async function main(): Promise<void> {
       moguBeside();
       if (mogu) mogu.dish = save.dish;
       health.restore(save.health ?? health.max);
+      checkpoints.restore(save.checkpoint ?? null);
+      inventory.load(save.inventory ?? null);
       pin = save.pin ?? null;
       objectives.restore(save.objective);
       announceGoal = true;
@@ -958,7 +1021,19 @@ async function main(): Promise<void> {
         command();
         tips.done('command');
       }
-      if (game.playing) health.update(dt);
+      if (game.playing) {
+        health.update(dt);
+        // A barra de atalhos: teclas 1–9, roda do mouse e d-pad escolhem; Usar usa o escolhido
+        const slot = input.consumeHotbar();
+        if (slot !== null) inventory.select(slot);
+        const steps = input.consumeCycle();
+        for (let i = 0; i < Math.min(Math.abs(steps), HOTBAR_SLOTS); i++) inventory.cycle(Math.sign(steps));
+        if (input.consume('useItem')) {
+          const result = useSelected({ health, inventory, mogu: moguToFeed() });
+          if (result === 'used') menuSounds.play('confirm');
+          else if (result !== 'empty') hotbar.refuse();
+        }
+      }
       player.fixedUpdate(dt, input, cam.yaw);
       if (moguOn) {
         mogu!.fixedUpdate(dt, player.feet, player.facing);
@@ -973,10 +1048,17 @@ async function main(): Promise<void> {
       player.postPhysics();
       if (moguOn) mogu!.postPhysics();
       const water = waterGuard.fixedUpdate();
+      // Sem o Mogu para buscá-la, voltar sozinha da água funda custa vida
+      if (game.playing && water === 'returned') health.damage(healthConfig.drownCost, 'drown');
       followSeat();
       if (tutorial && game.playing && settings.value.audio.hints) updateTips(dt);
-      // Chegou aonde a história mandava: entra o rumo seguinte
       const world = mapOf();
+      // Perto de uma lanterna de pedra acesa: ela vira o ponto de retorno
+      if (game.playing && world && player.grounded && water === 'safe' && checkpoints.update(world.def.id, world.lanterns, player.feet, waterGuard.safe, player.facing)) {
+        healthStrokes.rest();
+        saveNow();
+      }
+      // Chegou aonde a história mandava: entra o rumo seguinte
       if (game.playing && world && objectives.update(world.def.id, player.feet.x, player.feet.z)) {
         if (objectives.current) waypoint.announce();
         menuSounds.play('confirm');
@@ -988,9 +1070,11 @@ async function main(): Promise<void> {
         saveNow();
       }
       level.sync();
+      // Caiu no vazio: volta ao último lugar seco, e isso custa vida
       if (player.object.position.y < -30) {
         ride?.reset();
-        player.teleport(level.spawn);
+        player.teleport(waterGuard.safe);
+        if (game.playing) health.damage(healthConfig.voidCost, 'fall');
       }
       // Atravessou um portão: viaja para o mapa do outro lado
       if (game.playing) {
@@ -1052,6 +1136,7 @@ async function main(): Promise<void> {
         prompt.update(choice?.at ?? null, keyFor('interact'), choice ? INTERACTION_LABELS[choice.kind] : '', camera);
         dishMeter.update(frameDt, game.playing && mogu?.object.visible ? mogu.dish : null);
         healthStrokes.update(frameDt, game.playing ? health.current : null, health.max);
+        hotbar.update(frameDt, game.playing, input.usingGamepad ? [] : HOTBAR_KEYS.map((a) => labelFor(settings.value.bindings[a])));
         const world = mapOf();
         const goal = objectives.current;
         const goalAt = world ? objectiveTarget(world.def, goal, (id) => MAPS[id]) : null;
@@ -1091,7 +1176,8 @@ async function main(): Promise<void> {
           openMap = true;
           tips.done('map');
         }
-        if (openMap || input.consume('pause')) pause();
+        if (input.consume('inventory')) openInventory = true;
+        if (openMap || openInventory || input.consume('pause')) pause();
         const look = input.consumeLook();
         cam.addLook(look.x, look.y);
       } else if (game.mode === 'title' && !title) {
@@ -1103,7 +1189,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, player, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, inventory, checkpoints, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {
