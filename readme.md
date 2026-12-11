@@ -108,17 +108,19 @@ player/    player-controller.ts (Rapier), camera-rig.ts (colisão por shape cast
            nagi-model.ts (carrega nagi.glb), nagi-clips.ts (poses-chave), nagi-animator.ts (máquina de estados),
            scarf.ts (lenço com vento), deep-water-guard.ts (água funda devolve à margem); depois combate
 characters/ o que os personagens além da Nagi têm em comum: carregar o modelo e a pose de quem anda em duas pernas, calculada em código
-companion/ Mogu, o kappa: segue a Nagi, nada, e o prato d'água seca em terra e enche na água; os gestos e a voz dele, o diretor das microinterações com a Nagi (bond-director) e a montaria (ride.ts: resgate na água funda e a Nagi nas costas dele)
+companion/ Mogu, o kappa: segue a Nagi, nada, e o prato d'água seca em terra e enche na água; os gestos e a voz dele, o diretor das microinterações com a Nagi (bond-director), a montaria (ride.ts: resgate na água funda e a Nagi nas costas dele) e o comando contextual (mogu-command.ts: o alvo à frente da câmera e o losango)
 enemies/   inimigos no mundo: enemy-kinds.ts (tabela), enemy-plan.ts (quem fica onde em cada mapa, rondas traçadas com A*), enemies.ts (ronda, sentinela, deriva sobre a água, serpente na margem); visão e ataque ficam para a fase 6
 villagers/ aldeões: villager-kinds.ts (os dois modelos), villager-acts.ts (o gesto de cada trabalho), villager-plan.ts (postos e rotas de cada mapa), villager-props.ts (vassoura, enxada, fardo, balde), villagers.ts (trabalho e descanso, rotas, cumprimento à Nagi)
 render/    retro-material.ts (estilo PS2: luz difusa + textura), retro-water.ts, retro-sky.ts, glsl-perlin.ts,
            wind.ts (vento no vertex shader), architecture-materials.ts (texturas divididas pelas construções),
-           distant-backdrop.ts (colinas e monte nevado no horizonte)
+           distant-backdrop.ts (colinas e monte nevado no horizonte), flame-material.ts (a chama da fogueira e das
+           lanternas), water-jet.ts (o jato d'água do Mogu)
 world/     world-level.ts (recorte de mundo), terrain-shape.ts (relevo por Perlin noise), terrain.ts (grade +
            colisão), terrain-mesh.ts (malha e texturas), forest.ts (onde nascem as árvores, instâncias e
            colisores), ground-cover.ts (trilhas e bosques), buildings.ts (carrega as construções) e building-collision.ts (um colisor
            convexo por sólido da colisão delas), village-layout.ts (onde fica cada construção, por bairro), paths.ts (caminhos desenhados: pintam o chão, abrem a mata e
-           viram rampa) e village-paths.ts (a estrada e as trilhas de Minasoko), stream.ts (riacho em degraus:
+           viram rampa) e village-paths.ts (a estrada e as trilhas de Minasoko), lanterns.ts (lanternas acesas e
+           apagadas, o fogo delas e os círculos de luz), stream.ts (riacho em degraus:
            canal, poços e foz) e village-stream.ts (o riacho do oeste), test-level.ts (fase de teste),
            model-viewer-level.ts (visualizador), level-loader.ts (lê nomes do .glb)
 ui/        HUD, menus, legenda das falas
@@ -196,7 +198,7 @@ Cada fase termina com algo jogável. Detalhes em [mecânicas](docs/design/mechan
 1. **Movimento** ✅: andar, correr, pular, degraus, rampas, câmera sem atravessar parede, agachar, pendurar e subir bordas. *Pronta quando andar pela vila parecer bom.*
 2. **Personagem** ✅: Nagi com esqueleto e 11 animações feitas em código, lenço com vento por Perlin noise. *Pronta quando nenhuma troca de animação "estalar".*
    - **Troca de assets** (retrô realista; tudo aprovado até 2026-12-11): Nagi ✅ → terreno e água ✅ → pinheiro-negro ✅ → construções do Japão feudal e relevo de colinas ✅ → segundo lote de construções (casa do chefe, oficina, torre do sino, torii, lanterna, cerca, poço) ✅ → outras árvores (cedro, bordo, bambu) ✅ → terceiro lote de construções (19 modelos: pouso do norte, pescadores, portão de templo e castelo) ✅ → mapa principal repaginado (bairros, caminhos de terra batida, vale plano) ✅ → pedras e grama (rochedos, pedras de campo e da margem, pedrinhas, tufos e capim alto com vento; opção "Grama" nos gráficos) ✅ → pássaros (corvos nos telhados, garças na água rasa, bandos de pardais e milhafres planando; os pousados fogem da Nagi) ✅ → animais (cervos em grupo, raposas, tanukis e javalis; pastam, levantam a cabeça quando a Nagi aparece e fogem desviando de árvores, pedras e água) ✅ → Mogu (kappa de um metro que segue a Nagi, nada onde a água cobre e leva o prato d'água na cabeça) ✅ → inimigos (ninjas Kawauso em ronda, soldados Kurozumi de sentinela nos portões, funayūrei à deriva sobre a água e nure-onna na margem; ainda não veem nem atacam) ✅ → aldeões (dez pessoas em Minasoko varrendo, tirando água do poço, capinando, remendando rede, carregando fardos e andando pelas ruas; notam a Nagi e cumprimentam) ✅ → carpas do lago.
-3. **Água e Mogu**: módulo de Perlin noise, água com ondas, raso e fundo, Mogu seguindo, montaria, resgate e prato d'água (feito: tudo menos o comando contextual e o jato d'água). *Pronta quando atravessar a vila com o Mogu for natural.*
+3. **Água e Mogu** ✅: módulo de Perlin noise, água com ondas, raso e fundo, Mogu seguindo (e evitando a luz), montaria, resgate, prato d'água, comando contextual e jato d'água nas lanternas. *Pronta quando atravessar a vila com o Mogu for natural.*
 4. **Maré**: ciclo automático, sino que controla o nível, objetos que boiam. *Pronta quando um caminho só existir na maré baixa e o jogador perceber sozinho.*
 5. **Combate**: espada, vida, knockback, invencibilidade, trava de mira, kunai. *Pronta quando bater num boneco de treino for satisfatório.*
 6. **Furtividade e inimigos**: Kawauso (visão, luz, suspeita, reverência), Afogados, apagar lanternas, ataque furtivo. *Pronta quando dar para passar por uma patrulha sem lutar, e lutar também for possível.*

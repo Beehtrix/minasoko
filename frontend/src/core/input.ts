@@ -6,10 +6,10 @@
 import type { BindAction, Bindings } from '../data/bindings';
 import type { SettingsStore } from './settings';
 
-export type Action = 'jump' | 'attack' | 'roll' | 'lockOn' | 'interact' | 'crouch' | 'pause' | 'map' | 'debug';
+export type Action = 'jump' | 'attack' | 'roll' | 'lockOn' | 'interact' | 'command' | 'crouch' | 'pause' | 'map' | 'debug';
 
 /** Ações de toque; as outras da tabela de comandos (mover, correr, andar) valem enquanto seguradas. */
-const TAP_ACTIONS: ReadonlySet<string> = new Set<Action>(['jump', 'attack', 'roll', 'lockOn', 'interact', 'crouch', 'pause', 'map', 'debug']);
+const TAP_ACTIONS: ReadonlySet<string> = new Set<Action>(['jump', 'attack', 'roll', 'lockOn', 'interact', 'command', 'crouch', 'pause', 'map', 'debug']);
 
 // Layout padrão (Xbox): 0=A 1=B 2=X 3=Y 4=LB 5=RB 8=Back 9=Start
 const PAD_ACTIONS: Partial<Record<number, Action>> = {
@@ -18,6 +18,7 @@ const PAD_ACTIONS: Partial<Record<number, Action>> = {
   1: 'roll',
   4: 'lockOn',
   3: 'interact',
+  7: 'command', // gatilho direito
   11: 'crouch', // analógico direito pressionado
   8: 'map',
   9: 'pause',

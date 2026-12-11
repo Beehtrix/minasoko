@@ -43,13 +43,17 @@ export const GESTURE_TIME: Record<MoguAct, number> = {
   lookAround: 3.6,
   fixDish: 2.4,
   peek: 2.6,
+  jet: 1.5,
 };
 
 /** Gestos em que ele vira o corpo para quem (ou o quê) o gesto se dirige. */
-export const FACING_ACTS: ReadonlySet<MoguAct> = new Set<MoguAct>(['bow', 'nod', 'point', 'tug', 'peek']);
+export const FACING_ACTS: ReadonlySet<MoguAct> = new Set<MoguAct>(['bow', 'nod', 'point', 'tug', 'peek', 'jet']);
 
 /** Instante (s) da reverência em que o prato derrama. */
 export const BOW_SPILL_AT = 0.95;
+
+/** Instante (s) do jato em que a água sai da boca. */
+export const JET_FIRE_AT = 0.5;
 
 function smooth(x: number): number {
   const t = Math.min(1, Math.max(0, x));
@@ -151,6 +155,19 @@ export function sampleGesture(act: MoguAct, t: number, out: GestureFrame): Gestu
       out.foreL = (-74 + 9 * pat) * w;
       out.headRoll = -6 * w;
       out.headPitch = 5 * w;
+      break;
+    }
+    case 'jet': {
+      // Enche o peito (tronco para trás, cabeça erguida), e o jato sai da boca num tranco para a frente
+      const w = envelope(t, total, 0.35, 0.45);
+      const shot = smooth((t - JET_FIRE_AT + 0.08) / 0.1) * smooth((JET_FIRE_AT + 0.55 - t) / 0.2);
+      out.toTarget = w;
+      out.lean = (8 - 14 * shot) * w;
+      out.headPitch = (-22 + 10 * shot) * w;
+      out.armL = [-30 * w, 18 * w];
+      out.armR = [-30 * w, -18 * w];
+      out.foreL = out.foreR = -40 * w;
+      out.hop = -0.02 * shot * w;
       break;
     }
     case 'peek': {

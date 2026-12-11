@@ -127,6 +127,7 @@ Luz e hora do dia:
 | Nure-onna (Afogada) | aprovada em 2026-12-11 | `nure-onna.png`, `world-nure-onna.png` |
 | Aldeão (lavrador) | aprovada em 2026-12-11 | `villager-man.png`, `world-villagers.png` |
 | Aldeã | aprovada em 2026-12-11 | `villager-woman.png`, `world-villagers.png` |
+| Lanterna de papel vermelha (*aka-chōchin*) num poste de rua | script pronto, falta gerar no Mac e aprovar | `paper-lantern.png` |
 
 Próximo: as carpas do lago, num lote próprio. Os inimigos por enquanto só fazem ronda e guarda; visão, suspeita e combate entram com as mecânicas de furtividade.
 

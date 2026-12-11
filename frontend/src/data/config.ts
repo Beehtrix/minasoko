@@ -52,8 +52,11 @@ export const playerConfig = {
   climbTime: 0.45,
   shimmySpeed: 1.6,
   grabCooldown: 0.35,
-  // Água: até aqui a Nagi anda dentro d'água; mais fundo, volta para a margem (até saber nadar)
+  // Água: até aqui a Nagi anda dentro d'água; mais fundo, o Mogu a busca (ou ela volta à margem)
   wadeDepth: 1.1,
+  // No raso ela perde velocidade a partir desta fundura (m), até `wadeSlow` com a água no peito
+  wadeFrom: 0.25,
+  wadeSlow: 0.5,
 };
 
 export const cameraConfig = {

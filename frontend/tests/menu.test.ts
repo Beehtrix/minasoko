@@ -37,10 +37,20 @@ describe('comandos', () => {
   });
 
   it('trocar para uma tecla livre muda só aquela ação', () => {
-    const next = rebind(DEFAULT_BINDINGS, 'jump', 'KeyF');
-    expect(next.jump).toBe('KeyF');
+    const next = rebind(DEFAULT_BINDINGS, 'jump', 'KeyG');
+    expect(next.jump).toBe('KeyG');
     expect({ ...next, jump: 'Space' }).toEqual(DEFAULT_BINDINGS);
     expect(DEFAULT_BINDINGS.jump).toBe('Space'); // não mexe na tabela original
+  });
+
+  it('uma tabela salva antes de existir o comando do Mogu ganha a tecla padrão dele e guarda as trocas', () => {
+    const { command: _, ...old } = { ...DEFAULT_BINDINGS, jump: 'KeyG' };
+    const s = sanitize({ bindings: old }, createDefaults());
+    expect(s.bindings.jump).toBe('KeyG');
+    expect(s.bindings.command).toBe(DEFAULT_BINDINGS.command);
+    // Se a tecla padrão já foi pega por outra ação, a tabela velha não vale (volta tudo ao padrão)
+    const { command: __, ...taken } = { ...DEFAULT_BINDINGS, jump: DEFAULT_BINDINGS.command };
+    expect(sanitize({ bindings: taken }, createDefaults()).bindings).toEqual(DEFAULT_BINDINGS);
   });
 
   it('trocar para uma tecla em uso faz as duas ações trocarem de tecla', () => {

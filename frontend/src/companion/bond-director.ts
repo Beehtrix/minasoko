@@ -5,7 +5,7 @@ import { ARRIVAL_LINES, BOND_LINES } from './bond-lines';
 export type BondId = 'idle' | 'dishDry' | 'dishFull' | 'wade' | 'rescued' | 'carried' | 'danger' | 'flinch' | 'reunion' | 'arrival' | 'bow' | 'call';
 
 /** Gestos do Mogu (companion/mogu-gestures.ts). */
-export type MoguAct = 'bow' | 'nod' | 'point' | 'coverHead' | 'tug' | 'hop' | 'tilt' | 'flinch' | 'lookAround' | 'fixDish' | 'peek';
+export type MoguAct = 'bow' | 'nod' | 'point' | 'coverHead' | 'tug' | 'hop' | 'tilt' | 'flinch' | 'lookAround' | 'fixDish' | 'peek' | 'jet';
 /** Sons do Mogu, um por situação (companion/mogu-voice.ts). */
 export type MoguCall = 'danger' | 'happy' | 'dry' | 'worry' | 'ack' | 'curious';
 /** Gestos da Nagi em pé (player/nagi-animator.ts). */

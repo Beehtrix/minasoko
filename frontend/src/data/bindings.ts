@@ -16,6 +16,7 @@ export const BIND_ACTIONS = [
   'crouch',
   'lockOn',
   'interact',
+  'command',
   'map',
   'pause',
   'debug',
@@ -37,6 +38,7 @@ export const DEFAULT_BINDINGS: Readonly<Bindings> = {
   crouch: 'KeyC',
   lockOn: 'KeyQ',
   interact: 'KeyE',
+  command: 'KeyF',
   map: 'KeyM',
   pause: 'KeyP',
   debug: 'Backquote',
@@ -61,6 +63,24 @@ export function rebind(bindings: Readonly<Bindings>, action: BindAction, code: s
   if (other) next[other] = bindings[action];
   next[action] = code;
   return next;
+}
+
+/**
+ * Uma tabela salva antes de existir alguma ação nova: as que faltam ganham a tecla padrão, se ela
+ * estiver livre. Assim quem trocou teclas não perde as suas quando o jogo ganha um comando.
+ */
+export function completeBindings(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null) return raw;
+  const out: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
+  const used = new Set(Object.values(out));
+  for (const a of BIND_ACTIONS) {
+    if (a in out) continue;
+    const code = DEFAULT_BINDINGS[a];
+    if (used.has(code)) return raw;
+    out[a] = code;
+    used.add(code);
+  }
+  return out;
 }
 
 /** Uma tabela vinda de fora (save antigo, dado corrompido) só vale se estiver completa e sem repetição. */
