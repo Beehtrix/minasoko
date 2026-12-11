@@ -45,6 +45,9 @@ export type NagiClipName =
   | SeatedGesture
   | StandGesture;
 
+/** Os clipes dos golpes (duração 1, tempo = progresso do golpe); player/attacks.ts diz qual é qual. */
+export const ATTACK_CLIPS = ['attack1', 'attack2', 'attack3'] as const satisfies readonly NagiClipName[];
+
 /** Gestos da Nagi sentada (tela de início). Todos começam e terminam na pose de sentar. */
 export const SEATED_GESTURES = ['sitInspect', 'sitSharpen', 'sitWarm', 'sitLook'] as const;
 export type SeatedGesture = (typeof SEATED_GESTURES)[number];
@@ -1015,53 +1018,77 @@ const slash2Recover = with_(STANCE, {
   upperArm_R: [-50, 0, -50],
   forearm_R: [-50, 0, 0],
 });
-// 3: de cima para baixo, com o passo mais longo
-const slash3Raise = with_(STANCE, {
-  hipsY: -0.03,
-  spine: [-10, 0, 0],
-  chest: [-8, 0, 0],
-  head: [6, 0, 0],
-  thigh_L: [-12, 0, 6],
-  shin_L: [18, 0, 0],
-  upperArm_R: [-165, 0, -14],
-  forearm_R: [-55, 0, 0],
+// 3: kesa-giri com uma mão: a lâmina sobe só até acima do ombro direito (a mão esquerda fica baixa,
+// à frente, equilibrando), o quadril gira para a direita, e o corte desce na diagonal até o quadril
+// esquerdo com um passo longo da perna esquerda; o tronco acompanha e a recuperação volta de frente
+const kesaWind = with_(STANCE, {
+  hipsY: -0.06,
+  hips: [0, -16, 0],
+  spine: [-4, -10, 0],
+  chest: [-4, -14, 0],
+  head: [-4, 26, 0],
+  thigh_R: [16, 0, -8],
+  upperArm_R: [-125, 0, -38],
+  forearm_R: [-95, 0, 0],
   hand_R: [40, 0, 0],
-  upperArm_L: [-150, 0, 10],
+  upperArm_L: [-46, 0, 4],
+  forearm_L: [-70, 0, -20],
+});
+const kesaCut = with_(STANCE, {
+  hipsY: -0.15,
+  hips: [0, 10, 0],
+  spine: [16, 8, -6],
+  chest: [6, 14, 0],
+  head: [-12, -18, 0],
+  thigh_L: [-46, 0, 8],
+  shin_L: [56, 0, 0],
+  foot_L: [-10, 0, 0],
+  thigh_R: [26, 0, -8],
+  shin_R: [26, 0, 0],
+  foot_R: [-24, 0, 0],
+  upperArm_R: [-78, 0, 6],
+  forearm_R: [-10, 0, 0],
+  hand_R: [56, 0, 0],
+  upperArm_L: [-20, 0, 18],
   forearm_L: [-60, 0, 0],
 });
-const slash3Cut = with_(STANCE, {
-  hipsY: -0.14,
-  spine: [16, 0, 0],
-  chest: [8, 0, 0],
-  head: [-14, 0, 0],
-  thigh_L: [-40, 0, 6],
-  shin_L: [52, 0, 0],
-  foot_L: [-12, 0, 0],
-  thigh_R: [22, 0, -8],
-  shin_R: [30, 0, 0],
-  upperArm_R: [-92, 0, -6],
-  forearm_R: [-8, 0, 0],
-  hand_R: [78, 0, 0],
-  upperArm_L: [-80, 0, 6],
-  forearm_L: [-30, 0, 0],
+const kesaFollow = with_(kesaCut, {
+  hipsY: -0.17,
+  hips: [0, 18, 0],
+  spine: [22, 14, -8],
+  chest: [8, 22, 0],
+  head: [-16, -30, 0],
+  upperArm_R: [-36, 0, 38],
+  forearm_R: [-16, 0, 0],
+  hand_R: [40, 0, 0],
+  upperArm_L: [16, 0, 22],
+  forearm_L: [-50, 0, 0],
 });
-const slash3Follow = with_(slash3Cut, {
-  hipsY: -0.2,
-  spine: [26, 0, 0],
-  chest: [12, 0, 0],
-  head: [-22, 0, 0],
-  upperArm_R: [-42, 0, -6],
-  forearm_R: [-6, 0, 0],
-  hand_R: [62, 0, 0],
-  upperArm_L: [-36, 0, 10],
-  forearm_L: [-40, 0, 0],
+const kesaRecover = with_(STANCE, {
+  hipsY: -0.08,
+  hips: [0, 4, 0],
+  spine: [8, 2, 0],
+  head: [-6, -4, 0],
+  thigh_L: [-30, 0, 6],
+  shin_L: [36, 0, 0],
+  upperArm_R: [-34, 0, -12],
+  forearm_R: [-44, 0, 0],
+  hand_R: [64, 0, 0],
 });
-const slash3Recover = with_(STANCE, {
-  spine: [10, 0, 0],
-  head: [-8, 0, 0],
-  upperArm_R: [-30, 0, -14],
-  forearm_R: [-40, 0, 0],
-});
+
+/**
+ * Os pés ficam apontados para a frente enquanto o quadril gira no golpe: as coxas giram ao contrário
+ * do quadril (o pé não "patina" girando junto).
+ */
+function feetForward(p: Pose): Pose {
+  const twist = -(p.hips?.[1] ?? 0) * 0.8;
+  const out: Pose = { ...p };
+  for (const bone of ['thigh_L', 'thigh_R'] as const) {
+    const r = p[bone] ?? [0, 0, 0];
+    out[bone] = [r[0], r[1] + twist, r[2]];
+  }
+  return out;
+}
 
 // Pendurada: braços para cima e para a frente (mãos na quina), corpo levemente para a parede
 const hangA: Pose = {
@@ -1783,25 +1810,25 @@ export function createNagiClips(): Record<NagiClipName, THREE.AnimationClip> {
     flip: cycle('flip', 0.5, [flipTuck, flipTuckB]),
     // Golpes: duração 1, tempo = progresso do golpe na física. O acerto é perto de 0,38.
     attack1: makeClip('attack1', [
-      [0, slash1Ready],
-      [0.2, slash1Windup],
-      [0.38, slash1Cut],
-      [0.56, slash1Follow],
-      [1, slash1Recover],
+      [0, feetForward(slash1Ready)],
+      [0.2, feetForward(slash1Windup)],
+      [0.38, feetForward(slash1Cut)],
+      [0.56, feetForward(slash1Follow)],
+      [1, feetForward(slash1Recover)],
     ]),
     attack2: makeClip('attack2', [
-      [0, slash1Follow],
-      [0.2, slash2Windup],
-      [0.38, slash2Cut],
-      [0.56, slash2Follow],
-      [1, slash2Recover],
+      [0, feetForward(slash1Follow)],
+      [0.2, feetForward(slash2Windup)],
+      [0.38, feetForward(slash2Cut)],
+      [0.56, feetForward(slash2Follow)],
+      [1, feetForward(slash2Recover)],
     ]),
     attack3: makeClip('attack3', [
-      [0, slash2Follow],
-      [0.26, slash3Raise],
-      [0.4, slash3Cut],
-      [0.56, slash3Follow],
-      [1, slash3Recover],
+      [0, feetForward(slash2Follow)],
+      [0.22, feetForward(kesaWind)],
+      [0.42, feetForward(kesaCut)],
+      [0.6, feetForward(kesaFollow)],
+      [1, feetForward(kesaRecover)],
     ]),
     hang: cycle('hang', 4.8, [hangA, hangB, hangA, hangC]),
     shimmy: cycle('shimmy', 0.8, [shimmyReach, hangA, mirror(shimmyReach), hangA]),

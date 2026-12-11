@@ -221,6 +221,19 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
 
 - Base do plano original: hitbox da espada curta, combo leve, rolamento, trava de mira,
   knockback e invencibilidade temporária.
+- **Golpes da Nagi** (adiantados da fase 5; tabela em `player/attacks.ts`). Um botão só; o
+  contexto escolhe o golpe. Por enquanto só empurram o que é empurrável (caixas): o dano em inimigo
+  vem com a fase 5.
+
+  | Golpe | Como sai | O que faz | Emenda |
+  |---|---|---|---|
+  | 1 | atacar parada ou andando | corte horizontal da direita para a esquerda, passo curto | 2 |
+  | 2 | atacar de novo no 1 | revés da esquerda para a direita | 3 |
+  | 3 (finalizador) | atacar de novo no 2 | kesa-giri com uma mão: de cima do ombro direito até o quadril esquerdo, passo longo, empurra mais | — |
+
+  Rolar cancela qualquer golpe; depois do acerto, pular solta o golpe; no fim da recuperação, o
+  direcional leva embora. O aperto fica guardado e emenda na hora certa. Cada acerto para a pose um
+  instante e dá um tranco na câmera (maiores no finalizador).
 - **Ferramentas ninja:** kunai (dano leve ou distração) e bomba de fumaça (fuga e volta à
   furtividade).
 - **O Mogu no combate:** empurra inimigos para a água com o jato.

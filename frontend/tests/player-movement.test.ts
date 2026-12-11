@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { playerConfig as cfg } from '../src/data/config';
+import { ATTACKS } from '../src/player/attacks';
 import { PlayerSim } from './support/player-sim';
 
 /**
@@ -310,7 +311,7 @@ describe('ataque', () => {
     sim.step(0.1);
     expect(sim.player.state).toBe('attack');
     expect(sim.player.attackIndex).toBe(0);
-    sim.step(cfg.attackTimes[0]);
+    sim.step(ATTACKS.slash1.time);
     expect(sim.player.state).toBe('move');
   });
 
@@ -339,7 +340,7 @@ describe('ataque', () => {
     sim.step(0.4);
     const z0 = sim.feet.z;
     sim.press('attack');
-    sim.step(cfg.attackTimes[0] + 0.05);
+    sim.step(ATTACKS.slash1.time + 0.05);
     expect(sim.feet.z - z0).toBeGreaterThan(0.15);
     expect(sim.feet.z - z0).toBeLessThan(0.6);
   });
@@ -352,9 +353,61 @@ describe('ataque', () => {
     sim.step(0.4);
     const before = sim.player.attackHits;
     sim.press('attack');
-    sim.step(cfg.attackTimes[0] + 0.05);
+    sim.step(ATTACKS.slash1.time + 0.05);
     expect(sim.player.attackHits).toBeGreaterThan(before);
     expect(sim.player.attackHits - before).toBeLessThanOrEqual(3); // no máximo as três caixas
+  });
+
+  it('o terceiro golpe é o finalizador: passo mais longo, e o combo acerta as caixas', async () => {
+    const sim = await PlayerSim.create(); // caixas no lugar de partida
+    sim.placeAt(6, 6.2); // caixas em z = 8
+    sim.move(0, -1);
+    sim.step(0.15);
+    sim.move(0, 0);
+    sim.step(0.4);
+    const before = sim.player.attackHits;
+    let finisher = false;
+    sim.onStep = () => {
+      if (sim.player.state === 'attack' && sim.player.attackId === 'slash3') finisher = true;
+    };
+    for (let i = 0; i < 3; i++) {
+      sim.press('attack');
+      sim.step(0.2);
+    }
+    sim.step(0.6);
+    sim.onStep = null;
+    expect(finisher).toBe(true);
+    expect(sim.player.attackId).toBe('slash3');
+    expect(ATTACKS.slash3.finisher).toBe(true);
+    expect(ATTACKS.slash3.lunge).toBeGreaterThan(ATTACKS.slash1.lunge);
+    expect(sim.player.attackHits).toBeGreaterThan(before);
+  });
+
+  it('depois do acerto, pular solta o golpe; no fim, o direcional também', () => {
+    sim.placeAt(-5, 4);
+    sim.press('attack');
+    sim.step(ATTACKS.slash1.time * (ATTACKS.slash1.hits[0] + 0.15));
+    sim.press('jump');
+    sim.step(1 / 60);
+    expect(sim.player.state).toBe('move');
+    expect(sim.player.velocity.y).toBeGreaterThan(3);
+    sim.step(1.2);
+    // Antes do acerto, pular não solta
+    sim.press('attack');
+    sim.step(0.05);
+    sim.press('jump');
+    sim.step(1 / 60);
+    expect(sim.player.state).toBe('attack');
+    sim.pressed.clear();
+    sim.step(0.6);
+    // No fim da recuperação, o direcional leva embora (antes do golpe acabar)
+    sim.press('attack');
+    sim.step(ATTACKS.slash1.time * 0.82);
+    sim.move(1, 0);
+    sim.step(2 / 60);
+    expect(sim.player.state).toBe('move');
+    sim.move(0, 0);
+    sim.step(0.5);
   });
 
   it('golpe no vazio não acerta nada; rolar cancela o golpe', () => {

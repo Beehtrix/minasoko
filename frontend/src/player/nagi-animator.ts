@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { noise } from '../core/noise';
 import { playerConfig as cfg } from '../data/config';
 import {
+  ATTACK_CLIPS,
   HELD_OVERLAYS,
   NAGI_OVERLAYS,
   SEATED_CUES,
@@ -36,6 +37,8 @@ export interface AnimationInput {
   readonly rollProgress: number;
   readonly attackIndex: number;
   readonly attackProgress: number;
+  /** O clipe do golpe em curso (sem ele, o do passo `attackIndex` do combo). */
+  readonly attackClip?: NagiClipName;
   readonly flipProgress: number;
   /** Para onde o comando aponta (yaw); null sem comando. A cabeça antecipa a curva por ele. */
   readonly heading?: number | null;
@@ -51,7 +54,6 @@ export interface AnimationInput {
 
 export type AnimGroup = 'ground' | 'crouch' | 'air' | 'land' | 'roll' | 'attack' | 'hang' | 'climb';
 const GROUPS: AnimGroup[] = ['ground', 'crouch', 'air', 'land', 'roll', 'attack', 'hang', 'climb'];
-const ATTACK_CLIPS = ['attack1', 'attack2', 'attack3'] as const;
 /** Altura (m) do centro do corpo: o eixo do mortal. */
 const FLIP_PIVOT = 0.85;
 
@@ -111,7 +113,7 @@ export class NagiAnimator {
   /** Rampas lineares de cada grupo, antes do easing. */
   private readonly groupRamp: Record<AnimGroup, number> = { ground: 1, crouch: 0, air: 0, land: 0, roll: 0, attack: 0, hang: 0, climb: 0 };
   /** Peso de cada golpe dentro do grupo de ataque (a troca entre golpes também tem fade). */
-  private readonly attackRamp = [1, 0, 0];
+  private readonly attackRamp: number[] = ATTACK_CLIPS.map((_, i) => (i === 0 ? 1 : 0));
   /** Ângulo do mortal (rad, 0 a 2π). */
   private flipAngle = 0;
 
@@ -635,8 +637,9 @@ export class NagiAnimator {
 
     // ---- golpes: idem; a troca de um golpe para o outro é um fade curto ----
     let attackSum = 0;
+    const playing = p.attackClip ?? ATTACK_CLIPS[p.attackIndex] ?? ATTACK_CLIPS[0];
     ATTACK_CLIPS.forEach((name, i) => {
-      const current = i === p.attackIndex;
+      const current = name === playing;
       if (p.state === 'attack') {
         if (current) this.actions[name].time = Math.min(p.attackProgress, 0.999);
         this.attackRamp[i] = THREE.MathUtils.clamp(this.attackRamp[i] + (current ? dt : -dt) / 0.07, 0, 1);
