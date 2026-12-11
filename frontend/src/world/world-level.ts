@@ -13,6 +13,7 @@ import { Enemies, loadEnemyModels, type EnemyModels } from '../enemies';
 import { Villagers, loadVillagerModels, type VillagerModels } from '../villagers';
 import { gateSiteOf } from './gates';
 import { Birds, loadBirdModels, type BirdModels } from '../wildlife/birds';
+import { Carps, loadCarpModel } from '../wildlife/carps';
 import { Forest, TREE_SPECIES, addTreeColliders, loadTreeModels, scatterTrees, type TreeModels, type TreeSpot } from './forest';
 import { GRASS_MODEL_URL, Grass, scatterGrass } from './grass';
 import type { Level } from './level';
@@ -187,6 +188,8 @@ export class WorldLevel implements Level {
   private readonly rocks: Rocks;
   readonly birds: Birds;
   readonly animals: Animals;
+  /** As carpas da água que o mapa indicar (`def.carps`); sem isso, nenhuma. */
+  readonly carps: Carps | null = null;
   readonly enemies: Enemies;
   readonly villagers: Villagers;
   /** As lanternas com fogo (as de pedra dos terrenos): acesas, apagadas pelo jato do Mogu, reacesas pela Nagi. */
@@ -211,7 +214,7 @@ export class WorldLevel implements Level {
 
   static async load(def: MapDefinition, physics: Physics, scene: THREE.Scene, assets: Assets): Promise<WorldLevel> {
     const names = [...new Set(def.sites.flatMap((s) => s.pieces.map((p) => p.model)))];
-    const [textures, trees, rocks, grass, birds, animals, enemies, villagers, ...models] = await Promise.all([
+    const [textures, trees, rocks, grass, birds, animals, enemies, villagers, carps, ...models] = await Promise.all([
       loadTerrainTextures(),
       loadTreeModels((url) => assets.loadGLTF(url)),
       loadRockModels((url) => assets.loadGLTF(url)),
@@ -223,6 +226,7 @@ export class WorldLevel implements Level {
       loadAnimalModels((url) => assets.loadGLTF(url)),
       loadEnemyModels((url) => assets.loadGLTF(url)),
       def.villagers?.length ? loadVillagerModels((url) => assets.loadGLTF(url)) : {},
+      def.carps ? loadCarpModel((url) => assets.loadGLTF(url)) : null,
       // Uma construção que ainda não foi gerada não derruba o mundo: só fica faltando
       ...names.map((name) =>
         loadBuilding(assets, name).catch((err) => {
@@ -231,7 +235,7 @@ export class WorldLevel implements Level {
         }),
       ),
     ]);
-    return new WorldLevel(def, physics, scene, textures, trees, models.filter((m): m is BuildingModel => m !== null), rocks, grass, birds, animals, enemies, villagers);
+    return new WorldLevel(def, physics, scene, textures, trees, models.filter((m): m is BuildingModel => m !== null), rocks, grass, birds, animals, enemies, villagers, carps);
   }
 
   constructor(
@@ -247,6 +251,7 @@ export class WorldLevel implements Level {
     animals: AnimalModels = {},
     enemies: EnemyModels = {},
     villagers: VillagerModels = {},
+    carps: GLTF | null = null,
   ) {
     const day = def.mood.day;
     // Tudo o que este construtor põe na física é deste mapa, e sai junto com ele
@@ -348,6 +353,20 @@ export class WorldLevel implements Level {
     });
     this.root.add(this.animals.object);
 
+    const carpWater = def.carps ? def.waters.findIndex((w) => w.name === def.carps!.water) : -1;
+    if (def.carps && carpWater >= 0) {
+      const water = def.waters[carpWater];
+      const mask = ground.waterMasks[carpWater];
+      this.carps = new Carps(carps, {
+        terrain: this.terrain,
+        level: water.level,
+        covers: water.covers ?? ((x, z) => floods(this.terrain, mask, x, z)),
+        count: def.carps.count,
+        salt: def.carps.salt,
+      });
+      this.root.add(this.carps.object);
+    }
+
     this.enemies = new Enemies(enemies, {
       terrain: this.terrain,
       waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z),
@@ -432,6 +451,7 @@ export class WorldLevel implements Level {
     this.rocks.update(this.eye, this.fog.far);
     this.birds.update(frameDt, time, player ?? null, this.eye);
     this.animals.update(frameDt, time, player ?? null, this.eye);
+    this.carps?.update(frameDt, time, player ?? null, this.eye);
     this.enemies.update(frameDt, time, this.eye);
     this.villagers.update(frameDt, time, player ?? null, this.eye);
     this.flames.update(frameDt, time);
@@ -451,6 +471,7 @@ export class WorldLevel implements Level {
   setWildlifeRange(factor: number): void {
     this.animals.range = factor;
     this.birds.range = factor;
+    if (this.carps) this.carps.range = factor;
     this.villagers.range = factor;
   }
 

@@ -122,6 +122,8 @@ export interface MapDefinition {
   birds?: Pick<BirdWorld, 'flocks' | 'salt'>;
   /** Animais: grupos de cada espécie. Sem isto, os de Minasoko. */
   animals?: Pick<AnimalWorld, 'herds' | 'salt'>;
+  /** Carpas: em qual água (pelo `name`) e quantas. Sem isto, o mapa não tem peixe. */
+  carps?: { water: string; count: number; salt?: number };
   /** Quantos inimigos de cada tipo, no máximo (sem isto, os de Minasoko). */
   enemies?: Pick<EnemyWorld, 'counts' | 'salt' | 'avoid'>;
   /** Os aldeões e o que cada um faz (sem isto, o mapa não tem gente). */

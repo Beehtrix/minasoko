@@ -129,9 +129,9 @@ Luz e hora do dia:
 | Aldeão (lavrador) | aprovada em 2026-12-11 | `villager-man.png`, `world-villagers.png` |
 | Aldeã | aprovada em 2026-12-11 | `villager-woman.png`, `world-villagers.png` |
 | Lanterna de papel vermelha (*aka-chōchin*) num poste de rua | script pronto, falta gerar no Mac e aprovar | `paper-lantern.png` |
-| Carpas do lago (selvagem *magoi*, *kohaku* e *yamabuki*) | aguardando aprovação | `carp.png` |
+| Carpas do lago (selvagem *magoi*, *kohaku* e *yamabuki*) | no lago, aguardando aprovação | `carp.png` |
 
-As carpas do lago estão no modelo, aguardando aprovação; depois da aprovação elas entram no lago. Os inimigos por enquanto só fazem ronda e guarda; visão, suspeita e combate entram com as mecânicas de furtividade.
+As carpas já nadam no lago de Minasoko (14, em cardumes no raso, onde a água ainda deixa ver; a cauda ondula em código e elas disparam quando a Nagi chega perto); o modelo aguarda aprovação. Os inimigos por enquanto só fazem ronda e guarda; visão, suspeita e combate entram com as mecânicas de furtividade.
 
 ### Terreno e água (como é feito)
 
