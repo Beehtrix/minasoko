@@ -230,6 +230,50 @@ describe('vida própria', () => {
   });
 });
 
+describe('vida própria no trabalho', () => {
+  it('as pausas variam: alongar as costas, olhar o céu, beber, bocejar; quem carrega ajeita o fardo', () => {
+    const seen = new Set<string>();
+    run(240, () => {
+      for (const v of villagers.villagers) if (v.doing) seen.add(v.doing);
+    });
+    const breaks = ['stretchBack', 'lookSky', 'drink', 'yawn'].filter((g) => seen.has(g));
+    expect(breaks.length).toBeGreaterThanOrEqual(3);
+    expect(seen.has('hitch')).toBe(true);
+  });
+
+  it('o sino toca: quem está livre se curva para ele', () => {
+    const shrine = new THREE.Vector3(0, 0, 0);
+    director.bell(shrine);
+    let bowed = 0;
+    const done = new Set<Villager>();
+    run(2.5, () => {
+      for (const v of villagers.villagers) if (v.doing === 'bowDeep' && !done.has(v)) done.add(v);
+    });
+    bowed = done.size;
+    expect(bowed).toBeGreaterThan(villagers.villagers.length / 2);
+  });
+
+  it('corvos pousados perto do varal: quem cuida dele espanta, e eles levantam voo', () => {
+    const v = of('tend-rack');
+    const crow = before(v, 3);
+    sense.crows = [crow];
+    run(0.1);
+    expect(v.doing).toBe('shoo');
+    run(1);
+    sense.crows = [];
+    expect(cues.some((c) => c.kind === 'shoo' && c.at.distanceTo(crow) < 1e-6)).toBe(true);
+  });
+
+  it('um cervo perto: quem vê olha, e um aponta', () => {
+    const v = of('hoe');
+    sense.deer = [before(v, 8)];
+    let pointed = false;
+    run(1, () => villagers.villagers.some((x) => x.doing === 'point') && (pointed = true));
+    sense.deer = [];
+    expect(pointed).toBe(true);
+  });
+});
+
 describe('presentes dos aldeões', () => {
   const greetFor = (act: VillagerAct, hurt = false): VillageCue[] => {
     const v = of(act);

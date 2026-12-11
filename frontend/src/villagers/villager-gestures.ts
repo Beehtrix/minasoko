@@ -18,8 +18,34 @@ import { lean } from './villager-acts';
  *   gasp     mão na boca, aflito (ela levou um golpe ou caiu)
  *   callDown olha para cima e abana "desce daí" (ela num telhado)
  *   warn     "não, não" com as duas mãos (ela na beira da água funda)
+ *   stretchBack  as mãos na lombar, o corpo para trás (pausa do trabalho)
+ *   lookSky  olha o céu, a mão em pala
+ *   drink    bebe do cantil (a mão à boca, a cabeça para trás)
+ *   yawn     boceja, braços para cima
+ *   shoo     espanta os corvos: os dois braços abanando para a frente
+ *   hitch    ajeita o fardo no ombro (um tranco dos ombros)
  */
-export type VillagerGesture = 'bowDeep' | 'nod' | 'wave' | 'point' | 'startle' | 'cower' | 'chat' | 'wipe' | 'pour' | 'kindle' | 'clap' | 'gasp' | 'callDown' | 'warn';
+export type VillagerGesture =
+  | 'bowDeep'
+  | 'nod'
+  | 'wave'
+  | 'point'
+  | 'startle'
+  | 'cower'
+  | 'chat'
+  | 'wipe'
+  | 'pour'
+  | 'kindle'
+  | 'clap'
+  | 'gasp'
+  | 'callDown'
+  | 'warn'
+  | 'stretchBack'
+  | 'lookSky'
+  | 'drink'
+  | 'yawn'
+  | 'shoo'
+  | 'hitch';
 
 /** Duração (s) de cada gesto. */
 export const VILLAGER_GESTURE_TIME: Record<VillagerGesture, number> = {
@@ -37,10 +63,22 @@ export const VILLAGER_GESTURE_TIME: Record<VillagerGesture, number> = {
   gasp: 2.4,
   callDown: 2.6,
   warn: 2.4,
+  stretchBack: 2.6,
+  lookSky: 3,
+  drink: 2.6,
+  yawn: 2.4,
+  shoo: 2.2,
+  hitch: 1.2,
 };
 
+/** As pausas do trabalho (quem trabalha parado as sorteia no descanso). */
+export const BREAK_GESTURES: readonly VillagerGesture[] = ['wipe', 'stretchBack', 'lookSky', 'drink', 'yawn'];
+
+/** Instante (s) em que o abano espanta os corvos. */
+export const SHOO_AT = 0.7;
+
 /** Gestos em que ele vira o corpo para quem (ou o quê) o gesto se dirige. */
-export const FACING_GESTURES: ReadonlySet<VillagerGesture> = new Set<VillagerGesture>(['bowDeep', 'wave', 'point', 'chat', 'pour', 'kindle', 'clap', 'gasp', 'callDown', 'warn']);
+export const FACING_GESTURES: ReadonlySet<VillagerGesture> = new Set<VillagerGesture>(['bowDeep', 'wave', 'point', 'chat', 'pour', 'kindle', 'clap', 'gasp', 'callDown', 'warn', 'shoo']);
 
 /** Instante (s) em que a água sai do balde, e em que a lanterna pega fogo. */
 export const POUR_AT = 1.3;
@@ -198,6 +236,65 @@ export function poseGesture(g: VillagerGesture, t: number, figure: Figure, out: 
       lean(b.forearm_R, w, -60);
       out.headRoll = 8 * shake * w;
       out.toTarget = w;
+      break;
+    }
+    case 'stretchBack': {
+      // As mãos na lombar, o corpo vai para trás e a cabeça junto
+      const w = envelope(t, total, 0.6, 0.7);
+      lean(b.upperArm_L, w, 30, 0, 20);
+      lean(b.forearm_L, w, -90);
+      lean(b.upperArm_R, w, 30, 0, -20);
+      lean(b.forearm_R, w, -90);
+      lean(b.spine, w, -12);
+      out.headPitch = -14 * w;
+      break;
+    }
+    case 'lookSky': {
+      const w = envelope(t, total, 0.7, 0.7);
+      lean(b.upperArm_R, w, -120, 0, 18);
+      lean(b.forearm_R, w, -100);
+      out.headPitch = -30 * w;
+      out.headRoll = 6 * Math.sin(t * 0.9) * w;
+      break;
+    }
+    case 'drink': {
+      // O cantil à boca, a cabeça para trás
+      const w = envelope(t, total, 0.5, 0.6);
+      const sip = smooth((t - 0.6) / 0.3) * smooth((total - 0.6 - t) / 0.3);
+      lean(b.upperArm_R, w, -60 - 20 * sip, 0, 18);
+      lean(b.forearm_R, w, -120);
+      out.headPitch = -20 * sip * w;
+      break;
+    }
+    case 'yawn': {
+      const w = envelope(t, total, 0.7, 0.7);
+      lean(b.upperArm_L, w, -150, 0, -24);
+      lean(b.forearm_L, w, -30);
+      lean(b.upperArm_R, w, -150, 0, 24);
+      lean(b.forearm_R, w, -30);
+      lean(b.spine, w, -6);
+      out.headPitch = -18 * w;
+      break;
+    }
+    case 'shoo': {
+      // Os dois braços abanando para a frente, um passo na direção dos corvos
+      const w = envelope(t, total, 0.25, 0.5);
+      const flap = Math.sin(t * Math.PI * 2 * 2.4);
+      lean(b.upperArm_L, w, -90 + 30 * flap, 0, -8);
+      lean(b.forearm_L, w, -20);
+      lean(b.upperArm_R, w, -90 - 30 * flap, 0, 8);
+      lean(b.forearm_R, w, -20);
+      lean(b.spine, w, 6);
+      out.toTarget = w;
+      break;
+    }
+    case 'hitch': {
+      // Um tranco dos ombros para ajeitar o fardo
+      const w = envelope(t, total, 0.2, 0.4);
+      const jolt = Math.sin(Math.PI * smooth((t - 0.25) / 0.4));
+      lean(b.spine, w, -4 - 6 * jolt);
+      out.headPitch = 6 * jolt * w;
+      out.bow = 0.08 * jolt * w;
       break;
     }
     case 'kindle': {
