@@ -60,6 +60,11 @@ const LOOK_YAW = 62 * (Math.PI / 180);
 const LOOK_DOWN = 0.5;
 const EYES = 1.62;
 
+/** Fôlego: segundos de corrida até ele acabar, segundos parada até voltar, e o quanto cada pulo gasta. */
+const BREATH_FILL = 14;
+const BREATH_REST = 12;
+const BREATH_JUMP = 0.03;
+
 /** Queda (m/s) a partir da qual a aterrissagem aparece, e a que dá a aterrissagem inteira. */
 const LAND_MIN = 6;
 const LAND_FULL = 14;
@@ -85,6 +90,8 @@ export class NagiAnimator {
   group: AnimGroup = 'ground';
   /** Pesos finais dos grupos (com easing, somando 1). */
   readonly groupWeight: Record<AnimGroup, number> = { ground: 1, crouch: 0, air: 0, land: 0, roll: 0, attack: 0, hang: 0, climb: 0 };
+  /** Fôlego gasto (0 a 1): sobe correndo e pulando, volta parada. Ofegante a partir de ~1/3. */
+  breath = 0;
   /** Metros percorridos por ciclo (dois passos) em cada passada, medidos nos clipes. */
   readonly stride: Record<GaitClip, number>;
   /** Rampas lineares de cada grupo, antes do easing. */
@@ -391,6 +398,7 @@ export class NagiAnimator {
     // ---- escolha do grupo ----
     const airborne = !p.grounded && (p.airborneTime > 0.12 || p.velocity.y > 1);
     if (p.jumpCount !== this.lastJumpCount) {
+      this.breath = Math.min(1, this.breath + BREATH_JUMP);
       this.lastJumpCount = p.jumpCount;
       this.launchTimer = 1;
       this.actions.jumpStart.reset();
@@ -416,6 +424,13 @@ export class NagiAnimator {
       target = this.landTimer > 0 ? 'land' : p.crouching ? 'crouch' : 'ground';
     }
     this.group = target;
+
+    // Fôlego: correr gasta, parar devolve (trotar devolve devagar). Ofegante, o peito sobe e desce
+    // depressa por cima do que ela fizer, menos correndo (aí a passada já respira por ela)
+    const sprinting = p.grounded && rawSpeed > cfg.jogSpeed + 0.5 && p.state === 'move';
+    const rest = speed < 1 ? BREATH_REST : BREATH_REST * 2.5;
+    this.breath = THREE.MathUtils.clamp(this.breath + (sprinting ? dt / BREATH_FILL : -dt / rest), 0, 1);
+    this.hold('pant', smoothstep(0.35, 0.9, this.breath) * (1 - smoothstep(2.5, 5, speed)));
 
     // ---- pesos dos grupos: cada um entra e sai no seu tempo, com easing; a soma é sempre 1 ----
     let sum = 0;

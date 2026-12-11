@@ -50,8 +50,28 @@ export type SeatedGesture = (typeof SEATED_GESTURES)[number];
  * Gestos da Nagi em pé. Começam e terminam na pose parada. Para o Mogu: a reverência e o chamado;
  * de ação: acender lanterna, pegar do chão, comer, dar ao Mogu, receber um presente, largar.
  */
-export const STAND_GESTURES = ['bow', 'call', 'kindle', 'pickup', 'eat', 'offer', 'receive', 'drop', 'shakeOff'] as const;
+export const STAND_GESTURES = [
+  'bow',
+  'call',
+  'kindle',
+  'pickup',
+  'eat',
+  'offer',
+  'receive',
+  'drop',
+  'shakeOff',
+  'fixScarf',
+  'lookSky',
+  'stretch',
+  'checkBlade',
+  'tapSandal',
+  'handsOnKnees',
+] as const;
 export type StandGesture = (typeof STAND_GESTURES)[number];
+
+/** Os gestos de quem espera parada (player/nagi-idle.ts escolhe quando e qual). */
+export const IDLE_GESTURES = ['fixScarf', 'lookSky', 'stretch', 'checkBlade', 'tapSandal'] as const satisfies readonly StandGesture[];
+export type IdleGesture = (typeof IDLE_GESTURES)[number];
 
 /**
  * A deixa de cada gesto em pé, em segundos do clipe: `at` é o instante em que o efeito acontece (a
@@ -67,6 +87,12 @@ export const STAND_CUES: Record<StandGesture, { at?: number; hold?: [number, num
   receive: { at: 0.62, hold: [0.62, 1.38] },
   drop: { at: 0.5, hold: [0.14, 0.5] },
   shakeOff: {},
+  fixScarf: {},
+  lookSky: {},
+  stretch: {},
+  checkBlade: {},
+  tapSandal: {},
+  handsOnKnees: {},
 };
 
 /**
@@ -75,10 +101,10 @@ export const STAND_CUES: Record<StandGesture, { at?: number; hold?: [number, num
  * recuo do golpe. Mantidas (`hold`, com peso que sobe e desce): `wary`, a cautela diante da água
  * funda; `teeter`, o equilíbrio na beira de uma queda.
  */
-export const NAGI_OVERLAYS = ['reach', 'hurt', 'wary', 'teeter'] as const;
+export const NAGI_OVERLAYS = ['reach', 'hurt', 'wary', 'teeter', 'pant'] as const;
 export type NagiOverlay = (typeof NAGI_OVERLAYS)[number];
-/** As camadas mantidas: em ciclo, com o peso dado pelo jogo. As outras tocam uma vez. */
-export const HELD_OVERLAYS: ReadonlySet<NagiOverlay> = new Set<NagiOverlay>(['wary', 'teeter']);
+/** As camadas mantidas: em ciclo, com o peso dado pelo jogo. As outras tocam uma vez. `pant`: ofegante. */
+export const HELD_OVERLAYS: ReadonlySet<NagiOverlay> = new Set<NagiOverlay>(['wary', 'teeter', 'pant']);
 
 /**
  * O que acontece dentro de cada gesto, em segundos do clipe: quando a lâmina e a pedra de amolar
@@ -131,9 +157,10 @@ interface ClipOptions {
   ground?: boolean;
   /**
    * Gesto parada: os pés ficam onde estão na pose parada (`idleA`). Os quadris descem e recuam
-   * sozinhos conforme as pernas dobram; o `hipsY` e o `hipsZ` das poses são ignorados.
+   * sozinhos conforme as pernas dobram; o `hipsY` e o `hipsZ` das poses são ignorados. 'L' ou 'R':
+   * só aquele pé fica plantado (o outro pode subir, como ao bater a sandália).
    */
-  plant?: boolean;
+  plant?: boolean | 'L' | 'R';
   /**
    * Só estes ossos ganham trilha (e os quadris não andam). Para as camadas aditivas: nelas, osso
    * sem trilha é osso sem soma. Fora delas, todo clipe tem trilha para todos os ossos.
@@ -213,14 +240,24 @@ function smooth(values: number[], loop: boolean, passes: number): number[] {
   return values;
 }
 
-let plantRef: { low: number; z: number } | null = null;
-/** Onde ficam as solas na pose parada (`idleA`, como o clipe de parada a mostra): a base dos gestos `plant`. */
-function plantReference(): { low: number; z: number } {
-  if (!plantRef) {
+/** Quais pontos das solas (calcanhar e ponta, esquerdo e direito) ficam plantados em cada modo. */
+const PLANTED: Record<'both' | 'L' | 'R', number[]> = { both: [0, 1, 2, 3], L: [0, 1], R: [2, 3] };
+const plantRefs = new Map<string, { low: number; z: number }>();
+/** Onde ficam as solas plantadas na pose parada (`idleA`, como o clipe de parada a mostra). */
+function plantReference(which: 'both' | 'L' | 'R'): { low: number; z: number } {
+  let ref = plantRefs.get(which);
+  if (!ref) {
     const soles = solesAt((bone) => idleA[bone] ?? [0, 0, 0], idleA.hipsX ?? 0, 0);
-    plantRef = { low: Math.min(...soles.map((p) => p.y)) + (idleA.hipsY ?? 0), z: soles.reduce((sum, p) => sum + p.z, 0) / soles.length };
+    ref = plantFrom(soles, which);
+    ref.low += idleA.hipsY ?? 0;
+    plantRefs.set(which, ref);
   }
-  return plantRef;
+  return ref;
+}
+/** A sola mais baixa e o meio (em z) dos pontos plantados. */
+function plantFrom(soles: THREE.Vector3[], which: 'both' | 'L' | 'R'): { low: number; z: number } {
+  const pts = PLANTED[which].map((i) => soles[i]);
+  return { low: Math.min(...pts.map((p) => p.y)), z: pts.reduce((sum, p) => sum + p.z, 0) / pts.length };
 }
 
 const strides = new WeakMap<THREE.AnimationClip, number>();
@@ -308,10 +345,11 @@ function makeClip(name: string, keys: [number, Pose][], opts: ClipOptions = {}):
   if (opts.plant) {
     // Os pés ficam onde estão na pose parada: o ponto mais baixo das solas na mesma altura e o
     // meio delas no mesmo lugar (as pernas dobram, os quadris descem e vão para trás)
-    const rest = plantReference();
-    const soles = times.map((t) => solesAt((bone) => rotAt(bone, t), hipsX(t), 0));
-    heights = smooth(soles.map((pts) => rest.low - Math.min(...pts.map((p) => p.y))), false, 2);
-    forward = smooth(soles.map((pts) => rest.z - pts.reduce((sum, p) => sum + p.z, 0) / pts.length), false, 2);
+    const which = opts.plant === true ? 'both' : opts.plant;
+    const rest = plantReference(which);
+    const at = times.map((t) => plantFrom(solesAt((bone) => rotAt(bone, t), hipsX(t), 0), which));
+    heights = smooth(at.map((p) => rest.low - p.low), false, 2);
+    forward = smooth(at.map((p) => rest.z - p.z), false, 2);
   }
   if (opts.bones) return new THREE.AnimationClip(name, duration, tracks);
   const hips: number[] = [];
@@ -1494,6 +1532,78 @@ const riseHalf: Pose = {
   forearm_R: [-28, 0, 0],
 };
 
+// ---- esperando parada ----
+// Ajeitar o lenço: as duas mãos na gola, puxa uma ponta, depois a outra
+const scarfHold = with_(idleA, {
+  head: [6, 0, 0],
+  upperArm_R: [-28, 0, 24],
+  forearm_R: [-128, 0, 0],
+  upperArm_L: [-28, 0, -24],
+  forearm_L: [-128, 0, 0],
+});
+const scarfTugR = with_(scarfHold, { head: [8, -8, -6], upperArm_R: [-22, 0, 4], forearm_R: [-104, 0, 0], hand_R: [16, 0, 0] });
+const scarfTugL = with_(scarfHold, { head: [8, 8, 6], upperArm_L: [-22, 0, -4], forearm_L: [-104, 0, 0], hand_L: [16, 0, 0] });
+// Olhar o céu, com a mão direita fazendo sombra nos olhos
+const skyLook = with_(idleA, {
+  spine: [-3, 0, 0],
+  chest: [-6, 0, 0],
+  neck: [-14, 0, 0],
+  head: [-26, 0, 0],
+  upperArm_R: [-74, 0, 30],
+  forearm_R: [-118, 0, 0],
+  hand_R: [-10, 0, 0],
+});
+const skyLookB = with_(skyLook, { neck: [-14, 10, 0], head: [-24, 14, 0] });
+// Alongar: braços para o alto, o corpo inclina para um lado e para o outro
+const stretchUp = with_(idleA, {
+  spine: [-6, 0, 0],
+  chest: [-8, 0, 0],
+  head: [-10, 0, 0],
+  upperArm_L: [-168, 0, 6],
+  upperArm_R: [-168, 0, -6],
+  forearm_L: [-16, 0, 0],
+  forearm_R: [-16, 0, 0],
+});
+const stretchL = with_(stretchUp, { spine: [-4, 0, 10], chest: [-6, 0, 6], head: [-8, 0, 4] });
+const stretchR = with_(stretchUp, { spine: [-4, 0, -10], chest: [-6, 0, -6], head: [-8, 0, -4] });
+// Conferir a katana: a mão direita vai ao cabo, sobre o ombro direito, e assenta a arma; a cabeça vira
+const bladeGrip = with_(idleA, {
+  head: [4, -26, 0],
+  neck: [0, -8, 0],
+  upperArm_R: [-128, 0, -22],
+  forearm_R: [-118, 0, 0],
+  hand_R: [10, 0, 0],
+  upperArm_L: [-30, 0, -14],
+  forearm_L: [-90, 0, -16],
+});
+const bladePress = with_(bladeGrip, { upperArm_R: [-118, 0, -20], forearm_R: [-126, 0, 0], chest: [2, -4, 0] });
+// Bater a sandália: o pé direito sobe e bate a ponta no chão, olhando para ele
+const sandalUp = with_(idleA, {
+  head: [18, -8, 0],
+  spine: [4, 0, 0],
+  thigh_R: [-16, 0, -6],
+  shin_R: [44, 0, 0],
+  foot_R: [16, 0, 0],
+});
+const sandalTap = with_(sandalUp, { thigh_R: [-6, 0, -6], shin_R: [24, 0, 0], foot_R: [34, 0, 0] });
+// Mãos nos joelhos, recuperando o fôlego
+const kneesA = with_(idleA, {
+  spine: [38, 0, 0],
+  chest: [10, 0, 0],
+  head: [-12, 0, 0],
+  thigh_L: [-30, 0, 8],
+  thigh_R: [-30, 0, -8],
+  shin_L: [42, 0, 0],
+  shin_R: [42, 0, 0],
+  foot_L: [-12, 0, 0],
+  foot_R: [-12, 0, 0],
+  upperArm_L: [-44, 0, 6],
+  upperArm_R: [-44, 0, -6],
+  forearm_L: [-12, 0, 0],
+  forearm_R: [-12, 0, 0],
+});
+const kneesB = with_(kneesA, { spine: [43, 0, 0], chest: [14, 0, 0], head: [-8, 0, 0] });
+
 // ---- camadas aditivas (a diferença para idleA é o que se soma) ----
 /** Os ossos de uma camada aditiva: tronco, cabeça e braços (as pernas são da passada). */
 const UPPER_BODY: readonly NagiBone[] = ['spine', 'chest', 'neck', 'head', 'upperArm_L', 'forearm_L', 'hand_L', 'upperArm_R', 'forearm_R', 'hand_R'];
@@ -1533,6 +1643,9 @@ const teeterA = with_(idleA, {
   forearm_R: [-20, 0, 0],
 });
 const teeterB = with_(teeterA, { spine: [-8, 0, 0], chest: [-4, 0, 0], head: [6, 0, 0], upperArm_L: [-40, 0, 40], upperArm_R: [-6, 0, -66] });
+// Ofegante: o peito sobe e desce depressa, a cabeça um pouco baixa
+const pantIn = with_(idleA, { spine: [1, 0, 0], chest: [-6, 0, 0], head: [2, 0, 0], upperArm_L: [2, 0, 11], upperArm_R: [2, 0, -11] });
+const pantOut = with_(idleA, { spine: [6, 0, 0], chest: [5, 0, 0], head: [9, 0, 0] });
 const reachDown = with_(idleA, {
   spine: [34, 0, 0],
   chest: [12, 0, 0],
@@ -1607,6 +1720,79 @@ export function createNagiClips(): Record<NagiClipName, THREE.AnimationClip> {
     hang: cycle('hang', 4.8, [hangA, hangB, hangA, hangC]),
     shimmy: cycle('shimmy', 0.8, [shimmyReach, hangA, mirror(shimmyReach), hangA]),
     sit: cycle('sit', 5.2, [sitA, sitB]),
+    fixScarf: makeClip(
+      'fixScarf',
+      [
+        [0, idleA],
+        [0.5, scarfHold],
+        [0.85, scarfTugR],
+        [1.15, scarfHold],
+        [1.5, scarfTugL],
+        [1.8, scarfHold],
+        [2.3, idleA],
+      ],
+      { plant: true },
+    ),
+    lookSky: makeClip(
+      'lookSky',
+      [
+        [0, idleA],
+        [0.8, skyLook],
+        [1.8, skyLookB],
+        [2.6, skyLook],
+        [3.3, idleA],
+      ],
+      { plant: true },
+    ),
+    stretch: makeClip(
+      'stretch',
+      [
+        [0, idleA],
+        [0.8, stretchUp],
+        [1.3, stretchL],
+        [1.8, stretchR],
+        [2.2, stretchUp],
+        [3.0, idleA],
+      ],
+      { plant: true },
+    ),
+    checkBlade: makeClip(
+      'checkBlade',
+      [
+        [0, idleA],
+        [0.6, bladeGrip],
+        [0.9, bladePress],
+        [1.3, bladeGrip],
+        [2.0, idleA],
+      ],
+      { plant: true },
+    ),
+    tapSandal: makeClip(
+      'tapSandal',
+      [
+        [0, idleA],
+        [0.35, sandalUp],
+        [0.55, sandalTap],
+        [0.75, sandalUp],
+        [0.95, sandalTap],
+        [1.15, sandalUp],
+        [1.6, idleA],
+      ],
+      { plant: 'L' },
+    ),
+    handsOnKnees: makeClip(
+      'handsOnKnees',
+      [
+        [0, idleA],
+        [0.5, kneesA],
+        [0.95, kneesB],
+        [1.4, kneesA],
+        [1.85, kneesB],
+        [2.3, kneesA],
+        [2.9, idleA],
+      ],
+      { plant: true },
+    ),
     collapse: makeClip(
       'collapse',
       [
@@ -1845,6 +2031,7 @@ export function createNagiOverlays(): Record<NagiOverlay, THREE.AnimationClip> {
     ),
     wary: held('wary', 3, [waryA, waryB]),
     teeter: held('teeter', 1.2, [teeterA, teeterB]),
+    pant: held('pant', 0.7, [pantIn, pantOut]),
     reach: additive(
       makeClip(
         'reach',

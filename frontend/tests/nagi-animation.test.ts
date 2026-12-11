@@ -224,7 +224,8 @@ describe('animação da Nagi', () => {
       sim.onStep = () => {
         trackPops();
         elapsed += 1 / 60;
-        [local('foot_L'), local('foot_R')].forEach((f, i) => (slide = Math.max(slide, f.distanceTo(feet0[i]))));
+        // Bater a sandália levanta o pé direito: só o esquerdo fica plantado
+        [local('foot_L'), local('foot_R')].forEach((f, i) => (slide = name === 'tapSandal' && i === 1 ? slide : Math.max(slide, f.distanceTo(feet0[i]))));
         if (animator.takeCues().includes(name)) cueAt = elapsed;
       };
       const duration = animator.playGesture(name);
@@ -333,6 +334,30 @@ describe('animação da Nagi', () => {
     sim.onStep = null;
     expect(worst.deg, `pior giro: ${worst.bone} em "${worst.group}"`).toBeLessThan(MAX_DEG_PER_FRAME);
     expect(worst.hips).toBeLessThan(MAX_HIPS_M_PER_FRAME);
+  });
+
+  it('fôlego: correr gasta, parar devolve, e ofegante o peito sobe e desce sem estalar', () => {
+    const animator = sim.animator!;
+    sim.placeAt(-20, -25); // pista livre até o fim do chão
+    sim.step(1);
+    animator.breath = 0.4;
+    resetTracking();
+    Object.assign(worst, { deg: 0, hips: 0 });
+    sim.onStep = trackPops;
+    sim.move(1, 0);
+    sim.input.sprint = true;
+    sim.step(3);
+    expect(animator.breath).toBeGreaterThan(0.35);
+    expect(animator.holding('pant')).toBe(0); // correndo, a passada respira por ela
+    sim.input.sprint = false;
+    sim.move(0, 0);
+    sim.step(1.5);
+    expect(animator.holding('pant')).toBeGreaterThan(0);
+    const before = animator.breath;
+    sim.step(3);
+    expect(animator.breath).toBeLessThan(before);
+    sim.onStep = null;
+    expect(worst.deg, `pior giro: ${worst.bone} em "${worst.group}"`).toBeLessThan(MAX_DEG_PER_FRAME);
   });
 
   it('pendurada: as mãos ficam na quina do muro', () => {
