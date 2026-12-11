@@ -323,6 +323,20 @@ describe('janela do mapa', () => {
     expect(view.zoomBy(1)).toBe(false); // já no último nível
   });
 
+  it('abrindo no mapa inteiro, o zoom pelo teclado vai até a Nagi', () => {
+    const view = new MapView([1, 2, 4]);
+    view.focus(0.3, 0.6);
+    expect(view.center).toEqual({ u: 0.5, v: 0.5 });
+    view.zoomBy(1);
+    expect(view.center.u).toBeCloseTo(0.3, 9);
+    expect(view.center.v).toBeCloseTo(0.6, 9);
+    // perto da borda, vai até onde a borda deixa
+    view.focus(0.05, 0.5);
+    expect(view.center.u).toBeCloseTo(0.25, 9);
+    view.zoomBy(1);
+    expect(view.center.u).toBeCloseTo(0.125, 9);
+  });
+
   it('moldura e mapa vão e voltam', () => {
     const win = { left: 0.2, top: 0.35, size: 0.4 };
     const p = toView(win, 0.3, 0.5);

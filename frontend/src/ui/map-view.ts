@@ -19,6 +19,10 @@ const PAN_STEP = 0.25;
 
 export class MapView {
   private levelIndex = 0;
+  /**
+   * O ponto pedido para o centro (a Nagi, ao abrir). Pode estar além do que a borda deixa: no
+   * mapa inteiro tudo fica no meio, mas ao ampliar pelo teclado a janela vai até ele.
+   */
   private cu = 0.5;
   private cv = 0.5;
 
@@ -32,29 +36,37 @@ export class MapView {
     return this.levels[this.levelIndex];
   }
 
+  /** O centro de fato, já preso pela borda. */
   get center(): { u: number; v: number } {
-    return { u: this.cu, v: this.cv };
+    const half = 0.5 / this.zoom;
+    const clamp = (t: number): number => Math.min(1 - half, Math.max(half, t));
+    return { u: clamp(this.cu), v: clamp(this.cv) };
   }
 
   get window(): MapWindow {
     const size = 1 / this.zoom;
-    return { left: this.cu - size / 2, top: this.cv - size / 2, size };
+    const { u, v } = this.center;
+    return { left: u - size / 2, top: v - size / 2, size };
   }
 
   /** Centra num ponto do mapa (o mais perto dele que a borda deixar). */
   focus(u: number, v: number): void {
-    this.cu = u;
-    this.cv = v;
-    this.clamp();
+    this.cu = Math.min(1, Math.max(0, u));
+    this.cv = Math.min(1, Math.max(0, v));
   }
 
   /**
    * Um nível para dentro (+1) ou para fora (-1). `anchor`: o ponto da moldura que fica parado
-   * (o cursor do mouse); sem ele, o centro. Devolve false se já estava no fim.
+   * (o cursor do mouse); sem ele, o zoom vai em direção ao centro pedido. Devolve false se já
+   * estava no fim.
    */
-  zoomBy(delta: number, anchor: { x: number; y: number } = { x: 0.5, y: 0.5 }): boolean {
+  zoomBy(delta: number, anchor?: { x: number; y: number }): boolean {
     const next = Math.min(this.levels.length - 1, Math.max(0, this.levelIndex + Math.sign(delta)));
     if (next === this.levelIndex) return false;
+    if (!anchor) {
+      this.levelIndex = next;
+      return true;
+    }
     const p = toMap(this.window, anchor.x, anchor.y);
     this.levelIndex = next;
     // O ponto sob a âncora continua sob ela
@@ -69,10 +81,15 @@ export class MapView {
   pan(dx: number, dy: number): boolean {
     const { u, v } = this.center;
     const size = 1 / this.zoom;
-    this.cu += dx * size;
-    this.cv += dy * size;
-    this.clamp();
-    return Math.abs(this.cu - u) > 1e-9 || Math.abs(this.cv - v) > 1e-9;
+    const half = size / 2;
+    const nu = Math.min(1 - half, Math.max(half, u + dx * size));
+    const nv = Math.min(1 - half, Math.max(half, v + dy * size));
+    // Preso na borda (ou no mapa inteiro): não mexe, nem esquece o centro pedido
+    if (Math.abs(nu - u) < 1e-9 && Math.abs(nv - v) < 1e-9) return false;
+    // Mexeu: o centro pedido passa a ser o que se vê
+    this.cu = nu;
+    this.cv = nv;
+    return true;
   }
 
   /** Um passo de seta: -1, 0 ou 1 em cada eixo. */
@@ -80,11 +97,11 @@ export class MapView {
     return this.pan(sx * PAN_STEP, sy * PAN_STEP);
   }
 
-  /** A janela nunca sai do mapa. */
+  /** Prende o centro pedido no que a borda deixa. */
   private clamp(): void {
-    const half = 0.5 / this.zoom;
-    this.cu = Math.min(1 - half, Math.max(half, this.cu));
-    this.cv = Math.min(1 - half, Math.max(half, this.cv));
+    const { u, v } = this.center;
+    this.cu = u;
+    this.cv = v;
   }
 }
 

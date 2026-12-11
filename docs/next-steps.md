@@ -69,8 +69,11 @@ Ficaram de fora os sons dos bichos e da mata (pássaros, cigarras, bambuzal) e o
 O **mapa ganhou zoom**: três níveis (região, bairro, perto), abrindo centrado na Nagi. Q/E, LB/RB ou
 a roda do mouse trocam o nível; setas, analógico ou arrastar movem. As trilhas de Minasoko viraram
 linha tracejada, nítida em qualquer zoom, e o papel ampliado é pintado mais fino, aos pedaços, no
-tempo livre. Ainda faltam, nesta ordem: as construções e os nomes dos lugares, os portões para as
-outras regiões, o marcador do jogador e o objetivo da história.
+tempo livre. Depois entraram as **construções e os lugares**: a planta de cada peça (medida do
+próprio modelo) como carimbo de tinta, o chão batido dos terrenos, os nomes dos bairros e marcos
+(`places` de cada mapa) sempre, os das construções com zoom, e os portões para as outras regiões
+(torii vermelho, seta e o nome do destino; fora da janela, presos na borda). Ainda faltam o
+marcador do jogador e o objetivo da história.
 
 ## 4. Próximos passos
 

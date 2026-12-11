@@ -133,7 +133,7 @@ export const text = {
     kanji: '地図',
     none: 'Não há mapa desta região.',
     north: '北',
-    legend: { you: 'Nagi', water: 'Água', grove: 'Bosque', trail: 'Trilha', slope: 'Encosta' },
+    legend: { you: 'Nagi', building: 'Construção', gate: 'Portão para outra região', water: 'Água', grove: 'Bosque', trail: 'Trilha', slope: 'Encosta' },
   },
 
   hints: {

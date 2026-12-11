@@ -26,6 +26,7 @@ import { fromSite, type Site, type SitePiece } from './village-layout';
 import { LanternFlames, siteLanterns, type Lantern } from './lanterns';
 import { bellsOf, cascadesOf, shoreline, type SoundMap } from './soundscape';
 import { loadBuilding, placeBuilding, type BuildingModel } from './buildings';
+import type { Footprint } from './map-marks';
 import { DistantBackdrop } from '../render/distant-backdrop';
 
 /** Chão de um mapa: grade, colisão e onde cada água chega. Não desenha nada. */
@@ -190,6 +191,8 @@ export class WorldLevel implements Level {
   readonly villagers: Villagers;
   /** As lanternas com fogo (as de pedra dos terrenos): acesas, apagadas pelo jato do Mogu, reacesas pela Nagi. */
   readonly lanterns: Lantern[];
+  /** A planta de cada peça colocada, para o mapa do menu. */
+  readonly footprints: Footprint[] = [];
   private readonly flames: LanternFlames;
   /** Onde ficam as fontes dos sons do lugar (core/ambience.ts). */
   readonly sounds: SoundMap;
@@ -300,7 +303,12 @@ export class WorldLevel implements Level {
         const piece = buildings.find((b) => b.name === p.model)?.pieces.get(p.piece);
         if (!piece) continue;
         const at = fromSite(site, p.dx ?? 0, p.dz ?? 0);
-        this.root.add(placeBuilding(piece, physics, new THREE.Vector3(at.x, pieceHeight(this.terrain, site, p) ?? y, at.z), site.yaw + (p.dyaw ?? 0)));
+        const yaw = site.yaw + (p.dyaw ?? 0);
+        this.root.add(placeBuilding(piece, physics, new THREE.Vector3(at.x, pieceHeight(this.terrain, site, p) ?? y, at.z), yaw));
+        // A caixa foi medida com a peça onde ela estava no .glb; colocada, ela fica na origem
+        const o = piece.visual.position;
+        const { min, max } = piece.box;
+        this.footprints.push({ site: site.name, model: p.model, piece: p.piece, x: at.x, z: at.z, yaw, minX: min.x - o.x, maxX: max.x - o.x, minZ: min.z - o.z, maxZ: max.z - o.z });
       }
     }
     this.colliders = physics.collidersSince(mark);

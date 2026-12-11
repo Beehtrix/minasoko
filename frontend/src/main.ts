@@ -47,6 +47,7 @@ import { MenuSounds } from './ui/menu-sounds';
 import { applyTheme } from './ui/theme';
 import { text } from './ui/strings';
 import { buildMapData, type MapData } from './world/map-data';
+import { buildMapMarks, type MapMarks } from './world/map-marks';
 import { GateWatch, gateArrival, gateSiteOf } from './world/gates';
 import { HOME_MAP, MAPS, getMap, type Gate } from './world/maps';
 import { Veil, wait } from './ui/veil';
@@ -486,6 +487,7 @@ async function main(): Promise<void> {
   let saveClock = 0;
   // O mapa é amostrado do terreno na primeira vez que o jogador abre; só o mundo aberto tem
   let mapData: MapData | null = null;
+  let mapMarks: MapMarks | null = null;
   const menuSounds = new MenuSounds(audio.context, audio.channelInput('sfx'));
   const menu = new GameMenu(
     uiRoot,
@@ -530,6 +532,10 @@ async function main(): Promise<void> {
           );
         }
         return mapData;
+      },
+      marks: () => {
+        if (!mapMarks && level instanceof WorldLevel) mapMarks = buildMapMarks(level.def, level.footprints, (id) => MAPS[id]);
+        return mapMarks;
       },
       player: () => ({ x: player.object.position.x, z: player.object.position.z, facing: player.visualFacing }),
     },
@@ -722,6 +728,7 @@ async function main(): Promise<void> {
       bond.reset();
       subtitle.clear();
       mapData = null;
+      mapMarks = null;
 
       const wanted = def.score ?? GAME_SCORE;
       if (wanted !== score) {

@@ -109,6 +109,11 @@ export const IWANE: MapDefinition = {
   heightAt: ground.heightAt,
   siteHeight: ground.siteHeight,
   sites: SITES,
+  places: [
+    { name: 'Vila', ...bank(14, 40) },
+    { name: 'Leito seco', ...bank(-80, 0) },
+    { name: 'Poça do leito', x: POOL.x, z: POOL.z + 10 },
+  ],
   spawnNear: bank(22, 14),
   clearings: [],
   // O leito do rio é a referência: areia nele, árvores só acima
