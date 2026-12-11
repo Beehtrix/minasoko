@@ -9,6 +9,7 @@ import { GameState } from './core/game-state';
 import { GameSounds } from './core/game-sounds';
 import { GAME_SCORE, GenerativeMusic, MENU_SCORE, STORY_SCORE } from './core/generative-music';
 import { SettingsStore, browserStorage, createDefaults, type Settings } from './core/settings';
+import { SaveStore } from './core/save-game';
 import { QualityGovernor, deviceResolution, guessLevel, readDeviceHints, resolveGraphics } from './core/quality';
 import { PlayerController } from './player/player-controller';
 import { CameraRig } from './player/camera-rig';
@@ -39,6 +40,9 @@ import { INTRO } from './story/intro-script';
 import { ScrollCutscene } from './story/scroll-cutscene';
 import { groveAt, trailAt } from './world/ground-cover';
 import { PHYSICS_STEP, cameraConfig, playerConfig } from './data/config';
+
+/** Segundos entre um salvamento automático e outro, durante o jogo. */
+const AUTOSAVE_EVERY = 15;
 
 const STATE_LABEL: Record<string, string | undefined> = { hang: 'pendurada', climb: 'subindo', roll: 'rolando', attack: 'atacando' };
 
@@ -255,6 +259,17 @@ async function main(): Promise<void> {
 
   // Estado do jogo: título → jogando ⇄ pausado. Só "jogando" lê o input do jogo.
   const game = new GameState(params.has('notitle') ? 'playing' : 'title');
+  // Jogo salvo: só o do mundo aberto, e não nos atalhos de desenvolvimento (?notitle, ?map=)
+  const saves = new SaveStore(browserStorage(), (id) => id in MAPS);
+  const canSave = (): boolean => !!mapOf() && !params.has('notitle') && !params.has('map');
+  /** Salva onde a Nagi está: o último lugar seco em que pisou, no mapa atual. */
+  const saveNow = (): void => {
+    const world = mapOf();
+    if (!world || !canSave() || swapping) return;
+    const safe = waterGuard.safe;
+    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, savedAt: Date.now() });
+  };
+  let saveClock = 0;
   // O mapa é amostrado do terreno na primeira vez que o jogador abre; só o mundo aberto tem
   let mapData: MapData | null = null;
   const menuSounds = new MenuSounds(audio.context, audio.channelInput('sfx'));
@@ -264,6 +279,7 @@ async function main(): Promise<void> {
       // Do acampamento: primeiro a abertura em pergaminho; depois a Nagi se levanta, a câmera
       // chega e só então o jogo começa
       play: () => {
+        saves.clear();
         if (!title?.showing) return void game.set('playing');
         if (!game.set('story')) return;
         void intro.play().then(() => {
@@ -271,6 +287,8 @@ async function main(): Promise<void> {
           else game.set('playing');
         });
       },
+      hasSave: () => canSave() && saves.exists,
+      continueGame: () => void continueGame(),
       resume: () => game.set('playing'),
       toTitle: () => void toTitle(),
     },
@@ -341,6 +359,8 @@ async function main(): Promise<void> {
     }
   };
   game.onChange((mode, previous) => {
+    // Pausar salva (inclusive quando a aba sai da frente ou a janela perde o foco)
+    if (mode === 'paused' && previous === 'playing') saveNow();
     // Voltar ao título recomeça a fase: a Nagi volta ao ponto de partida
     if (mode === 'title' && previous === 'paused') {
       // No mundo aberto quem a leva de volta (ao acampamento) é a tela de início
@@ -501,6 +521,7 @@ async function main(): Promise<void> {
       // O nome fica na tela tempo de ser lido, mesmo que o mapa carregue num instante
       await Promise.all([loadMap(to.map, to.gate), wait(reducedMotion ? 600 : 1500)]);
       bond.arrive(target.element);
+      saveNow();
     } catch (err) {
       console.error(`A viagem para ${target.name} falhou`, err);
     } finally {
@@ -519,6 +540,34 @@ async function main(): Promise<void> {
       void veil.reveal();
     } else {
       game.set('title');
+    }
+  };
+  // Continuar o jogo salvo: a tela escurece, o mapa do save entra (se for outro) e a Nagi aparece
+  // onde estava, com o Mogu ao lado e o prato como estava. Sem a abertura nem o acampamento.
+  const continueGame = async (): Promise<void> => {
+    const save = saves.load();
+    if (!save || game.mode !== 'title' || swapping) return;
+    await veil.cover();
+    try {
+      if (mapOf()?.def.id !== save.map) await loadMap(save.map);
+      title?.exit();
+      const world = mapOf()!;
+      const floor = world.terrain.heightAt(save.x, save.z) + 0.05;
+      const at = new THREE.Vector3(save.x, Math.max(save.y, floor), save.z);
+      player.teleport(at);
+      player.face(save.facing);
+      cam.yaw = save.facing + Math.PI;
+      cam.pitch = 0.22;
+      waterGuard.setLevel({ spawn: at, waterDepthAt: (x, y, z) => world.waterDepthAt(x, y, z) });
+      game.set('playing');
+      // Depois da troca de estado: saindo do título o Mogu iria para o lago
+      moguBeside();
+      if (mogu) mogu.dish = save.dish;
+      saveClock = 0;
+    } catch (err) {
+      console.error('O jogo salvo não carregou', err);
+    } finally {
+      void veil.reveal();
     }
   };
   if (mapOf()) {
@@ -578,6 +627,11 @@ async function main(): Promise<void> {
       player.postPhysics();
       if (moguOn) mogu!.postPhysics();
       const rescued = waterGuard.fixedUpdate();
+      // Salva sozinho de tempos em tempos, enquanto se joga
+      if (game.playing && (saveClock += dt) >= AUTOSAVE_EVERY) {
+        saveClock = 0;
+        saveNow();
+      }
       level.sync();
       if (player.object.position.y < -30) player.teleport(level.spawn);
       // Atravessou um portão: viaja para o mapa do outro lado

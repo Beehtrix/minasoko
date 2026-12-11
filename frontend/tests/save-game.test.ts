@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { SaveStore, sanitizeSave, type SaveGame } from '../src/core/save-game';
+import { MAPS } from '../src/world/maps';
+
+const known = (id: string): boolean => id in MAPS;
+
+const SAVE: SaveGame = { map: 'minasoko', x: 12.5, y: 3.2, z: -40, facing: 1.2, dish: 0.6, savedAt: 1_765_000_000_000 };
+
+/** Um localStorage de mentira. */
+function memoryStorage(): Storage & { data: Map<string, string> } {
+  const data = new Map<string, string>();
+  return {
+    data,
+    get length() {
+      return data.size;
+    },
+    clear: () => data.clear(),
+    key: (i: number) => [...data.keys()][i] ?? null,
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => void data.set(k, v),
+    removeItem: (k: string) => void data.delete(k),
+  };
+}
+
+describe('jogo salvo', () => {
+  it('grava e lê de volta o mesmo jogo', () => {
+    const store = new SaveStore(memoryStorage(), known);
+    expect(store.load()).toBeNull();
+    expect(store.exists).toBe(false);
+    store.write(SAVE);
+    expect(store.exists).toBe(true);
+    expect(store.load()).toEqual(SAVE);
+  });
+
+  it('novo jogo apaga o salvo', () => {
+    const store = new SaveStore(memoryStorage(), known);
+    store.write(SAVE);
+    store.clear();
+    expect(store.load()).toBeNull();
+  });
+
+  it('todos os mapas do jogo podem ser salvos', () => {
+    for (const id of Object.keys(MAPS)) expect(sanitizeSave({ ...SAVE, map: id }, known)?.map).toBe(id);
+  });
+
+  it('recusa o que não dá para usar: mapa que não existe, posição faltando ou absurda, lixo', () => {
+    expect(sanitizeSave({ ...SAVE, map: 'atlantida' }, known)).toBeNull();
+    expect(sanitizeSave({ ...SAVE, x: undefined }, known)).toBeNull();
+    expect(sanitizeSave({ ...SAVE, y: Number.NaN }, known)).toBeNull();
+    expect(sanitizeSave({ ...SAVE, z: 1e9 }, known)).toBeNull();
+    expect(sanitizeSave('minasoko', known)).toBeNull();
+    expect(sanitizeSave(null, known)).toBeNull();
+  });
+
+  it('o que é opcional volta ao padrão, e o prato fica entre vazio e cheio', () => {
+    const { facing, dish, savedAt, ...bare } = SAVE;
+    expect(sanitizeSave(bare, known)).toEqual({ ...bare, facing: 0, dish: 1, savedAt: 0 });
+    expect(sanitizeSave({ ...SAVE, dish: 3 }, known)?.dish).toBe(1);
+    expect(sanitizeSave({ ...SAVE, dish: -1 }, known)?.dish).toBe(0);
+  });
+
+  it('dado estragado no navegador não derruba o jogo', () => {
+    const storage = memoryStorage();
+    storage.data.set('minasoko.save.v1', '{isto não é json');
+    expect(new SaveStore(storage, known).load()).toBeNull();
+  });
+
+  it('sem armazenamento (navegação privada) segue sem salvar', () => {
+    const store = new SaveStore(null, known);
+    store.write(SAVE);
+    expect(store.load()).toBeNull();
+    const full = memoryStorage();
+    full.setItem = () => {
+      throw new Error('QuotaExceededError');
+    };
+    expect(() => new SaveStore(full, known).write(SAVE)).not.toThrow();
+  });
+});

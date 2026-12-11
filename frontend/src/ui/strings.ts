@@ -8,6 +8,9 @@ export const text = {
 
   title: {
     play: { label: 'Jogar', kanji: '始' },
+    /** Com um jogo salvo, "Jogar" vira estas duas. */
+    continue: { label: 'Continuar', kanji: '続' },
+    newGame: { label: 'Novo jogo', kanji: '新' },
     settings: { label: 'Configurações', kanji: '設定' },
     help: { label: 'Ajuda', kanji: '手引' },
   },
@@ -48,9 +51,17 @@ export const text = {
   confirmTitle: {
     title: 'Retornar ao menu principal?',
     kanji: '表題',
-    message: 'O progresso não salvo será perdido.',
+    message: 'O jogo fica salvo onde você está.',
     no: { label: 'Não, continuar aqui', kanji: '否' },
     yes: { label: 'Sim, retornar', kanji: '諾' },
+  },
+
+  confirmNewGame: {
+    title: 'Começar um novo jogo?',
+    kanji: '新',
+    message: 'O jogo salvo será apagado.',
+    no: { label: 'Não, voltar', kanji: '否' },
+    yes: { label: 'Sim, começar de novo', kanji: '諾' },
   },
 
   settings: {

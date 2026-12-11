@@ -17,6 +17,11 @@ export class DeepWaterGuard {
     this.safeSpot.copy(level.spawn);
   }
 
+  /** O último lugar seco em que ela pisou (é o que o jogo salva). */
+  get safe(): Readonly<THREE.Vector3> {
+    return this.safeSpot;
+  }
+
   /** O mundo mudou (outro mapa): o lugar seguro volta a ser o ponto de partida do novo. */
   setLevel(level: Pick<Level, 'spawn' | 'waterDepthAt'>): void {
     this.level = level;
