@@ -10,13 +10,15 @@ import { gateSiteOf } from '../src/world/gates';
 import { MAPS } from '../src/world/maps';
 
 describe('botão de interagir', () => {
-  const none = { mount: false, kindle: false, greet: false, bow: false };
+  const none = { mount: false, kindle: false, give: false, greet: false, bow: false };
 
   it('uma coisa só por vez: subir no Mogu, acender, cumprimentar, reverência', () => {
     expect(chooseInteraction(none)).toBeNull();
     expect(chooseInteraction({ ...none, bow: true, greet: true })).toBe('greet');
     expect(chooseInteraction({ ...none, bow: true, greet: true, kindle: true })).toBe('kindle');
-    expect(chooseInteraction({ mount: true, kindle: true, greet: true, bow: true })).toBe('mount');
+    expect(chooseInteraction({ mount: true, kindle: true, give: true, greet: true, bow: true })).toBe('mount');
+    // Com um item que o aldeão aceita, dar passa na frente de cumprimentar
+    expect(chooseInteraction({ ...none, give: true, greet: true, bow: true })).toBe('give');
     expect(chooseInteraction({ ...none, bow: true })).toBe('bow');
   });
 

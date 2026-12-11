@@ -35,7 +35,7 @@ import { Ride } from './companion/ride';
 import { CommandMarker, pickTarget, type CommandTarget } from './companion/mogu-command';
 import { WaterJets } from './render/water-jet';
 import { lanternConfig, lightCircles, nearestLantern } from './world/lanterns';
-import { FULL_LINES, GIFT_LINES, VillageDirector, type VillageCue, type VillageEvent } from './villagers/village-director';
+import { FULL_LINES, GIFT_LINES, RETURN_LINES, VillageDirector, type VillageCue, type VillageEvent } from './villagers/village-director';
 import { TIPS, TipBox, Tips, type TipId } from './ui/tips';
 import { INTERACTION_LABELS, InteractPrompt, chooseInteraction, type InteractionKind } from './ui/interaction';
 import { DishMeter } from './ui/dish-meter';
@@ -410,7 +410,10 @@ async function main(): Promise<void> {
     let y = Math.max(world.terrain.heightAt(x, z), f.y - 0.3);
     // À frente é água funda: cai aos pés dela, para não sumir no fundo
     if (world.waterDepthAt(x, y, z) > 0.25) [x, y, z] = [f.x, f.y, f.z];
-    pickups.drop(item, count, { x, y, z });
+    const dropped = pickups.drop(item, count, { x, y, z });
+    // Alguém da vila perto vê, pega e vem devolver
+    const field = pickups;
+    if (game.playing) village?.itemDropped(item, count, new THREE.Vector3(x, y, z), () => field.remove(dropped));
     return true;
   };
   /** As dicas: o que está à volta da Nagi agora, e a que entrou (se alguma) vai para a tela. */
@@ -434,7 +437,7 @@ async function main(): Promise<void> {
    * O que o botão de interagir faz agora (ui/interaction.ts), com o alvo e o ponto acima dele, onde
    * o aviso aparece. Null: o botão chama o Mogu (ou, montada, nada).
    */
-  const interactionNow = (): { kind: InteractionKind; at: THREE.Vector3; look: THREE.Vector3; run: () => void } | null => {
+  const interactionNow = (): { kind: InteractionKind; at: THREE.Vector3; look: THREE.Vector3; label?: string; run: () => void } | null => {
     const world = mapOf();
     if (!world || !game.playing || player.state !== 'move') return null;
     const feet = player.feet;
@@ -443,7 +446,10 @@ async function main(): Promise<void> {
     // Com um aldeão ao alcance, o botão é dele (mesmo com o Mogu colado nela, como quase sempre está)
     const neighbor = player.grounded ? village?.greetable(feet, null) ?? null : null;
     const moguNear = moguHere && !mogu!.swimming && Math.hypot(mogu!.feet.x - feet.x, mogu!.feet.z - feet.z) <= bondConfig.bowRange;
-    const kind = chooseInteraction({ mount: !!ride?.canMount(), kindle: !!dark, greet: !!neighbor, bow: moguNear });
+    // Com um item na barra que esse aldeão aceita, o botão é para dar
+    const offered = inventory.selectedItem;
+    const giving = !!neighbor && !!offered && village!.wants(neighbor, offered.id);
+    const kind = chooseInteraction({ mount: !!ride?.canMount(), kindle: !!dark, give: giving, greet: !!neighbor, bow: moguNear });
     switch (kind) {
       case 'mount':
         return { kind, at: new THREE.Vector3(mogu!.feet.x, mogu!.feet.y + 1.2, mogu!.feet.z), look: moguLook(), run: () => void ride!.mount() };
@@ -458,8 +464,29 @@ async function main(): Promise<void> {
               dark!.lit = true;
               sounds.kindle();
               if (checkpoints.kindled(world.def.id, dark!, waterGuard.safe, player.facing)) healthStrokes.rest();
+              village?.kindledByNagi(dark!, player.feet);
             }),
         };
+      case 'give': {
+        const item = offered!.id;
+        return {
+          kind,
+          label: `Dar ${offered!.name}`,
+          at: new THREE.Vector3(neighbor!.position.x, neighbor!.position.y + 2.1, neighbor!.position.z),
+          look: new THREE.Vector3(neighbor!.position.x, neighbor!.position.y + 1.5, neighbor!.position.z),
+          run: () =>
+            nagiAct(
+              'give',
+              neighbor!.position,
+              () => {
+                if (inventory.remove(item, 1) === 0) return;
+                for (const cue of village!.receive(neighbor!, item)) playVillage(cue);
+                menuSounds.play('confirm');
+              },
+              item,
+            ),
+        };
+      }
       case 'greet':
         return {
           kind,
@@ -499,6 +526,25 @@ async function main(): Promise<void> {
         mogu.dish = 1;
         mogu.play('hop', cue.at);
         moguVoice.play('happy', 0.9);
+        return;
+      case 'returned':
+        // Alguém devolveu o que ela deixou cair: ela recebe com as duas mãos
+        nagiAct(
+          'receive',
+          cue.at,
+          () => {
+            const def = itemDef(cue.item);
+            const got = cue.count - inventory.add(cue.item, cue.count);
+            if (got < cue.count && pickups) pickups.drop(cue.item, cue.count - got, cue.at);
+            if (got > 0 && def) hotbar.notify(`+${got} ${def.name}`);
+            subtitle.show(pickLine(RETURN_LINES));
+            attention = 3.5;
+          },
+          cue.item,
+        );
+        return;
+      case 'redrop':
+        pickups?.drop(cue.item, cue.count, cue.at, 0);
         return;
       case 'gift': {
         // O aldeão deu um item: ela recebe com as duas mãos e ele vai para o inventário (o que não
@@ -1538,7 +1584,7 @@ async function main(): Promise<void> {
         listen(frameDt);
         tipBox.update(frameDt);
         const choice = game.playing && acting.length === 0 ? interactionNow() : null;
-        prompt.update(choice?.at ?? null, keyFor('interact'), choice ? INTERACTION_LABELS[choice.kind] : '', camera);
+        prompt.update(choice?.at ?? null, keyFor('interact'), choice ? (choice.label ?? INTERACTION_LABELS[choice.kind]) : '', camera);
         // Para onde a cabeça dela vai: o alvo do botão, um inimigo, um item no chão, o Mogu
         const look = chooseLook(player.object.position, {
           interact: choice?.look ?? null,

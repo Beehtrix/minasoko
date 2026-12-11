@@ -110,6 +110,13 @@ trás do giro, oferece as costas quando ela hesita na água funda, puxa a manga 
 itens que ela não viu, lanternas apagadas e a água quando o prato seca) e a montaria (afunda com o
 peso, olha para trás, ela se segura nas curvas, onda na frente).
 
+E as **microinterações dos aldeões** ([a vila viva em personagens](design/characters.md#a-vila-viva-frontendsrcvillagersvillage-directorts)):
+reagem à Nagi nova (olham o combo e aplaudem o final, mão na boca no golpe e na queda, "desce daí"
+no telhado, "não, não" na água funda), vida própria no trabalho (pausas variadas, o sino do templo,
+espantam os corvos do varal, olham o cervo, ajeitam o fardo), o Mogu novo (riem das graças dele, quem
+desconfia vai se acostumando, a aldeã do poço acena) e trocas (ela dá pepino e onigiri, eles devolvem
+o que ela deixa cair, apontam a lanterna apagada e aprovam quando ela acende).
+
 ## 4. Vida e inventário
 
 A estrutura de vida e de itens entra antes da fase 4, em cinco partes, cada uma num PR

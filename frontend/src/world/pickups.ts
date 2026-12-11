@@ -186,6 +186,14 @@ export class PickupField {
     return events;
   }
 
+  /** Tira do chão um item largado (alguém o pegou para devolver). False se ele já não está lá. */
+  remove(p: Pickup): boolean {
+    const i = this.dropped.indexOf(p);
+    if (i < 0) return false;
+    this.dropped.splice(i, 1);
+    return true;
+  }
+
   /**
    * Larga um item no chão (a Nagi, da mochila, ou o debug). Só pode ser pego depois de `delay` s, e
    * some em `pickupConfig.dropLife` s; não vai no save.
