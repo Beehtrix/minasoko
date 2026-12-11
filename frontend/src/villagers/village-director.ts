@@ -23,6 +23,22 @@ export const MOGU_BOW_LINES = ['Ele não resiste a uma reverência.', 'Lá se fo
 export const MOGU_WARY_LINES = ['Calma, ele é comigo.', 'Ele não morde.', 'É só um kappa. Um educado.'];
 /** Quando a aldeã do poço enche o prato dele. */
 export const MOGU_WATER_LINES = ['Obrigada pela água.', 'Ela sempre guarda um balde para você, Mogu.'];
+/**
+ * O que cada aldeão dá à Nagi quando ela o cumprimenta: o lavrador, pepino da horta (para o Mogu);
+ * quem seca o arroz e o velho sentado, um onigiri.
+ */
+export const VILLAGER_GIFTS: Partial<Record<VillagerAct, { item: string; count: number }>> = {
+  hoe: { item: 'cucumber', count: 2 },
+  'tend-rack': { item: 'onigiri', count: 1 },
+  sit: { item: 'onigiri', count: 1 },
+};
+/** O agradecimento da Nagi, por item. */
+export const GIFT_LINES: Record<string, readonly string[]> = {
+  onigiri: ['Para mim? Obrigada.', 'Ainda está quentinho. Obrigada!', 'Vou guardar para a estrada.'],
+  cucumber: ['Pepino! O Mogu vai adorar.', 'Obrigada. Ele merece.', 'Da horta? Ele agradece.'],
+};
+/** Quando não cabe mais nada na mochila. */
+export const FULL_LINES = ['Não tenho onde levar. Obrigada mesmo assim.', 'A mochila está cheia.'];
 /** Quando a Nagi assusta alguém correndo ou rolando por perto. */
 export const SORRY_LINES = ['Perdão!', 'Com licença!', 'Desculpe, desculpe.'];
 
@@ -49,6 +65,11 @@ export const villageConfig = {
   chatReach: 4.5,
   /** Esperas (s): por aldeão, para cada tipo de reação; e entre duas reações ao Mogu, no geral. */
   greetWait: 4,
+  /** Quem dá algo espera isto (s) para dar de novo; com a Nagi ferida, o onigiri vem mais cedo. */
+  giftWait: 240,
+  giftWaitHurt: 90,
+  /** O presente chega depois de a reverência começar (s). */
+  giftAt: 1.2,
   /** O Mogu se curva de volta e derrama o prato: espaçado, para a vila não secá-lo. */
   moguWait: 90,
   moguGap: 25,
@@ -72,7 +93,9 @@ export type VillageCue =
   | { kind: 'nagiBow' }
   | { kind: 'moguBow'; at: THREE.Vector3 }
   | { kind: 'moguWater'; at: THREE.Vector3 }
-  | { kind: 'kindled'; lantern: Lantern };
+  | { kind: 'kindled'; lantern: Lantern }
+  /** Um aldeão deu um item à Nagi. */
+  | { kind: 'gift'; item: string; count: number; at: THREE.Vector3 };
 
 type Later = { at: number; run: () => void };
 
@@ -91,6 +114,8 @@ export class VillageDirector {
   /** Até quando (relógio do diretor) cada aldeão espera para cada tipo de reação. */
   private readonly waits = new Map<string, number>();
   private readonly lines = new Map<string, number>();
+  /** Quando (relógio do diretor) cada aldeão deu algo pela última vez. */
+  private readonly gifts = new Map<number, number>();
   /** Lanternas que alguém já vai reacender. */
   private readonly pending = new Set<Lantern>();
 
@@ -119,10 +144,22 @@ export class VillageDirector {
     return best;
   }
 
-  /** A Nagi cumprimentou `v` (Interagir): ela se curva e fala; ele responde com um gesto. */
-  greet(v: Villager): VillageCue[] {
+  /**
+   * A Nagi cumprimentou `v` (Interagir): ela se curva e fala; ele responde com um gesto. Quem tem o
+   * que dar (VILLAGER_GIFTS) às vezes se curva oferecendo e dá: de tempos em tempos, e o onigiri mais
+   * cedo se ela estiver ferida.
+   */
+  greet(v: Villager, hurt = false): VillageCue[] {
     const cues: VillageCue[] = [{ kind: 'nagiBow' }, { kind: 'line', text: this.pick(`greet:${v.job}`, GREET_LINES[v.job]) }];
     if (!this.ready(`greet:${v.index}`, cfg.greetWait)) return cues;
+    const gift = VILLAGER_GIFTS[v.job];
+    const wait = hurt && gift?.item === 'onigiri' ? cfg.giftWaitHurt : cfg.giftWait;
+    if (gift && this.clock - (this.gifts.get(v.index) ?? -Infinity) >= wait) {
+      this.gifts.set(v.index, this.clock);
+      this.after(cfg.replyDelay, () => v.play('bowDeep'));
+      this.after(cfg.replyDelay + cfg.giftAt, () => this.cues.push({ kind: 'gift', item: gift.item, count: gift.count, at: v.position.clone() }));
+      return cues;
+    }
     // Quem está de mãos livres faz a reverência inteira; quem carrega ou trabalha acena; às vezes, um adeus
     const busy = v.job === 'carry' || v.job === 'hoe' || v.job === 'sweep';
     const reply = busy ? 'nod' : this.random() < 0.25 ? 'wave' : 'bowDeep';

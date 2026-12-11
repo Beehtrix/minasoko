@@ -29,7 +29,7 @@ import { Ride } from './companion/ride';
 import { CommandMarker, pickTarget, type CommandTarget } from './companion/mogu-command';
 import { WaterJets } from './render/water-jet';
 import { lanternConfig, lightCircles, nearestLantern } from './world/lanterns';
-import { VillageDirector, type VillageCue } from './villagers/village-director';
+import { FULL_LINES, GIFT_LINES, VillageDirector, type VillageCue } from './villagers/village-director';
 import { TIPS, TipBox, Tips, type TipId } from './ui/tips';
 import { INTERACTION_LABELS, InteractPrompt, chooseInteraction, type InteractionKind } from './ui/interaction';
 import { DishMeter } from './ui/dish-meter';
@@ -62,7 +62,7 @@ import { CheckpointTracker } from './player/checkpoint';
 import { HOTBAR_SLOTS, Inventory } from './inventory/inventory';
 import { itemUseConfig, registerGameUses, useSelected, type MoguFeeding } from './inventory/item-use';
 import { Hotbar } from './ui/hotbar';
-import { DEV_ITEMS, GAME_ITEMS, registerItems } from './data/items';
+import { DEV_ITEMS, GAME_ITEMS, itemDef, registerItems } from './data/items';
 import { HealthStrokes } from './ui/health-strokes';
 
 /** Segundos entre um salvamento automático e outro, durante o jogo. */
@@ -345,7 +345,7 @@ async function main(): Promise<void> {
           kind,
           at: new THREE.Vector3(neighbor!.position.x, neighbor!.position.y + 2.1, neighbor!.position.z),
           run: () => {
-            for (const cue of village!.greet(neighbor!)) playVillage(cue);
+            for (const cue of village!.greet(neighbor!, health.current < health.max)) playVillage(cue);
           },
         };
       case 'bow':
@@ -355,6 +355,7 @@ async function main(): Promise<void> {
         return null;
     }
   };
+  const pickLine = (pool: readonly string[]): string => pool[Math.floor(Math.random() * pool.length)];
   const playVillage = (cue: VillageCue): void => {
     switch (cue.kind) {
       case 'line':
@@ -375,6 +376,20 @@ async function main(): Promise<void> {
         mogu.play('hop', cue.at);
         moguVoice.play('happy', 0.9);
         return;
+      case 'gift': {
+        // O aldeão deu um item: vai para o inventário (o que não couber fica com ele)
+        const def = itemDef(cue.item);
+        const got = cue.count - inventory.add(cue.item, cue.count);
+        if (got === 0 || !def) {
+          subtitle.show(pickLine(FULL_LINES));
+          return;
+        }
+        hotbar.notify(`+${got} ${def.name}`);
+        menuSounds.play('confirm');
+        subtitle.show(pickLine(GIFT_LINES[cue.item] ?? ['Obrigada.']));
+        attention = 3.5;
+        return;
+      }
       case 'kindled': {
         // O fósforo só se ouve de perto
         const d = Math.hypot(cue.lantern.x - player.feet.x, cue.lantern.z - player.feet.z);

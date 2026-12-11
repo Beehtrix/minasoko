@@ -144,6 +144,7 @@ apontar, susto, encolher-se, conversar, enxugar a testa, verter o balde, acender
 | Ela golpeia a menos de 3,5 m | ele se encolhe, mãos sobre a cabeça |
 | O Mogu chega a menos de 4,5 m | quem respeita o kappa (6 em 10) se curva, e ele se curva de volta e derrama o prato; quem desconfia recua e fica de olho. No máximo um a cada 25 s, cada um a cada 90 s |
 | O Mogu passa com o prato abaixo de 60% perto do poço | a aldeã do poço verte o balde e o prato enche; a Nagi agradece |
+| A Nagi cumprimenta o lavrador, quem seca o arroz ou o velho sentado | ele se curva oferecendo e dá um presente: 2 pepinos (o lavrador) ou 1 onigiri; ela agradece. Cada um dá de novo depois de 4 min (o onigiri, 1 min e meio com ela ferida) |
 | Uma lanterna apaga (o jato do Mogu) | quem viu (até 14 m) olha, um aponta; de 25 a 40 s depois, o aldeão livre mais perto vai até lá, acende e volta ao posto (se a Nagi não acender antes) |
 | Dois se cruzam | acenam com a cabeça um para o outro |
 | Quem passeia para perto de quem trabalha | conversam um pouco, gesticulando |

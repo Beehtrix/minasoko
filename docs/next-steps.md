@@ -95,8 +95,8 @@ A estrutura de vida e de itens entra antes da fase 4, em cinco partes, cada uma 
    teclado e controle.
 
 Os primeiros itens de verdade já existem: **onigiri** (cura 1 pincelada) e **pepino** (enche parte
-do prato do Mogu). Falta de onde eles vêm no mundo (aldeões, coleta no chão); por enquanto, só pelo
-painel de debug. A lista completa de itens planejados está em
+do prato do Mogu). Os aldeões os dão quando a Nagi os cumprimenta: o lavrador, pepino; quem seca o
+arroz e o velho sentado, onigiri. Falta a coleta no chão. A lista completa de itens planejados está em
 [mecânicas](design/mechanics.md#lista-de-itens).
 
 ## 5. Próximos passos

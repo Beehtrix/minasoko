@@ -190,8 +190,16 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
 ### Lista de itens
 
 ✅ = já no jogo (`data/items.ts`, com o uso em `inventory/item-use.ts`). Os outros entram na fase
-indicada. Ainda não há coleta no mundo: por enquanto, os itens só vêm do painel de debug (pasta
-"Itens").
+indicada. Ainda não há coleta no chão: por enquanto, os itens vêm dos aldeões (abaixo) e do painel
+de debug (pasta "Itens").
+
+**Presentes dos aldeões:** cumprimentar (Interagir) quem tem o que dar faz o aldeão se curvar
+oferecendo, e o item vai para o inventário, com "+2 Pepino" acima da barra e o agradecimento da Nagi.
+- O lavrador da horta dá 2 pepinos.
+- Quem seca o arroz e o velho sentado dão 1 onigiri.
+- Cada um dá de novo depois de 4 minutos. Com a Nagi ferida, o onigiri vem depois de 1 minuto e
+  meio.
+- Mochila cheia: ela agradece e não leva.
 
 **Ferramentas ninja** (ficam na barra, a maioria em pilha)
 
@@ -241,8 +249,7 @@ indicada. Ainda não há coleta no mundo: por enquanto, os itens só vêm do pai
 
 **Fora dos espaços:** moedas (*mon*), num contador à parte.
 
-Ideias a decidir: de onde vêm o onigiri e o pepino no mundo (aldeões que dão, coleta no chão),
-atalho na barra para um item-chave ativo (o gancho), dano de queda acima de cerca de 6 m e a
+Ideias a decidir: coleta de itens no chão, peixe assado dos pescadores (a aldeã da rede), atalho na barra para um item-chave ativo (o gancho), dano de queda acima de cerca de 6 m e a
 lanterna como descanso (acender cura 1 pincelada).
 
 ## Mapa, marcador e rumo
