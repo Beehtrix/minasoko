@@ -15,9 +15,10 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
    real.
 2. **Poucos polígonos, superfície suave.** A forma vem da silhueta; o detalhe vem da textura.
 3. **Texturas pequenas e pintadas.** Dobras de tecido, costuras, casca de árvore e pelo são
-   pintados na textura, não modelados. A exceção é a protagonista, que fica perto da câmera o jogo
-   todo: nela a roupa é modelada em camadas, com as dobras grandes na malha e as pequenas num
-   normal map. A luz continua só difusa, sem brilho.
+   pintados na textura, não modelados. A exceção é a dupla principal, que fica perto da câmera o
+   jogo todo: na Nagi a roupa é modelada em camadas e no Mogu a anatomia (olhos, bico, escudos do
+   casco, dedos), com o relevo grande na malha e o pequeno num normal map. A luz continua só
+   difusa, sem brilho.
 4. **Luz simples.** Uma luz principal (sol ou lua), luz ambiente e lanternas pontuais. Sem
    contorno e sem faixas de cor.
 5. **Névoa.** Esconde o limite do mapa e dá profundidade, como na época.
@@ -29,6 +30,7 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
 | Tipo | Triângulos | Textura |
 |---|---|---|
 | Protagonista | 10.000 a 12.000 | 2048 px de cor (com oclusão assada) + 2048 px de normal map; arquivo abaixo de 3 MB |
+| Companheiro (Mogu) | 7.000 a 8.000 | 1024 px de cor (com oclusão assada) + 1024 px de normal map; arquivo abaixo de 1,5 MB |
 | Inimigos e NPCs | 1.500 a 2.500 | 256 px |
 | Animais | 300 a 1.200 | 128 px |
 | Pássaros | 100 a 300 | 64 a 128 px |
@@ -123,7 +125,7 @@ Luz e hora do dia:
 | Raposa (*kitsune*) | aprovada em 2026-12-11 | `animal-fox.png`, `animals-poses.png`, `world-animals.png` |
 | Tanuki | aprovado em 2026-12-11 | `animal-tanuki.png`, `animals-poses.png`, `world-animals.png` |
 | Javali (*inoshishi*) | aprovado em 2026-12-11 | `animal-boar.png`, `animals-poses.png`, `world-animals.png` |
-| Mogu (kappa) | aprovado em 2026-12-11 | `mogu.png`, `mogu-poses.png`, `world-mogu.png`, `world-mogu-swim.png` |
+| Mogu (kappa) | versão detalhada em 2026-12-11 | `mogu.png`, `mogu-face.png`, `mogu-webs.png`, `mogu-before-after.png`, `mogu-in-game.png` |
 | Ninja Kawauso | aprovado em 2026-12-11 | `kawauso.png`, `world-kawauso.png` |
 | Soldado Kurozumi (*ashigaru*) | aprovado em 2026-12-11 | `kurozumi-soldier.png`, `world-kurozumi-soldier.png` |
 | Funayūrei (Afogado) | aprovado em 2026-12-11 | `funayurei.png`, `world-funayurei.png` |

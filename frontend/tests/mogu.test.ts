@@ -19,14 +19,20 @@ describe('mogu.glb', () => {
   const glb = glbExists(path) ? readGlb(path) : null;
   const bones = MOGU_SKELETON.bones;
 
-  it.skipIf(!glb)('cabe no orçamento de personagem: 1.200 a 2.500 triângulos, um material recortado, sem animação', () => {
-    expect(triangleCount(glb!, 'mogu')).toBeGreaterThanOrEqual(1200);
-    expect(triangleCount(glb!, 'mogu')).toBeLessThanOrEqual(2500);
-    expect(glb!.bytes).toBeLessThan(600 * 1024);
+  it.skipIf(!glb)('cabe no orçamento do companheiro: até 8.000 triângulos, um material opaco, sem animação', () => {
+    expect(triangleCount(glb!, 'mogu')).toBeGreaterThanOrEqual(6000);
+    expect(triangleCount(glb!, 'mogu')).toBeLessThanOrEqual(8000);
+    expect(glb!.bytes).toBeLessThan(1.5 * 1024 * 1024);
     expect(glb!.json.materials).toHaveLength(1);
-    expect(glb!.json.materials[0].alphaMode).toBe('MASK');
-    expect(glb!.json.images).toHaveLength(1);
+    expect(glb!.json.materials[0].alphaMode ?? 'OPAQUE').toBe('OPAQUE');
+    expect(glb!.json.images).toHaveLength(2);
     expect(glb!.json.animations ?? []).toHaveLength(0);
+  });
+
+  it.skipIf(!glb)('leva o normal map e as tangentes que ele usa', () => {
+    const primitive = glb!.json.meshes[0].primitives[0];
+    expect(primitive.attributes.TANGENT).toBeDefined();
+    expect(glb!.json.materials[primitive.material].normalTexture).toBeDefined();
   });
 
   it.skipIf(!glb)('tem os ossos do .json, nas mesmas posições, com descanso sem rotação', () => {

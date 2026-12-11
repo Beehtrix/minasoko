@@ -33,6 +33,14 @@ Ela quer recuperar os sapatos *mizugumo* e reunir o que sobrou do clã.
 Nome vem de *moguru*, "mergulhar". Kappa jovem, aprendiz do deus do rio, perdido desde a enchente.
 Educado ao extremo, curioso sobre humanos, medroso em terra seca.
 
+**Aparência** (versão detalhada, 2026-12-11)
+- Cerca de 1 m, cabeça grande (um terço do corpo), jeito de filhote.
+- **Pele verde** de anfíbio, manchada, com pintas escuras; papo e bochechas mais claros.
+- **Olhos grandes** castanhos, salientes, com pálpebras; **bico curto** ocre, de tartaruga.
+- **Prato** claro no alto da cabeça, com água (a energia dele), e uma **franja de mechas escuras** em volta.
+- **Casco** verde-escuro nas costas, com escudos de seis lados; **barriga creme** em placas.
+- **Mãos** de três dedos e polegar com membrana; **pés** de nadadeira, com três dedos e unhas escuras.
+
 **Como ele se comunica: só gestos e sons, sem palavras**
 - **Gestos:** aponta caminhos e itens, puxa a manga da Nagi, cobre a cabeça quando tem medo, se
   curva para agradecer.
