@@ -61,6 +61,10 @@ Educado ao extremo, curioso sobre humanos, medroso em terra seca.
 | Saindo da água | se sacode todo, respingando | — |
 | Prato quase seco | anda cabisbaixo, braços caídos, respirando rápido | — |
 | Correndo de prato cheio | a água pinga da cabeça | — |
+| Imitando a Nagi | olha o céu com a mão em pala, alonga, se sacode, bate o pé de mãos na cintura | — |
+| Ela sem fôlego | abana ela com as duas mãos | — |
+| "Vem, eu te levo" | na água, chama com a mão e bate nas próprias costas | — |
+| Ela caiu | tapa os olhos e espia por entre os dedos | estalos aflitos |
 
 ![Gestos do Mogu e da Nagi](../previews/bond-gestures.png)
 

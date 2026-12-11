@@ -36,6 +36,17 @@ export function restGesture(): GestureFrame {
   return { bow: 0, headPitch: 0, headRoll: 0, look: 0, headYaw: 0, toTarget: 0, armL: [0, 0], armR: [0, 0], foreL: 0, foreR: 0, lean: 0, hop: 0, sit: 0, shake: 0, back: 0 };
 }
 
+/** Mistura dois quadros de gesto: `out` = a + (b - a) * t (o gesto que sai e o que entra). */
+export function mixGesture(a: GestureFrame, b: GestureFrame, t: number, out: GestureFrame): GestureFrame {
+  for (const key of Object.keys(out) as (keyof GestureFrame)[]) {
+    const va = a[key];
+    const vb = b[key];
+    if (Array.isArray(va) && Array.isArray(vb)) (out[key] as [number, number]) = [va[0] + (vb[0] - va[0]) * t, va[1] + (vb[1] - va[1]) * t];
+    else (out[key] as number) = (va as number) + ((vb as number) - (va as number)) * t;
+  }
+  return out;
+}
+
 /** Duração (s) de cada gesto. */
 export const GESTURE_TIME: Record<MoguAct, number> = {
   bow: 2.4,
@@ -58,10 +69,18 @@ export const GESTURE_TIME: Record<MoguAct, number> = {
   floatBack: 6,
   spout: 2.2,
   shake: 1.5,
+  coverEyes: 2.8,
+  lookUp: 3,
+  stretch: 2.8,
+  tapFoot: 1.8,
+  fan: 2.6,
+  beckon: 2.6,
 };
 
 /** Os gestos que ele faz na água; os outros são de terra. */
 export const WATER_ACTS: ReadonlySet<MoguAct> = new Set<MoguAct>(['floatBack', 'spout']);
+/** Os gestos que valem também nadando (os braços por cima da braçada); os outros somem na água. */
+export const SWIM_ACTS: ReadonlySet<MoguAct> = new Set<MoguAct>(['floatBack', 'spout', 'beckon']);
 
 /** Instante (s) do bote no mosquito (o estalo do bico). */
 export const SNAP_AT = 0.72;
@@ -70,7 +89,7 @@ export const SNAP_AT = 0.72;
 export const SPOUT_AT = 1.05;
 
 /** Gestos em que ele vira o corpo para quem (ou o quê) o gesto se dirige. */
-export const FACING_ACTS: ReadonlySet<MoguAct> = new Set<MoguAct>(['bow', 'nod', 'point', 'tug', 'peek', 'jet']);
+export const FACING_ACTS: ReadonlySet<MoguAct> = new Set<MoguAct>(['bow', 'nod', 'point', 'tug', 'peek', 'jet', 'beckon', 'fan']);
 
 /** Instante (s) da reverência em que o prato derrama. */
 export const BOW_SPILL_AT = 0.95;
@@ -261,6 +280,72 @@ export function sampleGesture(act: MoguAct, t: number, out: GestureFrame): Gestu
       out.armL = [-18 * w, (30 + 16 * wave) * w];
       out.armR = [-18 * w, -(30 - 16 * wave) * w];
       out.foreL = out.foreR = -20 * w;
+      break;
+    }
+    case 'coverEyes': {
+      // Tapa os olhos com as duas mãos, encolhido, e espia por entre os dedos no fim
+      const w = envelope(t, total, 0.3, 0.6);
+      const peep = smooth((t - 1.8) / 0.3);
+      out.armL = [(-112 + 14 * peep) * w, -14 * w];
+      out.armR = [(-112 + 14 * peep) * w, 14 * w];
+      out.foreL = out.foreR = -96 * w;
+      out.bow = 0.25 * w;
+      out.headPitch = 12 * w;
+      break;
+    }
+    case 'lookUp': {
+      // Olha o céu junto com ela, a cabeça bem para trás, uma mão em pala
+      const w = envelope(t, total, 0.7, 0.7);
+      out.headPitch = -34 * w;
+      out.lean = -5 * w;
+      out.armR = [-118 * w, 16 * w];
+      out.foreR = -100 * w;
+      break;
+    }
+    case 'stretch': {
+      // Alonga com ela: os dois braços para o alto, o corpo para um lado e para o outro
+      const w = envelope(t, total, 0.7, 0.7);
+      const side = Math.sin((t / total) * Math.PI * 2);
+      out.armL = [-160 * w, (-14 + 10 * side) * w];
+      out.armR = [-160 * w, (14 + 10 * side) * w];
+      out.foreL = out.foreR = -12 * w;
+      out.headRoll = 10 * side * w;
+      out.lean = -4 * w;
+      break;
+    }
+    case 'tapFoot': {
+      // Bate o pé, de braços na cintura (como ela batendo a sandália)
+      const w = envelope(t, total, 0.3, 0.4);
+      const tap = Math.max(0, Math.sin(t * Math.PI * 2 * 2.5));
+      out.armL = [10 * w, 34 * w];
+      out.armR = [10 * w, -34 * w];
+      out.foreL = out.foreR = -80 * w;
+      out.hop = 0.02 * tap * w;
+      out.headPitch = 12 * w;
+      out.headRoll = 5 * tap * w;
+      break;
+    }
+    case 'fan': {
+      // Abana ela com as duas mãos, depressa
+      const w = envelope(t, total, 0.3, 0.5);
+      const wave = Math.sin(t * Math.PI * 2 * 3);
+      out.armL = [(-70 + 16 * wave) * w, -8 * w];
+      out.armR = [(-70 - 16 * wave) * w, 8 * w];
+      out.foreL = (-40 + 20 * wave) * w;
+      out.foreR = (-40 - 20 * wave) * w;
+      out.headPitch = -10 * w;
+      break;
+    }
+    case 'beckon': {
+      // "Vem": um braço chama, a mão vindo para o peito duas vezes, e o outro bate nas costas
+      const w = envelope(t, total, 0.35, 0.5);
+      const call = Math.max(0, Math.sin((t - 0.35) * Math.PI * 2 * 1.4)) * smooth((t - 0.35) / 0.1);
+      out.armR = [-80 * w, -10 * w];
+      out.foreR = (-20 - 70 * call) * w;
+      out.armL = [24 * w, 22 * w];
+      out.foreL = -60 * w;
+      out.headPitch = -8 * w;
+      out.headRoll = 8 * w;
       break;
     }
     case 'peek': {
