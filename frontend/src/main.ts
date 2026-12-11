@@ -596,11 +596,13 @@ async function main(): Promise<void> {
     },
     menuSounds,
     new GenerativeMusic(audio.context, audio.channelInput('music'), MENU_SCORE),
+    inventory,
   );
   // Abertura: o pergaminho que conta a história, com a música dela
   const intro = new ScrollCutscene(uiRoot, { panels: INTRO, text: text.story, reducedMotion, sounds: menuSounds });
   const storyMusic = new GenerativeMusic(audio.context, audio.channelInput('music'), STORY_SCORE);
   let openMap = false; // a tecla do mapa pausa já abrindo o mapa
+  let openInventory = false; // e a do inventário, já no inventário
   const enterMode = (): void => {
     // Na viagem ninguém joga nem vê menu: o véu cobre tudo, e o mouse continua preso
     if (game.mode === 'travel') {
@@ -645,8 +647,9 @@ async function main(): Promise<void> {
       input.lockPointer();
     } else {
       if (document.pointerLockElement) document.exitPointerLock();
-      menu.show(game.mode === 'title' ? 'title' : 'paused', openMap ? 'map' : undefined);
+      menu.show(game.mode === 'title' ? 'title' : 'paused', openMap ? 'map' : openInventory ? 'inventory' : undefined);
       openMap = false;
+      openInventory = false;
     }
   };
   game.onChange((mode, previous) => {
@@ -1155,7 +1158,8 @@ async function main(): Promise<void> {
           openMap = true;
           tips.done('map');
         }
-        if (openMap || input.consume('pause')) pause();
+        if (input.consume('inventory')) openInventory = true;
+        if (openMap || openInventory || input.consume('pause')) pause();
         const look = input.consumeLook();
         cam.addLook(look.x, look.y);
       } else if (game.mode === 'title' && !title) {

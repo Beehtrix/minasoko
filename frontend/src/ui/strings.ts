@@ -43,6 +43,7 @@ export const text = {
     kanji: '小休止',
     resume: { label: 'Retornar ao jogo', kanji: '再開' },
     map: { label: 'Mapa', kanji: '地図' },
+    inventory: { label: 'Inventário', kanji: '持物' },
     settings: { label: 'Configurações', kanji: '設定' },
     help: { label: 'Ajuda', kanji: '手引' },
     toTitle: { label: 'Retornar ao menu principal', kanji: '表題' },
@@ -139,6 +140,18 @@ export const text = {
     legend: { you: 'Nagi', goal: 'Objetivo', pin: 'Marcador', building: 'Construção', gate: 'Portão para outra região', water: 'Água', grove: 'Bosque', trail: 'Trilha', slope: 'Encosta' },
   },
 
+  inventory: {
+    title: 'Inventário',
+    kanji: '持物',
+    tabs: { bag: 'Mochila', keys: 'Itens-chave' },
+    kinds: { tool: 'Ferramenta', consumable: 'Consumível', material: 'Material', key: 'Item-chave' },
+    inHand: 'na mão',
+    emptySlot: 'Vazio',
+    emptyBag: 'Nada na mochila ainda.',
+    emptyBagNote: 'O que a Nagi encontrar pelo caminho vem para cá. Os 9 espaços de baixo são a barra de atalhos (teclas 1 a 9).',
+    noKeys: 'Nenhum item-chave ainda. Sapatos, ganchos e chaves aparecem aqui, sem ocupar espaço na mochila.',
+  },
+
   waypoint: { east: '東', south: '南', west: '西', via: 'Portão para' },
 
   hints: {
@@ -147,6 +160,7 @@ export const text = {
     settings: '↑ ↓ escolher · ← → ajustar · Q E trocar de aba · Esc voltar',
     scroll: '↑ ↓ rolar · Esc voltar',
     map: '↑ ↓ ← → mover · Q E zoom · Enter marcar · Esc voltar',
+    inventory: 'Enter pegar e soltar · Shift mover rápido · botão direito dividir · 1–9 barra · Q E abas · Esc voltar',
     back: 'Esc voltar',
   },
 } as const;
@@ -166,6 +180,7 @@ export const actionLabels: Record<BindAction, string> = {
   interact: 'Interagir',
   command: 'Comando do Mogu',
   useItem: 'Usar item',
+  inventory: 'Abrir o inventário',
   map: 'Abrir o mapa',
   pause: 'Pausar',
   hotbar1: 'Atalho 1',
@@ -196,6 +211,7 @@ export const padLabels: Record<BindAction, string> = {
   interact: 'Y',
   command: 'RT',
   useItem: 'LT',
+  inventory: 'D-pad ↓',
   map: 'Back',
   pause: 'Start',
   hotbar1: 'D-pad ←/→',

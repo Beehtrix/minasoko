@@ -245,3 +245,23 @@ describe('usar itens', () => {
     expect(inventory.count('stone')).toBe(1);
   });
 });
+
+describe('tela do inventário: a grade', () => {
+  it('na tela a mochila vem em cima (3 fileiras) e a barra embaixo', async () => {
+    const { slotAt, cellOf } = await import('../src/ui/screens/inventory-screen');
+    expect(slotAt(0)).toBe(HOTBAR_SLOTS); // canto de cima à esquerda: o primeiro da mochila
+    expect(slotAt(26)).toBe(TOTAL_SLOTS - 1);
+    expect(slotAt(27)).toBe(0); // fileira de baixo: a barra
+    expect(slotAt(35)).toBe(8);
+    for (let cell = 0; cell < TOTAL_SLOTS; cell++) expect(cellOf(slotAt(cell))).toBe(cell);
+  });
+
+  it('as setas andam na grade de 9 × 4 e dão a volta nas bordas', async () => {
+    const { moveCell } = await import('../src/ui/screens/inventory-screen');
+    expect(moveCell(0, 'left')).toBe(8);
+    expect(moveCell(8, 'right')).toBe(0);
+    expect(moveCell(0, 'up')).toBe(27);
+    expect(moveCell(27, 'down')).toBe(0);
+    expect(moveCell(10, 'down')).toBe(19);
+  });
+});

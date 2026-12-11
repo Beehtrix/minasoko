@@ -20,6 +20,7 @@ const ROWS: { label: string; actions: BindAction[] }[] = [
   { label: actionLabels.command, actions: ['command'] },
   { label: 'Barra de atalhos', actions: ['hotbar1', 'hotbar9'] },
   { label: actionLabels.useItem, actions: ['useItem'] },
+  { label: actionLabels.inventory, actions: ['inventory'] },
   { label: actionLabels.map, actions: ['map'] },
   { label: actionLabels.pause, actions: ['pause'] },
 ];

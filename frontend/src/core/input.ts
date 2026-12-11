@@ -22,12 +22,13 @@ export type Action =
   | 'map'
   | 'debug'
   | 'useItem'
+  | 'inventory'
   | 'hotbarPrev'
   | 'hotbarNext'
   | HotbarAction;
 
 /** Ações de toque; as outras da tabela de comandos (mover, correr, andar) valem enquanto seguradas. */
-const TAP_ACTIONS: ReadonlySet<string> = new Set<Action>(['jump', 'attack', 'roll', 'lockOn', 'interact', 'command', 'crouch', 'pause', 'map', 'debug', 'useItem', ...HOTBAR_ACTIONS]);
+const TAP_ACTIONS: ReadonlySet<string> = new Set<Action>(['jump', 'attack', 'roll', 'lockOn', 'interact', 'command', 'crouch', 'pause', 'map', 'debug', 'useItem', 'inventory', ...HOTBAR_ACTIONS]);
 
 // Layout padrão (Xbox): 0=A 1=B 2=X 3=Y 4=LB 5=RB 8=Back 9=Start
 const PAD_ACTIONS: Partial<Record<number, Action>> = {
@@ -41,6 +42,7 @@ const PAD_ACTIONS: Partial<Record<number, Action>> = {
   11: 'crouch', // analógico direito pressionado
   8: 'map',
   9: 'pause',
+  13: 'inventory', // d-pad baixo
   14: 'hotbarPrev', // d-pad esquerda
   15: 'hotbarNext', // d-pad direita
 };

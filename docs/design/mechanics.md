@@ -168,7 +168,15 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
     espaço mostra a tecla, o item (um kanji, até ter arte) e quantos há; o escolhido tem a moldura
     vermelha, e o nome do item aparece acima ao trocar. Item sem uso, ou que não serve agora (cura
     com a vida cheia), faz o espaço dar um tranco e não se gasta;
-  - uma mochila 3×9 (tecla **I**), com pilhas;
+  - uma mochila 3×9, com pilhas (`ui/screens/inventory-screen.ts`). Abre com **I** (ou d-pad ↓, ou
+    pausa → Inventário) e pausa o jogo, como o mapa. A barra aparece embaixo da mochila.
+    - Mouse: clique pega e solta (junta ou troca); botão direito pega metade ou solta um;
+      Shift+clique manda entre mochila e barra; um número com o mouse em cima troca com aquele
+      espaço da barra.
+    - Teclado e controle: setas movem, Enter (A) pega e solta, Shift+Enter manda entre mochila e
+      barra, Q/E (LB/RB) trocam de aba.
+    - Ao lado, o nome, o tipo e a descrição do item em foco. Fechando, o que estava na mão volta
+      para o inventário;
   - os itens-chave ficam numa aba à parte e não ocupam espaço.
   - Técnico: o catálogo fica em `data/items.ts`, o inventário em `inventory/inventory.ts` (36
     espaços: de 0 a 8 a barra, de 9 a 35 a mochila) e o que cada item faz ao ser usado em
