@@ -2,6 +2,7 @@
  * Dados do mapa do menu: uma grade com altura, água, bosque e trilha, amostrada do mundo.
  * Não depende de three nem de DOM; quem pinta é ui/map-painter.ts.
  */
+import type { Path } from './paths';
 
 /** De onde o mapa lê o mundo. Mundo quadrado de lado `size` (m), centrado na origem. */
 export interface MapSource {
@@ -12,6 +13,8 @@ export interface MapSource {
   /** 0 a 1; opcionais. */
   trailAt?(x: number, z: number): number;
   groveAt?(x: number, z: number): number;
+  /** Os traçados das trilhas, se o mapa tiver: aí o mapa as desenha como linha, nítidas em qualquer zoom. */
+  paths?: readonly Path[];
 }
 
 export const MapCell = { water: 0, shore: 1, field: 2, grove: 3, trail: 4, slope: 5 } as const;
@@ -27,6 +30,7 @@ export interface MapData {
   readonly cells: Uint8Array;
   readonly minHeight: number;
   readonly maxHeight: number;
+  readonly paths: readonly Path[];
 }
 
 const SLOPE_LIMIT = 0.55; // subida (m por m) a partir da qual o chão vira "encosta"
@@ -90,7 +94,7 @@ export function buildMapData(src: MapSource, res = 160): MapData {
   }
   for (const i of shore) cells[i] = MapCell.shore;
 
-  return { res, size: src.size, heights, cells, minHeight, maxHeight };
+  return { res, size: src.size, heights, cells, minHeight, maxHeight, paths: src.paths ?? [] };
 }
 
 /**

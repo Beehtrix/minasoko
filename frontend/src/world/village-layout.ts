@@ -45,6 +45,8 @@ export interface Site {
    * cava depois do nivelamento). O comprimento da ponte é o z do terreno.
    */
   spans?: boolean;
+  /** Nome no mapa do menu: sem isto, o próprio `name`; `false` = sem nome (já há um lugar com ele). */
+  mapLabel?: string | false;
   pieces: SitePiece[];
 }
 
@@ -173,7 +175,7 @@ export const SITES: Site[] = [
   { ...minka('casa do sul', 17, 34.5, NORTH, [prop('rice-bales', 10, 1.5, 0.3)]), blend: 7 },
   { name: 'armazém', x: 36, z: 32.5, yaw: NORTH, halfX: 6.5, halfZ: 6, blend: 9, pieces: [{ model: 'storehouse-kura', piece: 'storehouse-kura' }, prop('rice-bales', -8, 3.5, 0.2)] },
   // Entrada da vila, na estrada que sai para as oficinas e o santuário: a passagem corre leste–oeste
-  { name: 'portão', x: 54, z: 28, yaw: EAST, halfX: 8.5, halfZ: 3.5, blend: 9, pieces: wallLine(1) },
+  { name: 'portão', mapLabel: 'portão da vila', x: 54, z: 28, yaw: EAST, halfX: 8.5, halfZ: 3.5, blend: 9, pieces: wallLine(1) },
   { name: 'torre de vigia', x: -16, z: 36.5, yaw: 0, halfX: 4.5, halfZ: 4.5, blend: 7, pieces: [{ model: 'watchtower', piece: 'watchtower' }] },
   // No caminho do oeste, entre a vila e os pescadores
   minka('casa da estrada', -30, 31, NORTH, [...fenceLine(3, 2, 6.2), prop('rice-rack', 12, 2, 1.45), prop('haystack', -11, 3)]),
@@ -195,6 +197,7 @@ export const SITES: Site[] = [
   // ---- Pescadores: na praia oeste. O barco fica na areia e o píer avança sobre o mar ----
   {
     name: 'pescadores',
+    mapLabel: false, // o bairro já leva o nome
     // Um pouco a sudeste da casa do chefe: entre os dois passa a trilha da praia do oeste
     x: -46.5,
     z: 41.5,
@@ -222,7 +225,8 @@ export const SITES: Site[] = [
     halfZ: 4.6,
     blend: 5,
     spans: true,
-    pieces: [{ model: 'bridge', piece: 'bridge-arched' }],
+    // Um par de lanternas na cabeceira do lado do acampamento: as primeiras que se vê ao sair dele
+    pieces: [{ model: 'bridge', piece: 'bridge-arched' }, ...lanternPair(1.75, 4.9)],
   },
   {
     name: 'pinguela',
@@ -329,6 +333,7 @@ export const SITES: Site[] = [
   // entrada por dentro e a torre principal ao fundo ----
   {
     name: 'forte',
+    mapLabel: false, // o lugar já leva o nome
     x: FORT.x,
     z: FORT.z,
     yaw: 0,

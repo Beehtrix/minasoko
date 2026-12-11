@@ -7,6 +7,8 @@ import { keyCommand, PadNavigator, ScreenStack, type NavCommand } from './menu-n
 import type { GenerativeMusic } from '../core/generative-music';
 import type { MenuSound, MenuSounds } from './menu-sounds';
 import { HelpScreen } from './screens/help-screen';
+import { InventoryScreen } from './screens/inventory-screen';
+import type { Inventory, ItemStack } from '../inventory/inventory';
 import { ListScreen } from './screens/list-screen';
 import { MapScreen, type MapProvider } from './screens/map-screen';
 import { el, type MenuScreen } from './screens/screen';
@@ -59,10 +61,14 @@ export class GameMenu {
     map: MapProvider,
     private readonly sounds: MenuSounds | null = null,
     private readonly music: GenerativeMusic | null = null,
+    inventory: Inventory | null = null,
+    /** Larga um item no chão, à frente da Nagi (a tela do inventário usa). */
+    drop: ((stack: ItemStack) => boolean) | null = null,
   ) {
     const settingsScreen = new SettingsScreen(settings);
     const helpScreen = new HelpScreen(settings);
-    const mapScreen = new MapScreen(map);
+    const mapScreen = new MapScreen(map, (s) => this.sounds?.play(s));
+    const inventoryScreen = inventory ? new InventoryScreen(inventory, settings, drop) : null;
     const c = text.confirmTitle;
     const confirm = new ListScreen(
       c.title,
@@ -112,6 +118,7 @@ export class GameMenu {
     this.pauseRoot = new ListScreen(text.pause.title, text.pause.kanji, [
       { ...text.pause.resume, run: () => this.host.resume() },
       { ...text.pause.map, run: () => this.push(mapScreen) },
+      ...(inventoryScreen ? [{ ...text.pause.inventory, run: () => this.push(inventoryScreen) }] : []),
       { ...text.pause.settings, run: () => this.push(settingsScreen) },
       { ...text.pause.help, run: () => this.push(helpScreen) },
       {
@@ -123,6 +130,7 @@ export class GameMenu {
       },
     ]);
     this.mapScreen = mapScreen;
+    this.inventoryScreen = inventoryScreen;
     this.stack = new ScreenStack<MenuScreen>(this.titleRoot);
 
     this.build(parent);
@@ -130,6 +138,7 @@ export class GameMenu {
   }
 
   private readonly mapScreen: MapScreen;
+  private readonly inventoryScreen: InventoryScreen | null;
   private readonly buildTitle: () => ListScreen;
 
   get visible(): boolean {
@@ -151,8 +160,8 @@ export class GameMenu {
     this.root.dataset.tour = String(on);
   }
 
-  /** `at: 'map'` abre a pausa já no mapa (a tecla do mapa). */
-  show(mode: MenuMode, at?: 'map'): void {
+  /** `at` abre a pausa já numa tela (a tecla do mapa, a do inventário). */
+  show(mode: MenuMode, at?: 'map' | 'inventory'): void {
     this.mode = mode;
     this.open = true;
     this.shownAt = performance.now();
@@ -161,6 +170,7 @@ export class GameMenu {
     root.setFocus(0);
     this.stack.reset(root);
     if (at === 'map') this.stack.push(this.mapScreen);
+    if (at === 'inventory' && this.inventoryScreen) this.stack.push(this.inventoryScreen);
     this.pad.reset(currentPad());
     this.root.dataset.mode = mode;
     this.setTouring(false);
@@ -228,8 +238,8 @@ export class GameMenu {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const { pause, map } = this.settings.value.bindings;
-    const cmd = keyCommand(e.code, [pause, map]);
+    const { pause, map, inventory } = this.settings.value.bindings;
+    const cmd = keyCommand(e.code, [pause, map, inventory]);
     if (!cmd) return;
     e.preventDefault();
     this.command(cmd);

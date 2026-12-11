@@ -3,6 +3,7 @@ import { GameState } from '../src/core/game-state';
 import { SettingsStore, createDefaults, sanitize, type SettingsStorage } from '../src/core/settings';
 import { BIND_ACTIONS, DEFAULT_BINDINGS, canBind, labelFor, rebind, validBindings } from '../src/data/bindings';
 import { FocusList, PadNavigator, ScreenStack, keyCommand, type PadSnapshot } from '../src/ui/menu-nav';
+import { MapView, lerpWindow, toMap, toView } from '../src/ui/map-view';
 import { MapCell, buildMapData, cellAt, worldToMap, type MapSource } from '../src/world/map-data';
 
 describe('estado do jogo', () => {
@@ -37,10 +38,41 @@ describe('comandos', () => {
   });
 
   it('trocar para uma tecla livre muda só aquela ação', () => {
-    const next = rebind(DEFAULT_BINDINGS, 'jump', 'KeyF');
-    expect(next.jump).toBe('KeyF');
+    const next = rebind(DEFAULT_BINDINGS, 'jump', 'KeyH');
+    expect(next.jump).toBe('KeyH');
     expect({ ...next, jump: 'Space' }).toEqual(DEFAULT_BINDINGS);
     expect(DEFAULT_BINDINGS.jump).toBe('Space'); // não mexe na tabela original
+  });
+
+  it('uma tabela salva antes de existir o comando do Mogu ganha a tecla padrão dele e guarda as trocas', () => {
+    const { command: _, ...old } = { ...DEFAULT_BINDINGS, jump: 'KeyH' };
+    const s = sanitize({ bindings: old }, createDefaults());
+    expect(s.bindings.jump).toBe('KeyH');
+    expect(s.bindings.command).toBe(DEFAULT_BINDINGS.command);
+    // Se a tecla padrão já foi pega por outra ação, a nova ganha uma tecla livre e as trocas ficam
+    const { command: __, ...taken } = { ...DEFAULT_BINDINGS, jump: DEFAULT_BINDINGS.command };
+    const kept = sanitize({ bindings: taken }, createDefaults()).bindings;
+    expect(kept.jump).toBe(DEFAULT_BINDINGS.command);
+    expect(kept.command).not.toBe(DEFAULT_BINDINGS.command);
+    expect(new Set(Object.values(kept)).size).toBe(Object.keys(kept).length);
+  });
+
+  it('uma tabela de antes da barra de atalhos ganha Usar (R) e os números 1–9, guardando as trocas', () => {
+    const fresh = ['useItem', 'hotbar1', 'hotbar2', 'hotbar3', 'hotbar4', 'hotbar5', 'hotbar6', 'hotbar7', 'hotbar8', 'hotbar9'] as const;
+    const old: Record<string, string> = { ...DEFAULT_BINDINGS, jump: 'KeyH' };
+    for (const a of fresh) delete old[a];
+    const s = sanitize({ bindings: old }, createDefaults());
+    expect(s.bindings.jump).toBe('KeyH');
+    expect(s.bindings.useItem).toBe('KeyR');
+    expect(s.bindings.hotbar1).toBe('Digit1');
+    expect(s.bindings.hotbar9).toBe('Digit9');
+  });
+
+  it('quem já usava o G antes de existir Largar item continua com ele, e Largar ganha uma tecla livre', () => {
+    const { dropItem: _, ...old } = { ...DEFAULT_BINDINGS, jump: 'KeyG' };
+    const s = sanitize({ bindings: old }, createDefaults());
+    expect(s.bindings.jump).toBe('KeyG');
+    expect(s.bindings.dropItem).toBe('KeyT');
   });
 
   it('trocar para uma tecla em uso faz as duas ações trocarem de tecla', () => {
@@ -275,5 +307,64 @@ describe('dados do mapa', () => {
     expect(worldToMap(200, 0, 0)).toEqual({ u: 0.5, v: 0.5 });
     expect(worldToMap(200, 100, -100)).toEqual({ u: 1, v: 0 }); // nordeste = canto de cima à direita
     expect(worldToMap(200, -500, 500)).toEqual({ u: 0, v: 1 }); // fora do mundo: preso na borda
+  });
+});
+
+describe('janela do mapa', () => {
+  it('no primeiro nível mostra o mapa inteiro, e as setas não mexem', () => {
+    const view = new MapView();
+    view.focus(0.9, 0.1);
+    expect(view.window).toEqual({ left: 0, top: 0, size: 1 });
+    expect(view.step(1, 0)).toBe(false);
+  });
+
+  it('não deixa a janela sair do mapa', () => {
+    const view = new MapView([1, 4]);
+    view.zoomBy(1);
+    view.focus(0.99, 0.01);
+    expect(view.window.left).toBeCloseTo(0.75, 9);
+    expect(view.window.top).toBeCloseTo(0, 9);
+    expect(view.step(1, -1)).toBe(false); // já no canto nordeste
+    expect(view.step(-1, 0)).toBe(true);
+  });
+
+  it('o zoom mantém parado o ponto sob o cursor', () => {
+    const view = new MapView([1, 2, 4]);
+    view.focus(0.5, 0.5);
+    const anchor = { x: 0.3, y: 0.6 };
+    const before = toMap(view.window, anchor.x, anchor.y);
+    expect(view.zoomBy(1, anchor)).toBe(true);
+    const after = toMap(view.window, anchor.x, anchor.y);
+    expect(after.u).toBeCloseTo(before.u, 9);
+    expect(after.v).toBeCloseTo(before.v, 9);
+    // e no meio do deslize também
+    const mid = toMap(lerpWindow({ left: 0, top: 0, size: 1 }, view.window, 0.4), anchor.x, anchor.y);
+    expect(mid.u).toBeCloseTo(before.u, 9);
+    expect(view.zoomBy(1)).toBe(true);
+    expect(view.zoomBy(1)).toBe(false); // já no último nível
+  });
+
+  it('abrindo no mapa inteiro, o zoom pelo teclado vai até a Nagi', () => {
+    const view = new MapView([1, 2, 4]);
+    view.focus(0.3, 0.6);
+    expect(view.center).toEqual({ u: 0.5, v: 0.5 });
+    view.zoomBy(1);
+    expect(view.center.u).toBeCloseTo(0.3, 9);
+    expect(view.center.v).toBeCloseTo(0.6, 9);
+    // perto da borda, vai até onde a borda deixa
+    view.focus(0.05, 0.5);
+    expect(view.center.u).toBeCloseTo(0.25, 9);
+    view.zoomBy(1);
+    expect(view.center.u).toBeCloseTo(0.125, 9);
+  });
+
+  it('moldura e mapa vão e voltam', () => {
+    const win = { left: 0.2, top: 0.35, size: 0.4 };
+    const p = toView(win, 0.3, 0.5);
+    expect(p.x).toBeCloseTo(0.25, 9);
+    expect(p.y).toBeCloseTo(0.375, 9);
+    const back = toMap(win, p.x, p.y);
+    expect(back.u).toBeCloseTo(0.3, 9);
+    expect(back.v).toBeCloseTo(0.5, 9);
   });
 });

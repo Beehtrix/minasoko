@@ -10,7 +10,8 @@
 | 1. Movimento | ✅ pronta (andar, correr, pular, agachar, pendurar e subir bordas) |
 | 2. Personagem | ✅ aprovada em 2026-12-11 (Nagi com 11 animações em código e lenço com vento) |
 | Troca de assets (retrô realista) | tudo aprovado até 2026-12-11; falta o último item, as carpas do lago |
-| 3. Água e Mogu | parcial: água com ondas, raso e fundo, Mogu seguindo, nadando e com prato d'água, microinterações. Faltam montaria, resgate e comando contextual |
+| 3. Água e Mogu | ✅ pronta: água com ondas, raso (mais lento) e fundo, Mogu seguindo e evitando a luz, prato d'água, microinterações, resgate, montaria, comando contextual, jato d'água e lanternas de pedra acesas |
+| Vida e inventário (adiantados das fases 5 e 8) | ✅ pronta: vida, morte e checkpoint, modelo de inventário, barra de atalhos e tela de inventário (ainda sem itens de verdade) |
 | 4 a 8 | não começadas |
 
 Além de Minasoko, Iwane e Homura existem como mapas-rascunho, ligados pelos portões (torii).
@@ -30,27 +31,129 @@ vista no visualizador (`?scene=viewer&model=<modelo>`), e aprovação antes de e
 - **Backend sem autenticação** (`backend/src/routes/saves.ts`): fica como está por decisão de
   2026-12-11. O jogo salva no navegador e não usa o backend; ele serve só para desenvolvimento e
   não deve ser publicado. Contas e ranking ficam para a fase 8.
+- **No Mac (Blender):** gerar e aprovar as **carpas** (script na branch `feat/carpas`,
+  `npm run assets:build -- carp`) e a **lanterna de papel** (`npm run assets:build -- paper-lantern`);
+  depois de aprovada, ela ganha lugares no mapa (ruas, portões, postos de guarda).
+- **Adiado da fase 3:** o jato empurrando inimigos (fase 5) e a reverência despejando água em
+  mecanismos (fase 4 e dungeon).
 - **Histórico do git reescrito em 2026-12-11** (prévias removidas): clones antigos precisam ser
   clonados de novo.
 
-## 3. Próximos passos
+## 3. Lapidação (antes da fase 4)
+
+Feito em 2026-12-11, com o que existe hoje (sem modelo novo):
+- **A vila viva:** a Nagi cumprimenta os aldeões (Interagir) e eles respondem; eles reagem ao Mogu
+  (reverência ou desconfiança; a aldeã do poço enche o prato dele), ao que ela faz (correr, rolar,
+  golpear perto), às lanternas que apagam (olham, apontam e alguém vai reacender) e uns aos
+  outros (acenos, conversas, enxugar a testa). Detalhes em [personagens](design/characters.md).
+- **Primeiros minutos:** um tutorial só no jogo novo ("Jogar" ou "Novo jogo"; continuar não mostra
+  nada): dicas que aparecem uma vez cada (andar, correr, pular, chamar o Mogu, comando, mapa), com
+  as teclas do jogador; dá para desligar em
+  Configurações → Áudio → "Dicas na tela". Saindo do acampamento, a ponte arqueada ganhou um par
+  de lanternas e uma aldeã passa por ali com o balde.
+
+Também saiu da tela a linha de estado ("no chão · 0,0 m/s"): ela e o painel de debug agora só
+aparecem com a tecla `` ` ``. Depois entraram o **prato do Mogu na tela** (uma tigelinha no canto
+de baixo, com o risco dos 30% do jato; discreta cheia e parada, acesa quando muda, pulsando abaixo
+do risco) e o **aviso do botão de interagir** em cima de quem recebe ("E · Cumprimentar",
+"Acender", "Subir no Mogu", "Reverência").
+
+Depois entraram os **sons do lugar**, sintetizados (sem arquivo) e posicionais: o riacho correndo e
+as cascatinhas nas soleiras, as ondas do mar, as marolas do lago, o Mogu chapinhando ao nadar, o
+trabalho dos aldeões (vassoura, enxada, roldana e balde do poço, palha do varal, rede, fardo
+largado, passos), o sino do templo a cada um ou dois minutos e o crepitar das lanternas acesas.
+Ficaram de fora os sons dos bichos e da mata (pássaros, cigarras, bambuzal); os toques de impacto
+(poeira, respingos, câmera) entraram depois, com a locomoção.
+
+O **mapa ganhou zoom**: três níveis (região, bairro, perto), abrindo centrado na Nagi. Q/E, LB/RB ou
+a roda do mouse trocam o nível; setas, analógico ou arrastar movem. As trilhas de Minasoko viraram
+linha tracejada, nítida em qualquer zoom, e o papel ampliado é pintado mais fino, aos pedaços, no
+tempo livre. Depois entraram as **construções e os lugares**: a planta de cada peça (medida do
+próprio modelo) como carimbo de tinta, o chão batido dos terrenos, os nomes dos bairros e marcos
+(`places` de cada mapa) sempre, os das construções com zoom, e os portões para as outras regiões
+(torii vermelho, seta e o nome do destino; fora da janela, presos na borda). Depois, o
+**marcador do jogador**: Enter (na mira, com zoom) ou um clique põe um só, em qualquer mapa, e de
+novo em cima dele tira; vai no save. Uma faixa de rumo no alto da tela mostra para que lado ele
+fica e a quantos metros (com os pontos cardeais); em outro mapa, aponta para o portão que leva lá,
+se houver um direto. Por fim, o **rumo da história**: três objetivos (vila, santuário, Iwane) que
+se cumprem ao chegar perto, no mapa e na faixa, salvos no jogo. Regras em
+[mecânicas](design/mechanics.md#mapa-marcador-e-rumo).
+
+Depois, a **Nagi ganhou corpo nas ações** ([regras em mecânicas](design/mechanics.md#gestos-e-reações-da-nagi)):
+gestos de acender lanterna, pegar do chão (parada, ou só o braço andando), comer o onigiri, dar o
+pepino ao Mogu, receber presente e largar item, com o efeito no instante certo do gesto e ela
+virada para o alvo. E **reações**: ela sente o golpe (recuo, pausa curta, clarão e tranco na
+câmera), cai de joelhos antes de a tela escurecer e se levanta diante da lanterna, sacode a água ao
+sair dela, hesita diante da água funda e se equilibra na beira de quedas. Por fim, a **vida
+parada**: gestos à toa quando fica parada (lenço, céu, alongar, katana, sandália), fôlego que acaba
+correndo (ofegante, mãos nos joelhos) e um olhar que procura o que interessa (o alvo do botão, um
+inimigo, um item no chão), não só o Mogu.
+
+Depois, a **locomoção** ([regras em mecânicas](design/mechanics.md#gestos-e-reações-da-nagi)), só
+pose e efeito, sem mudar o controle: a cabeça vira antes do corpo nas curvas, passinhos ao girar
+parada, freada de passo e derrapagem, o corpo inclinado na rampa, mãos acima da água no raso, a mão
+na parede; poeira, respingos e ondinhas nos pés; e a câmera que abre o campo de visão correndo,
+inclina nas curvas e cede no pouso forte.
+
+Adiantado da fase 5, o **combo da Nagi** ([golpes em mecânicas](design/mechanics.md#combate)): o 3º
+golpe virou um kesa-giri com uma mão (antes erguia os dois braços), cada golpe tem os seus tempos
+numa tabela, o acerto para a pose e dá um tranco na câmera, e entraram o corte em avanço (correndo),
+o giro (1, 2 e pausa), o corte subindo (rolando), as rasteiras (agachada), dois cortes no ar e o
+mergulho. Os golpes ainda só empurram caixas: dano, inimigos que reagem e trava de mira continuam
+na fase 5.
+
+Depois, as **microinterações do Mogu** ([cenas em mecânicas](design/mechanics.md#microinterações-com-a-nagi),
+[vocabulário em personagens](design/characters.md)): vida própria (senta esperando, prova o prato,
+pega mosquito, boceja, boia de costas e esguicha, se sacode ao sair da água, cabisbaixo com o prato
+seco), reações à Nagi (aflito no golpe, tapa os olhos na queda, imita os gestos dela, abana, pula para
+trás do giro, oferece as costas quando ela hesita na água funda, puxa a manga na beira), dicas (aponta
+itens que ela não viu, lanternas apagadas e a água quando o prato seca) e a montaria (afunda com o
+peso, olha para trás, ela se segura nas curvas, onda na frente).
+
+E as **microinterações dos aldeões** ([a vila viva em personagens](design/characters.md#a-vila-viva-frontendsrcvillagersvillage-directorts)):
+reagem à Nagi nova (olham o combo e aplaudem o final, mão na boca no golpe e na queda, "desce daí"
+no telhado, "não, não" na água funda), vida própria no trabalho (pausas variadas, o sino do templo,
+espantam os corvos do varal, olham o cervo, ajeitam o fardo), o Mogu novo (riem das graças dele, quem
+desconfia vai se acostumando, a aldeã do poço acena) e trocas (ela dá pepino e onigiri, eles devolvem
+o que ela deixa cair, apontam a lanterna apagada e aprovam quando ela acende).
+
+## 4. Vida e inventário
+
+A estrutura de vida e de itens entra antes da fase 4, em cinco partes, cada uma num PR
+([regras em mecânicas](design/mechanics.md#vida-checkpoints-e-itens)):
+
+1. ✅ **Vida:** 5 pinceladas de 2 pontos acima do lugar da barra de atalhos, invencibilidade depois do
+   golpe, volta com a vida cheia ao zerar, vida no save e pasta "Vida" no painel de debug.
+2. ✅ **Morte e checkpoint:** retorno à última lanterna acesa (acender ou passar perto), dano na
+   queda no vazio e no resgate falho, ponto de retorno no save.
+3. ✅ **Modelo de inventário:** catálogo de itens vazio (mais um item de teste só em desenvolvimento),
+   36 espaços com pilhas, itens-chave à parte, uso de itens por registro, inventário no save.
+4. ✅ **Barra de atalhos:** 9 espaços no centro de baixo, teclas 1–9, roda do mouse, d-pad, usar (R/LT).
+5. ✅ **Tela de inventário:** mochila 3×9 e aba de itens-chave (tecla I e menu de pausa), com mouse,
+   teclado e controle.
+
+Os primeiros itens de verdade já existem: **onigiri** (cura 1 pincelada) e **pepino** (enche parte
+do prato do Mogu). Os aldeões os dão quando a Nagi os cumprimenta: o lavrador, pepino; quem seca o
+arroz e o velho sentado, onigiri. Também ficam no chão, pegos ao passar por cima: a merenda do
+acampamento, os pepinos da horta e onigiris na casa de chá e no armazém. E dá para largar itens da
+mochila no chão (G; Shift+G, a pilha toda). A lista completa de itens planejados está em
+[mecânicas](design/mechanics.md#lista-de-itens).
+
+## 5. Próximos passos
 
 Em ordem, cada um termina com algo jogável.
 
 1. **Fechar a troca de assets:** fazer as **carpas do lago** (o último item).
-2. **Terminar a fase 3 (Água e Mogu):** montaria na água funda, resgate da Nagi (gasta 25% do
-   prato; hoje a água funda só a devolve à margem), comando contextual do Mogu (mirar e ele faz a
-   ação certa), jato d'água. *Pronta quando atravessar a vila com o Mogu for natural.*
-3. **Fase 4, Maré:** ciclo automático de ~6 min com variação por Perlin, sino que controla o nível,
+2. **Fase 4, Maré:** ciclo automático de ~6 min com variação por Perlin, sino que controla o nível,
    objetos que boiam, marcas de nível nas paredes.
-4. **Fase 5, Combate:** espada curta, combo leve, rolamento, vida em pinceladas, knockback,
+3. **Fase 5, Combate:** espada curta, combo leve, rolamento, vida em pinceladas, knockback,
    invencibilidade, trava de mira, kunai, boneco de treino.
-5. **Fase 6, Furtividade e inimigos:** visão, luz e suspeita dos inimigos (hoje só fazem ronda e
+4. **Fase 6, Furtividade e inimigos:** visão, luz e suspeita dos inimigos (hoje só fazem ronda e
    guarda), reverência do Kawauso, Afogados que se regeneram na água, apagar lanternas, ataque
    furtivo, esconderijos. Aldeões como testemunhas.
-6. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
+5. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
    *mizugumo*, chefe Abade).
-7. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e
+6. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e
    deploy estático.
 
 ## Em aberto (decisões de design)

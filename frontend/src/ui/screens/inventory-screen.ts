@@ -1,0 +1,289 @@
+import type { SettingsStore } from '../../core/settings';
+import { labelFor } from '../../data/bindings';
+import { itemDef } from '../../data/items';
+import { BACKPACK_SLOTS, HOTBAR_SLOTS, TOTAL_SLOTS, type Catalog, type Inventory, type ItemStack } from '../../inventory/inventory';
+import type { NavCommand } from '../menu-nav';
+import { text } from '../strings';
+import { el, type MenuScreen } from './screen';
+import './inventory-screen.css';
+
+const t = text.inventory;
+type Tab = 'bag' | 'keys';
+const TABS: readonly Tab[] = ['bag', 'keys'];
+const COLUMNS = HOTBAR_SLOTS;
+/** Fileiras na tela: as 3 da mochila e, embaixo, a barra. */
+const ROWS = TOTAL_SLOTS / COLUMNS;
+
+/** Posição na tela (da esquerda para a direita, de cima para baixo) → espaço do inventário. */
+export function slotAt(cell: number): number {
+  return cell < BACKPACK_SLOTS ? HOTBAR_SLOTS + cell : cell - BACKPACK_SLOTS;
+}
+
+/** Espaço do inventário → posição na tela. */
+export function cellOf(slot: number): number {
+  return slot < HOTBAR_SLOTS ? BACKPACK_SLOTS + slot : slot - HOTBAR_SLOTS;
+}
+
+/** Anda o foco na grade de 9 × 4, dando a volta nas bordas. */
+export function moveCell(cell: number, cmd: 'up' | 'down' | 'left' | 'right'): number {
+  const row = Math.floor(cell / COLUMNS);
+  const col = cell % COLUMNS;
+  switch (cmd) {
+    case 'left':
+      return row * COLUMNS + ((col + COLUMNS - 1) % COLUMNS);
+    case 'right':
+      return row * COLUMNS + ((col + 1) % COLUMNS);
+    case 'up':
+      return ((row + ROWS - 1) % ROWS) * COLUMNS + col;
+    case 'down':
+      return ((row + 1) % ROWS) * COLUMNS + col;
+  }
+}
+
+/**
+ * O inventário, no rolo do menu: a mochila (3 fileiras de 9) e, embaixo, a barra de atalhos, como no
+ * Minecraft; numa segunda aba, os itens-chave. Ao lado, o nome e a descrição do item em foco.
+ *
+ * - Mouse: clique pega e solta (junta ou troca), botão direito pega metade ou solta um, Shift+clique
+ *   manda entre mochila e barra, e um número com o mouse em cima troca com aquele espaço da barra.
+ * - Teclado e controle: setas movem, Enter (A) pega e solta, Shift+Enter manda entre mochila e barra.
+ * - Largar (G, ou o botão ao lado): um do que está na mão ou, sem nada na mão, do espaço em foco;
+ *   com Shift, a pilha toda. O item cai à frente da Nagi.
+ * - Fechando, o que estava na mão volta para o inventário.
+ */
+export class InventoryScreen implements MenuScreen {
+  readonly title = t.title;
+  readonly kanji = t.kanji;
+  readonly hint = text.hints.inventory;
+  readonly el = el('div', 'inv');
+
+  private readonly tabsEl = el('div', 'inv-tabs');
+  private readonly tabButtons: HTMLButtonElement[] = [];
+  private readonly bag = el('div', 'inv-bag');
+  private readonly keysEl = el('div', 'inv-keys');
+  private readonly cells: { root: HTMLButtonElement; icon: HTMLElement; count: HTMLElement }[] = [];
+  private readonly infoName = el('h3', 'inv-info-name');
+  private readonly infoKind = el('p', 'inv-info-kind');
+  private readonly infoText = el('p', 'inv-info-text');
+  private readonly dropButton = el('button', 'inv-drop', t.drop);
+  private readonly hand = el('div', 'inv-hand');
+  private tab: Tab = 'bag';
+  private focus = cellOf(0);
+  private mouse: { x: number; y: number } | null = null;
+
+  constructor(
+    private readonly inventory: Inventory,
+    private readonly settings: SettingsStore,
+    /** Põe no chão, à frente da Nagi; false se não dá (fora do mundo aberto). Sem isto, não se larga. */
+    private readonly drop: ((stack: ItemStack) => boolean) | null = null,
+    private readonly catalog: Catalog = itemDef,
+  ) {
+    TABS.forEach((tab) => {
+      const b = el('button', 'inv-tab', t.tabs[tab]);
+      b.type = 'button';
+      b.addEventListener('click', () => this.selectTab(tab));
+      this.tabButtons.push(b);
+      this.tabsEl.append(b);
+    });
+
+    const grid = el('div', 'inv-grid');
+    for (let cell = 0; cell < TOTAL_SLOTS; cell++) {
+      const root = el('button', 'inv-slot');
+      root.type = 'button';
+      if (cell >= BACKPACK_SLOTS) root.classList.add('inv-hotbar');
+      const icon = el('span', 'inv-icon');
+      const count = el('span', 'inv-count');
+      root.append(icon, count);
+      if (cell >= BACKPACK_SLOTS) root.append(el('span', 'inv-key'));
+      root.addEventListener('pointerenter', () => this.setFocus(cell));
+      root.addEventListener('click', (e) => {
+        this.setFocus(cell);
+        if (e.shiftKey) this.inventory.quickMove(slotAt(cell));
+        else this.inventory.click(slotAt(cell));
+      });
+      root.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        this.setFocus(cell);
+        this.inventory.rightClick(slotAt(cell));
+      });
+      grid.append(root);
+      this.cells.push({ root, icon, count });
+    }
+    const info = el('div', 'inv-info');
+    this.dropButton.type = 'button';
+    this.dropButton.addEventListener('click', (e) => this.dropHere(e.shiftKey));
+    info.append(this.infoName, this.infoKind, this.infoText, this.dropButton);
+    this.bag.append(grid, info);
+
+    this.hand.setAttribute('aria-hidden', 'true');
+    this.el.append(this.tabsEl, this.bag, this.keysEl, this.hand);
+    this.el.addEventListener('pointermove', (e) => {
+      const box = this.el.getBoundingClientRect();
+      this.mouse = { x: e.clientX - box.left, y: e.clientY - box.top };
+      this.placeHand();
+    });
+    this.el.addEventListener('pointerleave', () => {
+      this.mouse = null;
+      this.placeHand();
+    });
+    inventory.onChange(() => {
+      if (this.el.isConnected) this.paint();
+    });
+  }
+
+  open(): void {
+    this.tab = 'bag';
+    this.focus = cellOf(this.inventory.selected);
+    this.mouse = null;
+    this.paint();
+  }
+
+  close(): void {
+    this.inventory.returnCursor();
+  }
+
+  command(cmd: NavCommand): boolean {
+    switch (cmd) {
+      case 'prev':
+      case 'next': {
+        const i = TABS.indexOf(this.tab) + (cmd === 'next' ? 1 : -1);
+        this.selectTab(TABS[(i + TABS.length) % TABS.length]);
+        return true;
+      }
+      case 'up':
+      case 'down':
+      case 'left':
+      case 'right':
+        if (this.tab !== 'bag') return false;
+        this.mouse = null;
+        this.setFocus(moveCell(this.focus, cmd));
+        return true;
+      case 'confirm':
+        if (this.tab !== 'bag') return false;
+        this.inventory.click(slotAt(this.focus));
+        return true;
+    }
+    return false;
+  }
+
+  /** Números trocam com a barra; Shift+Enter manda entre mochila e barra. */
+  rawKey(e: KeyboardEvent): boolean {
+    if (this.tab !== 'bag' || e.ctrlKey || e.metaKey || e.altKey) return false;
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && e.shiftKey) {
+      this.inventory.quickMove(slotAt(this.focus));
+      return true;
+    }
+    const b = this.settings.value.bindings;
+    if (e.code === b.dropItem) {
+      this.dropHere(e.shiftKey);
+      return true;
+    }
+    const hotbar = [b.hotbar1, b.hotbar2, b.hotbar3, b.hotbar4, b.hotbar5, b.hotbar6, b.hotbar7, b.hotbar8, b.hotbar9].indexOf(e.code);
+    if (hotbar < 0) return false;
+    this.inventory.swapWithHotbar(slotAt(this.focus), hotbar);
+    return true;
+  }
+
+  /** Larga do que está na mão ou, sem nada na mão, do espaço em foco: um, ou tudo com `all`. */
+  private dropHere(all: boolean): void {
+    const sink = this.drop;
+    if (!sink || this.tab !== 'bag') return;
+    if (this.inventory.cursor) this.inventory.dropCursor(all, sink);
+    else this.inventory.dropFromSlot(slotAt(this.focus), all, sink);
+  }
+
+  private selectTab(tab: Tab): void {
+    this.tab = tab;
+    this.paint();
+  }
+
+  private setFocus(cell: number): void {
+    if (cell === this.focus) return;
+    this.focus = cell;
+    this.paintFocus();
+  }
+
+  private paint(): void {
+    this.tabButtons.forEach((b, i) => {
+      b.classList.toggle('active', TABS[i] === this.tab);
+      b.setAttribute('aria-selected', String(TABS[i] === this.tab));
+    });
+    this.bag.hidden = this.tab !== 'bag';
+    this.keysEl.hidden = this.tab !== 'keys';
+    if (this.tab === 'keys') this.paintKeys();
+    const b = this.settings.value.bindings;
+    const keys = [b.hotbar1, b.hotbar2, b.hotbar3, b.hotbar4, b.hotbar5, b.hotbar6, b.hotbar7, b.hotbar8, b.hotbar9];
+    this.cells.forEach((c, cell) => {
+      const slot = slotAt(cell);
+      const stack = this.inventory.slots[slot];
+      const def = stack ? this.catalog(stack.id) : undefined;
+      c.icon.textContent = def?.icon ?? '';
+      c.count.textContent = stack && stack.count > 1 ? String(stack.count) : '';
+      c.root.classList.toggle('filled', !!def);
+      c.root.classList.toggle('selected', slot === this.inventory.selected);
+      c.root.setAttribute('aria-label', def ? `${def.name}${stack!.count > 1 ? ` ×${stack!.count}` : ''}` : t.emptySlot);
+      const key = c.root.querySelector('.inv-key');
+      if (key) key.textContent = labelFor(keys[slot]);
+    });
+    this.paintFocus();
+  }
+
+  private paintFocus(): void {
+    this.cells.forEach((c, cell) => c.root.classList.toggle('focused', cell === this.focus));
+    // O item em foco (ou, com algo na mão, o da mão) aparece ao lado
+    const stack = this.inventory.cursor ?? this.inventory.slots[slotAt(this.focus)];
+    const def = stack ? this.catalog(stack.id) : undefined;
+    if (def) {
+      this.infoName.textContent = def.name;
+      this.infoKind.textContent = `${t.kinds[def.kind]}${stack!.count > 1 ? ` · ${stack!.count}` : ''}${this.inventory.cursor ? ` · ${t.inHand}` : ''}`;
+      this.infoText.textContent = def.description;
+    } else {
+      this.infoName.textContent = this.inventory.slots.every((s) => !s) ? t.emptyBag : '';
+      this.infoKind.textContent = '';
+      this.infoText.textContent = this.inventory.slots.every((s) => !s) ? t.emptyBagNote : '';
+    }
+    // O botão de largar só aparece com algo para largar
+    const droppable = !!this.drop && !!def;
+    this.dropButton.hidden = !droppable;
+    if (droppable) {
+      const key = labelFor(this.settings.value.bindings.dropItem);
+      this.dropButton.textContent = `${t.drop} (${key})`;
+      this.dropButton.title = (stack?.count ?? 0) > 1 ? `Shift+${key}: ${t.dropAll.toLowerCase()}` : '';
+    }
+    this.placeHand();
+  }
+
+  /** A pilha na mão acompanha o mouse; no teclado e no controle, fica sobre o espaço em foco. */
+  private placeHand(): void {
+    const stack = this.inventory.cursor;
+    const def = stack ? this.catalog(stack.id) : undefined;
+    this.hand.hidden = !def || this.tab !== 'bag';
+    if (!def) return;
+    this.hand.textContent = def.icon;
+    this.hand.dataset.count = stack!.count > 1 ? String(stack!.count) : '';
+    let at = this.mouse;
+    if (!at) {
+      const cell = this.cells[this.focus].root.getBoundingClientRect();
+      const box = this.el.getBoundingClientRect();
+      at = { x: cell.left - box.left + cell.width * 0.7, y: cell.top - box.top + cell.height * 0.3 };
+    }
+    this.hand.style.transform = `translate(${at.x}px, ${at.y}px)`;
+  }
+
+  private paintKeys(): void {
+    const items = this.inventory.keyItems.map((id) => this.catalog(id)).filter((d) => !!d);
+    if (items.length === 0) {
+      this.keysEl.replaceChildren(el('p', 'inv-keys-empty', t.noKeys));
+      return;
+    }
+    const list = el('ul', 'inv-keys-list');
+    for (const def of items) {
+      const li = el('li', 'inv-key-item');
+      const text = el('div', 'inv-key-text');
+      text.append(el('strong', '', def.name), el('span', '', def.description));
+      li.append(el('span', 'inv-icon', def.icon), text);
+      list.append(li);
+    }
+    this.keysEl.replaceChildren(list);
+  }
+}

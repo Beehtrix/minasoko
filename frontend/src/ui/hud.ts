@@ -1,4 +1,7 @@
-/** HUD em HTML/CSS por cima do canvas: a linha de estado num canto e, se pedido, o contador de FPS no outro. */
+/**
+ * HUD em HTML/CSS por cima do canvas: a linha de estado num canto (só com o debug ligado) e, se
+ * pedido, o contador de FPS no outro.
+ */
 export class Hud {
   private readonly status: HTMLDivElement;
   private readonly fps: HTMLDivElement;
@@ -12,8 +15,18 @@ export class Hud {
     root.append(this.status, this.fps);
   }
 
+  private visible = true;
+  private debug = false;
+
   setVisible(visible: boolean): void {
-    this.status.hidden = !visible;
+    this.visible = visible;
+    this.status.hidden = !(this.visible && this.debug);
+  }
+
+  /** A linha de estado ("no chão · 3,2 m/s") é ferramenta de debug: aparece só com ele ligado. */
+  setDebug(on: boolean): void {
+    this.debug = on;
+    this.status.hidden = !(this.visible && this.debug);
   }
 
   /** Contador de FPS (opção "Mostrar FPS"); null esconde. Fica à vista também nos menus. */

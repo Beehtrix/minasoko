@@ -226,6 +226,13 @@ export class SettingsScreen implements MenuScreen {
             (s) => s.audio.subtitles,
             (v) => this.store.update('audio', { subtitles: v }),
           ),
+          this.choice<boolean>(
+            t.hints,
+            [false, true],
+            (v) => (v ? t.yes : t.no),
+            (s) => s.audio.hints,
+            (v) => this.store.update('audio', { hints: v }),
+          ),
           this.action(t.restore, () => this.store.reset('audio')),
         ];
       case 'bindings':

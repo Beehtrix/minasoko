@@ -25,6 +25,90 @@
   para a zona alagada.
 - **Montada no Mogu:** na água funda, a Nagi sobe nas costas dele e o jogador guia os dois.
 
+### Gestos e reações da Nagi
+
+O que ela faz passa pelo corpo dela. Cada gesto tem uma **deixa**, o instante em que o efeito
+acontece: a chama acende quando a mão risca, a vida volta quando ela leva o onigiri à boca. Antes do
+gesto ela se vira para o alvo. Regras:
+- **Nunca perder a ação:** sair andando no meio desfaz o gesto (com fade) e o efeito acontece na hora.
+- **Em movimento, montada ou no ar não há gesto de corpo inteiro:** o efeito é imediato. Pegar do
+  chão é a exceção: andando, só o braço desce (uma camada somada à passada).
+- Um gesto de ação por vez: até a deixa dele, Interagir e Usar esperam (largar não).
+
+| Gatilho | Gesto | Deixa (efeito) |
+|---|---|---|
+| Interagir numa lanterna apagada | tira a pederneira da bolsa, ergue as mãos à janelinha, risca duas vezes e protege a chama (2,2 s) | 1,05 s: acende (e vira ponto de retorno) |
+| Passar por um item no chão, parada ou quase | cócoras, a mão ao chão, guarda na bolsa (1 s) | o item voa até a mão |
+| Passar por um item no chão, andando ou correndo | o tronco curva e o braço desce, sem parar | idem |
+| Usar onigiri | tira da bolsa, vira o rosto, afasta a máscara, mastiga (2,6 s) | 1,1 s: cura |
+| Usar pepino com o Mogu perto | desce à altura dele e estende o pepino (2,1 s) | 1 s: o prato enche e ele pula |
+| Um aldeão dá um presente | recebe com as duas mãos, numa leve reverência, e guarda (1,8 s) | 0,62 s: entra no inventário |
+| Largar (G) | joga o item de leve, rente ao chão, à frente (1,15 s) | 0,5 s: o item cai no chão |
+| Cumprimentar um aldeão, reverência ao Mogu | vira para ele e se curva | — |
+
+**Reações** (o corpo responde ao mundo):
+
+| Gatilho | Reação |
+|---|---|
+| Ela leva um golpe (qualquer dano) | o tronco recua e os braços se fecham (uma camada por cima do que ela estiver fazendo), a pose para por 0,06 s, a roupa acende num clarão vermelho e a câmera dá um tranco curto |
+| A vida acaba | cambaleia e cai de joelhos; a tela escurece depois. Volta ajoelhada diante da lanterna e se levanta quando a tela clareia (andar encurta o levantar) |
+| Volta sozinha da água funda, ou desce do Mogu depois de um resgate | tosse, sacode os braços e torce a ponta do lenço (2,7 s; andando, não) |
+| Parada ou devagar, com água funda logo à frente (de 0,55 a 1,1 m) | cautela: o peso vai para trás, a cabeça olha a água em vez do Mogu, os braços se recolhem |
+| Parada com uma queda de mais de 2 m logo à frente | equilíbrio: os braços abrem e giram, o tronco vai e volta |
+
+**Vida parada** (`player/nagi-idle.ts`, `player/look-target.ts`):
+- **À toa:** parada em terra (de pé, fora d'água, sem gesto em curso) por 7 a 14 s, ela faz um gesto
+  sozinha, nunca o mesmo duas vezes seguidas: ajeita o lenço, olha o céu com a mão fazendo sombra,
+  alonga os braços, confere a katana nas costas ou bate a sandália. Não se mete numa cena com o
+  Mogu, e cada gesto dela recomeça a espera à toa dele; quando ela ajeita o lenço com ele perto, ele
+  espia, curioso.
+- **Fôlego:** correr gasta (14 s de corrida esgotam), pular gasta um pouco, parar devolve (12 s).
+  Com mais de um terço gasto e fora da corrida, ela fica ofegante (o peito sobe e desce depressa, por
+  cima do que estiver fazendo). Esgotada, ao parar põe as mãos nos joelhos, uma vez até recuperar.
+- **Para onde ela olha,** em ordem: o alvo do botão de interagir (o aldeão, a lanterna, o Mogu), um
+  inimigo a menos de 14 m, um item no chão a menos de 4 m e, por fim, o Mogu (a menos de 6 m, ou de
+  14 m logo depois de algo entre os dois). Só o que estiver no campo de visão dela.
+
+**Locomoção** (só pose e efeito: nada disto muda o controle):
+
+| Situação | O que se vê |
+|---|---|
+| Virando (o comando aponta para outro lado) | a cabeça vira antes do corpo, metade da curva (até 50°) |
+| Girando parada (comando ou o giro de um gesto) | um passinho a cada 45°, o pé de dentro da curva primeiro, alternando |
+| Solta o comando trotando | freada de passo: um pé à frente de calcanhar, tronco para trás |
+| Solta o comando correndo (acima de 5 m/s) | derrapagem: mais baixa, de lado, braços abertos |
+| Inverte o comando correndo | o corpo vira na hora (como sempre) e, enquanto ainda escorrega para trás, empurra o chão para a nova direção |
+| Subindo ou descendo rampa e escada | o corpo inclina para a frente subindo e para trás descendo (até 10°); descendo, a cabeça olha o chão |
+| Com água acima de 0,25 m | as mãos sobem para fora da água, cotovelos abertos, mais quanto mais funda |
+| Empurrando o comando contra uma parede, quase parada | a mão do lado da parede encosta nela (de frente, a direita) |
+| Batendo numa parede acima de 4 m/s | um tranco leve no tronco, sem dano |
+
+**Toques de impacto** (`render/foot-fx.ts`; saem dos mesmos eventos dos sons dos passos):
+
+| Gatilho | Efeito |
+|---|---|
+| Pouso no seco | anel de poeira em volta dos pés, maior com a força do pouso |
+| Correndo forte | um pouco de poeira a cada passo |
+| Rolando, derrapando, empurrando o chão ao inverter | rastro de poeira atrás dos pés (na água, de gotas) |
+| Passo na água, entrar na água | respingo no pé do passo e, no raso, um anel |
+| Pouso na água | respingo grande e anel |
+| Parada ou andando no raso | ondinhas saindo das pernas, mais seguidas andando |
+
+A poeira tem uma cor só (terra clara), em qualquer chão. Na qualidade gráfica baixa sai metade das
+partículas.
+
+**Câmera em movimento** (`player/camera-rig.ts`): correndo, o campo de visão abre até 6° além do das
+configurações (de volta ao parar); nas curvas a câmera inclina até 1,5° para dentro; no pouso forte a
+mira desce até 12 cm e volta como mola. Com "reduzir movimento", nada disso (nem o tranco do golpe).
+
+Com "reduzir movimento" ligado no sistema, a câmera não treme e a queda é mais curta. A sonda da
+beira (`player/edge-sense.ts`) desce um raio no chão à frente dos pés: ponte e deque contam como
+chão.
+
+Os gestos são poses-chave em código (`player/nagi-clips.ts`, com as deixas em `STAND_CUES`); os pés
+ficam plantados, e os quadris descem e recuam sozinhos conforme as pernas dobram. No painel de
+debug (tecla `` ` ``), a pasta "Nagi" toca cada um.
+
 ## Mogu
 
 **Controle: IA + comandos**
@@ -48,6 +132,43 @@ Com o prato vazio, o Mogu fica lento e sem habilidades até voltar para a água.
 
 **Resgate:** se a Nagi cai em água funda e o Mogu está perto e tem pelo menos 25% de prato, ele
 mergulha e a traz à tona. Se não, ela volta à última borda segura e perde vida.
+
+**Como está no jogo** (`companion/ride.ts`):
+- Resgate com o Mogu a até 16 m, em cena, e prato ≥ 25%: ele mergulha, aparece debaixo dela e a
+  sobe para as costas em 1 s, gastando 25% do prato (na água ele enche de novo depressa). A Nagi
+  agradece ("Obrigada, Mogu.") e ele responde com a voz. Sem resgate, ela volta à última borda
+  seca; a perda de vida entra com a vida, na fase 5.
+- Montada: a Nagi vai sentada no casco; os comandos de movimento guiam os dois a 3 m/s (4,4 m/s
+  correndo). Montado ele boia mais alto, com o casco fora d'água, e só vai onde a água tem pelo
+  menos 0,9 m: nos riachos rasos e na beira ele para.
+- Descer: empurrando contra a margem por 0,3 s, ou pulando perto do seco; ela desce até 3,2 m à
+  frente, no seco ou no raso (até 0,45 m de água). Se ele encalhar sem seco à frente, ela desce
+  ao lado dele.
+- Subir por vontade: Interagir com ele nadando a até 2,2 m, ela na margem ou no raso (sem gastar
+  o prato). Tem prioridade sobre a reverência e o chamado.
+- Microinterações na montaria: quando ela sobe, ele afunda um pouco com o peso (e, subindo por
+  vontade, solta o "entendi"); quando ela desce, vira para ela e acena com a cabeça. Nadando com ela,
+  a cada 6 a 10 s ele olha por cima do ombro por um instante; nas curvas ela se segura no casco (o
+  tronco inclina para dentro, a mão de fora agarra); correndo, a frente dele levanta uma ondinha.
+
+**Comando, jato e luz, como estão no jogo** (`companion/mogu-command.ts`, `world/lanterns.ts`):
+- Tecla própria, **Comando do Mogu** (F; RT no controle). O alvo é o que está à frente da câmera, a
+  até 14 m da Nagi, num cone de 40° para cada lado; um losango cor de caqui flutua em cima dele.
+  Lanterna acesa vem primeiro; senão, a primeira água com 0,5 m ou mais na linha da câmera.
+- Lanterna acesa: ele vai até 3,2 m dela, enche o peito e solta o **jato d'água** pela boca (gasta
+  30% do prato); a lanterna apaga com um chiado. Montado, ele atira de onde está, se já estiver
+  perto. Com menos de 30% no prato ele cobre a cabeça e não atira. Água: ele vai encher o prato.
+  Sem alvo: inclina a cabeça, sem entender.
+- As lanternas de pedra (tōrō) começam acesas: papel das janelinhas claro, halo quente e a chama
+  dentro. Perto de uma apagada (1,9 m), Interagir faz a Nagi acendê-la de novo.
+- O Mogu **evita a luz**: seguindo a Nagi, ele contorna os círculos de 2,5 m das lanternas acesas
+  (com folga de 1,5 m) e sai de dentro deles; com ela parada na luz, ele espera na borda.
+- Na **água rasa** a Nagi anda mais devagar: a partir de 0,25 m, até a metade da velocidade com a
+  água no peito (1,1 m).
+- Ficam para depois: o jato empurrando inimigos para a água (combate, fase 5), a reverência
+  despejando água em mecanismos (roda d'água, balança, recipiente de sino: fase 4 e dungeon) e as
+  lanternas de papel penduradas, que esperam o modelo (`tools/blender/build-paper-lantern.py`, para
+  gerar no Mac) e já entram no mesmo sistema (`paper-lantern`, chama a 1,62 m).
 
 **Reverência**
 - **Fraqueza:** os Kawauso se curvam para o Mogu, ele se curva de volta e derrama a água. A Nagi
@@ -75,6 +196,18 @@ com pelo menos 6 s de silêncio entre elas, e só com ele a menos de 12 m.
 | Chegada a uma província | olha em volta | comenta o lugar (água, terra, fogo) |
 | **Interagir, parada, a até 2,5 m** | curva-se de volta e derrama 25% do prato | reverência |
 | **Interagir, mais longe** | responde e vem correndo | "Mogu!" e um assobio |
+| Ela leva um golpe | voz aflita, vem correndo e puxa a manga | "Tô bem." |
+| A vida dela acaba | tapa os olhos, aflito (antes de a tela escurecer) | — |
+| Ela se levanta diante da lanterna | pulinhos, contente | "De volta." |
+| Ela olha o céu, alonga, sacode a água, bate a sandália, ajeita o lenço | **imita** meio segundo depois (olha o céu, alonga, se sacode, bate o pé, espia o lenço) | — |
+| Ela sem fôlego, mãos nos joelhos | vem e abana ela com as duas mãos | "Obrigada… já passa." |
+| Ela come o onigiri perto | inclina a cabeça, curioso | às vezes: "Depois tem pepino pra você." |
+| O giro ou o mergulho dela a menos de 4 m | encolhe e pula para trás | — |
+| Ela hesita diante da água funda por 1,5 s (ele com prato ≥ 25%) | entra na água logo à frente dela, para ao alcance e acena: o aviso "Subir no Mogu" aparece | "…Tá bom. Eu subo." |
+| Ela na beira de uma queda | puxa a manga para trás, aflito | "Eu sei, eu sei." |
+| **Dica:** um item no chão a até 9 m que ela não viu (atrás dela, ou a mais de 5 m) | aponta para ele, com a voz de "achei" (uma vez por item; entre duas dicas, 25 s) | às vezes: "O que é isso aí?" |
+| **Dica:** uma lanterna apagada a até 10 m (o ponto de retorno dela) | aponta, curioso (uma vez por lanterna; entre duas, 60 s) | às vezes: "Dá pra acender aquela." |
+| Prato secando, com água conhecida por perto | cobre a cabeça e, antes de ir encher, aponta para a água | — |
 
 Cada fala tem duas ou três variações e nunca se repete em seguida. Prioridade quando duas coisas
 acontecem juntas: resgate, perigo, prato, reencontro, o resto. O apontar é a semente do sistema de
@@ -104,6 +237,25 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
 
 - Base do plano original: hitbox da espada curta, combo leve, rolamento, trava de mira,
   knockback e invencibilidade temporária.
+- **Golpes da Nagi** (adiantados da fase 5; tabela em `player/attacks.ts`). Um botão só; o
+  contexto escolhe o golpe. Por enquanto só empurram o que é empurrável (caixas): o dano em inimigo
+  vem com a fase 5.
+
+  | Golpe | Como sai | O que faz | Emenda |
+  |---|---|---|---|
+  | 1 | atacar parada ou andando | corte horizontal da direita para a esquerda, passo curto | 2 |
+  | 2 | atacar de novo no 1 | revés da esquerda para a direita | 3 |
+  | 3 (finalizador) | atacar de novo no 2 | kesa-giri com uma mão: de cima do ombro direito até o quadril esquerdo, passo longo, empurra mais | — |
+  | Corte em avanço | atacar correndo (acima de 5,5 m/s) | corte horizontal aproveitando o embalo, que freia até parar | 2 |
+  | Giro | 1, 2, deixar o 2 terminar e atacar em até 0,6 s | uma volta inteira com a lâmina na horizontal, acerta em volta duas vezes, empurra para fora | — |
+  | Corte subindo | atacar rolando (sai no fim do rolamento) | levanta cortando de baixo para cima, joga para o alto | 2 |
+  | Rasteira | atacar agachada | corte rente ao chão, sem levantar | outra rasteira, de revés (e assim por diante) |
+  | No ar 1 e 2 | atacar no ar | dois cortes por pulo (ida e revés); durante cada um a queda quase para; pousar termina o golpe | 2 (no ar) |
+  | Mergulho | agachar no ar (também depois dos cortes) | um instante suspensa erguendo a lâmina, desce rápido com ela para baixo e, no chão, acerta tudo em volta (empurra para fora) com um pouso pesado | — |
+
+  Rolar cancela qualquer golpe; depois do acerto, pular solta o golpe; no fim da recuperação, o
+  direcional leva embora. O aperto fica guardado e emenda na hora certa. Cada acerto para a pose um
+  instante e dá um tranco na câmera (maiores no finalizador).
 - **Ferramentas ninja:** kunai (dano leve ou distração) e bomba de fumaça (fuga e volta à
   furtividade).
 - **O Mogu no combate:** empurra inimigos para a água com o jato.
@@ -113,11 +265,148 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
 
 ## Vida, checkpoints e itens
 
-- Vida da Nagi em pinceladas que se apagam.
-- **Checkpoints:** lanternas de pedra (*tōrō*). Acender uma salva o ponto de retorno.
+- **Vida da Nagi em pinceladas que se apagam** (`player/health.ts`, `ui/health-strokes.ts`): 10
+  pontos, mostrados como 5 pinceladas vermelhas acima da barra de atalhos, à esquerda. Cada
+  pincelada vale 2 pontos e se apaga pela metade.
+  - Um golpe deixa 0,8 s de invencibilidade.
+  - Discretas com a vida cheia; acesas quando mudam ou com a Nagi ferida; pulsam com 1 pincelada
+    ou menos.
+  - A vida vai no save.
+- **Morte:** a tela escurece e a Nagi volta à última lanterna (em outro mapa, se for o caso) com a
+  vida cheia e 2 s de invencibilidade, **sem perder itens**. Sem lanterna nenhuma, volta à partida
+  do mapa.
+- **Checkpoints** (`player/checkpoint.ts`): lanternas de pedra (*tōrō*).
+  - Acender uma lanterna, ou passar a até 3 m de uma de pedra acesa, faz dela o ponto de retorno.
+  - O lugar guardado é onde a Nagi pisava (seco), não a lanterna.
+  - As pinceladas brilham em dourado, e o ponto vai no save.
+- **O que custa vida hoje:** voltar sozinha da água funda, sem o Mogu (2 pontos), e cair no vazio
+  (2 pontos, voltando ao último lugar seco).
+- **Inventário estilo Minecraft:**
+  - uma barra de 9 atalhos no centro de baixo (`ui/hotbar.ts`): teclas 1–9 (trocáveis em
+    Configurações), roda do mouse ou d-pad ←/→ escolhem; **R** ou LT usa o item escolhido. Cada
+    espaço mostra a tecla, o item (um kanji, até ter arte) e quantos há; o escolhido tem a moldura
+    vermelha, e o nome do item aparece acima ao trocar. Item sem uso, ou que não serve agora (cura
+    com a vida cheia), faz o espaço dar um tranco e não se gasta;
+  - uma mochila 3×9, com pilhas (`ui/screens/inventory-screen.ts`). Abre com **I** (ou d-pad ↓, ou
+    pausa → Inventário) e pausa o jogo, como o mapa. A barra aparece embaixo da mochila.
+    - Mouse: clique pega e solta (junta ou troca); botão direito pega metade ou solta um;
+      Shift+clique manda entre mochila e barra; um número com o mouse em cima troca com aquele
+      espaço da barra.
+    - Teclado e controle: setas movem, Enter (A) pega e solta, Shift+Enter manda entre mochila e
+      barra, Q/E (LB/RB) trocam de aba.
+    - Ao lado, o nome, o tipo e a descrição do item em foco. Fechando, o que estava na mão volta
+      para o inventário;
+  - os itens-chave ficam numa aba à parte e não ocupam espaço.
+  - Técnico: o catálogo fica em `data/items.ts`, o inventário em `inventory/inventory.ts` (36
+    espaços: de 0 a 8 a barra, de 9 a 35 a mochila) e o que cada item faz ao ser usado em
+    `inventory/item-use.ts`. O inventário vai no save; item que sai do catálogo some do save.
+  - Em desenvolvimento há itens de teste (pedra, amuleto, chave) e a pasta "Itens" do painel de
+    debug, que dá esses e os do jogo.
 - **Itens de progressão:**
   - Sapatos *mizugumo* (primeira dungeon): andar sobre a água por alguns segundos.
   - Gancho *kaginawa* (depois): alcançar telhados e atravessar vãos.
+
+### Lista de itens
+
+✅ = já no jogo (`data/items.ts`, com o uso em `inventory/item-use.ts`). Os outros entram na fase
+indicada. Os itens vêm do chão e dos aldeões (abaixo) e, em desenvolvimento, do painel de debug
+(pasta "Itens").
+
+**Itens no chão** (`world/pickups.ts`; os de cada mapa em `pickups` da definição, ex.
+`maps/minasoko-pickups.ts`):
+- Cada item aparece como uma plaquinha de papel com o kanji dele, flutuando com um brilho quente.
+- Passar por cima pega (a até 1 m), como no Minecraft, com "+1 Pepino" acima da barra e um som.
+- Mochila cheia: o item fica no chão e aparece "Mochila cheia" (sem repetir a cada passo). Se couber
+  só parte, o resto fica.
+- Pego, cada ponto volta depois de um tempo (relógio de verdade: o pepino cresce mesmo com o jogo
+  fechado) ou nunca mais. O que foi pego vai no save.
+- Em Minasoko:
+  - a merenda ao lado de onde a Nagi dormiu: 1 onigiri, o primeiro item do jogo, que não volta;
+  - 2 pepinos na horta da casa da estrada, que voltam em 5 min;
+  - 1 onigiri no banco da casa de chá e outro na frente do armazém, que voltam em 10 min.
+- No painel de debug: largar um onigiri perto e trazer de volta todos os itens do chão.
+
+**Presentes dos aldeões:** cumprimentar (Interagir) quem tem o que dar faz o aldeão se curvar
+oferecendo, e o item vai para o inventário, com "+2 Pepino" acima da barra e o agradecimento da Nagi.
+- O lavrador da horta dá 2 pepinos.
+- Quem seca o arroz e o velho sentado dão 1 onigiri.
+- Cada um dá de novo depois de 4 minutos. Com a Nagi ferida, o onigiri vem depois de 1 minuto e
+  meio.
+- Mochila cheia: ela agradece e não leva.
+
+**Ferramentas ninja** (ficam na barra, a maioria em pilha)
+
+| Item | Pilha | O que faz | Fase |
+|---|---|---|---|
+| Kunai | 16 | Arremesso com dano leve; corta a corda de uma lanterna de longe; distrai guardas | 5 |
+| Bomba de fumaça | 8 | Fumaça que corta a visão dos inimigos: fuga e volta à furtividade | 6 |
+| Pedrinha | 16 | Jogada longe, faz barulho e atrai o guarda para lá | 6 |
+| *Makibishi* (estrepes) | 8 | Espalhados no chão, deixam lento quem pisa | 6 |
+| Dardo de sono (zarabatana) | 16 | Derruba um inimigo sem barulho; raro | 6+ |
+| Lanterna de papel (*chōchin*) | 1 | Ilumina dungeons e cavernas, mas deixa a Nagi visível e o Mogu se afasta da luz | 7 |
+
+**Mogu e água**
+
+| Item | Pilha | O que faz | Fase |
+|---|---|---|---|
+| Cabaça d'água | 1 | Enche o prato do Mogu fora da água; recarrega em qualquer água (Iwane e Homura) | 7+ |
+| ✅ Pepino | 8 | O petisco do Mogu: com ele a até 4 m, enche 35% do prato e ele pula de alegria (mesmo de prato cheio); longe dele, não se gasta | ✅ |
+
+**Cura** (consumíveis)
+
+| Item | Pilha | O que faz | Fase |
+|---|---|---|---|
+| ✅ Onigiri | 16 | Cura 1 pincelada; com a vida cheia, não se gasta | ✅ |
+| Peixe assado | 8 | Cura 2 pinceladas (litoral, pescadores) | 5 |
+| Chá de ervas | 8 | Cura 2 pinceladas aos poucos, enquanto se anda | 5 |
+| Água da fonte termal | 4 | Vida cheia; só em Homura | 7+ |
+| Selo de tinta | — | Usado ao pegar: +1 pincelada no máximo de vida; raro (um por dungeon ou segredo) | 7 |
+
+**Materiais** (só se carregam: trocas e mecanismos)
+
+| Item | Pilha | Para quê | Fase |
+|---|---|---|---|
+| Corda | 16 | Consertar pontes de corda na Cidade-Castelo | 7+ |
+| Pérola do rio | 16 | Moeda de troca com os contrabandistas e o povo kappa | 8 |
+| Minério de ferro | 16 | De Iwane; os ferreiros de Homura melhoram a espada com ele | 8+ |
+
+**Itens-chave** (aba à parte, um de cada)
+
+| Item | Tipo | O que faz | Fase |
+|---|---|---|---|
+| Sapatos *mizugumo* | Passivo | Andar sobre a água por alguns segundos (Templo dos Sinos) | 7 |
+| Chave do templo | — | Abre a porta da dungeon | 7 |
+| Gancho *kaginawa* | Ativo, com atalho na barra | Alcançar telhados e atravessar vãos (Cidade-Castelo) | depois |
+| Salvo-conduto (*tegata*) | Passivo | Passar pelos postos de pedágio do clã Kurozumi sem lutar | 6+ |
+| Máscara Kawauso | Ativo | Disfarce: de longe, os guardas Kawauso não desconfiam; cai ao correr ou atacar | 6+ |
+
+**Fora dos espaços:** moedas (*mon*), num contador à parte.
+
+**Largar itens:** **G** (ou d-pad ↑) larga um do espaço escolhido na barra; **Shift+G**, a pilha
+toda. Na mochila, G (ou o botão "Largar") larga do que está na mão ou do espaço em foco.
+- O item cai 1,4 m à frente da Nagi (aos pés dela, se à frente for água funda).
+- Só pode ser pego de volta depois de 2 s, e some em 5 min, como no Minecraft.
+- Largado em cima de outro igual, viram um só.
+- Largados não vão no save: somem também ao sair do mapa.
+
+Ideias a decidir: peixe assado dos pescadores (a aldeã da rede), atalho na barra para um item-chave ativo (o gancho), dano de queda acima de cerca de 6 m e a
+lanterna como descanso (acender cura 1 pincelada).
+
+## Mapa, marcador e rumo
+
+- **Mapa** (tecla M, ou pausa → Mapa): três níveis de zoom (região, bairro, perto), abrindo
+  centrado na Nagi. Mostra relevo, água, bosque, trilhas, a planta das construções, os nomes dos
+  bairros (e das construções, com zoom) e os portões para as outras regiões.
+- **Marcador:** um só, em qualquer mapa. Enter na mira (com zoom) ou um clique põe; de novo em
+  cima dele, tira. Vai no save.
+- **Rumo da história:** uma fila de lugares aonde ir (`story/objectives.ts`). Chegar perto de um
+  cumpre e entra o seguinte, com a faixa acesa e um som. O atual aparece no mapa (selo dourado e
+  "Rumo: …") e na faixa de rumo. Vai no save.
+- **Faixa de rumo:** no alto da tela, os selos do objetivo (dourado) e do marcador (vermelho)
+  deslizam conforme a câmera gira, com a distância e os pontos cardeais. Alvo em outro mapa: a
+  faixa aponta para o portão que leva lá, se houver um direto.
+- Rumos de hoje (rascunho aprovado em 2026-12-11): atravessar a ponte até a vila (poço); subir ao
+  santuário do morro; seguir pelo portão do norte, rumo a Iwane (cumpre-se ao chegar lá).
 
 ## Técnicas procedurais (Perlin noise)
 

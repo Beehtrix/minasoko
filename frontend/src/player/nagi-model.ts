@@ -106,6 +106,38 @@ function makeWhetstone(): THREE.Object3D {
   return stone;
 }
 
+/**
+ * O que ela leva na mão direita num gesto (comer, dar ao Mogu, pegar do chão): uma peça pequena por
+ * item, presa no punho como a lâmina. Item sem peça própria vira uma trouxinha de pano.
+ */
+function makeHeld(): { root: THREE.Group; pieces: Map<string, THREE.Object3D>; bundle: THREE.Object3D } {
+  const root = new THREE.Group();
+  root.position.set(0, -0.08, 0.02);
+  const mat = (color: number) => new THREE.MeshLambertMaterial({ color });
+  // Onigiri: triângulo de arroz com a faixa de alga embaixo
+  const onigiri = new THREE.Group();
+  const rice = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 3), mat(0xf1ece0));
+  rice.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+  const nori = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.032, 0.04), mat(0x1f2a22));
+  nori.position.y = -0.026;
+  onigiri.add(rice, nori);
+  // Pepino: comprido, saindo da mão para a frente
+  const cucumber = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.13, 3, 6), mat(0x4d7a35));
+  cucumber.rotation.x = Math.PI / 2;
+  cucumber.position.z = 0.05;
+  const bundle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.06), mat(0x8a5a3c));
+  const pieces = new Map<string, THREE.Object3D>([
+    ['onigiri', onigiri],
+    ['cucumber', cucumber],
+  ]);
+  for (const piece of [...pieces.values(), bundle]) {
+    piece.visible = false;
+    root.add(piece);
+  }
+  root.visible = false;
+  return { root, pieces, bundle };
+}
+
 export class NagiModel {
   /** Raiz do visual (vai dentro do PlayerController). */
   readonly object = new THREE.Group();
@@ -122,6 +154,10 @@ export class NagiModel {
   readonly blade: THREE.Object3D;
   /** Pedra de amolar na mão esquerda, só visível quando ela amola a lâmina (tela de início). */
   readonly whetstone: THREE.Object3D;
+  /** O item na mão direita durante um gesto: `setHeld` escolhe qual; o animador mostra e esconde. */
+  readonly held: THREE.Object3D;
+  private readonly heldPieces: Map<string, THREE.Object3D>;
+  private readonly heldBundle: THREE.Object3D;
 
   /** `rig` é a raiz do esqueleto (alvo do AnimationMixer). */
   private constructor(readonly rig: THREE.Object3D) {
@@ -142,11 +178,40 @@ export class NagiModel {
     this.whetstone = makeWhetstone();
     this.whetstone.visible = false;
     this.bones.hand_L.add(this.whetstone);
+    const held = makeHeld();
+    this.held = held.root;
+    this.heldPieces = held.pieces;
+    this.heldBundle = held.bundle;
+    this.bones.hand_R.add(this.held);
 
     const anchor = new THREE.Object3D();
     anchor.position.copy(SCARF_ANCHOR);
     this.bones.chest.add(anchor);
     this.scarf = new Scarf(anchor);
+  }
+
+  /** Clarão do golpe (0 a 1): a roupa acende num vermelho quente e apaga. */
+  setFlash(amount: number): void {
+    if (amount === this.flashAmount) return;
+    this.flashAmount = amount;
+    if (!this.materials) {
+      const set = new Set<THREE.MeshLambertMaterial>();
+      this.rig.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if ((m as THREE.MeshLambertMaterial).emissive) set.add(m as THREE.MeshLambertMaterial);
+      });
+      this.materials = [...set];
+    }
+    for (const m of this.materials) m.emissive.setRGB(0.75 * amount, 0.18 * amount, 0.1 * amount);
+  }
+  private flashAmount = 0;
+  private materials: THREE.MeshLambertMaterial[] | null = null;
+
+  /** Qual item vai na mão no próximo gesto (o id do catálogo); null, nenhum. */
+  setHeld(item: string | null): void {
+    const piece = item === null ? null : (this.heldPieces.get(item) ?? this.heldBundle);
+    for (const p of [...this.heldPieces.values(), this.heldBundle]) p.visible = p === piece;
   }
 
   /** Carrega o modelo do Blender. */

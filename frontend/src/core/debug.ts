@@ -2,11 +2,14 @@ import GUI from 'lil-gui';
 import Stats from 'stats-gl';
 import type * as THREE from 'three';
 
-/** Ferramentas de debug: lil-gui (tunar valores) + stats-gl (FPS/CPU/GPU). Tecla ` alterna. */
+/**
+ * Ferramentas de debug: lil-gui (tunar valores) + stats-gl (FPS/CPU/GPU) e a linha de estado da Nagi
+ * no canto. Começam escondidas (também em desenvolvimento); a tecla ` alterna.
+ */
 export class Debug {
   readonly gui = new GUI({ title: 'Debug' });
   readonly stats = new Stats({ trackGPU: true, horizontal: false });
-  private visible = import.meta.env.DEV;
+  private visible = false;
   private suppressed = false;
 
   constructor(renderer: THREE.WebGLRenderer) {

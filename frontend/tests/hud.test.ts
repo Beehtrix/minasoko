@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { moguConfig } from '../src/companion/mogu';
+import { dishLook, dishMeterConfig } from '../src/ui/dish-meter';
+import { hotbarView } from '../src/ui/hotbar';
+import { Inventory } from '../src/inventory/inventory';
+import type { ItemDef } from '../src/data/items';
+import { INTERACTION_LABELS, chooseInteraction } from '../src/ui/interaction';
+import { bearing, pinTarget } from '../src/ui/waypoint';
+import { gateSiteOf } from '../src/world/gates';
+import { MAPS } from '../src/world/maps';
+
+describe('botão de interagir', () => {
+  const none = { mount: false, kindle: false, give: false, greet: false, bow: false };
+
+  it('uma coisa só por vez: subir no Mogu, acender, cumprimentar, reverência', () => {
+    expect(chooseInteraction(none)).toBeNull();
+    expect(chooseInteraction({ ...none, bow: true, greet: true })).toBe('greet');
+    expect(chooseInteraction({ ...none, bow: true, greet: true, kindle: true })).toBe('kindle');
+    expect(chooseInteraction({ mount: true, kindle: true, give: true, greet: true, bow: true })).toBe('mount');
+    // Com um item que o aldeão aceita, dar passa na frente de cumprimentar
+    expect(chooseInteraction({ ...none, give: true, greet: true, bow: true })).toBe('give');
+    expect(chooseInteraction({ ...none, bow: true })).toBe('bow');
+  });
+
+  it('cada uma tem o que escrever no aviso', () => {
+    for (const label of Object.values(INTERACTION_LABELS)) expect(label.length).toBeGreaterThan(3);
+  });
+});
+
+describe('prato do Mogu na tela', () => {
+  it('o risco fica onde o jato deixa de dar', () => {
+    expect(dishMeterConfig.low).toBe(moguConfig.jetCost);
+  });
+
+  it('discreto cheio e parado; aceso quando muda; baixo, aceso e pulsando', () => {
+    expect(dishLook(1, 99)).toEqual({ opacity: dishMeterConfig.calm, low: false });
+    expect(dishLook(0.7, 99).opacity).toBe(dishMeterConfig.calm); // secando devagar não acende
+    expect(dishLook(0.7, 0.5).opacity).toBe(dishMeterConfig.lit);
+    expect(dishLook(0.2, 99)).toEqual({ opacity: dishMeterConfig.lit, low: true });
+  });
+});
+
+describe('faixa de rumo', () => {
+  it('com a câmera atrás olhando para o norte, o leste fica à direita e o oeste à esquerda', () => {
+    // yaw 0: a câmera fica ao sul (+z) da Nagi e olha para o norte (-z)
+    expect(bearing(0, 0, 0, 0, -10)).toBeCloseTo(0, 9);
+    expect(bearing(0, 0, 0, 10, 0)).toBeCloseTo(Math.PI / 2, 9);
+    expect(bearing(0, 0, 0, -10, 0)).toBeCloseTo(-Math.PI / 2, 9);
+    expect(Math.abs(bearing(0, 0, 0, 0, 10))).toBeCloseTo(Math.PI, 9);
+    // Girando a câmera para olhar o leste, o leste vem para a frente
+    expect(bearing(-Math.PI / 2, 5, 5, 15, 5)).toBeCloseTo(0, 9);
+  });
+
+  it('aponta para o marcador neste mapa, ou para o portão que leva ao mapa dele', () => {
+    const name = (id: string): string | undefined => MAPS[id]?.name;
+    const minasoko = MAPS.minasoko;
+    expect(pinTarget(minasoko, null, name)).toBeNull();
+    expect(pinTarget(minasoko, { map: 'minasoko', x: 3, z: -4 }, name)).toEqual({ x: 3, z: -4, via: null });
+    const north = gateSiteOf(minasoko, minasoko.gates[0]);
+    expect(pinTarget(minasoko, { map: 'iwane', x: 0, z: 0 }, name)).toEqual({ x: north.x, z: north.z, via: 'Iwane' });
+    // Homura não tem portão direto a partir de Minasoko
+    expect(pinTarget(minasoko, { map: 'homura', x: 0, z: 0 }, name)).toBeNull();
+  });
+});
+
+describe('barra de atalhos', () => {
+  const stone: ItemDef = { id: 'stone', name: 'Pedra', kind: 'material', maxStack: 16, icon: '石', description: '' };
+  const charm: ItemDef = { id: 'charm', name: 'Amuleto', kind: 'tool', maxStack: 1, icon: '守', description: '' };
+  const catalog = (id: string): ItemDef | undefined => ({ stone, charm })[id];
+
+  it('9 espaços: ícone, número só com mais de um, e o escolhido marcado', () => {
+    const inv = new Inventory(catalog);
+    inv.add('stone', 5);
+    inv.add('charm', 1);
+    inv.select(1);
+    const view = hotbarView(inv, catalog);
+    expect(view).toHaveLength(9);
+    expect(view[0]).toEqual({ icon: '石', count: '5', name: 'Pedra', selected: false });
+    expect(view[1]).toEqual({ icon: '守', count: '', name: 'Amuleto', selected: true });
+    expect(view[2]).toEqual({ icon: '', count: '', name: '', selected: false });
+  });
+});

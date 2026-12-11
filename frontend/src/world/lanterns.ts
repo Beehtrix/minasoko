@@ -1,0 +1,196 @@
+import * as THREE from 'three';
+import { palette } from '../data/palette';
+import { flameMaterial } from '../render/flame-material';
+import { fromSite, type Site } from './village-layout';
+
+/** As lanternas que têm fogo: as de pedra (tōrō) já existem; as de papel (chōchin) vêm depois. */
+export type LanternKind = 'stone' | 'paper';
+
+/**
+ * Qual peça de construção é uma lanterna, e onde fica a chama dentro dela: `flameAt` m acima da base
+ * e `out` m para o lado (+x da peça), se ela pende de um braço.
+ */
+const LANTERN_PIECES: Record<string, { kind: LanternKind; flameAt: number; out?: number }> = {
+  // Caixa de fogo de 1,22 a 1,58 m (tools/blender/build-stone-lantern.py)
+  'stone-lantern': { kind: 'stone', flameAt: 1.3 },
+  // No meio do barril de papel, pendurado na ponta do braço (tools/blender/build-paper-lantern.py)
+  'paper-lantern': { kind: 'paper', flameAt: 1.62, out: 0.55 },
+};
+
+export const lanternConfig = {
+  /** Até onde (m) a luz de uma lanterna acesa alcança no chão: o Mogu evita, e os guardas vão ver. */
+  lightRadius: 2.5,
+  /** A Nagi reacende uma lanterna apagada a até isto (m). */
+  kindleReach: 1.9,
+  /** Quanto tempo (s) a chama leva para sumir ou voltar. */
+  fade: 0.35,
+};
+
+export interface Lantern {
+  readonly kind: LanternKind;
+  /** Para onde a lanterna está virada (rad): as janelinhas da de pedra giram junto. */
+  readonly yaw: number;
+  /** Onde fica a chama (no mundo). */
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  /** A base da lanterna, no chão. */
+  readonly ground: number;
+  lit: boolean;
+}
+
+/** Um círculo de luz no chão, para quem anda evitando a luz. */
+export interface LightCircle {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+/** As lanternas de um mapa, achadas nas peças dos terrenos; todas começam acesas. */
+export function siteLanterns(sites: readonly Site[], siteHeight: (site: Site) => number): Lantern[] {
+  const out: Lantern[] = [];
+  for (const site of sites) {
+    for (const p of site.pieces) {
+      const kind = LANTERN_PIECES[p.model];
+      if (!kind || p.ground) continue;
+      const arm = kind.out ?? 0;
+      const turn = p.dyaw ?? 0;
+      const at = fromSite(site, (p.dx ?? 0) + arm * Math.cos(turn), (p.dz ?? 0) - arm * Math.sin(turn));
+      const ground = siteHeight(site);
+      out.push({ kind: kind.kind, yaw: site.yaw + turn, x: at.x, y: ground + kind.flameAt, z: at.z, ground, lit: true });
+    }
+  }
+  return out;
+}
+
+const FLAME_W = 0.13;
+const FLAME_H = 0.22;
+/**
+ * As seis janelinhas de papel da lanterna de pedra (build-stone-lantern.py): o papel fica 0,185 m
+ * do centro (a caixa tem apótema 0,215 e o vão recua 0,03), com 0,15 x 0,24 m, centradas a 1,40 m
+ * do chão; uma face olha para +z do terreno, e as outras a cada 60°.
+ */
+const STONE_WINDOWS = { count: 6, apothem: 0.187, width: 0.15, height: 0.24, center: 1.4 };
+
+/**
+ * O fogo das lanternas de um mapa: a chama (três placas cruzadas com o shader da fogueira, pequenas)
+ * e um halo quente em volta da caixa de fogo, como a luz que vaza pelo papel das janelinhas. Sem luz
+ * de verdade (seriam muitas): o brilho é pintado. Apagar e acender esmaece em `lanternConfig.fade` s.
+ */
+export class LanternFlames {
+  readonly object = new THREE.Group();
+  private readonly time = { value: 0 };
+  private readonly flames: THREE.Group[] = [];
+  private readonly glows: THREE.Sprite[] = [];
+  /** O papel aceso das janelinhas, um grupo por lanterna (vazio nas que não têm janela). */
+  private readonly windows: THREE.Group[] = [];
+  private readonly level: number[] = [];
+
+  constructor(readonly lanterns: readonly Lantern[]) {
+    this.object.name = 'lantern-flames';
+    const material = flameMaterial(this.time);
+    const plane = new THREE.PlaneGeometry(FLAME_W, FLAME_H);
+    plane.translate(0, FLAME_H / 2, 0);
+    const halo = haloTexture();
+    const paneGeometry = new THREE.PlaneGeometry(STONE_WINDOWS.width, STONE_WINDOWS.height);
+    const paneMaterial = new THREE.MeshBasicMaterial({ color: '#ffd68a', transparent: true, opacity: 1, fog: true });
+    lanterns.forEach((l, i) => {
+      const flame = new THREE.Group();
+      flame.position.set(l.x, l.y, l.z);
+      // Cada lanterna gira as placas de um jeito: o shader tira daí o pedaço de ruído (não tremem juntas)
+      flame.rotation.y = i * 1.7;
+      for (let k = 0; k < 3; k++) {
+        const quad = new THREE.Mesh(plane, material);
+        quad.rotation.y = (k * Math.PI) / 3;
+        quad.renderOrder = 5;
+        flame.add(quad);
+      }
+      const glow = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: halo, color: palette.lanternLight, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }),
+      );
+      glow.position.set(l.x, l.y + 0.1, l.z);
+      glow.scale.setScalar(1.1);
+      glow.renderOrder = 4;
+      // Papel aceso: uma placa clara rente a cada janelinha da lanterna de pedra
+      const panes = new THREE.Group();
+      if (l.kind === 'stone') {
+        panes.position.set(l.x, l.ground + STONE_WINDOWS.center, l.z);
+        panes.rotation.y = l.yaw;
+        for (let k = 0; k < STONE_WINDOWS.count; k++) {
+          const a = ((k + 1) * Math.PI * 2) / STONE_WINDOWS.count;
+          const pane = new THREE.Mesh(paneGeometry, paneMaterial);
+          pane.position.set(Math.sin(a) * STONE_WINDOWS.apothem, 0, Math.cos(a) * STONE_WINDOWS.apothem);
+          pane.rotation.y = a;
+          panes.add(pane);
+        }
+      }
+      this.object.add(flame, glow, panes);
+      this.flames.push(flame);
+      this.glows.push(glow);
+      this.windows.push(panes);
+      this.level.push(l.lit ? 1 : 0);
+    });
+  }
+
+  /** Todo frame: a chama dança, e as que mudaram de estado esmaecem até o novo. */
+  update(frameDt: number, time: number): void {
+    this.time.value = time;
+    this.lanterns.forEach((l, i) => {
+      const target = l.lit ? 1 : 0;
+      const step = frameDt / lanternConfig.fade;
+      this.level[i] = target > this.level[i] ? Math.min(target, this.level[i] + step) : Math.max(target, this.level[i] - step);
+      const v = this.level[i];
+      this.flames[i].visible = v > 0.01;
+      this.flames[i].scale.setScalar(0.2 + 0.8 * v);
+      this.glows[i].visible = v > 0.01;
+      this.windows[i].visible = v > 0.5;
+      this.glows[i].material.opacity = 0.6 * v * (0.85 + 0.15 * Math.sin(time * 7.3 + i));
+    });
+  }
+
+  dispose(): void {
+    this.object.removeFromParent();
+    this.glows[0]?.material.map?.dispose();
+    this.object.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) mesh.geometry.dispose();
+      if (mesh.isMesh || (o as THREE.Sprite).isSprite) (mesh.material as THREE.Material).dispose();
+    });
+  }
+}
+
+/** Mancha redonda que esmaece do centro para a borda (o halo), pintada uma vez num canvas. */
+function haloTexture(): THREE.Texture {
+  if (typeof document === 'undefined') return new THREE.Texture();
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d');
+  if (!g) return new THREE.Texture();
+  const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** A lanterna de `list` mais perto de (x, z) que satisfaz `test`, a até `reach` metros. */
+export function nearestLantern(list: readonly Lantern[], x: number, z: number, reach: number, test: (l: Lantern) => boolean = () => true): Lantern | null {
+  let best: Lantern | null = null;
+  let bestD = reach;
+  for (const l of list) {
+    if (!test(l)) continue;
+    const d = Math.hypot(l.x - x, l.z - z);
+    if (d <= bestD) [best, bestD] = [l, d];
+  }
+  return best;
+}
+
+/** Os círculos de luz das lanternas acesas. */
+export function lightCircles(list: readonly Lantern[]): LightCircle[] {
+  return list.filter((l) => l.lit).map((l) => ({ x: l.x, z: l.z, radius: lanternConfig.lightRadius }));
+}

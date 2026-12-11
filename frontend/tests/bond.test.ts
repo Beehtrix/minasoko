@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BondDirector, bondConfig, type BondCue, type BondId, type BondSnapshot } from '../src/companion/bond-director';
+import { BondDirector, bondConfig, type BondCue, type BondId, type BondSnapshot, type NagiEvent } from '../src/companion/bond-director';
 import { ARRIVAL_LINES, BOND_LINES, lineSeconds } from '../src/companion/bond-lines';
 import { GESTURE_TIME, restGesture, sampleGesture } from '../src/companion/mogu-gestures';
 import { MAPS } from '../src/world/maps';
@@ -13,7 +13,11 @@ function scene() {
     mogu: { feet: { x: 1.5, y: 0, z: 0 }, dish: 1, swimming: false as boolean, goal: 'follow', catchUps: 0 },
     threat: null as { x: number; y: number; z: number } | null,
     rescued: false as boolean,
+    carried: false as boolean,
     interact: false as boolean,
+    events: [] as NagiEvent[],
+    wary: false as boolean,
+    teeter: false as boolean,
   } satisfies BondSnapshot;
   const director = new BondDirector();
   const cues: BondCue[] = [];
@@ -51,8 +55,11 @@ describe('vínculo entre a Nagi e o Mogu', () => {
     const { run } = scene();
     const acts = run(120).filter((c) => c.kind === 'mogu').map((c) => (c.kind === 'mogu' ? c.act : null));
     expect(acts.length).toBeGreaterThan(4);
-    for (const act of acts) expect(['tilt', 'fixDish', 'peek']).toContain(act);
+    for (const act of acts) expect(['tilt', 'fixDish', 'peek', 'taste', 'snap', 'yawn', 'sit']).toContain(act);
     for (let i = 1; i < acts.length; i++) expect(acts[i]).not.toBe(acts[i - 1]);
+    // Esperando muito tempo juntos, ele senta
+    expect(acts).toContain('sit');
+    expect(new Set(acts).size).toBeGreaterThan(4);
   });
 
   it('prato secando: ele cobre a cabeça e ela fala em achar água; depois de cheio, ele pula', () => {
@@ -229,6 +236,136 @@ describe('vínculo entre a Nagi e o Mogu', () => {
       said.push(lineOf(run(4))!.text);
     }
     for (let i = 1; i < said.length; i++) expect(said[i]).not.toBe(said[i - 1]);
+  });
+});
+
+describe('o Mogu reage ao que a Nagi faz', () => {
+  /** Um acontecimento dela num passo só (o main junta os do passo e esvazia depois). */
+  const happen = (sc: ReturnType<typeof scene>, ...events: NagiEvent[]): BondCue[] => {
+    sc.s.events = events;
+    const first = sc.run(STEP);
+    sc.s.events = [];
+    return first;
+  };
+
+  it('ela leva um golpe: ele vem aflito e puxa a manga; ela diz que está bem', () => {
+    const sc = scene();
+    sc.settle();
+    sc.s.nagi.speed = 0;
+    const cues = [...happen(sc, 'hurt'), ...sc.run(4)];
+    const first = moguOf(cues)!;
+    expect(first.id).toBe('hurt');
+    expect(first.sound).toBe('worry');
+    expect(first.come).toBe(true);
+    expect(cues.some((c) => c.kind === 'mogu' && c.act === 'tug')).toBe(true);
+    expect(BOND_LINES.hurt).toContain(lineOf(cues)!.text);
+  });
+
+  it('ela se levanta depois de cair: ele pula contente', () => {
+    const sc = scene();
+    sc.settle();
+    const cues = [...happen(sc, 'rise'), ...sc.run(3)];
+    expect(cues.some((c) => c.kind === 'mogu' && c.act === 'hop' && c.sound === 'happy')).toBe(true);
+  });
+
+  it('ele imita os gestos à toa dela, meio segundo depois; sem fôlego ela, ele abana', () => {
+    for (const [gesture, act] of [
+      ['lookSky', 'lookUp'],
+      ['stretch', 'stretch'],
+      ['shakeOff', 'shake'],
+      ['tapSandal', 'tapFoot'],
+      ['fixScarf', 'peek'],
+      ['handsOnKnees', 'fan'],
+    ] as const) {
+      const sc = scene();
+      sc.settle();
+      sc.s.nagi.speed = 0;
+      const now = happen(sc, { gesture });
+      expect(now.filter((c) => c.kind === 'mogu' && c.act), gesture).toHaveLength(0);
+      const later = sc.run(2);
+      expect(later.some((c) => c.kind === 'mogu' && c.act === act), gesture).toBe(true);
+    }
+    // Longe dela, não imita
+    const sc = scene();
+    sc.settle();
+    sc.s.mogu.feet = { x: 9, y: 0, z: 0 };
+    happen(sc, { gesture: 'stretch' });
+    expect(sc.run(2).some((c) => c.kind === 'mogu' && c.act === 'stretch')).toBe(false);
+  });
+
+  it('a imitação não se perde no silêncio depois de outra cena', () => {
+    const sc = scene();
+    sc.settle();
+    sc.s.nagi.speed = 0;
+    // Uma cena acabou de acontecer (o chamado): agora vem o silêncio
+    sc.s.mogu.feet = { x: 8, y: 0, z: 0 };
+    sc.s.interact = true;
+    sc.run(2);
+    sc.s.mogu.feet = { x: 1.5, y: 0, z: 0 };
+    happen(sc, { gesture: 'lookSky' });
+    expect(sc.run(2).some((c) => c.kind === 'mogu' && c.act === 'lookUp')).toBe(true);
+  });
+
+  it('o giro ou o mergulho dela perto: ele encolhe e pula para trás, de mais longe que um golpe comum', () => {
+    const sc = scene();
+    sc.settle();
+    sc.s.mogu.feet = { x: 3.5, y: 0, z: 0 };
+    const cues = happen(sc, 'bigStrike');
+    const flinch = moguOf(cues)!;
+    expect(flinch.act).toBe('flinch');
+    expect(flinch.dodge).toBe(true);
+  });
+
+  it('ela hesita na água funda: ele oferece as costas, se tem água no prato', () => {
+    const sc = scene();
+    sc.settle();
+    sc.s.nagi.speed = 0;
+    sc.s.wary = true;
+    const cues = sc.run(bondConfig.offerAfter + 1.5);
+    const offer = cues.find((c) => c.kind === 'mogu' && c.offer);
+    expect(offer?.id).toBe('offer');
+    expect(BOND_LINES.offer).toContain(lineOf(sc.run(2).concat(cues))!.text);
+    // De prato seco, não
+    const dry = scene();
+    dry.settle();
+    dry.s.mogu.dish = 0.1;
+    dry.s.wary = true;
+    expect(dry.run(4).some((c) => c.kind === 'mogu' && c.offer)).toBe(false);
+  });
+
+  it('na beira de uma queda: ele puxa a manga, uma vez até ela sair da beira', () => {
+    const sc = scene();
+    sc.settle();
+    sc.s.teeter = true;
+    const cues = sc.run(3);
+    expect(cues.filter((c) => c.kind === 'mogu' && c.act === 'tug')).toHaveLength(1);
+    expect(sc.run(10).filter((c) => c.id === 'teeter')).toHaveLength(0);
+  });
+
+  it('dica: ele aponta o item com a voz de achei; a lanterna, com a curiosa', () => {
+    const sc = scene();
+    sc.settle();
+    sc.director.hint('item', { x: 0, y: 0.7, z: -5 });
+    const cues = sc.run(2);
+    expect(moguOf(cues)).toMatchObject({ id: 'hint', act: 'point', sound: 'found', target: { x: 0, z: -5 } });
+    sc.run(8);
+    sc.director.hint('lantern', { x: 4, y: 1.3, z: 0 });
+    expect(moguOf(sc.run(2))).toMatchObject({ act: 'point', sound: 'curious' });
+  });
+
+  it('prato secando: depois de cobrir a cabeça, ele mostra a água (se souber de uma)', () => {
+    const sc = scene();
+    sc.settle();
+    sc.s.mogu.dish = 0.15;
+    const cues = sc.run(4);
+    expect(cues.some((c) => c.kind === 'mogu' && c.pointWater)).toBe(true);
+  });
+
+  it('comendo perto dele: ele olha, curioso', () => {
+    const sc = scene();
+    sc.settle();
+    const cues = [...happen(sc, 'eat'), ...sc.run(2)];
+    expect(cues.some((c) => c.kind === 'mogu' && c.act === 'tilt' && c.sound === 'curious')).toBe(true);
   });
 });
 

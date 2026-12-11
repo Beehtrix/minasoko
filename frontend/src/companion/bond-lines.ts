@@ -13,6 +13,8 @@ export const BOND_LINES = {
   wade: ['Não ria. Eu chego lá.', 'Fria. Como você aguenta?', 'Daqui eu não passo.'],
   /** A água funda a devolveu à margem. */
   rescued: ['…Obrigada por não comentar.', 'Nem uma palavra.', 'Um dia você me ensina.'],
+  /** Ele a tirou da água funda e a leva nas costas. */
+  carried: ['Obrigada, Mogu.', 'Eu ia conseguir sozinha. …Talvez.', 'De novo eu te devo uma.'],
   /** Ele apontou um perigo. */
   danger: ['Eu vi.', 'Fica atrás de mim.', 'Quieto. Sem barulho.'],
   /** Ele ficou para trás e reapareceu. */
@@ -21,6 +23,22 @@ export const BOND_LINES = {
   bow: ['Não precisava se curvar tanto.', 'Lá se foi a sua água.', 'Educado demais para o próprio bem.'],
   /** Ela chama por ele. */
   call: ['Mogu!', 'Mogu, aqui!', 'Vem, Mogu.'],
+  /** Ela levou um golpe e ele veio aflito. */
+  hurt: ['Tô bem.', 'Só um arranhão.', 'Não foi nada. Respira.'],
+  /** Ela se levantou diante da lanterna, depois de cair. */
+  rise: ['De volta.', 'Ainda não acabou.', 'Desculpa o susto.'],
+  /** Sem fôlego, e ele a abana. */
+  fan: ['Obrigada… já passa.', 'Você é um bom leque.', 'Tá. Tá. Já respirei.'],
+  /** Comendo o onigiri, com ele olhando. */
+  eat: ['Depois tem pepino pra você.', 'Não é de pepino. Juro.', 'Quer um pedaço? Não, né.'],
+  /** Ela hesita diante da água funda e ele oferece as costas. */
+  offer: ['…Tá bom. Eu subo.', 'Você me leva?', 'Sem olhar pra baixo.'],
+  /** Ele apontou um item no chão que ela não tinha visto. */
+  found: ['O que é isso aí?', 'Bom olho.', 'Deixa eu ver.'],
+  /** Ele apontou uma lanterna apagada. */
+  lantern: ['Uma lanterna apagada…', 'Dá pra acender aquela.', 'Um lugar pra voltar. Boa.'],
+  /** Na beira de uma queda, ele puxa a manga dela. */
+  teeter: ['Eu sei, eu sei.', 'Calma. Eu não vou cair.', 'Tá, eu me afasto.'],
 } as const;
 
 /** Chegando a uma província, pela natureza dela (o elemento do mapa). */

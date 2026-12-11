@@ -32,21 +32,95 @@ export type NagiClipName =
   | 'attack1'
   | 'attack2'
   | 'attack3'
+  | 'attackDash'
+  | 'attackSpin'
+  | 'attackRise'
+  | 'attackSweep'
+  | 'attackSweep2'
+  | 'attackAir1'
+  | 'attackAir2'
+  | 'attackPlunge'
   | 'hang'
   | 'shimmy'
   | 'climb'
   | 'sit'
   | 'standUp'
+  | 'collapse'
+  | 'kneelRise'
+  | 'brake'
+  | 'skid'
+  | 'pushOff'
   | SeatedGesture
   | StandGesture;
+
+/** Os clipes dos golpes (duração 1, tempo = progresso do golpe); player/attacks.ts diz qual é qual. */
+export const ATTACK_CLIPS = ['attack1', 'attack2', 'attack3', 'attackDash', 'attackSpin', 'attackRise', 'attackSweep', 'attackSweep2', 'attackAir1', 'attackAir2', 'attackPlunge'] as const satisfies readonly NagiClipName[];
 
 /** Gestos da Nagi sentada (tela de início). Todos começam e terminam na pose de sentar. */
 export const SEATED_GESTURES = ['sitInspect', 'sitSharpen', 'sitWarm', 'sitLook'] as const;
 export type SeatedGesture = (typeof SEATED_GESTURES)[number];
 
-/** Gestos da Nagi em pé, para o Mogu: a reverência e o chamado. Começam e terminam na pose parada. */
-export const STAND_GESTURES = ['bow', 'call'] as const;
+/**
+ * Gestos da Nagi em pé. Começam e terminam na pose parada. Para o Mogu: a reverência e o chamado;
+ * de ação: acender lanterna, pegar do chão, comer, dar ao Mogu, receber um presente, largar.
+ */
+export const STAND_GESTURES = [
+  'bow',
+  'call',
+  'kindle',
+  'pickup',
+  'eat',
+  'offer',
+  'receive',
+  'drop',
+  'shakeOff',
+  'fixScarf',
+  'lookSky',
+  'stretch',
+  'checkBlade',
+  'tapSandal',
+  'handsOnKnees',
+  'give',
+] as const;
 export type StandGesture = (typeof STAND_GESTURES)[number];
+
+/** Os gestos de quem espera parada (player/nagi-idle.ts escolhe quando e qual). */
+export const IDLE_GESTURES = ['fixScarf', 'lookSky', 'stretch', 'checkBlade', 'tapSandal'] as const satisfies readonly StandGesture[];
+export type IdleGesture = (typeof IDLE_GESTURES)[number];
+
+/**
+ * A deixa de cada gesto em pé, em segundos do clipe: `at` é o instante em que o efeito acontece (a
+ * chama acende, a vida volta); `hold`, quando há um objeto na mão direita (o item).
+ */
+export const STAND_CUES: Record<StandGesture, { at?: number; hold?: [number, number] }> = {
+  bow: {},
+  call: {},
+  kindle: { at: 1.05 },
+  pickup: { at: 0.32, hold: [0.32, 0.78] },
+  eat: { at: 1.1, hold: [0.38, 1.2] },
+  offer: { at: 1.0, hold: [0.32, 1.0] },
+  receive: { at: 0.62, hold: [0.62, 1.38] },
+  drop: { at: 0.5, hold: [0.14, 0.5] },
+  shakeOff: {},
+  fixScarf: {},
+  lookSky: {},
+  stretch: {},
+  checkBlade: {},
+  tapSandal: {},
+  handsOnKnees: {},
+  give: { at: 0.78, hold: [0.32, 0.8] },
+};
+
+/**
+ * Camadas que se somam a qualquer pose (andando, correndo, parada): só tronco, cabeça e braços.
+ * Tocadas uma vez (`pulse`): `reach`, o braço desce para pegar um item sem ela parar; `hurt`, o
+ * recuo do golpe. Mantidas (`hold`, com peso que sobe e desce): `wary`, a cautela diante da água
+ * funda; `teeter`, o equilíbrio na beira de uma queda.
+ */
+export const NAGI_OVERLAYS = ['reach', 'hurt', 'wary', 'teeter', 'pant', 'turnStepL', 'turnStepR', 'wade', 'wallTouchL', 'wallTouchR', 'rideLeanL', 'rideLeanR'] as const;
+export type NagiOverlay = (typeof NAGI_OVERLAYS)[number];
+/** As camadas mantidas: em ciclo, com o peso dado pelo jogo. As outras tocam uma vez. `pant`: ofegante. */
+export const HELD_OVERLAYS: ReadonlySet<NagiOverlay> = new Set<NagiOverlay>(['wary', 'teeter', 'pant', 'wade', 'wallTouchL', 'wallTouchR', 'rideLeanL', 'rideLeanR']);
 
 /**
  * O que acontece dentro de cada gesto, em segundos do clipe: quando a lâmina e a pedra de amolar
@@ -97,6 +171,17 @@ interface ClipOptions {
   loop?: boolean;
   /** Apoia o pé mais baixo no chão em cada quadro (o sobe-e-desce do corpo sai sozinho). */
   ground?: boolean;
+  /**
+   * Gesto parada: os pés ficam onde estão na pose parada (`idleA`). Os quadris descem e recuam
+   * sozinhos conforme as pernas dobram; o `hipsY` e o `hipsZ` das poses são ignorados. 'L' ou 'R':
+   * só aquele pé fica plantado (o outro pode subir, como ao bater a sandália).
+   */
+  plant?: boolean | 'L' | 'R';
+  /**
+   * Só estes ossos ganham trilha (e os quadris não andam). Para as camadas aditivas: nelas, osso
+   * sem trilha é osso sem soma. Fora delas, todo clipe tem trilha para todos os ossos.
+   */
+  bones?: readonly NagiBone[];
 }
 
 /**
@@ -171,13 +256,33 @@ function smooth(values: number[], loop: boolean, passes: number): number[] {
   return values;
 }
 
+/** Quais pontos das solas (calcanhar e ponta, esquerdo e direito) ficam plantados em cada modo. */
+const PLANTED: Record<'both' | 'L' | 'R', number[]> = { both: [0, 1, 2, 3], L: [0, 1], R: [2, 3] };
+const plantRefs = new Map<string, { low: number; z: number }>();
+/** Onde ficam as solas plantadas na pose parada (`idleA`, como o clipe de parada a mostra). */
+function plantReference(which: 'both' | 'L' | 'R'): { low: number; z: number } {
+  let ref = plantRefs.get(which);
+  if (!ref) {
+    const soles = solesAt((bone) => idleA[bone] ?? [0, 0, 0], idleA.hipsX ?? 0, 0);
+    ref = plantFrom(soles, which);
+    ref.low += idleA.hipsY ?? 0;
+    plantRefs.set(which, ref);
+  }
+  return ref;
+}
+/** A sola mais baixa e o meio (em z) dos pontos plantados. */
+function plantFrom(soles: THREE.Vector3[], which: 'both' | 'L' | 'R'): { low: number; z: number } {
+  const pts = PLANTED[which].map((i) => soles[i]);
+  return { low: Math.min(...pts.map((p) => p.y)), z: pts.reduce((sum, p) => sum + p.z, 0) / pts.length };
+}
+
 const strides = new WeakMap<THREE.AnimationClip, number>();
 /** Metros que o corpo anda por ciclo de um clipe de passada (dois passos), sem o pé deslizar. */
 export function strideOf(clip: THREE.AnimationClip): number {
   return strides.get(clip) ?? 1;
 }
 
-function makeClip(name: NagiClipName, keys: [number, Pose][], opts: ClipOptions = {}): THREE.AnimationClip {
+function makeClip(name: string, keys: [number, Pose][], opts: ClipOptions = {}): THREE.AnimationClip {
   const loop = opts.loop ?? false;
   const keyTimes = keys.map((k) => k[0]);
   const duration = keyTimes[keyTimes.length - 1];
@@ -199,7 +304,7 @@ function makeClip(name: NagiClipName, keys: [number, Pose][], opts: ClipOptions 
   const tracks: THREE.KeyframeTrack[] = [];
   const q = new THREE.Quaternion();
   const e = new THREE.Euler();
-  for (const bone of NAGI_BONES) {
+  for (const bone of opts.bones ?? NAGI_BONES) {
     const values: number[] = [];
     for (const t of times) {
       const r = rotAt(bone, t);
@@ -253,6 +358,16 @@ function makeClip(name: NagiClipName, keys: [number, Pose][], opts: ClipOptions 
     const scale = Math.min(1, MAX_SURGE / Math.max(...offsets.map(Math.abs), 1e-6));
     forward = forward.map((z, i) => z + offsets[i] * scale);
   }
+  if (opts.plant) {
+    // Os pés ficam onde estão na pose parada: o ponto mais baixo das solas na mesma altura e o
+    // meio delas no mesmo lugar (as pernas dobram, os quadris descem e vão para trás)
+    const which = opts.plant === true ? 'both' : opts.plant;
+    const rest = plantReference(which);
+    const at = times.map((t) => plantFrom(solesAt((bone) => rotAt(bone, t), hipsX(t), 0), which));
+    heights = smooth(at.map((p) => rest.low - p.low), false, 2);
+    forward = smooth(at.map((p) => rest.z - p.z), false, 2);
+  }
+  if (opts.bones) return new THREE.AnimationClip(name, duration, tracks);
   const hips: number[] = [];
   times.forEach((t, i) => hips.push(hipsX(t), HIPS_HEIGHT + heights[i], forward[i]));
   tracks.push(new THREE.VectorKeyframeTrack('hips.position', times, hips));
@@ -269,11 +384,11 @@ function cycle(
   name: NagiClipName,
   duration: number,
   poses: Pose[],
-  opts: { phases?: number[]; ground?: boolean } = {},
+  opts: { phases?: number[]; ground?: boolean; plant?: boolean } = {},
 ): THREE.AnimationClip {
   const keys: [number, Pose][] = poses.map((p, i) => [(opts.phases?.[i] ?? i / poses.length) * duration, p]);
   keys.push([duration, poses[0]]);
-  return makeClip(name, keys, { loop: true, ground: opts.ground });
+  return makeClip(name, keys, { loop: true, ground: opts.ground, plant: opts.plant });
 }
 
 /** Meio ciclo de passada (perna esquerda apoiando) mais o seu espelho. `phases`: frações do meio ciclo. */
@@ -913,53 +1028,245 @@ const slash2Recover = with_(STANCE, {
   upperArm_R: [-50, 0, -50],
   forearm_R: [-50, 0, 0],
 });
-// 3: de cima para baixo, com o passo mais longo
-const slash3Raise = with_(STANCE, {
-  hipsY: -0.03,
-  spine: [-10, 0, 0],
-  chest: [-8, 0, 0],
-  head: [6, 0, 0],
-  thigh_L: [-12, 0, 6],
-  shin_L: [18, 0, 0],
-  upperArm_R: [-165, 0, -14],
-  forearm_R: [-55, 0, 0],
+// 3: kesa-giri com uma mão: a lâmina sobe só até acima do ombro direito (a mão esquerda fica baixa,
+// à frente, equilibrando), o quadril gira para a direita, e o corte desce na diagonal até o quadril
+// esquerdo com um passo longo da perna esquerda; o tronco acompanha e a recuperação volta de frente
+const kesaWind = with_(STANCE, {
+  hipsY: -0.06,
+  hips: [0, -16, 0],
+  spine: [-4, -10, 0],
+  chest: [-4, -14, 0],
+  head: [-4, 26, 0],
+  thigh_R: [16, 0, -8],
+  upperArm_R: [-125, 0, -38],
+  forearm_R: [-95, 0, 0],
   hand_R: [40, 0, 0],
-  upperArm_L: [-150, 0, 10],
+  upperArm_L: [-46, 0, 4],
+  forearm_L: [-70, 0, -20],
+});
+const kesaCut = with_(STANCE, {
+  hipsY: -0.15,
+  hips: [0, 10, 0],
+  spine: [16, 8, -6],
+  chest: [6, 14, 0],
+  head: [-12, -18, 0],
+  thigh_L: [-46, 0, 8],
+  shin_L: [56, 0, 0],
+  foot_L: [-10, 0, 0],
+  thigh_R: [26, 0, -8],
+  shin_R: [26, 0, 0],
+  foot_R: [-24, 0, 0],
+  upperArm_R: [-78, 0, 6],
+  forearm_R: [-10, 0, 0],
+  hand_R: [56, 0, 0],
+  upperArm_L: [-20, 0, 18],
   forearm_L: [-60, 0, 0],
 });
-const slash3Cut = with_(STANCE, {
-  hipsY: -0.14,
-  spine: [16, 0, 0],
-  chest: [8, 0, 0],
-  head: [-14, 0, 0],
-  thigh_L: [-40, 0, 6],
-  shin_L: [52, 0, 0],
-  foot_L: [-12, 0, 0],
-  thigh_R: [22, 0, -8],
-  shin_R: [30, 0, 0],
-  upperArm_R: [-92, 0, -6],
-  forearm_R: [-8, 0, 0],
-  hand_R: [78, 0, 0],
-  upperArm_L: [-80, 0, 6],
-  forearm_L: [-30, 0, 0],
+const kesaFollow = with_(kesaCut, {
+  hipsY: -0.17,
+  hips: [0, 18, 0],
+  spine: [22, 14, -8],
+  chest: [8, 22, 0],
+  head: [-16, -30, 0],
+  upperArm_R: [-36, 0, 38],
+  forearm_R: [-16, 0, 0],
+  hand_R: [40, 0, 0],
+  upperArm_L: [16, 0, 22],
+  forearm_L: [-50, 0, 0],
 });
-const slash3Follow = with_(slash3Cut, {
-  hipsY: -0.2,
-  spine: [26, 0, 0],
-  chest: [12, 0, 0],
-  head: [-22, 0, 0],
-  upperArm_R: [-42, 0, -6],
+const kesaRecover = with_(STANCE, {
+  hipsY: -0.08,
+  hips: [0, 4, 0],
+  spine: [8, 2, 0],
+  head: [-6, -4, 0],
+  thigh_L: [-30, 0, 6],
+  shin_L: [36, 0, 0],
+  upperArm_R: [-34, 0, -12],
+  forearm_R: [-44, 0, 0],
+  hand_R: [64, 0, 0],
+});
+
+// Correndo: a lâmina vem baixa, atrás, e corta na horizontal num avanço fundo; termina onde o 2º
+// golpe começa (o fim do 1º), para emendar
+const dashReady = with_(STANCE, {
+  hipsY: -0.08,
+  spine: [22, 0, 0],
+  chest: [6, -10, 0],
+  head: [-16, 10, 0],
+  thigh_L: [-40, 0, 6],
+  shin_L: [50, 0, 0],
+  foot_L: [-10, 0, 0],
+  thigh_R: [30, 0, -8],
+  shin_R: [60, 0, 0],
+  foot_R: [-30, 0, 0],
+  upperArm_R: [28, 0, -34],
+  forearm_R: [-40, 0, 0],
+  upperArm_L: [-40, 0, 10],
+  forearm_L: [-80, 0, 0],
+});
+const dashCut = with_(STANCE, {
+  hipsY: -0.18,
+  hips: [0, 6, 0],
+  spine: [20, 8, 0],
+  chest: [4, 14, 0],
+  head: [-14, -16, 0],
+  thigh_L: [-55, 0, 6],
+  shin_L: [62, 0, 0],
+  foot_L: [-6, 0, 0],
+  thigh_R: [34, 0, -8],
+  shin_R: [30, 0, 0],
+  foot_R: [-40, 0, 0],
+  upperArm_R: [-84, 0, -6],
+  forearm_R: [-10, 0, 0],
+  upperArm_L: [0, 0, 24],
+  forearm_L: [-60, 0, 0],
+});
+const dashFollow = with_(slash1Follow, { hipsY: -0.16, thigh_L: [-48, 0, 6], shin_L: [56, 0, 0], thigh_R: [28, 0, -8], shin_R: [30, 0, 0], spine: [16, 14, 0] });
+
+// Giro: enrola o corpo para a direita, gira uma volta inteira com a lâmina na horizontal e o braço
+// estendido, e para de frente (o quadril dá a volta: 360° é a mesma pose de 0°)
+const spinWind = with_(STANCE, {
+  hipsY: -0.1,
+  hips: [0, -40, 0],
+  spine: [8, -14, 0],
+  chest: [0, -20, 0],
+  head: [-6, 50, 0],
+  upperArm_R: [-70, 0, -60],
+  forearm_R: [-30, 0, 0],
+  upperArm_L: [-30, 0, 20],
+  forearm_L: [-80, 0, 0],
+});
+const spinOut: Pose = {
+  ...spinWind,
+  hipsY: -0.06,
+  spine: [6, 0, 0],
+  chest: [0, 6, 0],
+  head: [-6, -10, 0],
+  upperArm_R: [-82, 0, -72],
   forearm_R: [-6, 0, 0],
-  hand_R: [62, 0, 0],
-  upperArm_L: [-36, 0, 10],
+  upperArm_L: [-10, 0, 40],
+  forearm_L: [-40, 0, 0],
+};
+const spinA = with_(spinOut, { hips: [0, 120, 0] });
+const spinB = with_(spinOut, { hips: [0, 250, 0] });
+const spinEnd = with_(STANCE, { hipsY: -0.08, hips: [0, 360, 0], spine: [8, 6, 0], upperArm_R: [-60, 0, 30], forearm_R: [-30, 0, 0], head: [-6, -10, 0] });
+
+// Saindo do rolamento: agachada, lâmina baixa atrás; levanta cortando de baixo para cima
+const riseLow = with_(crouchA, {
+  upperArm_R: [30, 0, -24],
+  forearm_R: [-20, 0, 0],
+  hand_R: [70, 0, 0],
+  upperArm_L: [-40, 0, 14],
+  forearm_L: [-70, 0, 0],
+  head: [-20, 0, 0],
+});
+const riseCut = with_(STANCE, {
+  hipsY: -0.1,
+  spine: [-6, 0, 0],
+  chest: [-8, 0, 0],
+  head: [-14, 0, 0],
+  thigh_L: [-20, 0, 6],
+  shin_L: [24, 0, 0],
+  upperArm_R: [-118, 0, -12],
+  forearm_R: [-10, 0, 0],
+  hand_R: [50, 0, 0],
+  upperArm_L: [-10, 0, 24],
+  forearm_L: [-60, 0, 0],
+});
+const riseFollow = with_(riseCut, { spine: [-10, 0, 0], head: [-18, 0, 0], upperArm_R: [-158, 0, -4], forearm_R: [-20, 0, 0] });
+
+// Rasteira, agachada: a mão esquerda no chão, a lâmina rente ao chão da direita para a esquerda
+const sweepWind = with_(crouchA, {
+  spine: [38, -12, 0],
+  chest: [8, -24, 0],
+  head: [-12, 20, 0],
+  upperArm_R: [-36, 0, -72],
+  forearm_R: [-12, 0, 0],
+  hand_R: [60, 0, 0],
+  upperArm_L: [-52, 0, 18],
+  forearm_L: [-10, 0, 0],
+});
+const sweepCut = with_(sweepWind, { spine: [40, 4, 0], chest: [8, 8, 0], head: [-14, -4, 0], upperArm_R: [-48, 0, -6], forearm_R: [-6, 0, 0] });
+const sweepFollow = with_(sweepWind, { spine: [38, 14, 0], chest: [8, 26, 0], head: [-12, -24, 0], upperArm_R: [-44, 0, 50], forearm_R: [-10, 0, 0] });
+// Fim da primeira rasteira (o braço do lado esquerdo, mais solto): a segunda começa daqui
+const sweepRest = with_(sweepFollow, { spine: [34, 8, 0], chest: [8, 16, 0], upperArm_R: [-36, 0, 40], forearm_R: [-24, 0, 0] });
+
+// No ar: as pernas encolhidas; o primeiro corte da direita para a esquerda, o segundo de revés com o
+// corpo girando junto
+const AIR_LEGS: Pose = {
+  thigh_L: [-62, 0, 6],
+  shin_L: [92, 0, 0],
+  foot_L: [20, 0, 0],
+  thigh_R: [-36, 0, -6],
+  shin_R: [78, 0, 0],
+  foot_R: [16, 0, 0],
+};
+const airWind = with_(AIR_LEGS, {
+  hips: [0, -12, 0],
+  spine: [6, -12, 0],
+  chest: [0, -20, 0],
+  head: [-6, 30, 0],
+  upperArm_R: [-74, 0, -76],
+  forearm_R: [-24, 0, 0],
+  hand_R: [70, 0, 0],
+  upperArm_L: [-40, 0, 24],
+  forearm_L: [-70, 0, 0],
+});
+const airCut = with_(airWind, { hips: [0, 6, 0], spine: [10, 8, 0], chest: [0, 14, 0], head: [-8, -14, 0], upperArm_R: [-84, 0, -8], forearm_R: [-10, 0, 0], upperArm_L: [-6, 0, 30] });
+const airFollow = with_(airWind, { hips: [0, 14, 0], spine: [10, 14, 0], chest: [0, 26, 0], head: [-8, -40, 0], upperArm_R: [-76, 0, 44], forearm_R: [-18, 0, 0], upperArm_L: [14, 0, 26], forearm_L: [-60, 0, 0] });
+const airBackCut = with_(airWind, { hips: [0, -8, 0], spine: [8, -8, 0], chest: [0, -12, 0], head: [-8, 16, 0], upperArm_R: [-86, 0, -22], forearm_R: [-10, 0, 0], upperArm_L: [-30, 0, 20] });
+const airBackFollow = with_(airWind, { hips: [0, -20, 0], spine: [8, -16, 0], chest: [0, -26, 0], head: [-8, 40, 0], upperArm_R: [-70, 0, -84], forearm_R: [-14, 0, 0], upperArm_L: [-44, 0, 14] });
+const airRest = with_(AIR_LEGS, { spine: [4, 0, 0], head: [-6, 0, 0], upperArm_R: [-40, 0, -24], forearm_R: [-50, 0, 0], hand_R: [70, 0, 0], upperArm_L: [-30, 0, 24], forearm_L: [-60, 0, 0] });
+
+// Mergulho: ergue a lâmina com a ponta para baixo, desce de pernas encolhidas com ela entre os pés e,
+// no chão, agachada com a lâmina cravada; depois levanta
+const plungeRaise = with_(AIR_LEGS, {
+  spine: [-6, 0, 0],
+  head: [8, 0, 0],
+  upperArm_R: [-150, 0, -10],
+  forearm_R: [-40, 0, 0],
+  hand_R: [150, 0, 0],
+  upperArm_L: [-60, 0, 30],
   forearm_L: [-40, 0, 0],
 });
-const slash3Recover = with_(STANCE, {
-  spine: [10, 0, 0],
-  head: [-8, 0, 0],
-  upperArm_R: [-30, 0, -14],
-  forearm_R: [-40, 0, 0],
+const plungeDive = with_(AIR_LEGS, {
+  hipsY: -0.18,
+  spine: [18, 0, 0],
+  chest: [6, 0, 0],
+  head: [18, 0, 0],
+  thigh_L: [-50, 0, 10],
+  thigh_R: [-50, 0, -10],
+  shin_L: [80, 0, 0],
+  shin_R: [80, 0, 0],
+  upperArm_R: [-30, 0, -8],
+  forearm_R: [-20, 0, 0],
+  hand_R: [140, 0, 0],
+  upperArm_L: [-30, 0, 40],
+  forearm_L: [-30, 0, 0],
 });
+const plungeImpact = with_(crouchA, {
+  spine: [36, 0, 0],
+  head: [6, 0, 0],
+  upperArm_R: [-34, 0, -6],
+  forearm_R: [-16, 0, 0],
+  hand_R: [140, 0, 0],
+  upperArm_L: [-20, 0, 50],
+  forearm_L: [-20, 0, 0],
+});
+
+/**
+ * Os pés ficam apontados para a frente enquanto o quadril gira no golpe: as coxas giram ao contrário
+ * do quadril (o pé não "patina" girando junto).
+ */
+function feetForward(p: Pose): Pose {
+  const twist = -(p.hips?.[1] ?? 0) * 0.8;
+  const out: Pose = { ...p };
+  for (const bone of ['thigh_L', 'thigh_R'] as const) {
+    const r = p[bone] ?? [0, 0, 0];
+    out[bone] = [r[0], r[1] + twist, r[2]];
+  }
+  return out;
+}
 
 // Pendurada: braços para cima e para a frente (mãos na quina), corpo levemente para a parede
 const hangA: Pose = {
@@ -1199,6 +1506,473 @@ const callOut = with_(callRaise, {
   forearm_R: [-140, 0, 0],
 });
 
+// ---- gestos de ação (em pé, pés plantados: os quadris saem das pernas) ----
+// A bolsa fica na faixa da cintura, do lado direito: a mão desce até ela para pegar e guardar
+
+// Mão direita na bolsa da cintura, olhando para ela
+const pouch = with_(idleA, {
+  spine: [5, -4, 0],
+  head: [10, -10, 0],
+  upperArm_R: [12, 0, -16],
+  forearm_R: [-58, 0, 12],
+  hand_R: [10, 0, 0],
+});
+// Pernas de meio agachamento (o pé fica chato: pé = -(coxa + canela))
+const HALF_SQUAT: Pose = {
+  thigh_L: [-52, 0, 8],
+  thigh_R: [-52, 0, -8],
+  shin_L: [84, 0, 0],
+  shin_R: [84, 0, 0],
+  foot_L: [-32, 0, 0],
+  foot_R: [-32, 0, 0],
+};
+// Agachamento fundo, de cócoras (o mesmo desenho do agachar)
+const DEEP_SQUAT: Pose = {
+  thigh_L: [-72, 0, 11],
+  thigh_R: [-72, 0, -11],
+  shin_L: [108, 0, 0],
+  shin_R: [108, 0, 0],
+  foot_L: [-36, 0, 0],
+  foot_R: [-36, 0, 0],
+};
+
+// Acender: tira a pederneira da bolsa, ergue as mãos à janelinha da lanterna (a caixa de fogo fica
+// na altura do ombro dela), risca duas vezes e protege a chama nova com as mãos em concha
+const kindleRaise = with_(idleA, {
+  spine: [8, 0, 0],
+  chest: [4, 0, 0],
+  head: [-2, 0, 0],
+  upperArm_R: [-80, 0, -2],
+  forearm_R: [-34, 0, 14],
+  upperArm_L: [-72, 0, 4],
+  forearm_L: [-48, 0, -24],
+  hand_L: [-8, 0, 0],
+});
+const kindleStrikeA = with_(kindleRaise, { forearm_R: [-44, 0, 24], hand_R: [-28, 0, 0] });
+const kindleStrikeB = with_(kindleRaise, { forearm_R: [-24, 0, 8], hand_R: [22, 0, 0] });
+const kindleShield = with_(idleA, {
+  spine: [11, 0, 0],
+  chest: [5, 0, 0],
+  head: [3, 0, 0],
+  upperArm_L: [-76, 0, -4],
+  forearm_L: [-42, 0, -30],
+  hand_L: [-12, 0, 0],
+  upperArm_R: [-76, 0, 4],
+  forearm_R: [-42, 0, 30],
+  hand_R: [-12, 0, 0],
+});
+
+// Pegar do chão: de cócoras, a mão direita alcança o chão à frente, a esquerda no joelho
+const pickLow = with_(DEEP_SQUAT, {
+  spine: [40, 0, 0],
+  chest: [10, 0, 0],
+  head: [14, -4, 0],
+  upperArm_R: [-74, 0, -4],
+  forearm_R: [-8, 0, 0],
+  hand_R: [24, 0, 0],
+  upperArm_L: [-34, 0, 12],
+  forearm_L: [-44, 0, 0],
+});
+const pickGrab = with_(pickLow, { upperArm_R: [-66, 0, -4], forearm_R: [-20, 0, 0], hand_R: [8, 0, 0] });
+
+// Comer: tira o onigiri da bolsa, olha para ele, vira o rosto de lado e afasta a máscara com a
+// mão esquerda para a mordida; mastiga com dois acenos curtos
+const eatLook = with_(idleA, {
+  spine: [3, 0, 0],
+  head: [12, 0, 0],
+  upperArm_R: [-26, 0, 10],
+  forearm_R: [-100, 0, 0],
+});
+const eatBite = with_(idleA, {
+  spine: [2, 0, 0],
+  neck: [2, 8, 0],
+  head: [6, 18, 0],
+  upperArm_R: [-48, 0, 20],
+  forearm_R: [-136, 0, 0],
+  upperArm_L: [-44, 0, -16],
+  forearm_L: [-128, 0, 0],
+});
+const eatChewA = with_(idleA, {
+  neck: [2, 6, 0],
+  head: [10, 12, 0],
+  upperArm_R: [-18, 0, 10],
+  forearm_R: [-92, 0, 0],
+  upperArm_L: [-8, 0, 4],
+  forearm_L: [-40, 0, 0],
+});
+const eatChewB = with_(eatChewA, { head: [3, 14, 0] });
+
+// Dar ao Mogu: desce até a altura dele e estende o item com a mão direita, a esquerda no joelho
+const offerLow = with_(HALF_SQUAT, {
+  spine: [26, 0, 0],
+  chest: [6, 0, 0],
+  head: [6, 0, 0],
+  upperArm_R: [-56, 0, -2],
+  forearm_R: [-10, 0, 0],
+  hand_R: [-14, 0, 0],
+  upperArm_L: [-30, 0, 10],
+  forearm_L: [-50, 0, 0],
+});
+const offerHold = with_(offerLow, { head: [3, 0, 2], upperArm_R: [-60, 0, -2], forearm_R: [-6, 0, 0] });
+
+// Receber um presente: as duas mãos à frente, palmas para cima, uma leve reverência ao pegar
+const receiveOut = with_(idleA, {
+  spine: [8, 0, 0],
+  head: [8, 0, 0],
+  upperArm_L: [-42, 0, -2],
+  forearm_L: [-50, 0, -16],
+  upperArm_R: [-42, 0, 2],
+  forearm_R: [-50, 0, 16],
+});
+const receiveBow = with_(receiveOut, {
+  spine: [20, 0, 0],
+  chest: [10, 0, 0],
+  head: [8, 0, 0],
+  upperArm_L: [-36, 0, -2],
+  upperArm_R: [-36, 0, 2],
+});
+const receiveKeep = with_(idleA, {
+  spine: [5, 0, 0],
+  head: [8, -4, 0],
+  upperArm_R: [-20, 0, 6],
+  forearm_R: [-92, 0, 16],
+  upperArm_L: [-14, 0, -2],
+  forearm_L: [-70, 0, -20],
+});
+
+// Dar a alguém em pé: o item nas duas mãos à frente do peito, numa leve reverência
+const giveOut = with_(idleA, {
+  spine: [14, 0, 0],
+  chest: [4, 0, 0],
+  head: [8, 0, 0],
+  upperArm_R: [-52, 0, 6],
+  forearm_R: [-44, 0, 14],
+  hand_R: [-10, 0, 0],
+  upperArm_L: [-46, 0, -6],
+  forearm_L: [-52, 0, -18],
+});
+const giveBow = with_(giveOut, { spine: [20, 0, 0], chest: [8, 0, 0], upperArm_R: [-30, 0, 4], forearm_R: [-30, 0, 6], upperArm_L: [-24, 0, -4], forearm_L: [-30, 0, -6] });
+
+// Largar: dobra um pouco os joelhos e joga o item de leve, rente ao chão, à frente
+const dropToss = with_(HALF_SQUAT, {
+  spine: [18, 0, 0],
+  head: [10, 0, 0],
+  upperArm_R: [-58, 0, -4],
+  forearm_R: [-8, 0, 0],
+  hand_R: [-20, 0, 0],
+});
+const dropWind = with_(dropToss, { upperArm_R: [-14, 0, -8], forearm_R: [-20, 0, 0], hand_R: [10, 0, 0] });
+
+// Sacudir a água (saiu da água funda): tosse com a mão na boca, sacode os braços e torce a ponta
+// do lenço com as duas mãos
+const coughA = with_(idleA, {
+  spine: [22, 0, 0],
+  chest: [10, 0, 0],
+  head: [16, 0, 0],
+  upperArm_R: [-30, 0, 18],
+  forearm_R: [-128, 0, 0],
+  upperArm_L: [-10, 0, -6],
+  forearm_L: [-80, 0, -20],
+});
+const coughB = with_(coughA, { spine: [30, 0, 0], head: [22, 0, 0] });
+const shakeA = with_(idleA, {
+  spine: [6, 0, 0],
+  head: [4, 10, 0],
+  upperArm_L: [-18, 0, 30],
+  forearm_L: [-18, 0, 0],
+  hand_L: [30, 0, 0],
+  upperArm_R: [-22, 0, -28],
+  forearm_R: [-42, 0, 0],
+  hand_R: [-30, 0, 0],
+});
+const shakeB = with_(shakeA, { head: [4, -10, 0], forearm_L: [-42, 0, 0], hand_L: [-30, 0, 0], forearm_R: [-18, 0, 0], hand_R: [30, 0, 0] });
+const wring = with_(idleA, {
+  spine: [8, 0, 0],
+  head: [16, 0, 0],
+  upperArm_L: [-36, 0, -12],
+  forearm_L: [-72, 0, -30],
+  hand_L: [0, 30, 0],
+  upperArm_R: [-36, 0, 12],
+  forearm_R: [-72, 0, 30],
+  hand_R: [0, -30, 0],
+});
+const wringB = with_(wring, { hand_L: [0, -20, 0], hand_R: [0, 20, 0] });
+
+// Cair (a vida acabou): cambaleia, o joelho direito vai ao chão e o pé esquerdo à frente; o
+// antebraço esquerdo no joelho, a cabeça baixa. Levantar parte daqui.
+const stagger = with_(idleA, {
+  hipsX: 0.02,
+  spine: [18, 0, 4],
+  chest: [6, 0, 0],
+  head: [18, 0, 0],
+  thigh_L: [-30, 0, 6],
+  thigh_R: [-24, 0, -6],
+  shin_L: [52, 0, 0],
+  shin_R: [46, 0, 0],
+  foot_L: [-22, 0, 0],
+  foot_R: [-22, 0, 0],
+  upperArm_L: [-8, 0, 12],
+  forearm_L: [-24, 0, 0],
+  upperArm_R: [-14, 0, -10],
+  forearm_R: [-22, 0, 0],
+});
+const kneelDown: Pose = {
+  spine: [28, 0, 0],
+  chest: [8, 0, 0],
+  neck: [4, 0, 0],
+  head: [20, 0, 0],
+  thigh_L: [-95, 0, 8],
+  shin_L: [92, 0, 0],
+  foot_L: [3, 0, 0],
+  thigh_R: [8, 0, -6],
+  shin_R: [97, 0, 0],
+  foot_R: [-25, 0, 0],
+  upperArm_L: [-46, 0, 10],
+  forearm_L: [-64, 0, -12],
+  hand_L: [10, 0, 0],
+  upperArm_R: [-30, 0, -12],
+  forearm_R: [-8, 0, 0],
+  hand_R: [-30, 0, 0],
+};
+const kneelLow = with_(kneelDown, { spine: [34, 0, 0], head: [24, 0, 0] });
+// Levantar: ergue a cabeça, empurra o joelho com a mão e sobe
+const kneelPush = with_(kneelDown, { spine: [34, 0, 0], head: [4, 0, 0], upperArm_L: [-40, 0, 10], forearm_L: [-50, 0, -12] });
+const riseHalf: Pose = {
+  spine: [16, 0, 0],
+  chest: [3, 0, 0],
+  head: [-2, 0, 0],
+  thigh_L: [-52, 0, 6],
+  thigh_R: [-44, 0, -6],
+  shin_L: [76, 0, 0],
+  shin_R: [70, 0, 0],
+  foot_L: [-24, 0, 0],
+  foot_R: [-26, 0, 0],
+  upperArm_L: [-6, 0, 12],
+  upperArm_R: [2, 0, -12],
+  forearm_L: [-34, 0, 0],
+  forearm_R: [-28, 0, 0],
+};
+
+// ---- esperando parada ----
+// Ajeitar o lenço: as duas mãos na gola, puxa uma ponta, depois a outra
+const scarfHold = with_(idleA, {
+  head: [6, 0, 0],
+  upperArm_R: [-28, 0, 24],
+  forearm_R: [-128, 0, 0],
+  upperArm_L: [-28, 0, -24],
+  forearm_L: [-128, 0, 0],
+});
+const scarfTugR = with_(scarfHold, { head: [8, -8, -6], upperArm_R: [-22, 0, 4], forearm_R: [-104, 0, 0], hand_R: [16, 0, 0] });
+const scarfTugL = with_(scarfHold, { head: [8, 8, 6], upperArm_L: [-22, 0, -4], forearm_L: [-104, 0, 0], hand_L: [16, 0, 0] });
+// Olhar o céu, com a mão direita fazendo sombra nos olhos
+const skyLook = with_(idleA, {
+  spine: [-3, 0, 0],
+  chest: [-6, 0, 0],
+  neck: [-14, 0, 0],
+  head: [-26, 0, 0],
+  upperArm_R: [-74, 0, 30],
+  forearm_R: [-118, 0, 0],
+  hand_R: [-10, 0, 0],
+});
+const skyLookB = with_(skyLook, { neck: [-14, 10, 0], head: [-24, 14, 0] });
+// Alongar: braços para o alto, o corpo inclina para um lado e para o outro
+const stretchUp = with_(idleA, {
+  spine: [-6, 0, 0],
+  chest: [-8, 0, 0],
+  head: [-10, 0, 0],
+  upperArm_L: [-168, 0, 6],
+  upperArm_R: [-168, 0, -6],
+  forearm_L: [-16, 0, 0],
+  forearm_R: [-16, 0, 0],
+});
+const stretchL = with_(stretchUp, { spine: [-4, 0, 10], chest: [-6, 0, 6], head: [-8, 0, 4] });
+const stretchR = with_(stretchUp, { spine: [-4, 0, -10], chest: [-6, 0, -6], head: [-8, 0, -4] });
+// Conferir a katana: a mão direita vai ao cabo, sobre o ombro direito, e assenta a arma; a cabeça vira
+const bladeGrip = with_(idleA, {
+  head: [4, -26, 0],
+  neck: [0, -8, 0],
+  upperArm_R: [-128, 0, -22],
+  forearm_R: [-118, 0, 0],
+  hand_R: [10, 0, 0],
+  upperArm_L: [-30, 0, -14],
+  forearm_L: [-90, 0, -16],
+});
+const bladePress = with_(bladeGrip, { upperArm_R: [-118, 0, -20], forearm_R: [-126, 0, 0], chest: [2, -4, 0] });
+// Bater a sandália: o pé direito sobe e bate a ponta no chão, olhando para ele
+const sandalUp = with_(idleA, {
+  head: [18, -8, 0],
+  spine: [4, 0, 0],
+  thigh_R: [-16, 0, -6],
+  shin_R: [44, 0, 0],
+  foot_R: [16, 0, 0],
+});
+const sandalTap = with_(sandalUp, { thigh_R: [-6, 0, -6], shin_R: [24, 0, 0], foot_R: [34, 0, 0] });
+// Mãos nos joelhos, recuperando o fôlego
+const kneesA = with_(idleA, {
+  spine: [38, 0, 0],
+  chest: [10, 0, 0],
+  head: [-12, 0, 0],
+  thigh_L: [-30, 0, 8],
+  thigh_R: [-30, 0, -8],
+  shin_L: [42, 0, 0],
+  shin_R: [42, 0, 0],
+  foot_L: [-12, 0, 0],
+  foot_R: [-12, 0, 0],
+  upperArm_L: [-44, 0, 6],
+  upperArm_R: [-44, 0, -6],
+  forearm_L: [-12, 0, 0],
+  forearm_R: [-12, 0, 0],
+});
+const kneesB = with_(kneesA, { spine: [43, 0, 0], chest: [14, 0, 0], head: [-8, 0, 0] });
+
+// ---- freadas (no chão, no lugar da passada; os pés deslizam de propósito) ----
+// Freada do trote: o pé esquerdo à frente, de calcanhar, joelhos cedendo, tronco para trás
+const brakePose: Pose = {
+  spine: [-10, 0, 0],
+  chest: [-4, 0, 0],
+  head: [8, 0, 0],
+  thigh_L: [-38, 0, 6],
+  shin_L: [18, 0, 0],
+  foot_L: [28, 0, 0],
+  thigh_R: [14, 0, -6],
+  shin_R: [46, 0, 0],
+  foot_R: [-40, 0, 0],
+  upperArm_L: [-30, 0, 24],
+  forearm_L: [-40, 0, 0],
+  upperArm_R: [10, 0, -28],
+  forearm_R: [-30, 0, 0],
+};
+const brakePoseB = with_(brakePose, { spine: [-12, 0, 0], head: [10, 0, 0] });
+// Derrapagem da corrida: mais baixa, o corpo de lado, o pé da frente deslizando, braços abertos
+const skidPose: Pose = {
+  hips: [0, -24, 0],
+  spine: [-12, 14, 0],
+  chest: [-4, 8, 0],
+  head: [4, 2, 0],
+  thigh_L: [-52, 0, 12],
+  shin_L: [40, 0, 0],
+  foot_L: [18, 0, 0],
+  thigh_R: [20, 0, -12],
+  shin_R: [80, 0, 0],
+  foot_R: [-70, 0, 0],
+  upperArm_L: [-70, 0, 30],
+  forearm_L: [-20, 0, 0],
+  upperArm_R: [30, 0, -45],
+  forearm_R: [-24, 0, 0],
+};
+const skidPoseB = with_(skidPose, { spine: [-14, 16, 0], upperArm_L: [-66, 0, 34] });
+// Invertendo: o corpo já virou e ainda escorrega para trás; inclinada para a frente, empurra o chão
+const pushPose: Pose = {
+  spine: [30, 0, 0],
+  chest: [10, 0, 0],
+  head: [-16, 0, 0],
+  thigh_L: [-60, 0, 8],
+  shin_L: [70, 0, 0],
+  foot_L: [-10, 0, 0],
+  thigh_R: [10, 0, -8],
+  shin_R: [60, 0, 0],
+  foot_R: [-50, 0, 0],
+  upperArm_L: [30, 0, 15],
+  forearm_L: [-60, 0, 0],
+  upperArm_R: [-40, 0, -15],
+  forearm_R: [-70, 0, 0],
+};
+const pushPoseB = with_(pushPose, { spine: [32, 0, 0], head: [-18, 0, 0] });
+
+// ---- camadas aditivas (a diferença para idleA é o que se soma) ----
+/** Os ossos de uma camada aditiva: tronco, cabeça e braços (as pernas são da passada). */
+const UPPER_BODY: readonly NagiBone[] = ['spine', 'chest', 'neck', 'head', 'upperArm_L', 'forearm_L', 'hand_L', 'upperArm_R', 'forearm_R', 'hand_R'];
+// Pegar andando: o tronco curva e a mão direita desce ao lado do joelho
+// Golpe: o tronco recua, a cabeça vai para trás e os braços se fecham na frente do corpo
+const hurtHit = with_(idleA, {
+  spine: [-12, 0, 0],
+  chest: [-8, 0, 0],
+  neck: [-6, 0, 0],
+  head: [-14, 0, 6],
+  upperArm_L: [-24, 0, -6],
+  forearm_L: [-50, 0, 0],
+  upperArm_R: [-24, 0, 6],
+  forearm_R: [-50, 0, 0],
+});
+const hurtHold = with_(hurtHit, { spine: [-8, 0, 0], head: [-6, 0, 4] });
+// Cautela diante da água funda: o peso para trás, a cabeça olha a água, os braços se recolhem
+const waryA = with_(idleA, {
+  spine: [-6, 0, 0],
+  chest: [-4, 0, 0],
+  neck: [8, 0, 0],
+  head: [22, 0, 0],
+  upperArm_L: [-14, 0, 0],
+  forearm_L: [-40, 0, -10],
+  upperArm_R: [-14, 0, 0],
+  forearm_R: [-40, 0, 10],
+});
+const waryB = with_(waryA, { spine: [-7, 0, 0], head: [24, 8, 0] });
+// Na beira de uma queda: os braços abrem e giram, o tronco vai e volta
+const teeterA = with_(idleA, {
+  spine: [10, 0, 0],
+  chest: [6, 0, 0],
+  head: [16, 0, 0],
+  upperArm_L: [-10, 0, 60],
+  forearm_L: [-10, 0, 0],
+  upperArm_R: [-30, 0, -50],
+  forearm_R: [-20, 0, 0],
+});
+const teeterB = with_(teeterA, { spine: [-8, 0, 0], chest: [-4, 0, 0], head: [6, 0, 0], upperArm_L: [-40, 0, 40], upperArm_R: [-6, 0, -66] });
+// Ofegante: o peito sobe e desce depressa, a cabeça um pouco baixa
+const pantIn = with_(idleA, { spine: [1, 0, 0], chest: [-6, 0, 0], head: [2, 0, 0], upperArm_L: [2, 0, 11], upperArm_R: [2, 0, -11] });
+const pantOut = with_(idleA, { spine: [6, 0, 0], chest: [5, 0, 0], head: [9, 0, 0] });
+// Água pela cintura: cotovelos para cima e para fora, mãos acima da água, tronco um pouco à frente
+const wadeA = with_(idleA, {
+  spine: [8, 0, 0],
+  chest: [2, 0, 0],
+  head: [4, 0, 0],
+  upperArm_L: [-34, 0, 34],
+  forearm_L: [-74, 0, -12],
+  hand_L: [-10, 0, 0],
+  upperArm_R: [-30, 0, -34],
+  forearm_R: [-70, 0, 12],
+  hand_R: [-10, 0, 0],
+});
+const wadeB = with_(wadeA, { spine: [9, 0, 2], upperArm_L: [-30, 0, 32], upperArm_R: [-34, 0, -36] });
+// Mão na parede: o braço esquerdo estendido à frente, na altura do ombro; o corpo apoia um pouco
+const wallLean = with_(idleA, {
+  spine: [10, 0, 0],
+  chest: [4, 8, 0],
+  head: [-4, 10, 0],
+  // A parede fica a um raio do corpo (0,35 m): o cotovelo dobra para a palma parar nela
+  upperArm_L: [-78, 0, -6],
+  forearm_L: [-64, 0, 0],
+  hand_L: [-60, 0, 0],
+});
+const wallLeanB = with_(wallLean, { spine: [7, 0, 0], head: [-2, 12, 0] });
+
+// Montada, numa curva para a esquerda dela: o tronco inclina para dentro (esquerda) e a mão direita,
+// a de fora, desce e agarra o casco
+const rideLean = with_(idleA, {
+  spine: [6, 0, 10],
+  chest: [2, 0, 6],
+  head: [-4, 0, -6],
+  upperArm_R: [-10, 0, -30],
+  forearm_R: [-30, 0, 0],
+  hand_R: [20, 0, 0],
+  upperArm_L: [-6, 0, 16],
+});
+const rideLeanB = with_(rideLean, { spine: [7, 0, 11], head: [-5, 0, -7] });
+
+// Passinho ao girar parada: o pé de dentro da curva sobe e pousa adiante
+const stepLiftL = with_(idleA, { thigh_L: [-26, 0, 8], shin_L: [44, 0, 0], foot_L: [-8, 0, 0] });
+const LEG_L: readonly NagiBone[] = ['thigh_L', 'shin_L', 'foot_L'];
+const LEG_R: readonly NagiBone[] = ['thigh_R', 'shin_R', 'foot_R'];
+const reachDown = with_(idleA, {
+  spine: [34, 0, 0],
+  chest: [12, 0, 0],
+  head: [12, 0, 0],
+  upperArm_R: [-42, 0, -10],
+  // Soma: abre o cotovelo, que na passada vai dobrado (parada, quase reto)
+  forearm_R: [6, 0, 0],
+  hand_R: [18, 0, 0],
+});
+
 /**
  * walk/jog/run têm duração 1 (um ciclo = dois passos) e o contato do pé esquerdo no tempo 0,
  * para ficarem sincronizados na mistura. No trote e na corrida o apoio é curto e o voo, longo.
@@ -1240,29 +2014,215 @@ export function createNagiClips(): Record<NagiClipName, THREE.AnimationClip> {
     flip: cycle('flip', 0.5, [flipTuck, flipTuckB]),
     // Golpes: duração 1, tempo = progresso do golpe na física. O acerto é perto de 0,38.
     attack1: makeClip('attack1', [
-      [0, slash1Ready],
-      [0.2, slash1Windup],
-      [0.38, slash1Cut],
-      [0.56, slash1Follow],
-      [1, slash1Recover],
+      [0, feetForward(slash1Ready)],
+      [0.2, feetForward(slash1Windup)],
+      [0.38, feetForward(slash1Cut)],
+      [0.56, feetForward(slash1Follow)],
+      [1, feetForward(slash1Recover)],
     ]),
     attack2: makeClip('attack2', [
-      [0, slash1Follow],
-      [0.2, slash2Windup],
-      [0.38, slash2Cut],
-      [0.56, slash2Follow],
-      [1, slash2Recover],
+      [0, feetForward(slash1Follow)],
+      [0.2, feetForward(slash2Windup)],
+      [0.38, feetForward(slash2Cut)],
+      [0.56, feetForward(slash2Follow)],
+      [1, feetForward(slash2Recover)],
     ]),
     attack3: makeClip('attack3', [
-      [0, slash2Follow],
-      [0.26, slash3Raise],
-      [0.4, slash3Cut],
-      [0.56, slash3Follow],
-      [1, slash3Recover],
+      [0, feetForward(slash2Follow)],
+      [0.22, feetForward(kesaWind)],
+      [0.42, feetForward(kesaCut)],
+      [0.6, feetForward(kesaFollow)],
+      [1, feetForward(kesaRecover)],
+    ]),
+    attackDash: makeClip('attackDash', [
+      [0, dashReady],
+      [0.3, feetForward(dashCut)],
+      [0.52, feetForward(dashFollow)],
+      [1, feetForward(slash1Follow)],
+    ]),
+    // O giro: os pés giram junto (é uma volta no lugar)
+    attackSpin: makeClip('attackSpin', [
+      [0, STANCE],
+      [0.22, spinWind],
+      [0.42, spinA],
+      [0.62, spinB],
+      [0.8, spinEnd],
+      [1, with_(STANCE, { hips: [0, 360, 0] })],
+    ]),
+    attackRise: makeClip('attackRise', [
+      [0, riseLow],
+      [0.45, riseCut],
+      [0.62, riseFollow],
+      [1, feetForward(slash1Follow)],
+    ]),
+    attackSweep: makeClip('attackSweep', [
+      [0, crouchA],
+      [0.25, sweepWind],
+      [0.45, sweepCut],
+      [0.62, sweepFollow],
+      [1, sweepRest],
+    ]),
+    attackSweep2: makeClip('attackSweep2', [
+      [0, sweepRest],
+      [0.25, sweepFollow],
+      [0.45, sweepCut],
+      [0.62, sweepWind],
+      [1, crouchA],
+    ]),
+    attackAir1: makeClip('attackAir1', [
+      [0, airWind],
+      [0.4, airCut],
+      [0.6, airFollow],
+      [1, airFollow],
+    ]),
+    attackAir2: makeClip('attackAir2', [
+      [0, airFollow],
+      [0.42, airBackCut],
+      [0.62, airBackFollow],
+      [1, airRest],
+    ]),
+    // Tempo = progresso: 0 a 0,3 preparando, 0,3 a 0,5 descendo, 0,5 a 1 o impacto e o levantar
+    attackPlunge: makeClip('attackPlunge', [
+      [0, airRest],
+      [0.22, plungeRaise],
+      [0.3, plungeRaise],
+      [0.45, plungeDive],
+      [0.5, plungeDive],
+      [0.7, plungeImpact],
+      [0.8, plungeImpact],
+      [1, STANCE],
     ]),
     hang: cycle('hang', 4.8, [hangA, hangB, hangA, hangC]),
     shimmy: cycle('shimmy', 0.8, [shimmyReach, hangA, mirror(shimmyReach), hangA]),
     sit: cycle('sit', 5.2, [sitA, sitB]),
+    fixScarf: makeClip(
+      'fixScarf',
+      [
+        [0, idleA],
+        [0.5, scarfHold],
+        [0.85, scarfTugR],
+        [1.15, scarfHold],
+        [1.5, scarfTugL],
+        [1.8, scarfHold],
+        [2.3, idleA],
+      ],
+      { plant: true },
+    ),
+    lookSky: makeClip(
+      'lookSky',
+      [
+        [0, idleA],
+        [0.8, skyLook],
+        [1.8, skyLookB],
+        [2.6, skyLook],
+        [3.3, idleA],
+      ],
+      { plant: true },
+    ),
+    stretch: makeClip(
+      'stretch',
+      [
+        [0, idleA],
+        [0.8, stretchUp],
+        [1.3, stretchL],
+        [1.8, stretchR],
+        [2.2, stretchUp],
+        [3.0, idleA],
+      ],
+      { plant: true },
+    ),
+    checkBlade: makeClip(
+      'checkBlade',
+      [
+        [0, idleA],
+        [0.6, bladeGrip],
+        [0.9, bladePress],
+        [1.3, bladeGrip],
+        [2.0, idleA],
+      ],
+      { plant: true },
+    ),
+    tapSandal: makeClip(
+      'tapSandal',
+      [
+        [0, idleA],
+        [0.35, sandalUp],
+        [0.55, sandalTap],
+        [0.75, sandalUp],
+        [0.95, sandalTap],
+        [1.15, sandalUp],
+        [1.6, idleA],
+      ],
+      { plant: 'L' },
+    ),
+    handsOnKnees: makeClip(
+      'handsOnKnees',
+      [
+        [0, idleA],
+        [0.5, kneesA],
+        [0.95, kneesB],
+        [1.4, kneesA],
+        [1.85, kneesB],
+        [2.3, kneesA],
+        [2.9, idleA],
+      ],
+      { plant: true },
+    ),
+    // Freadas: duas chaves só para a pose não ficar morta; o tempo corre devagar
+    brake: cycle('brake', 0.8, [brakePose, brakePoseB], { plant: true }),
+    skid: cycle('skid', 0.6, [skidPose, skidPoseB], { plant: true }),
+    pushOff: cycle('pushOff', 0.6, [pushPose, pushPoseB], { plant: true }),
+    collapse: makeClip(
+      'collapse',
+      [
+        [0, idleA],
+        [0.32, stagger],
+        [0.8, kneelDown],
+        [1.15, kneelLow],
+      ],
+      { plant: true },
+    ),
+    kneelRise: makeClip(
+      'kneelRise',
+      [
+        [0, kneelLow],
+        [0.45, kneelPush],
+        [0.95, riseHalf],
+        [1.45, idleA],
+      ],
+      { plant: true },
+    ),
+    give: makeClip(
+      'give',
+      [
+        [0, idleA],
+        [0.32, pouch],
+        [0.72, giveOut],
+        [0.95, giveOut],
+        [1.3, giveBow],
+        [1.8, idleA],
+      ],
+      { plant: true },
+    ),
+    shakeOff: makeClip(
+      'shakeOff',
+      [
+        [0, idleA],
+        [0.3, coughA],
+        [0.48, coughB],
+        [0.66, coughA],
+        [0.84, coughB],
+        [1.1, shakeA],
+        [1.25, shakeB],
+        [1.4, shakeA],
+        [1.55, shakeB],
+        [1.85, wring],
+        [2.05, wringB],
+        [2.25, wring],
+        [2.7, idleA],
+      ],
+      { plant: true },
+    ),
     standUp: makeClip('standUp', [
       [0, sitA],
       [0.55, sitLean],
@@ -1318,19 +2278,105 @@ export function createNagiClips(): Record<NagiClipName, THREE.AnimationClip> {
       [3.4, lookLake],
       [4.6, sitA],
     ]),
-    bow: makeClip('bow', [
-      [0, idleA],
-      [0.6, bowDown],
-      [1.3, bowDown],
-      [2.0, idleA],
-    ]),
-    call: makeClip('call', [
-      [0, idleA],
-      [0.35, callRaise],
-      [0.6, callOut],
-      [1.0, callRaise],
-      [1.5, idleA],
-    ]),
+    bow: makeClip(
+      'bow',
+      [
+        [0, idleA],
+        [0.6, bowDown],
+        [1.3, bowDown],
+        [2.0, idleA],
+      ],
+      { plant: true },
+    ),
+    call: makeClip(
+      'call',
+      [
+        [0, idleA],
+        [0.35, callRaise],
+        [0.6, callOut],
+        [1.0, callRaise],
+        [1.5, idleA],
+      ],
+      { plant: true },
+    ),
+    kindle: makeClip(
+      'kindle',
+      [
+        [0, idleA],
+        [0.4, pouch],
+        [0.78, kindleRaise],
+        [0.88, kindleStrikeA],
+        [0.96, kindleStrikeB],
+        [1.04, kindleStrikeA],
+        [1.12, kindleStrikeB],
+        [1.45, kindleShield],
+        [1.75, kindleShield],
+        [2.2, idleA],
+      ],
+      { plant: true },
+    ),
+    pickup: makeClip(
+      'pickup',
+      [
+        [0, idleA],
+        [0.26, pickLow],
+        [0.36, pickGrab],
+        [0.68, pouch],
+        [1.0, idleA],
+      ],
+      { plant: true },
+    ),
+    eat: makeClip(
+      'eat',
+      [
+        [0, idleA],
+        [0.38, pouch],
+        [0.75, eatLook],
+        [1.1, eatBite],
+        [1.36, eatChewA],
+        [1.6, eatChewB],
+        [1.84, eatChewA],
+        [2.08, eatChewB],
+        [2.6, idleA],
+      ],
+      { plant: true },
+    ),
+    offer: makeClip(
+      'offer',
+      [
+        [0, idleA],
+        [0.32, pouch],
+        [0.8, offerLow],
+        [1.25, offerHold],
+        [1.7, with_(idleA, { spine: [6, 0, 0] })],
+        [2.1, idleA],
+      ],
+      { plant: true },
+    ),
+    receive: makeClip(
+      'receive',
+      [
+        [0, idleA],
+        [0.35, receiveOut],
+        [0.65, receiveBow],
+        [1.0, receiveKeep],
+        [1.38, pouch],
+        [1.8, idleA],
+      ],
+      { plant: true },
+    ),
+    drop: makeClip(
+      'drop',
+      [
+        [0, idleA],
+        [0.18, pouch],
+        [0.36, dropWind],
+        [0.52, dropToss],
+        [0.8, with_(dropToss, { upperArm_R: [-40, 0, -4] })],
+        [1.15, idleA],
+      ],
+      { plant: true },
+    ),
     climb: makeClip('climb', [
       [0, hangA],
       [0.18, climbPull],
@@ -1338,5 +2384,83 @@ export function createNagiClips(): Record<NagiClipName, THREE.AnimationClip> {
       [0.7, climbStep],
       [1, idleA],
     ]),
+  };
+}
+
+/**
+ * As camadas aditivas: cada clipe vira a diferença para a primeira pose (idleA), somada por cima do
+ * que estiver tocando. Duração = a do movimento inteiro (descer e voltar).
+ */
+export function createNagiOverlays(): Record<NagiOverlay, THREE.AnimationClip> {
+  const additive = (clip: THREE.AnimationClip): THREE.AnimationClip => THREE.AnimationUtils.makeClipAdditive(clip, 0);
+  // As mantidas são ciclos que não passam por idleA: a diferença é medida contra uma idleA parada
+  const rest = makeClip(
+    'rest',
+    [
+      [0, idleA],
+      [1, idleA],
+    ],
+    { bones: UPPER_BODY },
+  );
+  const held = (name: string, duration: number, poses: Pose[]): THREE.AnimationClip => {
+    const keys: [number, Pose][] = poses.map((p, i) => [(i / poses.length) * duration, p]);
+    keys.push([duration, poses[0]]);
+    return THREE.AnimationUtils.makeClipAdditive(makeClip(name, keys, { loop: true, bones: UPPER_BODY }), 0, rest);
+  };
+  return {
+    hurt: additive(
+      makeClip(
+        'hurt',
+        [
+          [0, idleA],
+          [0.07, hurtHit],
+          [0.2, hurtHold],
+          [0.55, idleA],
+        ],
+        { bones: UPPER_BODY },
+      ),
+    ),
+    wary: held('wary', 3, [waryA, waryB]),
+    teeter: held('teeter', 1.2, [teeterA, teeterB]),
+    pant: held('pant', 0.7, [pantIn, pantOut]),
+    wade: held('wade', 1.6, [wadeA, wadeB]),
+    wallTouchL: held('wallTouchL', 3, [wallLean, wallLeanB]),
+    wallTouchR: held('wallTouchR', 3, [mirror(wallLean), mirror(wallLeanB)]),
+    rideLeanL: held('rideLeanL', 2, [rideLean, rideLeanB]),
+    rideLeanR: held('rideLeanR', 2, [mirror(rideLean), mirror(rideLeanB)]),
+    turnStepL: additive(
+      makeClip(
+        'turnStepL',
+        [
+          [0, idleA],
+          [0.13, stepLiftL],
+          [0.32, idleA],
+        ],
+        { bones: LEG_L },
+      ),
+    ),
+    turnStepR: additive(
+      makeClip(
+        'turnStepR',
+        [
+          [0, idleA],
+          [0.13, mirror(stepLiftL)],
+          [0.32, idleA],
+        ],
+        { bones: LEG_R },
+      ),
+    ),
+    reach: additive(
+      makeClip(
+        'reach',
+        [
+          [0, idleA],
+          [0.2, reachDown],
+          [0.28, reachDown],
+          [0.55, idleA],
+        ],
+        { bones: UPPER_BODY },
+      ),
+    ),
   };
 }

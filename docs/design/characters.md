@@ -56,6 +56,17 @@ Educado ao extremo, curioso sobre humanos, medroso em terra seca.
 | "Entendi" | aceno de cabeça | um estalo e um pio para cima |
 | Curioso | cabeça tombada, espia o lenço, ajeita o prato | gorgolejo que sobe, como pergunta |
 | Susto | encolhe e protege a cabeça | — |
+| Esperando à toa | senta no chão até ela andar (espera longa), prova a água do prato, pega um mosquito com o bico, boceja | o bico estalando |
+| Na água, parado | boia de costas, de braços abertos; às vezes solta um esguichinho para o alto | — |
+| Saindo da água | se sacode todo, respingando | — |
+| Prato quase seco | anda cabisbaixo, braços caídos, respirando rápido | — |
+| Correndo de prato cheio | a água pinga da cabeça | — |
+| Imitando a Nagi | olha o céu com a mão em pala, alonga, se sacode, bate o pé de mãos na cintura | — |
+| Ela sem fôlego | abana ela com as duas mãos | — |
+| "Vem, eu te levo" | na água, chama com a mão e bate nas próprias costas | — |
+| Ela caiu | tapa os olhos e espia por entre os dedos | estalos aflitos |
+| Achou algo (dica) | aponta para o item ou a lanterna | dois estalos subindo e um pio ("achei") |
+| Pegou um mosquito | bote com a cabeça | o bico estalando |
 
 ![Gestos do Mogu e da Nagi](../previews/bond-gestures.png)
 
@@ -112,7 +123,7 @@ com uma reverência curta.
 - **Aldeã**: kosode castanho arregaçado até o joelho, avental, mangas presas por um cordão, perneiras
   e lenço índigo no cabelo.
 
-O que cada um faz (dez pessoas, em `frontend/src/world/maps/minasoko-villagers.ts`):
+O que cada um faz (onze pessoas, em `frontend/src/world/maps/minasoko-villagers.ts`):
 
 | Onde | Quem | O que faz |
 | --- | --- | --- |
@@ -122,14 +133,52 @@ O que cada um faz (dez pessoas, em `frontend/src/world/maps/minasoko-villagers.t
 | Armazém e praça | lavrador | leva fardos de arroz do armazém até a carroça, um por vez, no ombro |
 | Rua da vila | aldeã | anda entre a rua e a trilha da casa do norte, com o balde na mão |
 | Casa da estrada | lavrador | capina ao lado do monte de feno |
+| Volta do lago | aldeã | vai do caminho do oeste até a ponte arqueada e volta, com o balde (a primeira gente que se vê saindo do acampamento) |
 | Pescadores | lavrador | remenda a rede no varal |
 | Casa de chá | lavrador | descansa sentado no banco da frente |
 | Hospedaria | aldeã | varre a frente da casa |
 | Rua do pouso | lavrador | anda de uma ponta à outra, com paradas |
 
 Quem trabalha parado alterna trabalho e descanso; a ferramenta fica em pé, apoiada no chão, enquanto
-descansa. Iwane e Homura ainda não têm aldeões. Conversa, tecla de interagir e o papel deles na
-furtividade (testemunhas) ficam para depois.
+descansa. Iwane e Homura ainda não têm aldeões. O papel deles na furtividade (testemunhas) fica
+para a fase 6.
+
+### A vila viva (`frontend/src/villagers/village-director.ts`)
+
+Eles continuam sem falar: respondem com gestos (reverência funda, aceno de cabeça, mão erguida,
+apontar, susto, encolher-se, conversar, enxugar a testa, verter o balde, acender a lanterna, aplaudir,
+mão na boca, "desce daí", "não, não").
+
+| Quando | O que acontece |
+| --- | --- |
+| A Nagi interage com um aldeão (a até 2,6 m, mais perto dele que do Mogu) | ela se curva e diz uma fala ligada ao trabalho dele ("A rede ainda aguenta?"); ele responde com reverência, aceno ou adeus |
+| Ela passa correndo ou rolando a menos de 3,2 m | ele se assusta e recua um passo; às vezes ela pede "Perdão!" |
+| Ela golpeia a menos de 3,5 m | ele se encolhe, mãos sobre a cabeça |
+| O Mogu chega a menos de 4,5 m | quem respeita o kappa (6 em 10) se curva, e ele se curva de volta e derrama o prato; quem desconfia recua e fica de olho. No máximo um a cada 25 s, cada um a cada 90 s |
+| O Mogu passa com o prato abaixo de 60% perto do poço | a aldeã do poço verte o balde e o prato enche; a Nagi agradece |
+| A Nagi cumprimenta o lavrador, quem seca o arroz ou o velho sentado | ele se curva oferecendo e dá um presente: 2 pepinos (o lavrador) ou 1 onigiri; ela agradece. Cada um dá de novo depois de 4 min (o onigiri, 1 min e meio com ela ferida) |
+| Uma lanterna apaga (o jato do Mogu) | quem viu (até 14 m) olha, um aponta; de 25 a 40 s depois, o aldeão livre mais perto vai até lá, acende e volta ao posto (se a Nagi não acender antes) |
+| Dois se cruzam | acenam com a cabeça um para o outro |
+| Quem passeia para perto de quem trabalha | conversam um pouco, gesticulando |
+| Quem varre, capina ou tira água descansa | às vezes enxuga a testa |
+| A Nagi treina o combo de 3 a 12 m, de frente para eles | ficam olhando; no golpe final, alguns aplaudem |
+| O giro ou o mergulho dela a menos de 5,5 m | se assustam e recuam |
+| Ela leva um golpe a até 10 m | mão na boca, e ficam olhando; quando a vida dela acaba, todos em volta, na hora |
+| Ela num telhado (mais de 1,5 m acima do chão) a até 12 m | olham para cima e abanam "desce daí" |
+| Ela hesita na beira da água funda, a até 10 m | fazem "não, não" com as duas mãos |
+| Ela come o onigiri que alguém deu, perto dele | quem deu acena contente |
+| Pausas do trabalho (a cada 26 a 50 s de descanso) | além de enxugar a testa: alongam as costas com as mãos na lombar, olham o céu, bebem do cantil, bocejam (nunca a mesma em seguida; o velho sentado só olha o céu e boceja). Qualquer reação passa na frente de uma pausa |
+| O sino do templo toca | quem está livre para, vira para o sino e se curva, cada um num instante |
+| Corvos pousados a até 8 m do varal | quem cuida dele abana os braços e eles levantam voo |
+| Um cervo a até 14 m | quem vê fica olhando; um aponta |
+| Quem carrega o fardo, andando | ajeita o fardo no ombro de vez em quando |
+| O Mogu fazendo graça a até 10 m (boiando de costas, esguichando, sentado, bocejando, se sacudindo, imitando a Nagi) | quem vê ri de mão na boca |
+| Quem desconfia do Mogu, a cada encontro | recua cada vez menos; no 3º encontro acena com a cabeça; do 5º em diante se curva como os outros, e o Mogu se curva de volta (a conta vale enquanto o jogo está aberto) |
+| O Mogu passa de prato cheio a até 6 m do poço | a aldeã do poço acena |
+| A Nagi, com um item na barra que ele aceita, interage com ele | o aviso vira "Dar Pepino" (ou o item); ela entrega com as duas mãos e uma fala ("Para o seu chá."); ele recebe e se curva fundo. O velho sentado aceita pepino e onigiri; quem varre, capina, tira água ou remenda a rede, onigiri; quem seca o arroz, pepino. Quem recebe dá o presente dele de novo em um quarto da espera |
+| Ela larga um item a até 6 m de alguém livre | ele vai até o item, pega e leva até ela; perto, devolve com as duas mãos ("Ah, caiu? Obrigada."); se ela foi embora, deixa no chão onde está |
+| Uma lanterna apagada a até 8 m de alguém livre, com ela a até 10 m | ele aponta para a lanterna (uma vez por lanterna, uma a cada 30 s) |
+| Ela acende uma lanterna | quem está a até 12 m e a vê acena aprovando |
 
 ## NPCs da Vila das Palafitas
 

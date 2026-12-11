@@ -11,6 +11,10 @@ import type { GrassScatterOptions } from '../grass';
 import type { RockScatterOptions } from '../rocks';
 import type { GroundLook } from '../terrain-mesh';
 import type { HeightFn } from '../terrain';
+import type { MapPlace } from '../map-marks';
+import type { Path } from '../paths';
+import type { PickupDef } from '../pickups';
+import type { Stream } from '../stream';
 import type { Site } from '../village-layout';
 
 /** A luz do mundo numa hora do dia. Céu, névoa, água, sol e pano de fundo mudam juntos. */
@@ -85,11 +89,15 @@ export interface MapDefinition {
   /** Altura do chão nivelado de um terreno. */
   siteHeight: (site: Site) => number;
   sites: Site[];
+  /** Bairros e marcos: os nomes que o mapa do menu escreve em qualquer zoom. */
+  places?: MapPlace[];
   /**
    * Caminhos de terra do mapa: 0 = grama, 1 = miolo do caminho. Sem isto, valem as trilhas de
    * ruído (ground-cover.ts).
    */
   trailAt?: (x: number, z: number) => number;
+  /** Os traçados por trás de `trailAt`, quando há: o mapa do menu desenha as trilhas com eles. */
+  paths?: readonly Path[];
   /** A Nagi nasce no ponto mais plano perto daqui. */
   spawnNear: { x: number; z: number };
   /** Clareiras a mais (além do nascimento e dos terrenos), onde não nasce árvore. */
@@ -98,6 +106,8 @@ export interface MapDefinition {
   seaLevel: number;
   /** Na ordem em que são consultadas: a água mais alta primeiro. */
   waters: WaterBody[];
+  /** Os riachos do mapa (o relevo já vem cavado): para o som da água correndo. */
+  streams?: readonly Stream[];
   fog: { near: number; far: number };
   mood: { day: Mood; dusk: Mood };
   gates: Gate[];
@@ -116,6 +126,8 @@ export interface MapDefinition {
   enemies?: Pick<EnemyWorld, 'counts' | 'salt' | 'avoid'>;
   /** Os aldeões e o que cada um faz (sem isto, o mapa não tem gente). */
   villagers?: VillagerPostDef[];
+  /** Itens no chão, pegos ao passar por cima (world/pickups.ts). */
+  pickups?: PickupDef[];
   backdrop?: Omit<DistantBackdropOptions, 'haze' | 'sunDir'>;
   score?: Score;
   /** Força do som do vento (0 a 1). */

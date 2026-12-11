@@ -1,9 +1,18 @@
+import { sanitizeInventory, type Catalog, type InventoryData } from '../inventory/inventory';
+import { sanitizeCheckpoint, type Checkpoint } from '../player/checkpoint';
+import { sanitizePickups } from '../world/pickups';
 import type { SettingsStorage } from './settings';
 
+/** O marcador que o jogador pôs no mapa: um só, em qualquer mapa. */
+export interface MapPin {
+  map: string;
+  x: number;
+  z: number;
+}
+
 /**
- * O progresso salvo: em que mapa a Nagi está, onde e para onde olha, e quanto d'água o Mogu
- * leva no prato. Por enquanto é tudo o que o jogo tem de progresso; itens, chaves e lanternas
- * acesas entram aqui quando existirem.
+ * O progresso salvo: em que mapa a Nagi está, onde e para onde olha, quanta vida ela tem e quanto
+ * d'água o Mogu leva no prato, a lanterna aonde ela volta se a vida acabar e o que ela carrega.
  */
 export interface SaveGame {
   /** Id do mapa (world/maps). */
@@ -15,21 +24,39 @@ export interface SaveGame {
   facing: number;
   /** Prato do Mogu, de 0 a 1. */
   dish: number;
+  /** Vida da Nagi, em pontos (player/health.ts); sem isto, cheia. */
+  health?: number;
+  /** Onde ela volta se a vida acabar (a última lanterna); sem isto, a partida do mapa. */
+  checkpoint?: Checkpoint;
+  /** O inventário (barra, mochila e itens-chave); sem isto, vazio. */
+  inventory?: InventoryData;
+  /** Itens do chão já pegos: até quando (ms) cada um fica fora, ou -1 (para sempre). */
+  pickups?: Record<string, number>;
   /** Quando foi salvo (ms desde 1970). */
   savedAt: number;
+  /** O marcador do mapa, se houver. */
+  pin?: MapPin;
+  /** O objetivo da história em que se está (id, ou "fim"); sem isto, o primeiro. */
+  objective?: string;
 }
 
 const STORAGE_KEY = 'minasoko.save.v1';
 /** Coordenadas fora disto são lixo (nenhum mapa chega perto). */
 const MAX_COORD = 10_000;
+/** Vida acima disto é lixo (o máximo do jogo fica bem abaixo, mesmo com pinceladas extras). */
+const MAX_HEALTH = 100;
 
 /** Lê dados de fora: devolve null se não for um save que o jogo saiba usar. */
-export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean): SaveGame | null {
+export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, catalog?: Catalog): SaveGame | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.map !== 'string' || !knownMap(r.map)) return null;
   const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
   if (![r.x, r.y, r.z].every((v) => num(v) && Math.abs(v) < MAX_COORD)) return null;
+  const pin = sanitizePin(r.pin, knownMap);
+  const checkpoint = sanitizeCheckpoint(r.checkpoint, knownMap);
+  const inventory = sanitizeInventory(r.inventory, catalog);
+  const pickups = sanitizePickups(r.pickups);
   return {
     map: r.map,
     x: r.x as number,
@@ -37,8 +64,24 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean): S
     z: r.z as number,
     facing: num(r.facing) ? r.facing : 0,
     dish: num(r.dish) ? Math.min(1, Math.max(0, r.dish)) : 1,
+    // Vida zerada ou estragada não vale: o jogo continua com a vida cheia
+    ...(num(r.health) && r.health >= 1 ? { health: Math.min(MAX_HEALTH, Math.round(r.health)) } : {}),
     savedAt: num(r.savedAt) ? r.savedAt : 0,
+    ...(pin ? { pin } : {}),
+    ...(checkpoint ? { checkpoint } : {}),
+    ...(inventory ? { inventory } : {}),
+    ...(pickups ? { pickups } : {}),
+    ...(typeof r.objective === 'string' && r.objective.length <= 64 ? { objective: r.objective } : {}),
   };
+}
+
+/** O marcador, se servir; um marcador estragado só some (o resto do save continua valendo). */
+function sanitizePin(raw: unknown, knownMap: (id: string) => boolean): MapPin | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const p = raw as Record<string, unknown>;
+  const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < MAX_COORD;
+  if (typeof p.map !== 'string' || !knownMap(p.map) || !coord(p.x) || !coord(p.z)) return null;
+  return { map: p.map, x: p.x, z: p.z };
 }
 
 /**

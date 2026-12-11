@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { OBJECTIVES, OBJECTIVES_DONE, ObjectiveTracker, objectivePoint } from '../src/story/objectives';
+import { objectiveTarget } from '../src/ui/waypoint';
+import { gateSiteOf } from '../src/world/gates';
+import { MAPS } from '../src/world/maps';
 import { GameState } from '../src/core/game-state';
 import { INTRO, type StoryPanel } from '../src/story/intro-script';
 import { StoryDirector } from '../src/story/story-director';
@@ -103,5 +107,59 @@ describe('a abertura na máquina de estados', () => {
   it('o título ainda leva direto ao jogo (mapas sem acampamento)', () => {
     const game = new GameState();
     expect(game.set('playing')).toBe(true);
+  });
+});
+
+describe('rumo da história', () => {
+  const mapOf = (id: string) => MAPS[id];
+
+  it('todo objetivo aponta para um mapa e um lugar que existem, dentro do mapa', () => {
+    expect(new Set(OBJECTIVES.map((o) => o.id)).size).toBe(OBJECTIVES.length);
+    for (const goal of OBJECTIVES) {
+      const def = MAPS[goal.map];
+      expect(def, goal.id).toBeDefined();
+      const at = objectivePoint(goal, def);
+      expect(at, goal.id).not.toBeNull();
+      expect(Math.abs(at!.x), goal.id).toBeLessThan(def.size / 2);
+      expect(Math.abs(at!.z), goal.id).toBeLessThan(def.size / 2);
+      expect(goal.id).not.toBe(OBJECTIVES_DONE);
+    }
+  });
+
+  it('avança um por vez, só chegando perto e no mapa certo', () => {
+    const tracker = new ObjectiveTracker(mapOf);
+    const [first, second] = OBJECTIVES;
+    const at = objectivePoint(first, MAPS[first.map])!;
+    expect(tracker.update('iwane', at.x, at.z)).toBeNull(); // mapa errado
+    expect(tracker.update(first.map, at.x + first.radius + 1, at.z)).toBeNull(); // longe
+    expect(tracker.update(first.map, at.x, at.z)).toBe(first);
+    expect(tracker.current).toBe(second);
+    // Parada no mesmo lugar, o seguinte não se cumpre junto
+    expect(tracker.update(first.map, at.x, at.z)).toBeNull();
+  });
+
+  it('o último leva a "fim"; o save volta ao mesmo, e um id desconhecido recomeça do primeiro', () => {
+    const tracker = new ObjectiveTracker(mapOf);
+    for (const goal of OBJECTIVES) {
+      const at = objectivePoint(goal, MAPS[goal.map])!;
+      expect(tracker.update(goal.map, at.x, at.z)).toBe(goal);
+    }
+    expect(tracker.current).toBeNull();
+    expect(tracker.saveId).toBe(OBJECTIVES_DONE);
+    tracker.restore(OBJECTIVES[1].id);
+    expect(tracker.current).toBe(OBJECTIVES[1]);
+    tracker.restore('sumiu');
+    expect(tracker.current).toBe(OBJECTIVES[0]);
+    tracker.restore(OBJECTIVES_DONE);
+    expect(tracker.current).toBeNull();
+    tracker.restore(undefined);
+    expect(tracker.current).toBe(OBJECTIVES[0]);
+  });
+
+  it('o rumo para Iwane, visto de Minasoko, é o portão do norte', () => {
+    const toIwane = OBJECTIVES.find((o) => o.map === 'iwane')!;
+    const gate = gateSiteOf(MAPS.minasoko, MAPS.minasoko.gates.find((g) => g.to.map === 'iwane')!);
+    expect(objectiveTarget(MAPS.minasoko, toIwane, mapOf)).toEqual({ x: gate.x, z: gate.z, via: 'Iwane' });
+    expect(objectiveTarget(MAPS.minasoko, null, mapOf)).toBeNull();
   });
 });

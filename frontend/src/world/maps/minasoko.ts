@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { palette } from '../../data/palette';
 import { MINASOKO_TREES } from '../forest';
 import { LAKE, SEA_LEVEL, WEST_STREAM_CHANNEL, WORLD_SIZE, lakeDistance, siteHeight, terrainHeight } from '../terrain-shape';
-import { CAMP, SITES, VILLAGE_CENTER } from '../village-layout';
-import { villageTrailAt } from '../village-paths';
+import { CAMP, FORT, SITES, VILLAGE_CENTER } from '../village-layout';
+import { PATHS, villageTrailAt } from '../village-paths';
 import type { MapDefinition, Mood, WaterBody } from './map-definition';
 import { MINASOKO_VILLAGERS } from './minasoko-villagers';
+import { MINASOKO_PICKUPS } from './minasoko-pickups';
 
 const FOG_COLOR = '#b7c6cf';
 
@@ -58,7 +59,20 @@ export const MINASOKO: MapDefinition = {
   heightAt: terrainHeight,
   siteHeight,
   sites: SITES,
+  places: [
+    { name: 'Vila', x: 18, z: 29 },
+    { name: 'Pescadores', x: -46, z: 49 },
+    { name: 'Ponta oeste', x: -66, z: 9 },
+    { name: 'Oficinas', x: 76, z: 12 },
+    { name: 'Morro sagrado', x: 56, z: -22 },
+    { name: 'Lago', x: LAKE.x, z: LAKE.z },
+    { name: 'Acampamento', x: CAMP.fire.x - 2, z: CAMP.fire.z - 7 },
+    { name: 'Pouso do norte', x: 12, z: -64 },
+    { name: 'Forte', x: FORT.x, z: FORT.z - 23 },
+    { name: 'Mar', x: -10, z: 100 },
+  ],
   trailAt: villageTrailAt,
+  paths: PATHS,
   spawnNear: VILLAGE_CENTER,
   clearings: [{ x: CAMP.fire.x, z: CAMP.fire.z, radius: CAMP.clearing }],
   seaLevel: SEA_LEVEL,
@@ -128,6 +142,7 @@ export const MINASOKO: MapDefinition = {
       },
     },
   ],
+  streams: [WEST_STREAM_CHANNEL],
   fog: { near: 45, far: 330 },
   mood: { day: DAY, dusk: DUSK },
   trees: MINASOKO_TREES,
@@ -135,4 +150,5 @@ export const MINASOKO: MapDefinition = {
   // O lago é a casa do Mogu e o fundo da tela de início: os Afogados ficam no mar
   enemies: { avoid: [{ x: LAKE.x, z: LAKE.z, radius: LAKE.radius + 14 }] },
   villagers: MINASOKO_VILLAGERS,
+  pickups: MINASOKO_PICKUPS,
 };

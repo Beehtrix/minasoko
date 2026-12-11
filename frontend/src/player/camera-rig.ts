@@ -1,6 +1,35 @@
 import * as THREE from 'three';
+import { noise } from '../core/noise';
 import { RAPIER, type Physics } from '../core/physics';
-import { cameraConfig as cfg } from '../data/config';
+import { cameraConfig as cfg, playerConfig } from '../data/config';
+
+/** Tremor da câmera: giro máximo (rad), rapidez do ruído e quanto trauma some por segundo. */
+const SHAKE_ANGLE = 0.035;
+const SHAKE_RATE = 24;
+const SHAKE_DECAY = 2.2;
+
+/** O que a câmera quer agora, pelo movimento dela: campo de visão a mais (graus) e inclinação (rad). */
+export function cameraMotion(speed: number, yawRate: number, reduced: boolean): { fov: number; roll: number } {
+  if (reduced) return { fov: 0, roll: 0 };
+  const t = THREE.MathUtils.clamp((speed - playerConfig.jogSpeed) / (playerConfig.runSpeed - playerConfig.jogSpeed), 0, 1);
+  const max = cfg.rollMax * (Math.PI / 180);
+  return {
+    fov: cfg.fovKick * t * t * (3 - 2 * t),
+    // Virando para a esquerda dela (yaw subindo), a câmera inclina para a esquerda também
+    roll: THREE.MathUtils.clamp(yawRate * speed * cfg.rollGain, -max, max),
+  };
+}
+
+/** O empurrão (m/s por m de `landDip`) que a mola do pouso leva: com ele, o fundo fica perto de `landDip`. */
+export const LAND_KICK = 30;
+
+/** Mola do pouso: a mira desce (`dip` < 0) e volta, sem passar muito do ponto. Devolve [dip, velocidade]. */
+export function stepLandSpring(dip: number, vel: number, dt: number): [number, number] {
+  const STIFF = 120;
+  const DAMP = 16;
+  const v = vel + (-STIFF * dip - DAMP * vel) * dt;
+  return [dip + v * dt, v];
+}
 
 /**
  * Câmera em terceira pessoa orbitando o jogador.
@@ -17,6 +46,16 @@ export class CameraRig {
   private readonly dir = new THREE.Vector3();
   private readonly probe: RAPIER.Ball;
   private initialized = false;
+  /** Tremor (0 a 1): sobe com `shake` e assenta sozinho. Com reduzir movimento, nada treme. */
+  private trauma = 0;
+  private time = 0;
+  reducedMotion = false;
+  /** Graus a mais no campo de visão agora (correndo); quem aplica é o main, sobre o das configurações. */
+  fovKick = 0;
+  private roll = 0;
+  private dip = 0;
+  private dipVel = 0;
+  private lastFacing: number | null = null;
 
   constructor(
     readonly camera: THREE.PerspectiveCamera,
@@ -26,6 +65,31 @@ export class CameraRig {
     this.probe = new RAPIER.Ball(cfg.collisionRadius);
   }
 
+  /**
+   * O movimento dela neste quadro: velocidade no plano (m/s) e para onde está virada (yaw).
+   * Chamar antes de `update`.
+   */
+  follow(speed: number, facing: number, frameDt: number): void {
+    const yawRate = this.lastFacing === null || frameDt <= 0 ? 0 : Math.atan2(Math.sin(facing - this.lastFacing), Math.cos(facing - this.lastFacing)) / frameDt;
+    this.lastFacing = facing;
+    const want = cameraMotion(speed, yawRate, this.reducedMotion);
+    this.fovKick += (want.fov - this.fovKick) * (1 - Math.exp(-3 * frameDt));
+    this.roll += (want.roll - this.roll) * (1 - Math.exp(-5 * frameDt));
+    [this.dip, this.dipVel] = stepLandSpring(this.dip, this.dipVel, Math.min(frameDt, 1 / 30));
+  }
+
+  /** Pouso (força de 0 a 1): a mira desce e volta como mola. */
+  land(strength: number): void {
+    if (this.reducedMotion) return;
+    this.dipVel -= THREE.MathUtils.clamp(strength, 0, 1) * cfg.landDip * LAND_KICK;
+  }
+
+  /** Um tranco na câmera (o golpe que ela levou): `strength` de 0 a 1. */
+  shake(strength: number): void {
+    if (this.reducedMotion) return;
+    this.trauma = Math.min(1, this.trauma + strength);
+  }
+
   addLook(dx: number, dy: number): void {
     this.yaw -= dx * cfg.sensitivity;
     this.pitch = THREE.MathUtils.clamp(this.pitch + (this.invertY ? -dy : dy) * cfg.sensitivity, cfg.minPitch, cfg.maxPitch);
@@ -33,7 +97,7 @@ export class CameraRig {
 
   /** `heightOffset` abaixa o ponto de mira (ex.: ao agachar). */
   update(focus: THREE.Vector3, frameDt: number, heightOffset = 0): void {
-    this.target.set(focus.x, focus.y + cfg.height + heightOffset, focus.z);
+    this.target.set(focus.x, focus.y + cfg.height + heightOffset + this.dip, focus.z);
     if (!this.initialized) {
       this.smoothTarget.copy(this.target);
       this.initialized = true;
@@ -68,5 +132,17 @@ export class CameraRig {
 
     this.camera.position.copy(this.smoothTarget).addScaledVector(this.dir, this.currentDistance);
     this.camera.lookAt(this.smoothTarget);
+    if (this.roll !== 0) this.camera.rotateZ(this.roll);
+
+    // Tremor: o quadrado do trauma (o fraco quase não se vê), em ruído (nunca o mesmo vai e vem)
+    this.time += frameDt;
+    if (this.trauma > 0) {
+      const k = this.trauma * this.trauma * SHAKE_ANGLE;
+      const t = this.time * SHAKE_RATE;
+      this.camera.rotateX(noise.noise1(t) * k);
+      this.camera.rotateY(noise.noise1(t + 31) * k);
+      this.camera.rotateZ(noise.noise1(t + 67) * k * 0.6);
+      this.trauma = Math.max(0, this.trauma - frameDt * SHAKE_DECAY);
+    }
   }
 }

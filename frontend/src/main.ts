@@ -9,7 +9,7 @@ import { GameState } from './core/game-state';
 import { GameSounds } from './core/game-sounds';
 import { GAME_SCORE, GenerativeMusic, MENU_SCORE, STORY_SCORE } from './core/generative-music';
 import { SettingsStore, browserStorage, createDefaults, type Settings } from './core/settings';
-import { SaveStore } from './core/save-game';
+import { SaveStore, type MapPin } from './core/save-game';
 import { QualityGovernor, deviceResolution, guessLevel, readDeviceHints, resolveGraphics } from './core/quality';
 import { PlayerController } from './player/player-controller';
 import { CameraRig } from './player/camera-rig';
@@ -19,12 +19,34 @@ import { WorldLevel } from './world/world-level';
 import type { Level } from './world/level';
 import { NagiModel } from './player/nagi-model';
 import { NagiAnimator } from './player/nagi-animator';
+import { STAND_GESTURES, type StandGesture } from './player/nagi-clips';
+import { EdgeSense, edgeConfig, edgeReaction } from './player/edge-sense';
+import { HintScout } from './companion/mogu-hints';
+import { FootFx } from './render/foot-fx';
+import { chooseLook } from './player/look-target';
+import { IdleDirector } from './player/nagi-idle';
 import { DeepWaterGuard } from './player/deep-water-guard';
 import { PlayerSoundTracker } from './player/player-sound-events';
 import { Hud } from './ui/hud';
 import { MOGU_SPOT, TitleScene } from './title/title-scene';
 import { MOGU_MODEL_URL, MOGU_SKELETON, Mogu, moguConfig } from './companion/mogu';
-import { BondDirector, type BondCue } from './companion/bond-director';
+import { type NagiEvent, BondDirector, type BondCue } from './companion/bond-director';
+import { Ride } from './companion/ride';
+import { CommandMarker, pickTarget, type CommandTarget } from './companion/mogu-command';
+import { WaterJets } from './render/water-jet';
+import { lanternConfig, lightCircles, nearestLantern } from './world/lanterns';
+import { FULL_LINES, GIFT_LINES, RETURN_LINES, VillageDirector, type VillageCue, type VillageEvent } from './villagers/village-director';
+import { TIPS, TipBox, Tips, type TipId } from './ui/tips';
+import { INTERACTION_LABELS, InteractPrompt, chooseInteraction, type InteractionKind } from './ui/interaction';
+import { DishMeter } from './ui/dish-meter';
+import { Waypoint, objectiveTarget, pinTarget } from './ui/waypoint';
+import { ObjectiveTracker, objectivePoint } from './story/objectives';
+import { Ambience, type Hearing } from './core/ambience';
+import { VillageSounds } from './villagers/village-sounds';
+import { nearestSpot, streamSpot } from './world/soundscape';
+import { bondConfig } from './companion/bond-director';
+import { labelFor, type BindAction } from './data/bindings';
+import { padLabels } from './ui/strings';
 import { MoguVoice } from './companion/mogu-voice';
 import { Subtitle } from './ui/subtitle';
 import { BootScreen } from './ui/boot-screen';
@@ -33,18 +55,32 @@ import { MenuSounds } from './ui/menu-sounds';
 import { applyTheme } from './ui/theme';
 import { text } from './ui/strings';
 import { buildMapData, type MapData } from './world/map-data';
+import { buildMapMarks, type MapMarks } from './world/map-marks';
 import { GateWatch, gateArrival, gateSiteOf } from './world/gates';
 import { HOME_MAP, MAPS, getMap, type Gate } from './world/maps';
 import { Veil, wait } from './ui/veil';
 import { INTRO } from './story/intro-script';
 import { ScrollCutscene } from './story/scroll-cutscene';
 import { groveAt, trailAt } from './world/ground-cover';
-import { PHYSICS_STEP, cameraConfig, playerConfig } from './data/config';
+import { PHYSICS_STEP, cameraConfig, healthConfig, playerConfig } from './data/config';
+import { Health } from './player/health';
+import { CheckpointTracker } from './player/checkpoint';
+import { HOTBAR_SLOTS, Inventory } from './inventory/inventory';
+import { itemUseConfig, registerGameUses, useSelected, type MoguFeeding, type PendingUse } from './inventory/item-use';
+import { Hotbar } from './ui/hotbar';
+import { PickupField, PickupLedger, PickupView, pickupConfig, placePickups, type Pickup } from './world/pickups';
+import { DEV_ITEMS, GAME_ITEMS, itemDef, registerItems } from './data/items';
+import { HealthStrokes } from './ui/health-strokes';
 
 /** Segundos entre um salvamento automático e outro, durante o jogo. */
 const AUTOSAVE_EVERY = 15;
+/** O impacto do golpe: a pose parada por este tempo (s), e o clarão some neste. */
+const HIT_STOP = 0.06;
+/** O impacto do golpe dela num alvo: a pose parada por este tempo (s). */
+const STRIKE_STOP = 0.05;
+const FLASH_TIME = 0.28;
 
-const STATE_LABEL: Record<string, string | undefined> = { hang: 'pendurada', climb: 'subindo', roll: 'rolando', attack: 'atacando' };
+const STATE_LABEL: Record<string, string | undefined> = { hang: 'pendurada', climb: 'subindo', roll: 'rolando', attack: 'atacando', ride: 'no Mogu' };
 
 async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
@@ -113,15 +149,47 @@ async function main(): Promise<void> {
   scene.add(player.object);
   const cam = new CameraRig(camera, physics, player.body);
   const waterGuard = new DeepWaterGuard(level, player);
+  /** A vida da Nagi (pinceladas na tela; vai no save). */
+  const health = new Health();
+  /** Aonde ela volta se a vida acabar: a última lanterna de pedra acesa (vai no save). */
+  const checkpoints = new CheckpointTracker();
+  // Os itens do jogo e, em desenvolvimento, os de teste
+  registerItems(GAME_ITEMS);
+  registerGameUses();
+  if (import.meta.env.DEV) registerItems(DEV_ITEMS);
+  /** O que a Nagi carrega: barra de atalhos, mochila e itens-chave (vai no save). */
+  const inventory = new Inventory();
+  // Na água rasa ela anda mais devagar
+  player.waterDepthAt = (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0;
   // O Mogu acompanha a Nagi pelo mundo aberto; sem o modelo, o jogo segue sem ele
   const mogu =
     level instanceof WorldLevel
       ? await assets
           .loadGLTF(MOGU_MODEL_URL)
-          .then((gltf) => new Mogu(physics, { waterDepth: (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0 }, level.spawn, gltf, player.collider))
+          .then((gltf) => new Mogu(physics, { waterDepth: (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0, lights: () => lightCircles(mapOf()?.lanterns ?? []) }, level.spawn, gltf, player.collider))
           .catch((err) => (console.warn('O Mogu não carregou', err), null))
       : null;
   if (mogu) scene.add(mogu.object);
+  // Na água funda o Mogu a busca e a leva nas costas; no acampamento da tela de início ele não está
+  const ride = mogu ? new Ride(player, mogu, { waterDepth: (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0 }, () => mogu.object.visible) : null;
+  waterGuard.setRescuer(ride);
+  /** Sentada nas costas dele ou de pé: a pose acompanha a montaria. */
+  let seated = false;
+  const followSeat = (): void => {
+    if (!ride || ride.mounted === seated) return;
+    seated = ride.mounted;
+    // Subindo por vontade, ele solta o "entendi" (no resgate quem responde é a cena do vínculo);
+    // descendo, também
+    if (seated) {
+      animator.sitDown();
+      if (!rescuedRide) moguVoice.play('ack', 0.8);
+    } else {
+      animator.leaveSeat();
+      moguVoice.play('ack', 0.6);
+      if (rescuedRide) shakeIn = 0.35;
+      rescuedRide = false;
+    }
+  };
   const scratch = new THREE.Vector3();
   /** Põe o Mogu ao lado da Nagi (na chegada a um mapa, por exemplo). */
   const moguBeside = (): void => {
@@ -133,8 +201,113 @@ async function main(): Promise<void> {
     mogu.place(scratch.set(x, y, z), player.facing);
   };
   moguBeside();
+  /**
+   * Gestos de ação esperando a deixa (o instante do efeito). O efeito de cada um roda quando o
+   * animador avisa; um gesto interrompido avisa na hora, então nenhum efeito se perde.
+   */
+  const acting: { gesture: StandGesture; effect: () => void }[] = [];
+  /** Vira a Nagi para `target` (parada, aos poucos). */
+  const faceTarget = (target: { x: number; z: number }): void => {
+    const f = player.feet;
+    if (Math.hypot(target.x - f.x, target.z - f.z) > 0.2) player.turnToward(Math.atan2(target.x - f.x, target.z - f.z));
+  };
+  /**
+   * A Nagi faz `gesture` (virada para `target`, com `held` na mão) e `effect` acontece na deixa do
+   * gesto. Andando, montada ou no ar não há gesto: o efeito é na hora.
+   */
+  const nagiAct = (gesture: StandGesture, target: { x: number; z: number } | null, effect: () => void, held: string | null = null): void => {
+    if (target) faceTarget(target);
+    nagi.setHeld(held);
+    if (player.state === 'move' && player.grounded && animator.playGesture(gesture) > 0) acting.push({ gesture, effect });
+    else effect();
+  };
+  /** Roda os efeitos cujas deixas chegaram; com `all`, todos os que esperam (o jogo saiu da partida). */
+  const settleActs = (all = false): void => {
+    for (const cue of animator.takeCues()) {
+      const i = acting.findIndex((a) => a.gesture === cue);
+      if (i >= 0) acting.splice(i, 1)[0].effect();
+    }
+    if (all) for (const a of acting.splice(0)) a.effect();
+  };
+  // Reações: o golpe (recuo, um instante parado, clarão e tranco na câmera), sacudir a água ao sair
+  // dela, e a beira da água funda ou de uma queda à frente dos pés
+  /** Segundos em que a animação fica parada (o impacto) e quanto do clarão ainda resta. */
+  let hitStop = 0;
+  let flash = 0;
+  /** Os acertos dos golpes dela até o passo anterior, e quantos golpes ela já começou. */
+  let lastHits = 0;
+  let lastAttacks = 0;
+  /** O que ela fez desde o último quadro, para a vila reagir (esvazia a cada quadro). */
+  const villageEvents: VillageEvent[] = [];
+  health.onChange((_hp, delta, source) => {
+    if (delta >= 0 || source === null) return;
+    animator.pulse('hurt');
+    nagiEvents.push('hurt');
+    villageEvents.push({ kind: 'hurt' });
+    hitStop = HIT_STOP;
+    flash = 1;
+    cam.shake(Math.min(1, 0.4 + 0.15 * -delta));
+  });
+  /** Daqui a quanto (s) ela sacode a água; < 0, nada marcado. */
+  let shakeIn = -1;
+  /** Ela está nas costas do Mogu porque ele a tirou da água funda (ao descer, sacode a água). */
+  let rescuedRide = false;
+  const edgeSense = new EdgeSense(physics, player.body);
+  /** Parada à toa, de vez em quando ela faz um gesto sozinha; cansada, mãos nos joelhos. */
+  const idle = new IdleDirector();
+  /** O que ela fez neste passo, para o Mogu reagir (o vínculo lê e a lista esvazia). */
+  const nagiEvents: NagiEvent[] = [];
+  let lastSweeps = 0;
+  let bowWave = 0;
+  /** Ela hesita diante da água funda / se equilibra na beira, neste passo. */
+  let edgeNow = { wary: false, teeter: false };
   const sounds = new GameSounds(audio.context, audio.channelInput('sfx'));
+  // Os sons do lugar: água, trabalho na vila, o sino e as lanternas (core/ambience.ts)
+  const ambience = new Ambience(audio.context, audio.channelInput('sfx'));
+  const villageSounds = new VillageSounds();
+  const hearing: Hearing = { x: 0, z: 0, rightX: 1, rightZ: 0 };
+  const lookDir = new THREE.Vector3();
+  let lastStroke = 0;
+  let bellWait = 40 + Math.random() * 40;
+  /** A cada quadro: quem ouve é a Nagi (o lado é o da câmera), e cada fonte toca conforme a distância. */
+  const listen = (frameDt: number): void => {
+    const world = mapOf();
+    if (!world) return;
+    camera.getWorldDirection(lookDir);
+    const len = Math.hypot(lookDir.x, lookDir.z) || 1;
+    const f = player.object.position;
+    Object.assign(hearing, { x: f.x, z: f.z, rightX: -lookDir.z / len, rightZ: lookDir.x / len });
+    const s = world.sounds;
+    const lit = nearestLantern(world.lanterns, f.x, f.z, 8, (l) => l.lit);
+    ambience.update(frameDt, hearing, {
+      stream: streamSpot(s.streams, f.x, f.z),
+      cascade: nearestSpot(s.cascades, f.x, f.z),
+      sea: nearestSpot(s.seaShore, f.x, f.z),
+      lake: nearestSpot(s.lakeShore, f.x, f.z),
+      lantern: lit ? { x: lit.x, z: lit.z, d: Math.hypot(lit.x - f.x, lit.z - f.z) } : null,
+    });
+    const at = (kind: Parameters<Ambience['shot']>[0], x: number, z: number, vary = 1): void =>
+      ambience.shot(kind, x, z, hearing, Math.hypot(x - f.x, z - f.z), vary);
+    for (const w of villageSounds.update(world.villagers.villagers)) at(w.kind, w.x, w.z, w.vary);
+    // O Mogu nadando: uma braçada, um chape
+    if (mogu?.object.visible && mogu.swimming && Math.hypot(mogu.velocity.x, mogu.velocity.z) > 0.3) {
+      if (Math.floor(mogu.stroke / Math.PI) !== Math.floor(lastStroke / Math.PI)) at('paddle', mogu.feet.x, mogu.feet.z);
+    }
+    lastStroke = mogu?.stroke ?? 0;
+    // O sino do templo, de tempos em tempos
+    bellWait -= frameDt;
+    if (bellWait <= 0) {
+      bellWait = 70 + Math.random() * 70;
+      const bell = nearestSpot(s.bells, f.x, f.z);
+      if (bell) {
+        at('bell', bell.x, bell.z);
+        // Quem está livre na vila para e se curva para o sino
+        if (game.playing) village?.bell(new THREE.Vector3(bell.x, world.terrain.heightAt(bell.x, bell.z) + 1.5, bell.z));
+      }
+    }
+  };
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  cam.reducedMotion = reducedMotion;
   // Tela de início: a cena do acampamento só existe no mapa inicial do mundo aberto
   const createTitle = async (): Promise<TitleScene | null> =>
     level instanceof WorldLevel && level.def.id === HOME_MAP
@@ -165,11 +338,293 @@ async function main(): Promise<void> {
 
   const hud = new Hud(uiRoot);
 
+  // Comando contextual: o losango marca o que o Mogu faria; o jato d'água sai da boca dele
+  const marker = new CommandMarker();
+  const jets = new WaterJets();
+  // Poeira, respingos e ondinhas nos pés dela (render/foot-fx.ts)
+  const footFx = new FootFx();
+  scene.add(marker.object, jets.object, footFx.root);
+  const aim = new THREE.Vector3();
+  const spoutFrom = new THREE.Vector3();
+  const spoutTo = new THREE.Vector3();
+  /** O alvo do comando agora: à frente da câmera, a partir da Nagi (só no mundo aberto, com ele em cena). */
+  const commandTarget = (): CommandTarget | null => {
+    const world = mapOf();
+    if (!world || !mogu?.object.visible) return null;
+    return pickTarget(player.feet, { x: -Math.sin(cam.yaw), z: -Math.cos(cam.yaw) }, {
+      lanterns: world.lanterns,
+      groundAt: (x, z) => world.terrain.heightAt(x, z),
+      waterDepth: (x, y, z) => world.waterDepthAt(x, y, z),
+    });
+  };
+  /** O jogador deu o comando: o Mogu responde com a ação certa, ou com um gesto se não dá. */
+  const command = (): void => {
+    if (!mogu) return;
+    const target = commandTarget();
+    const reply = (act: 'tilt' | 'coverHead' | 'nod', sound: 'curious' | 'dry' | 'ack'): void => {
+      if (act !== 'nod' || !mogu.ridden) mogu.play(act);
+      moguVoice.play(sound, 0.9);
+    };
+    if (!target) return reply('tilt', 'curious');
+    if (target.kind === 'water') {
+      mogu.orderRefill(target.point);
+      return reply('nod', 'ack');
+    }
+    const answer = mogu.orderJet(target.point);
+    if (answer === 'dry') reply('coverHead', 'dry');
+    else if (answer === 'far') reply('tilt', 'curious');
+    else moguVoice.play('ack', 0.9);
+  };
+  /** O jato chegou: apaga a lanterna acesa que estiver ali (e quem estiver perto vê). */
+  const douse = (at: THREE.Vector3): void => {
+    const lantern = nearestLantern(mapOf()?.lanterns ?? [], at.x, at.z, 0.8, (l) => l.lit);
+    if (!lantern) return;
+    lantern.lit = false;
+    sounds.hiss();
+    village?.lanternDoused(lantern);
+  };
+
+  // A vila: os aldeões reagem à Nagi, ao Mogu, às lanternas e uns aos outros (um diretor por mapa)
+  let village: VillageDirector | null = mapOf() ? new VillageDirector(mapOf()!.villagers) : null;
+  // Itens no chão: quais já foram pegos (de todos os mapas, vai no save) e os do mapa atual
+  const pickupLedger = new PickupLedger();
+  const pickupView = new PickupView((id) => itemDef(id)?.icon ?? '?');
+  scene.add(pickupView.root);
+  const makePickups = (): PickupField | null => {
+    const world = mapOf();
+    if (!world) return null;
+    const placed = placePickups(world.def.id, world.def.pickups ?? [], world.def.sites, (x, z) => world.terrain.heightAt(x, z));
+    return new PickupField(world.def.id, placed, pickupLedger);
+  };
+  let pickups = makePickups();
+  /** Dá para largar algo aqui (há um campo de itens neste mapa). */
+  const canDrop = (): boolean => !!pickups && !!mapOf();
+  /** Põe um item no chão, à frente da Nagi (fora do alcance de pegar de volta na hora). */
+  const dropAhead = (item: string, count: number): boolean => {
+    const world = mapOf();
+    if (!pickups || !world) return false;
+    const f = player.feet;
+    let x = f.x + Math.sin(player.facing) * pickupConfig.dropAhead;
+    let z = f.z + Math.cos(player.facing) * pickupConfig.dropAhead;
+    // Em cima de algo (deck, ponte), cai na altura dos pés; no chão, no chão
+    let y = Math.max(world.terrain.heightAt(x, z), f.y - 0.3);
+    // À frente é água funda: cai aos pés dela, para não sumir no fundo
+    if (world.waterDepthAt(x, y, z) > 0.25) [x, y, z] = [f.x, f.y, f.z];
+    const dropped = pickups.drop(item, count, { x, y, z });
+    // Alguém da vila perto vê, pega e vem devolver
+    const field = pickups;
+    if (game.playing) village?.itemDropped(item, count, new THREE.Vector3(x, y, z), () => field.remove(dropped));
+    return true;
+  };
+  /** As dicas: o que está à volta da Nagi agora, e a que entrou (se alguma) vai para a tela. */
+  const updateTips = (dt: number): void => {
+    const feet = player.feet;
+    if (player.grounded && player.state === 'move') tipPlay.walked += Math.hypot(player.velocity.x, player.velocity.z) * dt;
+    tipPlay.played += dt;
+    if (tipPlay.walked > 3) tips.done('move');
+    if (input.sprint && Math.hypot(player.velocity.x, player.velocity.z) > 5) tips.done('run');
+    if (player.jumpCount > 0) tips.done('jump');
+    const moguAway = mogu?.object.visible ? Math.hypot(mogu.feet.x - feet.x, mogu.feet.z - feet.z) : 0;
+    const id = tips.update(dt, {
+      walked: tipPlay.walked,
+      played: tipPlay.played,
+      moguFar: moguAway > 12,
+      lanternAhead: commandTarget()?.kind === 'lantern',
+    });
+    if (id) tipBox.show(tipKeys(id), TIPS[id].text);
+  };
+  /**
+   * O que o botão de interagir faz agora (ui/interaction.ts), com o alvo e o ponto acima dele, onde
+   * o aviso aparece. Null: o botão chama o Mogu (ou, montada, nada).
+   */
+  const interactionNow = (): { kind: InteractionKind; at: THREE.Vector3; look: THREE.Vector3; label?: string; run: () => void } | null => {
+    const world = mapOf();
+    if (!world || !game.playing || player.state !== 'move') return null;
+    const feet = player.feet;
+    const moguHere = !!mogu?.object.visible && !mogu.ridden;
+    const dark = player.grounded ? nearestLantern(world.lanterns, feet.x, feet.z, lanternConfig.kindleReach, (l) => !l.lit) : null;
+    // Com um aldeão ao alcance, o botão é dele (mesmo com o Mogu colado nela, como quase sempre está)
+    const neighbor = player.grounded ? village?.greetable(feet, null) ?? null : null;
+    const moguNear = moguHere && !mogu!.swimming && Math.hypot(mogu!.feet.x - feet.x, mogu!.feet.z - feet.z) <= bondConfig.bowRange;
+    // Com um item na barra que esse aldeão aceita, o botão é para dar
+    const offered = inventory.selectedItem;
+    const giving = !!neighbor && !!offered && village!.wants(neighbor, offered.id);
+    const kind = chooseInteraction({ mount: !!ride?.canMount(), kindle: !!dark, give: giving, greet: !!neighbor, bow: moguNear });
+    switch (kind) {
+      case 'mount':
+        return { kind, at: new THREE.Vector3(mogu!.feet.x, mogu!.feet.y + 1.2, mogu!.feet.z), look: moguLook(), run: () => void ride!.mount() };
+      case 'kindle':
+        return {
+          kind,
+          at: new THREE.Vector3(dark!.x, dark!.ground + 2.4, dark!.z),
+          look: new THREE.Vector3(dark!.x, dark!.y, dark!.z),
+          run: () =>
+            nagiAct('kindle', dark!, () => {
+              if (dark!.lit) return;
+              dark!.lit = true;
+              sounds.kindle();
+              if (checkpoints.kindled(world.def.id, dark!, waterGuard.safe, player.facing)) healthStrokes.rest();
+              village?.kindledByNagi(dark!, player.feet);
+            }),
+        };
+      case 'give': {
+        const item = offered!.id;
+        return {
+          kind,
+          label: `Dar ${offered!.name}`,
+          at: new THREE.Vector3(neighbor!.position.x, neighbor!.position.y + 2.1, neighbor!.position.z),
+          look: new THREE.Vector3(neighbor!.position.x, neighbor!.position.y + 1.5, neighbor!.position.z),
+          run: () =>
+            nagiAct(
+              'give',
+              neighbor!.position,
+              () => {
+                if (inventory.remove(item, 1) === 0) return;
+                for (const cue of village!.receive(neighbor!, item)) playVillage(cue);
+                menuSounds.play('confirm');
+              },
+              item,
+            ),
+        };
+      }
+      case 'greet':
+        return {
+          kind,
+          at: new THREE.Vector3(neighbor!.position.x, neighbor!.position.y + 2.1, neighbor!.position.z),
+          look: new THREE.Vector3(neighbor!.position.x, neighbor!.position.y + 1.5, neighbor!.position.z),
+          run: () => {
+            faceTarget(neighbor!.position);
+            for (const cue of village!.greet(neighbor!, health.current < health.max)) playVillage(cue);
+          },
+        };
+      case 'bow':
+        // A reverência é do vínculo (bond-director): o botão segue para ele
+        return { kind, at: new THREE.Vector3(mogu!.feet.x, mogu!.feet.y + 1.3, mogu!.feet.z), look: moguLook(), run: () => {} };
+      default:
+        return null;
+    }
+  };
+  /** Os olhos do Mogu (para onde ela olha quando olha para ele). */
+  const moguLook = (): THREE.Vector3 => new THREE.Vector3(mogu!.object.position.x, mogu!.object.position.y + MOGU_SKELETON.measures.eyes, mogu!.object.position.z);
+  const pickLine = (pool: readonly string[]): string => pool[Math.floor(Math.random() * pool.length)];
+  const playVillage = (cue: VillageCue): void => {
+    switch (cue.kind) {
+      case 'line':
+        subtitle.show(cue.text);
+        attention = 3.5;
+        return;
+      case 'nagiBow':
+        animator.playGesture('bow');
+        return;
+      case 'moguBow':
+        if (!mogu || mogu.ridden) return;
+        mogu.play('bow', cue.at);
+        moguVoice.play('ack', 0.8);
+        return;
+      case 'moguWater':
+        if (!mogu) return;
+        mogu.dish = 1;
+        mogu.play('hop', cue.at);
+        moguVoice.play('happy', 0.9);
+        return;
+      case 'returned':
+        // Alguém devolveu o que ela deixou cair: ela recebe com as duas mãos
+        nagiAct(
+          'receive',
+          cue.at,
+          () => {
+            const def = itemDef(cue.item);
+            const got = cue.count - inventory.add(cue.item, cue.count);
+            if (got < cue.count && pickups) pickups.drop(cue.item, cue.count - got, cue.at);
+            if (got > 0 && def) hotbar.notify(`+${got} ${def.name}`);
+            subtitle.show(pickLine(RETURN_LINES));
+            attention = 3.5;
+          },
+          cue.item,
+        );
+        return;
+      case 'redrop':
+        pickups?.drop(cue.item, cue.count, cue.at, 0);
+        return;
+      case 'gift': {
+        // O aldeão deu um item: ela recebe com as duas mãos e ele vai para o inventário (o que não
+        // couber fica com ele)
+        nagiAct(
+          'receive',
+          cue.at,
+          () => {
+            const def = itemDef(cue.item);
+            const got = cue.count - inventory.add(cue.item, cue.count);
+            if (got === 0 || !def) {
+              subtitle.show(pickLine(FULL_LINES));
+              return;
+            }
+            hotbar.notify(`+${got} ${def.name}`);
+            menuSounds.play('confirm');
+            subtitle.show(pickLine(GIFT_LINES[cue.item] ?? ['Obrigada.']));
+            attention = 3.5;
+          },
+          cue.item,
+        );
+        return;
+      }
+      case 'shoo':
+        // Os corvos levantam voo
+        mapOf()?.birds.scare(cue.at);
+        return;
+      case 'kindled': {
+        // O fósforo só se ouve de perto
+        const d = Math.hypot(cue.lantern.x - player.feet.x, cue.lantern.z - player.feet.z);
+        if (d < 15) sounds.kindle();
+        return;
+      }
+    }
+  };
+
   // O vínculo entre os dois: o diretor decide as deixas; aqui elas viram legenda, gesto e som
   const bond = new BondDirector();
+  // As dicas do Mogu: itens que ela não viu, lanternas apagadas (companion/mogu-hints.ts)
+  const scout = new HintScout();
   const moguVoice = new MoguVoice(audio.context, audio.channelInput('sfx'));
   const subtitle = new Subtitle(uiRoot);
+  // Dicas dos primeiros minutos: cada uma uma vez só, quando faz sentido
+  const tips = new Tips(browserStorage());
+  const tipBox = new TipBox(uiRoot);
+  const tipPlay = { walked: 0, played: 0 };
+  /** As dicas só aparecem no tutorial: a partida que começa em "Jogar" ou "Novo jogo". */
+  let tutorial = false;
+  // O prato do Mogu no canto da tela, e o aviso do botão de interagir em cima de quem recebe
+  const dishMeter = new DishMeter(uiRoot);
+  const healthStrokes = new HealthStrokes(uiRoot);
+  const hotbar = new Hotbar(uiRoot, inventory);
+  const HOTBAR_KEYS = ['hotbar1', 'hotbar2', 'hotbar3', 'hotbar4', 'hotbar5', 'hotbar6', 'hotbar7', 'hotbar8', 'hotbar9'] as const;
+  const waypoint = new Waypoint(uiRoot);
+  const prompt = new InteractPrompt(uiRoot);
+  /** As teclas de uma dica: as do jogador no teclado, ou os botões do controle. */
+  /** A tecla do jogador para uma ação (ou o botão do controle, jogando no controle). */
+  const keyFor = (action: BindAction): string => (input.usingGamepad ? padLabels[action] : labelFor(settings.value.bindings[action]));
+  const tipKeys = (id: TipId): string[] => [...new Set(TIPS[id].keys.map(keyFor))];
   const moguEyes = new THREE.Vector3();
+  const lookAt = new THREE.Vector3();
+  const threatEyes = new THREE.Vector3();
+  const itemAt = new THREE.Vector3();
+  /** O inimigo mais perto, na altura dos olhos dele, para ela olhar. */
+  const lookThreat = (): THREE.Vector3 | null => {
+    const t = nearestThreat();
+    return t ? threatEyes.set(t.x, t.y + 1.4, t.z) : null;
+  };
+  /** O item no chão mais perto dela (a plaquinha), se houver. */
+  const nearestPickup = (): THREE.Vector3 | null => {
+    let best: Pickup | null = null;
+    let bestDist = Infinity;
+    const f = player.feet;
+    for (const p of pickups?.visible(Date.now()) ?? []) {
+      const d = (p.x - f.x) ** 2 + (p.z - f.z) ** 2;
+      if (d < bestDist) [best, bestDist] = [p, d];
+    }
+    return best ? itemAt.set(best.x, best.y + pickupConfig.hover, best.z) : null;
+  };
+  const handAt = new THREE.Vector3();
   /** Segundos em que a Nagi não tira os olhos do Mogu (algo acabou de acontecer entre os dois). */
   let attention = 0;
   const playCue = (cue: BondCue): void => {
@@ -177,15 +632,44 @@ async function main(): Promise<void> {
     attention = 3.5;
     if (cue.kind === 'line') return subtitle.show(cue.text);
     if (cue.kind === 'nagi') {
+      if (cue.act === 'bow') faceTarget(mogu.feet);
       animator.playGesture(cue.act);
-      if (cue.act === 'call') moguVoice.nagiWhistle();
+      if (cue.act === 'call') {
+        moguVoice.nagiWhistle();
+        tips.done('call');
+      }
       return;
     }
     if (cue.act) mogu.play(cue.act, cue.target);
     if (cue.come) mogu.come();
+    if (cue.offer) mogu.offerRide(player.feet, player.facing);
+    if (cue.dodge) mogu.dodge(player.feet);
+    // Prato secando: se ele já sabe onde há água, mostra para onde vai
+    if (cue.pointWater && mogu.waterSpot) {
+      mogu.play('point', mogu.waterSpot);
+      moguVoice.play('found', 0.8);
+    }
     // De longe a voz dele chega mais fraca
     const far = mogu.feet.distanceTo(player.feet);
     if (cue.sound) moguVoice.play(cue.sound, 1 / (1 + (far / 9) ** 2));
+  };
+  /** O Mogu, se estiver perto da Nagi, para ganhar comida (o pepino); senão, null. */
+  const moguToFeed = (): MoguFeeding | null => {
+    if (!mogu?.object.visible || mogu.feet.distanceTo(player.feet) > itemUseConfig.moguReach) return null;
+    const m = mogu;
+    return {
+      get dish() {
+        return m.dish;
+      },
+      set dish(v: number) {
+        m.dish = v;
+      },
+      cheer: () => {
+        attention = 3.5;
+        if (!m.ridden) m.play('hop', null);
+        moguVoice.play('happy', 0.9);
+      },
+    };
   };
   /** O inimigo mais perto da Nagi, para o Mogu apontar. */
   const nearestThreat = (): THREE.Vector3 | null => {
@@ -249,6 +733,7 @@ async function main(): Promise<void> {
       level.setTreeShadows(g.treeShadows);
       level.setWildlifeRange(g.wildlifeRange);
     }
+    footFx.amount = g.effects;
     if (!s.graphics.showFps) hud.setFps(null);
     cam.invertY = s.camera.invertY;
     audio.setVolumes(s.audio.master, s.audio.music, s.audio.sfx);
@@ -262,16 +747,23 @@ async function main(): Promise<void> {
   // Jogo salvo: só o do mundo aberto, e não nos atalhos de desenvolvimento (?notitle, ?map=)
   const saves = new SaveStore(browserStorage(), (id) => id in MAPS);
   const canSave = (): boolean => !!mapOf() && !params.has('notitle') && !params.has('map');
+  /** O marcador que o jogador pôs no mapa (vai junto no save). */
+  let pin: MapPin | null = null;
+  /** O rumo da história: aonde ir agora (vai junto no save). */
+  const objectives = new ObjectiveTracker((id) => MAPS[id]);
+  /** O próximo "jogando" mostra o rumo (jogo novo ou continuado). */
+  let announceGoal = false;
   /** Salva onde a Nagi está: o último lugar seco em que pisou, no mapa atual. */
   const saveNow = (): void => {
     const world = mapOf();
     if (!world || !canSave() || swapping) return;
     const safe = waterGuard.safe;
-    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, savedAt: Date.now() });
+    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize() });
   };
   let saveClock = 0;
   // O mapa é amostrado do terreno na primeira vez que o jogador abre; só o mundo aberto tem
   let mapData: MapData | null = null;
+  let mapMarks: MapMarks | null = null;
   const menuSounds = new MenuSounds(audio.context, audio.channelInput('sfx'));
   const menu = new GameMenu(
     uiRoot,
@@ -280,6 +772,17 @@ async function main(): Promise<void> {
       // chega e só então o jogo começa
       play: () => {
         saves.clear();
+        pin = null;
+        health.fill();
+        checkpoints.reset();
+        inventory.clear();
+        pickupLedger.clear();
+        objectives.reset();
+        announceGoal = true;
+        // Jogo novo: o tutorial começa do zero (as dicas só existem nele; continuar não mostra nenhuma)
+        tips.reset();
+        tutorial = true;
+        tipPlay.walked = tipPlay.played = 0;
         if (!title?.showing) return void game.set('playing');
         if (!game.set('story')) return;
         void intro.play().then(() => {
@@ -298,25 +801,55 @@ async function main(): Promise<void> {
         if (!mapData && level instanceof WorldLevel) {
           const world = level;
           const { terrain } = world;
-          mapData = buildMapData({
-            size: terrain.size,
-            heightAt: (x, z) => terrain.heightAt(x, z),
-            waterAt: (x, z) => world.waterDepthAt(x, terrain.heightAt(x, z), z) > 0.05,
-            trailAt: world.def.trailAt ?? trailAt,
-            groveAt,
-          });
+          mapData = buildMapData(
+            {
+              size: terrain.size,
+              heightAt: (x, z) => terrain.heightAt(x, z),
+              waterAt: (x, z) => world.waterDepthAt(x, terrain.heightAt(x, z), z) > 0.05,
+              trailAt: world.def.trailAt ?? trailAt,
+              groveAt,
+              paths: world.def.paths,
+            },
+            // ~1 amostra por metro: de perto, a margem não sai em degraus
+            256,
+          );
         }
         return mapData;
       },
+      marks: () => {
+        if (!mapMarks && level instanceof WorldLevel) mapMarks = buildMapMarks(level.def, level.footprints, (id) => MAPS[id]);
+        return mapMarks;
+      },
       player: () => ({ x: player.object.position.x, z: player.object.position.z, facing: player.visualFacing }),
+      pin: () => {
+        const here = mapOf()?.def.id;
+        if (!pin) return { here: null, elsewhere: null };
+        return pin.map === here ? { here: { x: pin.x, z: pin.z }, elsewhere: null } : { here: null, elsewhere: MAPS[pin.map]?.name ?? null };
+      },
+      goal: () => {
+        const goal = objectives.current;
+        const here = mapOf()?.def.id;
+        if (!goal) return null;
+        const home = MAPS[goal.map];
+        return goal.map === here
+          ? { text: goal.text, here: home ? objectivePoint(goal, home) : null, elsewhere: null }
+          : { text: goal.text, here: null, elsewhere: home?.name ?? null };
+      },
+      setPin: (at) => {
+        const world = mapOf();
+        if (world) pin = at ? { map: world.def.id, x: at.x, z: at.z } : null;
+      },
     },
     menuSounds,
     new GenerativeMusic(audio.context, audio.channelInput('music'), MENU_SCORE),
+    inventory,
+    (stack) => dropAhead(stack.id, stack.count),
   );
   // Abertura: o pergaminho que conta a história, com a música dela
   const intro = new ScrollCutscene(uiRoot, { panels: INTRO, text: text.story, reducedMotion, sounds: menuSounds });
   const storyMusic = new GenerativeMusic(audio.context, audio.channelInput('music'), STORY_SCORE);
   let openMap = false; // a tecla do mapa pausa já abrindo o mapa
+  let openInventory = false; // e a do inventário, já no inventário
   const enterMode = (): void => {
     // Na viagem ninguém joga nem vê menu: o véu cobre tudo, e o mouse continua preso
     if (game.mode === 'travel') {
@@ -339,10 +872,17 @@ async function main(): Promise<void> {
     input.setEnabled(playing);
     hud.setVisible(playing);
     subtitle.setVisible(playing);
+    tipBox.setVisible(playing);
+    dishMeter.setVisible(playing);
+    healthStrokes.setVisible(playing);
+    hotbar.setVisible(playing);
+    waypoint.setVisible(playing);
+    prompt.setVisible(playing);
     const onTitle = game.mode === 'title';
     // O vento de fundo sopra durante o jogo e, mais fraco, no acampamento da tela de início
     sounds.setWind(playing || (onTitle && !!title), onTitle ? 0.15 : (mapOf()?.def.wind ?? 0.5));
     sounds.setFire(onTitle && !!title);
+    ambience.setOn(playing || (onTitle && !!title));
     if (onTitle) title?.enter();
     // Música do jogo: entra ao jogar e dá lugar à do menu na pausa e no título
     if (playing) music.start();
@@ -354,19 +894,26 @@ async function main(): Promise<void> {
       input.lockPointer();
     } else {
       if (document.pointerLockElement) document.exitPointerLock();
-      menu.show(game.mode === 'title' ? 'title' : 'paused', openMap ? 'map' : undefined);
+      menu.show(game.mode === 'title' ? 'title' : 'paused', openMap ? 'map' : openInventory ? 'inventory' : undefined);
       openMap = false;
+      openInventory = false;
     }
   };
   game.onChange((mode, previous) => {
+    if (mode === 'playing' && announceGoal) {
+      announceGoal = false;
+      if (objectives.current) waypoint.announce();
+    }
     // Pausar salva (inclusive quando a aba sai da frente ou a janela perde o foco)
     if (mode === 'paused' && previous === 'playing') saveNow();
     // Voltar ao título recomeça a fase: a Nagi volta ao ponto de partida
     if (mode === 'title' && previous === 'paused') {
       // No mundo aberto quem a leva de volta (ao acampamento) é a tela de início
+      ride?.reset();
       if (!title) player.teleport(level.spawn);
       soundTracker.reset();
       bond.reset();
+      scout.reset();
       subtitle.clear();
     }
     // Saindo do acampamento, o Mogu está no lago, onde espiava: vem nadando até ela
@@ -429,6 +976,9 @@ async function main(): Promise<void> {
   gc.add(cameraConfig, 'distance', 2, 12);
   gc.add(cameraConfig, 'height', 0.5, 3);
   gc.add(cameraConfig, 'sensitivity', 0.2, 3);
+  gc.add(cameraConfig, 'fovKick', 0, 15, 0.5).name('Fov a mais correndo (°)');
+  gc.add(cameraConfig, 'rollMax', 0, 5, 0.1).name('Inclinação nas curvas (°)');
+  gc.add(cameraConfig, 'landDip', 0, 0.4, 0.01).name('Mola do pouso (m)');
   // O campo de visão é configuração do jogador: o debug escreve na mesma
   const shared = {
     get fov(): number {
@@ -444,7 +994,46 @@ async function main(): Promise<void> {
   const strain = { ms: 0 };
   debug.gui.add(strain, 'ms', 0, 80, 1).name('Carga artificial (ms)');
   debug.gui.add(physics, 'debugEnabled').name('Colisores (Rapier)');
-  debug.gui.add({ respawn: () => player.teleport(level.spawn) }, 'respawn').name('Respawn');
+  debug.gui.add({ respawn: () => (ride?.reset(), player.teleport(level.spawn)) }, 'respawn').name('Respawn');
+  const gh = debug.gui.addFolder('Vida');
+  gh.add({ hit: () => health.damage(1, 'debug') }, 'hit').name('Dano 1');
+  gh.add({ hit2: () => health.damage(2, 'debug') }, 'hit2').name('Dano 2');
+  gh.add({ heal: () => health.heal(1) }, 'heal').name('Curar 1');
+  gh.add({ fill: () => health.fill() }, 'fill').name('Encher');
+  gh.add({ kill: () => health.kill('debug') }, 'kill').name('Morrer');
+  gh.add(healthConfig, 'iframes', 0, 3, 0.1).name('Invencibilidade (s)');
+  // Os gestos e camadas da Nagi, para revisar sem montar a situação
+  const gn = debug.gui.addFolder('Nagi');
+  const heldFor: Partial<Record<StandGesture, string>> = { pickup: 'onigiri', eat: 'onigiri', offer: 'cucumber', receive: 'onigiri', drop: 'cucumber' };
+  for (const name of STAND_GESTURES) gn.add({ [name]: () => nagiAct(name, null, () => {}, heldFor[name] ?? null) }, name).name(`Gesto: ${name}`);
+  gn.add({ reach: () => animator.pulse('reach') }, 'reach').name('Camada: reach');
+  gn.add({ hurt: () => animator.pulse('hurt') }, 'hurt').name('Camada: hurt');
+  gn.add(animator, 'breath', 0, 1, 0.01).name('Fôlego gasto').listen();
+  gn.add(
+    {
+      down: () => {
+        animator.collapse();
+        setTimeout(() => animator.rise(), 2500);
+      },
+    },
+    'down',
+  ).name('Cair de joelhos e levantar');
+  if (import.meta.env.DEV) {
+    const gi = debug.gui.addFolder('Itens');
+    gi.add({ stone: () => inventory.add('dev-stone', 16) }, 'stone').name('Pedra de teste ×16');
+    gi.add({ onigiri: () => inventory.add('onigiri', 4) }, 'onigiri').name('Onigiri ×4');
+    gi.add({ cucumber: () => inventory.add('cucumber', 4) }, 'cucumber').name('Pepino ×4');
+    gi.add({ charm: () => inventory.add('dev-charm', 1) }, 'charm').name('Amuleto de teste');
+    gi.add({ key: () => inventory.add('dev-key', 1) }, 'key').name('Chave de teste');
+    gi.add({ clear: () => inventory.clear() }, 'clear').name('Esvaziar');
+    gi.add(
+      {
+        drop: () => dropAhead('onigiri', 1),
+      },
+      'drop',
+    ).name('Largar onigiri aqui perto');
+    gi.add({ reset: () => pickupLedger.clear() }, 'reset').name('Itens do chão de volta');
+  }
   // Troca de cena: recarrega a página com ?scene=...
   const SCENES: Record<string, string> = {
     'Fase de movimento': 'test',
@@ -464,6 +1053,7 @@ async function main(): Promise<void> {
     if (swapping || !(level instanceof WorldLevel)) return;
     swapping = true;
     try {
+      ride?.reset();
       title?.dispose();
       title = null;
       level.dispose();
@@ -484,13 +1074,20 @@ async function main(): Promise<void> {
         player.teleport(next.spawn);
       }
       waterGuard.setLevel({ spawn: player.feet.clone(), waterDepthAt: (x, y, z) => next.waterDepthAt(x, y, z) });
-      mogu?.setWorld({ waterDepth: (x, y, z) => next.waterDepthAt(x, y, z) });
+      mogu?.setWorld({ waterDepth: (x, y, z) => next.waterDepthAt(x, y, z), lights: () => lightCircles(next.lanterns) });
+      ride?.setWorld({ waterDepth: (x, y, z) => next.waterDepthAt(x, y, z) });
       moguBeside();
       gates = new GateWatch(def);
+      village = new VillageDirector(next.villagers);
+      pickupView.clear();
+      footFx.clear();
+      pickups = makePickups();
       soundTracker.reset();
       bond.reset();
+      scout.reset();
       subtitle.clear();
       mapData = null;
+      mapMarks = null;
 
       const wanted = def.score ?? GAME_SCORE;
       if (wanted !== score) {
@@ -531,6 +1128,58 @@ async function main(): Promise<void> {
       if (hadPointer && !input.pointerLocked) pause();
     }
   };
+  // A vida acabou: a tela escurece e a Nagi volta à última lanterna (ou, sem nenhuma, à partida do
+  // mapa), em outro mapa se for o caso, com a vida cheia e um instante de invencibilidade. Os itens
+  // ficam como estavam.
+  const respawn = async (): Promise<void> => {
+    if (!game.set('travel')) {
+      health.fill();
+      return;
+    }
+    const hadPointer = input.pointerLocked;
+    try {
+      // Ela cai de joelhos antes de a tela escurecer
+      const fall = player.state === 'move' && player.grounded && !ride?.mounted ? animator.collapse() : 0;
+      // Quem está perto leva a mão à boca
+      village?.nagiDown(player.feet);
+      // O Mogu perto vê: tapa os olhos, aflito
+      if (mogu?.object.visible && !mogu.ridden && mogu.feet.distanceTo(player.feet) < 14) {
+        mogu.play('coverEyes');
+        moguVoice.play('worry', 0.8);
+      }
+      if (fall > 0) await wait(reducedMotion ? 300 : fall * 750);
+      await veil.cover();
+      ride?.reset();
+      const back = checkpoints.current;
+      if (back && back.map !== mapOf()?.def.id && MAPS[back.map]) await loadMap(back.map);
+      const world = mapOf();
+      if (back && world && back.map === world.def.id) {
+        const at = new THREE.Vector3(back.x, Math.max(back.y, world.terrain.heightAt(back.x, back.z) + 0.05), back.z);
+        player.teleport(at);
+        player.face(back.facing);
+        cam.yaw = back.facing + Math.PI;
+        cam.pitch = 0.22;
+        waterGuard.setLevel({ spawn: at, waterDepthAt: (x, y, z) => world.waterDepthAt(x, y, z) });
+      } else {
+        player.teleport(level.spawn);
+        if (world) waterGuard.setLevel({ spawn: level.spawn, waterDepthAt: (x, y, z) => world.waterDepthAt(x, y, z) });
+      }
+      moguBeside();
+      // Volta ajoelhada diante da lanterna e se levanta quando a tela clareia
+      animator.kneel();
+      await wait(reducedMotion ? 200 : 600);
+    } finally {
+      animator.rise();
+      nagiEvents.push('rise');
+      health.fill();
+      health.protect(healthConfig.respawnGrace);
+      game.set('playing');
+      saveNow();
+      void veil.reveal();
+      if (hadPointer && !input.pointerLocked) pause();
+    }
+  };
+  health.onDeath(() => void respawn());
   // Voltar ao menu principal: a tela de início fica no mapa inicial, então de outro mapa viaja-se até lá
   const toTitle = async (): Promise<void> => {
     if (mapOf() && mapOf()!.def.id !== HOME_MAP) {
@@ -547,10 +1196,13 @@ async function main(): Promise<void> {
   const continueGame = async (): Promise<void> => {
     const save = saves.load();
     if (!save || game.mode !== 'title' || swapping) return;
+    tutorial = false;
+    tipBox.hide();
     await veil.cover();
     try {
       if (mapOf()?.def.id !== save.map) await loadMap(save.map);
       title?.exit();
+      ride?.reset();
       const world = mapOf()!;
       const floor = world.terrain.heightAt(save.x, save.z) + 0.05;
       const at = new THREE.Vector3(save.x, Math.max(save.y, floor), save.z);
@@ -563,6 +1215,13 @@ async function main(): Promise<void> {
       // Depois da troca de estado: saindo do título o Mogu iria para o lago
       moguBeside();
       if (mogu) mogu.dish = save.dish;
+      health.restore(save.health ?? health.max);
+      checkpoints.restore(save.checkpoint ?? null);
+      inventory.load(save.inventory ?? null);
+      pickupLedger.restore(save.pickups ?? null);
+      pin = save.pin ?? null;
+      objectives.restore(save.objective);
+      announceGoal = true;
       saveClock = 0;
     } catch (err) {
       console.error('O jogo salvo não carregou', err);
@@ -618,22 +1277,205 @@ async function main(): Promise<void> {
     (dt) => {
       // Na troca de mapa não há chão: a física espera
       if (game.mode === 'paused' || swapping) return;
-      if (input.consume('debug')) physics.debugEnabled = debug.toggle();
-      player.fixedUpdate(dt, input, cam.yaw);
+      if (input.consume('debug')) {
+        physics.debugEnabled = debug.toggle();
+        hud.setDebug(debug.enabled);
+      }
       // No acampamento o Mogu do jogo espera fora de cena
       const moguOn = mogu?.object.visible;
-      if (moguOn) mogu!.fixedUpdate(dt, player.feet, player.facing);
+      // O botão de interagir: subir no Mogu, acender, cumprimentar (ui/interaction.ts); a reverência
+      // e, sem nada disso por perto, o chamado ficam para o vínculo com o Mogu, mais abaixo
+      let bondInteract = false;
+      // Os efeitos dos gestos cuja deixa chegou; fora da partida, os que esperam acontecem já
+      settleActs(!game.playing);
+      if (game.playing && player.state !== 'ride' && input.consume('interact') && !acting.length) {
+        const choice = interactionNow();
+        if (!choice || choice.kind === 'bow') bondInteract = true;
+        else choice.run();
+      }
+      // Montada, o input vai para o Mogu
+      if (moguOn) ride?.preStep(dt, input, cam.yaw);
+      if (game.playing && moguOn && input.consume('command')) {
+        command();
+        tips.done('command');
+      }
+      if (game.playing) {
+        health.update(dt);
+        // Itens no chão: passar por cima pega (o que não couber fica lá)
+        for (const e of pickups?.update(dt, player.feet, Date.now(), (item, count) => inventory.add(item, count)) ?? []) {
+          if (e.kind === 'taken') {
+            hotbar.notify(`+${e.got} ${itemDef(e.pickup.item)?.name ?? e.pickup.item}`);
+            menuSounds.play('confirm');
+            // O item voa até a mão: parada, ela se abaixa e pega; andando, só o braço desce
+            pickupView.collect(e.pickup.key);
+            const slow = player.state === 'move' && player.grounded && Math.hypot(player.velocity.x, player.velocity.z) < 0.6;
+            if (acting.length === 0 && slow) nagiAct('pickup', null, () => {}, e.pickup.item);
+            else animator.pulse('reach');
+          } else hotbar.notify(text.inventory.full);
+        }
+        // A barra de atalhos: teclas 1–9, roda do mouse e d-pad escolhem; Usar usa o escolhido
+        const slot = input.consumeHotbar();
+        if (slot !== null) inventory.select(slot);
+        const steps = input.consumeCycle();
+        for (let i = 0; i < Math.min(Math.abs(steps), HOTBAR_SLOTS); i++) inventory.cycle(Math.sign(steps));
+        // Largar: um do espaço escolhido (com Shift, a pilha toda), à frente dela
+        // Sai da mochila na hora; cai no chão quando a mão solta (o gesto de largar)
+        const drop = input.consumeDrop();
+        if (drop && inventory.dropFromSlot(inventory.selected, drop === 'all', (s) => canDrop() && (nagiAct('drop', null, () => dropAhead(s.id, s.count), s.id), true))) menuSounds.play('adjust');
+        // Usar: a recusa é na hora; o efeito (e o som) vêm com o gesto. Um uso por vez
+        if (input.consume('useItem') && !acting.some((a) => a.gesture === 'eat' || a.gesture === 'offer')) {
+          const feeding = moguToFeed();
+          const perform = (use: PendingUse): void => {
+            const toMogu = use.gesture === 'offer' && mogu ? mogu.feet : null;
+            const run = () => {
+              if (use.run()) menuSounds.play('confirm');
+            };
+            if (use.gesture) nagiAct(use.gesture, toMogu, run, use.item);
+            if (use.gesture === 'eat') {
+              nagiEvents.push('eat');
+              villageEvents.push({ kind: 'eat', item: use.item });
+            }
+            else run();
+          };
+          const result = useSelected({ health, inventory, mogu: feeding }, perform);
+          if (result !== 'used' && result !== 'empty') hotbar.refuse();
+        }
+      }
+      player.fixedUpdate(dt, input, cam.yaw);
+      // O golpe acertou: a pose para um instante e a câmera dá um tranco (maior no finalizador)
+      // Cada golpe que começa: a vila vê (e aplaude o final, ou se assusta com o giro e o mergulho)
+      if (player.attackCount !== lastAttacks) {
+        lastAttacks = player.attackCount;
+        if (player.state === 'attack') villageEvents.push({ kind: 'strike', finisher: !!player.attack.finisher, around: !!player.attack.around });
+      }
+      if (player.attackHits !== lastHits) {
+        const heavy = !!player.attack.finisher;
+        hitStop = Math.max(hitStop, heavy ? STRIKE_STOP * 1.6 : STRIKE_STOP);
+        cam.shake(heavy ? 0.32 : 0.16);
+        lastHits = player.attackHits;
+      }
+      if (moguOn) {
+        mogu!.fixedUpdate(dt, player.feet, player.facing);
+        // Os jatos que saíram da boca dele neste passo
+        for (const shot of mogu!.takeShots()) {
+          jets.fire(mogu!.mouth(aim), shot, () => douse(shot));
+          sounds.jet();
+        }
+        // Os barulhos dele: respingos, o estalo do bico, o esguicho de quem boia
+        const m = mogu!;
+        const near = 1 / (1 + (m.feet.distanceTo(player.feet) / 9) ** 2);
+        for (const noise of m.takeNoises()) {
+          const f = m.feet;
+          const surface = f.y + Math.max(0, level.waterDepthAt?.(f.x, f.y, f.z) ?? 0);
+          if (noise === 'splash') footFx.splashAt(f.x, surface, f.z, 0.7, true);
+          else if (noise === 'shake') footFx.splashAt(f.x, f.y + 0.55, f.z, 0.45);
+          else if (noise === 'drip') footFx.splashAt(f.x, f.y + 0.95, f.z, 0.02);
+          else if (noise === 'clack') moguVoice.play('clack', near);
+          else if (noise === 'spout') {
+            const from = m.mouth(spoutFrom);
+            jets.fire(from, spoutTo.set(from.x + Math.sin(m.facing) * 0.6, from.y + 0.05, from.z + Math.cos(m.facing) * 0.6), () => {});
+          }
+        }
+      }
+      ride?.seat(dt);
+      // Montada: ela se segura nas curvas dele; ele correndo levanta uma onda na frente
+      if (mogu && ride?.mounted) {
+        const lean = THREE.MathUtils.clamp(mogu.turnRate / 1.4, -1, 1);
+        animator.hold('rideLeanL', Math.max(0, lean));
+        animator.hold('rideLeanR', Math.max(0, -lean));
+        const fast = Math.hypot(mogu.velocity.x, mogu.velocity.z) > 3.6 && mogu.swimming;
+        if (fast && (bowWave += dt) > 0.16) {
+          bowWave = 0;
+          const f = mogu.feet;
+          const surface = f.y + Math.max(0, level.waterDepthAt?.(f.x, f.y, f.z) ?? 0);
+          footFx.splashAt(f.x + Math.sin(mogu.facing) * 0.6, surface, f.z + Math.cos(mogu.facing) * 0.6, 0.22);
+        }
+      } else {
+        animator.hold('rideLeanL', 0);
+        animator.hold('rideLeanR', 0);
+      }
       physics.step(dt);
       player.postPhysics();
       if (moguOn) mogu!.postPhysics();
-      const rescued = waterGuard.fixedUpdate();
+      const water = waterGuard.fixedUpdate();
+      if (water === 'returned') shakeIn = 0.3;
+      if (water === 'rescued') rescuedRide = true;
+      // Sem o Mogu para buscá-la, voltar sozinha da água funda custa vida
+      if (game.playing && water === 'returned') health.damage(healthConfig.drownCost, 'drown');
+      followSeat();
+      // Parada à toa: um gesto sozinha (sem atrapalhar uma cena com o Mogu)
+      if (game.playing) {
+        const f = player.feet;
+        const fidget = idle.update(dt, {
+          still:
+            player.state === 'move' &&
+            player.grounded &&
+            !player.crouching &&
+            Math.hypot(player.velocity.x, player.velocity.z) < 0.2 &&
+            (level.waterDepthAt?.(f.x, f.y, f.z) ?? 0) < 0.1 &&
+            !animator.standGesture &&
+            !animator.fallen &&
+            !animator.seated &&
+            acting.length === 0,
+          bondBusy: bond.busy,
+          breath: animator.breath,
+        });
+        // O gesto dela vai para o vínculo: o Mogu imita (ou, sem fôlego ela, abana)
+        if (fidget && animator.playGesture(fidget) > 0) {
+          bond.restIdle();
+          nagiEvents.push({ gesture: fidget });
+        }
+      }
+      // Saiu da água funda: tosse e sacode a água (se estiver parada; andando, segue em frente)
+      if (shakeIn >= 0 && (shakeIn -= dt) < 0 && game.playing && animator.playGesture('shakeOff') > 0) nagiEvents.push({ gesture: 'shakeOff' });
+      // O giro e o mergulho dela assustam o Mogu de mais longe
+      if (player.sweepingStrikes !== lastSweeps) {
+        lastSweeps = player.sweepingStrikes;
+        nagiEvents.push('bigStrike');
+      }
+      // A beira da água funda (ela não nada) ou de uma queda, logo à frente dos pés
+      {
+        const f = player.feet;
+        const depthAt = (x: number, y: number, z: number): number => level.waterDepthAt?.(x, y, z) ?? 0;
+        const edge = game.playing
+          ? edgeReaction({
+              state: player.state,
+              grounded: player.grounded,
+              speed: Math.hypot(player.velocity.x, player.velocity.z),
+              depth: depthAt(f.x, f.y, f.z),
+              near: edgeSense.probe(f, player.facing, edgeConfig.near, depthAt),
+              far: edgeSense.probe(f, player.facing, edgeConfig.far, depthAt),
+            })
+          : { wary: false, teeter: false };
+        animator.hold('wary', edge.wary ? 1 : 0);
+        animator.hold('teeter', edge.teeter ? 1 : 0);
+        edgeNow = edge;
+      }
+      if (tutorial && game.playing && settings.value.audio.hints) updateTips(dt);
+      const world = mapOf();
+      // Perto de uma lanterna de pedra acesa: ela vira o ponto de retorno
+      if (game.playing && world && player.grounded && water === 'safe' && checkpoints.update(world.def.id, world.lanterns, player.feet, waterGuard.safe, player.facing)) {
+        healthStrokes.rest();
+        saveNow();
+      }
+      // Chegou aonde a história mandava: entra o rumo seguinte
+      if (game.playing && world && objectives.update(world.def.id, player.feet.x, player.feet.z)) {
+        if (objectives.current) waypoint.announce();
+        menuSounds.play('confirm');
+        saveNow();
+      }
       // Salva sozinho de tempos em tempos, enquanto se joga
       if (game.playing && (saveClock += dt) >= AUTOSAVE_EVERY) {
         saveClock = 0;
         saveNow();
       }
       level.sync();
-      if (player.object.position.y < -30) player.teleport(level.spawn);
+      // Caiu no vazio: volta ao último lugar seco, e isso custa vida
+      if (player.object.position.y < -30) {
+        ride?.reset();
+        player.teleport(waterGuard.safe);
+        if (game.playing) health.damage(healthConfig.voidCost, 'fall');
+      }
       // Atravessou um portão: viaja para o mapa do outro lado
       if (game.playing) {
         const gate = gates?.update(player.feet.x, player.feet.z);
@@ -641,35 +1483,70 @@ async function main(): Promise<void> {
       }
       // Sons da Nagi: o rastreador acompanha sempre, mas só se ouve durante o jogo
       const feet = player.feet;
-      const heard = soundTracker.update(dt, player, level.waterDepthAt?.(feet.x, feet.y, feet.z) ?? 0);
-      if (game.playing) for (const event of heard) sounds.play(event);
+      const wetness = level.waterDepthAt?.(feet.x, feet.y, feet.z) ?? 0;
+      const heard = soundTracker.update(dt, player, wetness);
+      // Os mesmos passos levantam poeira e água; derrapando ou rolando, um rastro
+      const footing = { feet, facing: player.facing, vx: player.velocity.x, vz: player.velocity.z, water: Math.max(0, wetness) };
+      if (game.playing) {
+        for (const event of heard) {
+          sounds.play(event);
+          footFx.play(event, footing);
+          // Pouso forte: a mira desce e volta
+          if (event.name === 'land' && event.strength > 0.6) cam.land((event.strength - 0.6) / 0.4);
+        }
+        footFx.step(dt, footing, player.grounded ? Math.max(animator.stopping.skid, animator.stopping.pushOff, player.state === 'roll' ? 1 : 0) : 0);
+      }
       // A Nagi e o Mogu um com o outro: só durante o jogo, com ele em cena
+      if (game.playing && moguOn && !mogu!.ridden && !mogu!.swimming) {
+        const hint = scout.update(dt, {
+          nagi: { x: feet.x, y: feet.y, z: feet.z, facing: player.facing },
+          items: pickups?.visible(Date.now()) ?? [],
+          lanterns: mapOf()?.lanterns ?? [],
+        });
+        if (hint) bond.hint(hint.kind, { x: hint.at.x, y: hint.at.y + (hint.kind === 'item' ? pickupConfig.hover : 0), z: hint.at.z });
+      }
       if (game.playing && moguOn) {
         const cues = bond.update(dt, {
           nagi: { feet, speed: Math.hypot(player.velocity.x, player.velocity.z), state: player.state, grounded: player.grounded, waterDepth: level.waterDepthAt?.(feet.x, feet.y, feet.z) ?? 0 },
           mogu: mogu!,
           threat: nearestThreat(),
-          rescued,
-          interact: input.consume('interact'),
+          rescued: water === 'returned',
+          carried: water === 'rescued',
+          interact: bondInteract,
+          events: nagiEvents,
+          wary: edgeNow.wary,
+          teeter: edgeNow.teeter,
         });
         for (const cue of cues) playCue(cue);
       }
+      nagiEvents.length = 0;
     },
     (alpha, frameDt) => {
       if (game.mode !== 'paused') {
         time += frameDt;
         player.render(alpha);
-        animator.update(frameDt, player);
+        // O impacto: a pose para um instante; o clarão apaga
+        animator.update(hitStop > 0 ? 0 : frameDt, player);
+        hitStop = Math.max(0, hitStop - frameDt);
+        flash = Math.max(0, flash - frameDt / FLASH_TIME);
+        nagi.setFlash(flash * flash);
         nagi.scarf.update(frameDt, time);
         if (mogu?.object.visible) {
           mogu.render(alpha, frameDt, time, player.object.position);
-          // Com ele por perto, a cabeça dela o procura; a legenda segue o relógio do jogo
+          // Algo acabou de acontecer entre os dois: por um tempo ela não tira os olhos dele
           attention = Math.max(0, attention - frameDt);
-          const close = mogu.object.position.distanceTo(player.object.position) < (attention > 0 ? 14 : 6);
-          animator.lookAt(close ? moguEyes.copy(mogu.object.position).setY(mogu.object.position.y + MOGU_SKELETON.measures.eyes) : null, attention > 0);
-        } else animator.lookAt(null);
+        }
         subtitle.update(frameDt);
+        // A câmera em movimento: abre o campo de visão correndo, inclina nas curvas (fora da partida, nada)
+        cam.follow(game.playing ? Math.hypot(player.velocity.x, player.velocity.z) : 0, player.visualFacing, frameDt);
         cam.update(player.object.position, frameDt, -0.55 * player.crouchBlend);
+        if (game.playing && !title?.showing) {
+          const fov = settings.value.camera.fov + cam.fovKick;
+          if (Math.abs(camera.fov - fov) > 0.01) {
+            camera.fov = fov;
+            camera.updateProjectionMatrix();
+          }
+        }
         if (title) {
           title.fire.update(time);
           // Por cima da câmera do jogo: o plano do título, ou o caminho dele até ela
@@ -677,7 +1554,63 @@ async function main(): Promise<void> {
           title.update(frameDt, time, (menu.visible && !menu.atRoot) || game.mode === 'story');
           menu.setTouring(title.touring);
         }
+        if (game.playing && village) {
+          const f = player.feet;
+          const world = mapOf();
+          const floor = world ? world.terrain.heightAt(f.x, f.z) : f.y;
+          const surface = floor + Math.max(0, world?.waterDepthAt(f.x, floor, f.z) ?? 0);
+          const cues = village.update(frameDt, {
+            nagi: {
+              feet: f,
+              speed: Math.hypot(player.velocity.x, player.velocity.z),
+              state: player.state,
+              aloft: player.grounded && player.state === 'move' ? f.y - surface : 0,
+              wary: edgeNow.wary,
+              events: villageEvents,
+            },
+            crows: world?.birds.perched('crow'),
+            deer: world?.animals.calm('deer'),
+            mogu: mogu ? { feet: mogu.feet, dish: mogu.dish, swimming: mogu.swimming, visible: mogu.object.visible, act: mogu.act } : null,
+            lanterns: mapOf()?.lanterns ?? [],
+          });
+          for (const cue of cues) playVillage(cue);
+        }
+        villageEvents.length = 0;
         level.update(frameDt, time, camera, player.feet);
+        // No acampamento da tela de início e na abertura, os itens do chão ficam escondidos
+        pickupView.update(frameDt, time, game.mode === 'title' || game.mode === 'story' ? [] : (pickups?.visible(Date.now()) ?? []), nagi.bones.hand_R.getWorldPosition(handAt));
+        jets.update(frameDt);
+        footFx.update(frameDt, camera, renderer.domElement.height);
+        listen(frameDt);
+        tipBox.update(frameDt);
+        const choice = game.playing && acting.length === 0 ? interactionNow() : null;
+        prompt.update(choice?.at ?? null, keyFor('interact'), choice ? (choice.label ?? INTERACTION_LABELS[choice.kind]) : '', camera);
+        // Para onde a cabeça dela vai: o alvo do botão, um inimigo, um item no chão, o Mogu
+        const look = chooseLook(player.object.position, {
+          interact: choice?.look ?? null,
+          threat: game.playing ? lookThreat() : null,
+          item: game.playing ? nearestPickup() : null,
+          mogu: mogu?.object.visible ? moguEyes.set(mogu.object.position.x, mogu.object.position.y + MOGU_SKELETON.measures.eyes, mogu.object.position.z) : null,
+          moguAttention: attention > 0,
+        });
+        animator.lookAt(look ? lookAt.set(look.at.x, look.at.y, look.at.z) : null, look?.attentive ?? false);
+        dishMeter.update(frameDt, game.playing && mogu?.object.visible ? mogu.dish : null);
+        healthStrokes.update(frameDt, game.playing ? health.current : null, health.max);
+        hotbar.update(frameDt, game.playing, input.usingGamepad ? [] : HOTBAR_KEYS.map((a) => labelFor(settings.value.bindings[a])));
+        const world = mapOf();
+        const goal = objectives.current;
+        const goalAt = world ? objectiveTarget(world.def, goal, (id) => MAPS[id]) : null;
+        waypoint.update(
+          frameDt,
+          {
+            goal: goal && goalAt ? { ...goalAt, text: goal.text } : null,
+            pin: world ? pinTarget(world.def, pin, (id) => MAPS[id]?.name) : null,
+          },
+          player.feet.x,
+          player.feet.z,
+          cam.yaw,
+        );
+        marker.update(game.playing ? commandTarget() : null, time);
         sounds.update(frameDt);
         music.update();
         storyMusic.update();
@@ -691,7 +1624,7 @@ async function main(): Promise<void> {
       watchFrame(frameDt);
       debug.update();
       menu.update(frameDt);
-      hud.setStatus(
+      if (debug.enabled) hud.setStatus(
         `${STATE_LABEL[player.state] ?? (player.grounded ? 'no chão' : 'no ar')}${player.crouching ? ' · agachada' : ''} · ${Math.hypot(player.velocity.x, player.velocity.z).toFixed(1)} m/s`,
       );
     },
@@ -699,8 +1632,12 @@ async function main(): Promise<void> {
     (frameDt) => {
       input.poll(frameDt);
       if (game.playing) {
-        if (input.consume('map')) openMap = true;
-        if (openMap || input.consume('pause')) pause();
+        if (input.consume('map')) {
+          openMap = true;
+          tips.done('map');
+        }
+        if (input.consume('inventory')) openInventory = true;
+        if (openMap || openInventory || input.consume('pause')) pause();
         const look = input.consumeLook();
         cam.addLook(look.x, look.y);
       } else if (game.mode === 'title' && !title) {
@@ -712,7 +1649,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, player, cam, assets, audio, nagi, animator, mogu, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, inventory, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

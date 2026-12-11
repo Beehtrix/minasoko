@@ -140,6 +140,21 @@ describe('Nagi sentada', () => {
     expect(nagi.bones.hips.position.y).toBeGreaterThan(HIPS_HEIGHT - 0.05);
   });
 
+  it('sai da pose sentada sem levantar (continuar o jogo salvo), mesmo no meio de um gesto', () => {
+    const nagi = NagiModel.createReference();
+    const animator = new NagiAnimator(nagi);
+    animator.sit();
+    for (let i = 0; i < 30; i++) animator.update(1 / 60, still);
+    expect(animator.playSeated(SEATED_GESTURES[0])).toBeGreaterThan(0);
+    for (let i = 0; i < 30; i++) animator.update(1 / 60, still);
+    animator.leaveSeat();
+    for (let i = 0; i < 60; i++) animator.update(1 / 60, still);
+    expect(animator.seated).toBe(false);
+    expect(animator.seatedGesture).toBeNull();
+    expect(nagi.blade.visible).toBe(false);
+    expect(nagi.bones.hips.position.y).toBeGreaterThan(HIPS_HEIGHT - 0.05);
+  });
+
   it('cada gesto começa e termina sentada, e a lâmina só aparece nos gestos com espada', () => {
     const nagi = NagiModel.createReference();
     const animator = new NagiAnimator(nagi);

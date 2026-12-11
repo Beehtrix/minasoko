@@ -279,6 +279,8 @@ export class TitleScene {
   /** Saiu da tela de início sem a passagem (ex.: outra cena assumiu). */
   exit(): void {
     if (!this.active) return;
+    // Sem a passagem (continuar o jogo salvo) ela não levantou: sai da pose, ou anda sentada
+    if (!this.leave) this.opts.animator.leaveSeat();
     this.active = false;
     this.leave = null;
     this.mogu.object.visible = false;

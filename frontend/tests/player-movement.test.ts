@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { playerConfig as cfg } from '../src/data/config';
+import { ATTACKS } from '../src/player/attacks';
 import { PlayerSim } from './support/player-sim';
 
 /**
@@ -310,7 +311,7 @@ describe('ataque', () => {
     sim.step(0.1);
     expect(sim.player.state).toBe('attack');
     expect(sim.player.attackIndex).toBe(0);
-    sim.step(cfg.attackTimes[0]);
+    sim.step(ATTACKS.slash1.time);
     expect(sim.player.state).toBe('move');
   });
 
@@ -339,7 +340,7 @@ describe('ataque', () => {
     sim.step(0.4);
     const z0 = sim.feet.z;
     sim.press('attack');
-    sim.step(cfg.attackTimes[0] + 0.05);
+    sim.step(ATTACKS.slash1.time + 0.05);
     expect(sim.feet.z - z0).toBeGreaterThan(0.15);
     expect(sim.feet.z - z0).toBeLessThan(0.6);
   });
@@ -352,9 +353,217 @@ describe('ataque', () => {
     sim.step(0.4);
     const before = sim.player.attackHits;
     sim.press('attack');
-    sim.step(cfg.attackTimes[0] + 0.05);
+    sim.step(ATTACKS.slash1.time + 0.05);
     expect(sim.player.attackHits).toBeGreaterThan(before);
     expect(sim.player.attackHits - before).toBeLessThanOrEqual(3); // no máximo as três caixas
+  });
+
+  it('o terceiro golpe é o finalizador: passo mais longo, e o combo acerta as caixas', async () => {
+    const sim = await PlayerSim.create(); // caixas no lugar de partida
+    sim.placeAt(6, 6.2); // caixas em z = 8
+    sim.move(0, -1);
+    sim.step(0.15);
+    sim.move(0, 0);
+    sim.step(0.4);
+    const before = sim.player.attackHits;
+    let finisher = false;
+    sim.onStep = () => {
+      if (sim.player.state === 'attack' && sim.player.attackId === 'slash3') finisher = true;
+    };
+    for (let i = 0; i < 3; i++) {
+      sim.press('attack');
+      sim.step(0.2);
+    }
+    sim.step(0.6);
+    sim.onStep = null;
+    expect(finisher).toBe(true);
+    expect(sim.player.attackId).toBe('slash3');
+    expect(ATTACKS.slash3.finisher).toBe(true);
+    expect(ATTACKS.slash3.lunge).toBeGreaterThan(ATTACKS.slash1.lunge);
+    expect(sim.player.attackHits).toBeGreaterThan(before);
+  });
+
+  it('depois do acerto, pular solta o golpe; no fim, o direcional também', () => {
+    sim.placeAt(-5, 4);
+    sim.press('attack');
+    sim.step(ATTACKS.slash1.time * (ATTACKS.slash1.hits[0] + 0.15));
+    sim.press('jump');
+    sim.step(1 / 60);
+    expect(sim.player.state).toBe('move');
+    expect(sim.player.velocity.y).toBeGreaterThan(3);
+    sim.step(1.2);
+    // Antes do acerto, pular não solta
+    sim.press('attack');
+    sim.step(0.05);
+    sim.press('jump');
+    sim.step(1 / 60);
+    expect(sim.player.state).toBe('attack');
+    sim.pressed.clear();
+    sim.step(0.6);
+    // No fim da recuperação, o direcional leva embora (antes do golpe acabar)
+    sim.press('attack');
+    sim.step(ATTACKS.slash1.time * 0.82);
+    sim.move(1, 0);
+    sim.step(2 / 60);
+    expect(sim.player.state).toBe('move');
+    sim.move(0, 0);
+    sim.step(0.5);
+  });
+
+  it('correndo, o golpe é o corte em avanço, que vai mais longe que o primeiro do combo', () => {
+    const run = (sprint: boolean): [string, number] => {
+      sim.placeAt(-20, -25);
+      sim.move(1, 0);
+      sim.input.sprint = sprint;
+      sim.step(1);
+      const x0 = sim.feet.x;
+      sim.press('attack');
+      sim.step(1 / 60);
+      const id = sim.player.attackId;
+      sim.move(0, 0);
+      sim.input.sprint = false;
+      sim.step(0.6);
+      return [id, sim.feet.x - x0];
+    };
+    const [dashId, dashGo] = run(true);
+    const [walkId, walkGo] = run(false);
+    expect(dashId).toBe('dash');
+    expect(walkId).toBe('slash1');
+    expect(dashGo).toBeGreaterThan(walkGo + 0.8);
+  });
+
+  it('1, 2, pausa e atacar: o giro, que empurra as caixas para os dois lados', async () => {
+    const sim = await PlayerSim.create();
+    sim.placeAt(7.2, 9.1); // caixas em x = 6, 7,2 e 8,4, z = 8; ela de costas para elas
+    sim.player.face(0);
+    sim.step(0.2);
+    const crates = () => {
+      const out: { x: number; z: number }[] = [];
+      sim.physics.world.forEachRigidBody((b) => {
+        if (b.isDynamic()) out.push({ ...b.translation() });
+      });
+      return out.sort((a, b) => a.x - b.x);
+    };
+    const before = crates();
+    sim.press('attack');
+    sim.step(0.2);
+    sim.press('attack');
+    sim.step(0.5);
+    expect(sim.player.state).toBe('move');
+    expect(sim.player.attackId).toBe('slash2');
+    sim.press('attack');
+    sim.step(1 / 60);
+    expect(sim.player.attackId).toBe('spin');
+    sim.step(1);
+    const after = crates();
+    expect(after[0].x).toBeLessThan(before[0].x - 0.2);
+    expect(after[2].x).toBeGreaterThan(before[2].x + 0.2);
+    // Sem pausa (esperou demais), recomeça do 1
+    sim.step(1);
+    sim.press('attack');
+    sim.step(1 / 60);
+    expect(sim.player.attackId).toBe('slash1');
+  });
+
+  it('atacar rolando dá o corte subindo no fim do rolamento, e ele emenda no 2', () => {
+    sim.placeAt(-5, 4);
+    sim.press('roll');
+    sim.step(0.1);
+    sim.press('attack');
+    sim.step(cfg.rollTime * 0.5);
+    expect(sim.player.state).toBe('roll');
+    sim.step(cfg.rollTime * 0.3);
+    expect(sim.player.state).toBe('attack');
+    expect(sim.player.attackId).toBe('rising');
+    sim.press('attack');
+    sim.step(0.4);
+    expect(sim.player.attackId).toBe('slash2');
+    sim.step(1);
+  });
+
+  it('agachada, o golpe é a rasteira, e ela continua agachada', () => {
+    sim.placeAt(-5, 4);
+    sim.press('crouch');
+    sim.step(0.4);
+    expect(sim.player.crouching).toBe(true);
+    sim.press('attack');
+    sim.step(1 / 60);
+    expect(sim.player.attackId).toBe('sweep');
+    expect(sim.player.crouching).toBe(true);
+    sim.step(0.6);
+    expect(sim.player.state).toBe('move');
+    expect(sim.player.crouching).toBe(true);
+    sim.press('crouch');
+    sim.step(0.4);
+  });
+
+  it('no ar: dois cortes por pulo, a queda segurada durante eles, e pousar termina o golpe', () => {
+    sim.placeAt(-5, 4);
+    sim.press('jump');
+    sim.step(0.35);
+    expect(sim.player.grounded).toBe(false);
+    sim.press('attack');
+    sim.step(1 / 60);
+    expect(sim.player.attackId).toBe('air1');
+    // Durante o corte ela quase não cai
+    const y0 = sim.feet.y;
+    sim.step(0.15);
+    expect(y0 - sim.feet.y).toBeLessThan(0.15);
+    sim.press('attack');
+    sim.step(0.3);
+    expect(sim.player.attackId).toBe('air2');
+    // Um terceiro no mesmo pulo não sai
+    const count = sim.player.attackCount;
+    sim.step(0.15);
+    expect(sim.player.grounded).toBe(false);
+    sim.press('attack');
+    sim.step(0.05);
+    expect(sim.player.attackCount).toBe(count);
+    sim.pressed.clear();
+    sim.step(1.5);
+    expect(sim.player.grounded).toBe(true);
+    expect(sim.player.state).toBe('move');
+    // No chão de novo, o pulo seguinte rearma
+    sim.press('jump');
+    sim.step(0.35);
+    sim.press('attack');
+    sim.step(1 / 60);
+    expect(sim.player.attackId).toBe('air1');
+    sim.step(1.5);
+  });
+
+  it('agachar no ar: o mergulho desce rápido e, no chão, empurra as caixas em volta', async () => {
+    const sim = await PlayerSim.create();
+    sim.placeAt(7.2, 9.4); // caixas em x = 6, 7,2 e 8,4, z = 8
+    sim.player.face(0);
+    sim.step(0.2);
+    const crates = () => {
+      const out: { x: number; z: number }[] = [];
+      sim.physics.world.forEachRigidBody((b) => {
+        if (b.isDynamic()) out.push({ ...b.translation() });
+      });
+      return out.sort((a, b) => a.x - b.x);
+    };
+    const before = crates();
+    sim.press('jump');
+    sim.step(0.4);
+    sim.press('crouch');
+    let fastest = 0;
+    sim.onStep = () => (fastest = Math.min(fastest, sim.player.velocity.y));
+    sim.step(1 / 60);
+    expect(sim.player.attackId).toBe('plunge');
+    sim.step(0.6);
+    sim.onStep = null;
+    expect(fastest).toBeLessThan(-10);
+    expect(sim.player.grounded).toBe(true);
+    expect(sim.player.crouching).toBe(false);
+    sim.step(0.6);
+    expect(sim.player.state).toBe('move');
+    const after = crates();
+    // A do meio vai para trás dela (para longe), as dos lados para os lados
+    expect(after[1].z).toBeLessThan(before[1].z - 0.2);
+    expect(after[0].x).toBeLessThan(before[0].x - 0.1);
+    expect(after[2].x).toBeGreaterThan(before[2].x + 0.1);
   });
 
   it('golpe no vazio não acerta nada; rolar cancela o golpe', () => {
@@ -439,5 +648,55 @@ describe('agachar', () => {
     sim.press('crouch');
     sim.step(0.2);
     expect(sim.player.crouching).toBe(false);
+  });
+});
+
+describe('leituras para a animação (não mudam o movimento)', () => {
+  it('o rumo do comando: null sem comando', () => {
+    sim.placeAt(-5, 4);
+    sim.step(0.2);
+    expect(sim.player.heading).toBeNull();
+    sim.move(1, 0);
+    sim.step(0.1);
+    expect(sim.player.heading).not.toBeNull();
+    sim.move(0, 0);
+    sim.step(0.1);
+  });
+
+  it('a rampa sob os pés: positiva subindo a de 20°, zero no plano', () => {
+    sim.placeAt(-5, 4);
+    sim.move(1, 0);
+    sim.step(0.6);
+    expect(Math.abs(sim.player.groundSlope)).toBeLessThan(0.05);
+    sim.placeAt(0, -5.5); // o pé da rampa fica em z = -6
+    sim.move(0, 1);
+    sim.step(0.9);
+    expect(sim.player.groundSlope).toBeGreaterThan(0.25);
+    expect(sim.player.groundSlope).toBeLessThan(0.5);
+    sim.move(0, 0);
+    sim.step(0.5);
+  });
+
+  it('a parede: empurrando contra o muro, a normal aponta para ela; chegar trotando conta um tranco', () => {
+    sim.placeAt(-14, -9); // muro de 1,6 m, face em x = -17
+    const bumps = sim.player.wallBumps;
+    sim.move(-1, 0);
+    sim.step(1.5);
+    expect(sim.player.wallPush).not.toBeNull();
+    expect(sim.player.wallPush!.x).toBeGreaterThan(0.9);
+    expect(sim.player.wallBumps).toBe(bumps + 1);
+    sim.move(0, 0);
+    sim.step(0.2);
+    expect(sim.player.wallPush).toBeNull();
+  });
+
+  it('a água acima dos pés', () => {
+    sim.placeAt(-5, 4);
+    sim.player.waterDepthAt = () => 0.6;
+    sim.step(0.1);
+    expect(sim.player.waterDepth).toBeCloseTo(0.6);
+    sim.player.waterDepthAt = null;
+    sim.step(0.1);
+    expect(sim.player.waterDepth).toBe(0);
   });
 });

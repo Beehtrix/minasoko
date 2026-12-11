@@ -229,7 +229,7 @@ describe('água', () => {
     sim.onStep = () => {
       const before = sim.feet;
       deepest = Math.max(deepest, worldWaterDepth(terrain, before.x, before.y, before.z));
-      if (guard.fixedUpdate()) {
+      if (guard.fixedUpdate() === 'returned') {
         rescues++;
         rescuedTo ??= sim.feet;
       }

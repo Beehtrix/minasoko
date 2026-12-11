@@ -23,7 +23,10 @@ import { Terrain } from './terrain';
 import { createTerrainMesh, loadTerrainTextures, type TerrainTextures } from './terrain-mesh';
 import { yardOf } from './site-leveling';
 import { fromSite, type Site, type SitePiece } from './village-layout';
+import { LanternFlames, siteLanterns, type Lantern } from './lanterns';
+import { bellsOf, cascadesOf, shoreline, type SoundMap } from './soundscape';
 import { loadBuilding, placeBuilding, type BuildingModel } from './buildings';
+import type { Footprint } from './map-marks';
 import { DistantBackdrop } from '../render/distant-backdrop';
 
 /** Chão de um mapa: grade, colisão e onde cada água chega. Não desenha nada. */
@@ -186,6 +189,13 @@ export class WorldLevel implements Level {
   readonly animals: Animals;
   readonly enemies: Enemies;
   readonly villagers: Villagers;
+  /** As lanternas com fogo (as de pedra dos terrenos): acesas, apagadas pelo jato do Mogu, reacesas pela Nagi. */
+  readonly lanterns: Lantern[];
+  /** A planta de cada peça colocada, para o mapa do menu. */
+  readonly footprints: Footprint[] = [];
+  private readonly flames: LanternFlames;
+  /** Onde ficam as fontes dos sons do lugar (core/ambience.ts). */
+  readonly sounds: SoundMap;
   private readonly sky: RetroSky;
   private readonly sun: THREE.DirectionalLight;
   private readonly ambient: THREE.HemisphereLight;
@@ -293,10 +303,29 @@ export class WorldLevel implements Level {
         const piece = buildings.find((b) => b.name === p.model)?.pieces.get(p.piece);
         if (!piece) continue;
         const at = fromSite(site, p.dx ?? 0, p.dz ?? 0);
-        this.root.add(placeBuilding(piece, physics, new THREE.Vector3(at.x, pieceHeight(this.terrain, site, p) ?? y, at.z), site.yaw + (p.dyaw ?? 0)));
+        const yaw = site.yaw + (p.dyaw ?? 0);
+        this.root.add(placeBuilding(piece, physics, new THREE.Vector3(at.x, pieceHeight(this.terrain, site, p) ?? y, at.z), yaw));
+        // A caixa foi medida com a peça onde ela estava no .glb; colocada, ela fica na origem
+        const o = piece.visual.position;
+        const { min, max } = piece.box;
+        this.footprints.push({ site: site.name, model: p.model, piece: p.piece, x: at.x, z: at.z, yaw, minX: min.x - o.x, maxX: max.x - o.x, minZ: min.z - o.z, maxZ: max.z - o.z });
       }
     }
     this.colliders = physics.collidersSince(mark);
+
+    this.lanterns = siteLanterns(def.sites, def.siteHeight);
+    const streams = def.streams ?? [];
+    const shoreOf = (pick: (w: WaterBody) => boolean): { x: number; z: number }[] =>
+      def.waters.flatMap((w, i) => (pick(w) ? shoreline(this.terrain, ground.waterMasks[i]) : []));
+    this.sounds = {
+      streams,
+      cascades: cascadesOf(streams),
+      seaShore: shoreOf((w) => !!w.open),
+      lakeShore: shoreOf((w) => !!w.muddy),
+      bells: bellsOf(def.sites),
+    };
+    this.flames = new LanternFlames(this.lanterns);
+    this.root.add(this.flames.object);
 
     this.birds = new Birds(birds, {
       terrain: this.terrain,
@@ -373,6 +402,7 @@ export class WorldLevel implements Level {
    */
   dispose(): void {
     this.root.removeFromParent();
+    this.flames.dispose();
     this.physics.remove(this.colliders);
     this.colliders.length = 0;
     disposeObject(this.root);
@@ -404,6 +434,7 @@ export class WorldLevel implements Level {
     this.animals.update(frameDt, time, player ?? null, this.eye);
     this.enemies.update(frameDt, time, this.eye);
     this.villagers.update(frameDt, time, player ?? null, this.eye);
+    this.flames.update(frameDt, time);
   }
 
   /** Opção "Grama" das configurações. */

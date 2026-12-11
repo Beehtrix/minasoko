@@ -20,6 +20,8 @@ export interface BipedPose {
   swim: number;
   /** Fase da braçada (rad). */
   stroke: number;
+  /** 0 a 1: sentado no chão, joelhos para cima (só parado). */
+  sit?: number;
 }
 
 export function restBipedPose(): BipedPose {
@@ -122,4 +124,24 @@ export function poseBiped(figure: Figure, style: BipedStyle, p: BipedPose): void
   b.hips.position.copy(figure.rest.hips);
   b.hips.position.y -= drop * walk;
   b.hips.position.x += style.waddle * 0.0012 * sway;
+
+  // Sentado: o quadril desce quase até o chão, as coxas vão para a frente e os joelhos sobem
+  const sit = (p.sit ?? 0) * walk;
+  if (sit > 0 && legs) {
+    for (const side of ['L', 'R'] as const) {
+      const sign = side === 'L' ? 1 : -1;
+      blend(b[`thigh_${side}`], -128, 0, sign * 14, sit);
+      blend(b[`shin_${side}`], 132, 0, 0, sit);
+      blend(b[`foot_${side}`], -4, 0, 0, sit);
+    }
+    blend(b.spine, -6, 0, 0, sit * 0.6);
+    b.hips.position.y -= sit * Math.max(0, figure.rest.hips.y - leg * 0.22);
+  }
+}
+
+/** Puxa o osso na direção da rotação (graus, como `rot`) pela fração `t`. */
+function blend(bone: THREE.Object3D, x: number, y: number, z: number, t: number): void {
+  const from = bone.quaternion.clone();
+  rot(bone, x, y, z);
+  bone.quaternion.slerpQuaternions(from, bone.quaternion.clone(), t);
 }
