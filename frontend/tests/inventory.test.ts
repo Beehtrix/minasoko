@@ -265,3 +265,49 @@ describe('tela do inventário: a grade', () => {
     expect(moveCell(10, 'down')).toBe(19);
   });
 });
+
+describe('itens do jogo', () => {
+  it('onigiri e pepino estão no catálogo, com pilhas de 16 e 8', async () => {
+    const { GAME_ITEMS } = await import('../src/data/items');
+    const byId = Object.fromEntries(GAME_ITEMS.map((d) => [d.id, d]));
+    expect(byId.onigiri).toMatchObject({ kind: 'consumable', maxStack: 16 });
+    expect(byId.cucumber).toMatchObject({ kind: 'consumable', maxStack: 8 });
+  });
+
+  it('onigiri cura 1 pincelada e gasta um; com a vida cheia não se gasta', async () => {
+    const { GAME_ITEMS, registerItems, itemDef } = await import('../src/data/items');
+    const { registerGameUses } = await import('../src/inventory/item-use');
+    registerItems(GAME_ITEMS);
+    registerGameUses();
+    const inventory = new Inventory(itemDef);
+    inventory.add('onigiri', 2);
+    const health = new Health(10, 6);
+    expect(useSelected({ health, inventory })).toBe('used');
+    expect(health.current).toBe(8);
+    expect(inventory.count('onigiri')).toBe(1);
+    health.fill();
+    expect(useSelected({ health, inventory })).toBe('refused');
+    expect(inventory.count('onigiri')).toBe(1);
+  });
+
+  it('pepino só serve com o Mogu perto: enche parte do prato e ele comemora', async () => {
+    const { GAME_ITEMS, registerItems, itemDef } = await import('../src/data/items');
+    const { itemUseConfig, registerGameUses } = await import('../src/inventory/item-use');
+    registerItems(GAME_ITEMS);
+    registerGameUses();
+    const inventory = new Inventory(itemDef);
+    inventory.add('cucumber', 3);
+    const health = new Health(10);
+    expect(useSelected({ health, inventory, mogu: null })).toBe('refused');
+    expect(inventory.count('cucumber')).toBe(3);
+    let cheers = 0;
+    const mogu = { dish: 0.2, cheer: () => cheers++ };
+    expect(useSelected({ health, inventory, mogu })).toBe('used');
+    expect(mogu.dish).toBeCloseTo(0.2 + itemUseConfig.cucumberDish);
+    useSelected({ health, inventory, mogu });
+    useSelected({ health, inventory, mogu });
+    expect(mogu.dish).toBe(1); // nunca passa de cheio
+    expect(cheers).toBe(3);
+    expect(inventory.count('cucumber')).toBe(0);
+  });
+});

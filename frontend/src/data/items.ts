@@ -1,7 +1,7 @@
 /**
- * O catálogo de itens: o que cada um é, quanto cabe numa pilha e como aparece. Começa vazio; os
- * itens do jogo entram aqui um por vez (a lista planejada está em docs/design/mechanics.md, na
- * seção "Vida, checkpoints e itens"). O que cada item faz ao ser usado fica em inventory/item-use.ts.
+ * O catálogo de itens: o que cada um é, quanto cabe numa pilha e como aparece. Os itens do jogo
+ * entram em GAME_ITEMS um por vez (a lista planejada está em docs/design/mechanics.md, na seção
+ * "Vida, checkpoints e itens"). O que cada item faz ao ser usado fica em inventory/item-use.ts.
  */
 
 /** ferramenta (usa e fica), consumível (usa e gasta), material (só se carrega), chave (aba à parte). */
@@ -37,13 +37,32 @@ export function allItems(): ItemDef[] {
   return [...ITEMS.values()];
 }
 
+/** Os itens do jogo. */
+export const GAME_ITEMS: readonly ItemDef[] = [
+  {
+    id: 'onigiri',
+    name: 'Onigiri',
+    kind: 'consumable',
+    maxStack: 16,
+    icon: '飯',
+    description: 'Bolinho de arroz embrulhado em folha. Cura 1 pincelada.',
+  },
+  {
+    id: 'cucumber',
+    name: 'Pepino',
+    kind: 'consumable',
+    maxStack: 8,
+    icon: '瓜',
+    description: 'O petisco preferido do Mogu. Perto dele, enche um pouco o prato e ele pula de alegria.',
+  },
+];
+
 /**
  * Itens de teste, só para desenvolvimento (o painel de debug dá e o build não os registra): servem
- * para ver a barra de atalhos, as pilhas, a cura e a aba de itens-chave antes dos itens de verdade.
+ * para ver as pilhas, uma ferramenta que não se gasta e a aba de itens-chave.
  */
 export const DEV_ITEMS: readonly ItemDef[] = [
   { id: 'dev-stone', name: 'Pedra de teste', kind: 'material', maxStack: 16, icon: '石', description: 'Só para testar pilhas. Não faz nada.' },
-  { id: 'dev-riceball', name: 'Bolinho de teste', kind: 'consumable', maxStack: 8, icon: '飯', description: 'Cura 1 pincelada. Só existe em desenvolvimento.' },
   { id: 'dev-charm', name: 'Amuleto de teste', kind: 'tool', maxStack: 1, icon: '守', description: 'Uma ferramenta que não se gasta. Não faz nada.' },
   { id: 'dev-key', name: 'Chave de teste', kind: 'key', maxStack: 1, icon: '鍵', description: 'Um item-chave: fica na aba à parte.' },
 ];

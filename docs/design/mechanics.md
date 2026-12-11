@@ -181,29 +181,69 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
   - Técnico: o catálogo fica em `data/items.ts`, o inventário em `inventory/inventory.ts` (36
     espaços: de 0 a 8 a barra, de 9 a 35 a mochila) e o que cada item faz ao ser usado em
     `inventory/item-use.ts`. O inventário vai no save; item que sai do catálogo some do save.
-  - Em desenvolvimento há itens de teste (pedra, bolinho que cura, amuleto, chave), dados pela pasta
-    "Itens" do painel de debug.
+  - Em desenvolvimento há itens de teste (pedra, amuleto, chave) e a pasta "Itens" do painel de
+    debug, que dá esses e os do jogo.
 - **Itens de progressão:**
   - Sapatos *mizugumo* (primeira dungeon): andar sobre a água por alguns segundos.
   - Gancho *kaginawa* (depois): alcançar telhados e atravessar vãos.
 
-### Escopo de itens (ainda sem nenhum no jogo)
+### Lista de itens
 
-| Tipo | Item | Pilha | Uso |
+✅ = já no jogo (`data/items.ts`, com o uso em `inventory/item-use.ts`). Os outros entram na fase
+indicada. Ainda não há coleta no mundo: por enquanto, os itens só vêm do painel de debug (pasta
+"Itens").
+
+**Ferramentas ninja** (ficam na barra, a maioria em pilha)
+
+| Item | Pilha | O que faz | Fase |
 |---|---|---|---|
-| Ferramenta | Kunai | 16 | Dano leve ou distração (fase 5) |
-| Ferramenta | Bomba de fumaça | 8 | Fuga e volta à furtividade (fase 6) |
-| Ferramenta | Cabaça d'água | 1 | Enche o prato do Mogu fora da água (Iwane e Homura) |
-| Consumível | Onigiri | 16 | Cura 1 pincelada |
-| Consumível | Chá de ervas | 8 | Cura 2 pinceladas devagar |
-| Material | Corda, sino pequeno… | 64 | Para mecanismos e trocas (a decidir) |
-| Chave | Sapatos *mizugumo* | 1 | Passivo: andar sobre a água (dungeon) |
-| Chave | Gancho *kaginawa* | 1 | Ativo: telhados e vãos |
-| Chave | Chave do templo | 1 | Porta da dungeon |
+| Kunai | 16 | Arremesso com dano leve; corta a corda de uma lanterna de longe; distrai guardas | 5 |
+| Bomba de fumaça | 8 | Fumaça que corta a visão dos inimigos: fuga e volta à furtividade | 6 |
+| Pedrinha | 16 | Jogada longe, faz barulho e atrai o guarda para lá | 6 |
+| *Makibishi* (estrepes) | 8 | Espalhados no chão, deixam lento quem pisa | 6 |
+| Dardo de sono (zarabatana) | 16 | Derruba um inimigo sem barulho; raro | 6+ |
+| Lanterna de papel (*chōchin*) | 1 | Ilumina dungeons e cavernas, mas deixa a Nagi visível e o Mogu se afasta da luz | 7 |
 
-Ideias a decidir: pinceladas extras (um "selo de tinta" aumenta o máximo), atalho na barra para
-um item-chave ativo (o gancho), coleta de itens no chão, moedas (*mon*) como contador à parte,
-dano de queda acima de cerca de 6 m, e a lanterna como descanso (acender cura 1 pincelada).
+**Mogu e água**
+
+| Item | Pilha | O que faz | Fase |
+|---|---|---|---|
+| Cabaça d'água | 1 | Enche o prato do Mogu fora da água; recarrega em qualquer água (Iwane e Homura) | 7+ |
+| ✅ Pepino | 8 | O petisco do Mogu: com ele a até 4 m, enche 35% do prato e ele pula de alegria (mesmo de prato cheio); longe dele, não se gasta | ✅ |
+
+**Cura** (consumíveis)
+
+| Item | Pilha | O que faz | Fase |
+|---|---|---|---|
+| ✅ Onigiri | 16 | Cura 1 pincelada; com a vida cheia, não se gasta | ✅ |
+| Peixe assado | 8 | Cura 2 pinceladas (litoral, pescadores) | 5 |
+| Chá de ervas | 8 | Cura 2 pinceladas aos poucos, enquanto se anda | 5 |
+| Água da fonte termal | 4 | Vida cheia; só em Homura | 7+ |
+| Selo de tinta | — | Usado ao pegar: +1 pincelada no máximo de vida; raro (um por dungeon ou segredo) | 7 |
+
+**Materiais** (só se carregam: trocas e mecanismos)
+
+| Item | Pilha | Para quê | Fase |
+|---|---|---|---|
+| Corda | 16 | Consertar pontes de corda na Cidade-Castelo | 7+ |
+| Pérola do rio | 16 | Moeda de troca com os contrabandistas e o povo kappa | 8 |
+| Minério de ferro | 16 | De Iwane; os ferreiros de Homura melhoram a espada com ele | 8+ |
+
+**Itens-chave** (aba à parte, um de cada)
+
+| Item | Tipo | O que faz | Fase |
+|---|---|---|---|
+| Sapatos *mizugumo* | Passivo | Andar sobre a água por alguns segundos (Templo dos Sinos) | 7 |
+| Chave do templo | — | Abre a porta da dungeon | 7 |
+| Gancho *kaginawa* | Ativo, com atalho na barra | Alcançar telhados e atravessar vãos (Cidade-Castelo) | depois |
+| Salvo-conduto (*tegata*) | Passivo | Passar pelos postos de pedágio do clã Kurozumi sem lutar | 6+ |
+| Máscara Kawauso | Ativo | Disfarce: de longe, os guardas Kawauso não desconfiam; cai ao correr ou atacar | 6+ |
+
+**Fora dos espaços:** moedas (*mon*), num contador à parte.
+
+Ideias a decidir: de onde vêm o onigiri e o pepino no mundo (aldeões que dão, coleta no chão),
+atalho na barra para um item-chave ativo (o gancho), dano de queda acima de cerca de 6 m e a
+lanterna como descanso (acender cura 1 pincelada).
 
 ## Mapa, marcador e rumo
 

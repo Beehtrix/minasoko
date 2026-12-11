@@ -60,9 +60,9 @@ import { PHYSICS_STEP, cameraConfig, healthConfig, playerConfig } from './data/c
 import { Health } from './player/health';
 import { CheckpointTracker } from './player/checkpoint';
 import { HOTBAR_SLOTS, Inventory } from './inventory/inventory';
-import { registerDevUses, useSelected } from './inventory/item-use';
+import { itemUseConfig, registerGameUses, useSelected, type MoguFeeding } from './inventory/item-use';
 import { Hotbar } from './ui/hotbar';
-import { DEV_ITEMS, registerItems } from './data/items';
+import { DEV_ITEMS, GAME_ITEMS, registerItems } from './data/items';
 import { HealthStrokes } from './ui/health-strokes';
 
 /** Segundos entre um salvamento automático e outro, durante o jogo. */
@@ -141,11 +141,10 @@ async function main(): Promise<void> {
   const health = new Health();
   /** Aonde ela volta se a vida acabar: a última lanterna de pedra acesa (vai no save). */
   const checkpoints = new CheckpointTracker();
-  // Em desenvolvimento entram os itens de teste, para ver barra e mochila antes dos itens de verdade
-  if (import.meta.env.DEV) {
-    registerItems(DEV_ITEMS);
-    registerDevUses();
-  }
+  // Os itens do jogo e, em desenvolvimento, os de teste
+  registerItems(GAME_ITEMS);
+  registerGameUses();
+  if (import.meta.env.DEV) registerItems(DEV_ITEMS);
   /** O que a Nagi carrega: barra de atalhos, mochila e itens-chave (vai no save). */
   const inventory = new Inventory();
   // Na água rasa ela anda mais devagar
@@ -426,6 +425,24 @@ async function main(): Promise<void> {
     // De longe a voz dele chega mais fraca
     const far = mogu.feet.distanceTo(player.feet);
     if (cue.sound) moguVoice.play(cue.sound, 1 / (1 + (far / 9) ** 2));
+  };
+  /** O Mogu, se estiver perto da Nagi, para ganhar comida (o pepino); senão, null. */
+  const moguToFeed = (): MoguFeeding | null => {
+    if (!mogu?.object.visible || mogu.feet.distanceTo(player.feet) > itemUseConfig.moguReach) return null;
+    const m = mogu;
+    return {
+      get dish() {
+        return m.dish;
+      },
+      set dish(v: number) {
+        m.dish = v;
+      },
+      cheer: () => {
+        attention = 3.5;
+        if (!m.ridden) m.play('hop', null);
+        moguVoice.play('happy', 0.9);
+      },
+    };
   };
   /** O inimigo mais perto da Nagi, para o Mogu apontar. */
   const nearestThreat = (): THREE.Vector3 | null => {
@@ -754,7 +771,8 @@ async function main(): Promise<void> {
   if (import.meta.env.DEV) {
     const gi = debug.gui.addFolder('Itens');
     gi.add({ stone: () => inventory.add('dev-stone', 16) }, 'stone').name('Pedra de teste ×16');
-    gi.add({ rice: () => inventory.add('dev-riceball', 4) }, 'rice').name('Bolinho de teste ×4');
+    gi.add({ onigiri: () => inventory.add('onigiri', 4) }, 'onigiri').name('Onigiri ×4');
+    gi.add({ cucumber: () => inventory.add('cucumber', 4) }, 'cucumber').name('Pepino ×4');
     gi.add({ charm: () => inventory.add('dev-charm', 1) }, 'charm').name('Amuleto de teste');
     gi.add({ key: () => inventory.add('dev-key', 1) }, 'key').name('Chave de teste');
     gi.add({ clear: () => inventory.clear() }, 'clear').name('Esvaziar');
@@ -1011,7 +1029,7 @@ async function main(): Promise<void> {
         const steps = input.consumeCycle();
         for (let i = 0; i < Math.min(Math.abs(steps), HOTBAR_SLOTS); i++) inventory.cycle(Math.sign(steps));
         if (input.consume('useItem')) {
-          const result = useSelected({ health, inventory });
+          const result = useSelected({ health, inventory, mogu: moguToFeed() });
           if (result === 'used') menuSounds.play('confirm');
           else if (result !== 'empty') hotbar.refuse();
         }

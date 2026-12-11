@@ -94,8 +94,10 @@ A estrutura de vida e de itens entra antes da fase 4, em cinco partes, cada uma 
 5. ✅ **Tela de inventário:** mochila 3×9 e aba de itens-chave (tecla I e menu de pausa), com mouse,
    teclado e controle.
 
-Os primeiros itens de verdade e a coleta no mundo vêm depois, com a fase 5 (kunai) ou antes, com um
-onigiri para testar a cura.
+Os primeiros itens de verdade já existem: **onigiri** (cura 1 pincelada) e **pepino** (enche parte
+do prato do Mogu). Falta de onde eles vêm no mundo (aldeões, coleta no chão); por enquanto, só pelo
+painel de debug. A lista completa de itens planejados está em
+[mecânicas](design/mechanics.md#lista-de-itens).
 
 ## 5. Próximos passos
 
