@@ -25,6 +25,7 @@ import { Hud } from './ui/hud';
 import { MOGU_SPOT, TitleScene } from './title/title-scene';
 import { MOGU_MODEL_URL, MOGU_SKELETON, Mogu, moguConfig } from './companion/mogu';
 import { BondDirector, type BondCue } from './companion/bond-director';
+import { Ride } from './companion/ride';
 import { MoguVoice } from './companion/mogu-voice';
 import { Subtitle } from './ui/subtitle';
 import { BootScreen } from './ui/boot-screen';
@@ -44,7 +45,7 @@ import { PHYSICS_STEP, cameraConfig, playerConfig } from './data/config';
 /** Segundos entre um salvamento automático e outro, durante o jogo. */
 const AUTOSAVE_EVERY = 15;
 
-const STATE_LABEL: Record<string, string | undefined> = { hang: 'pendurada', climb: 'subindo', roll: 'rolando', attack: 'atacando' };
+const STATE_LABEL: Record<string, string | undefined> = { hang: 'pendurada', climb: 'subindo', roll: 'rolando', attack: 'atacando', ride: 'no Mogu' };
 
 async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
@@ -122,6 +123,17 @@ async function main(): Promise<void> {
           .catch((err) => (console.warn('O Mogu não carregou', err), null))
       : null;
   if (mogu) scene.add(mogu.object);
+  // Na água funda o Mogu a busca e a leva nas costas; no acampamento da tela de início ele não está
+  const ride = mogu ? new Ride(player, mogu, { waterDepth: (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0 }, () => mogu.object.visible) : null;
+  waterGuard.setRescuer(ride);
+  /** Sentada nas costas dele ou de pé: a pose acompanha a montaria. */
+  let seated = false;
+  const followSeat = (): void => {
+    if (!ride || ride.mounted === seated) return;
+    seated = ride.mounted;
+    if (seated) animator.sitDown();
+    else animator.leaveSeat();
+  };
   const scratch = new THREE.Vector3();
   /** Põe o Mogu ao lado da Nagi (na chegada a um mapa, por exemplo). */
   const moguBeside = (): void => {
@@ -364,6 +376,7 @@ async function main(): Promise<void> {
     // Voltar ao título recomeça a fase: a Nagi volta ao ponto de partida
     if (mode === 'title' && previous === 'paused') {
       // No mundo aberto quem a leva de volta (ao acampamento) é a tela de início
+      ride?.reset();
       if (!title) player.teleport(level.spawn);
       soundTracker.reset();
       bond.reset();
@@ -444,7 +457,7 @@ async function main(): Promise<void> {
   const strain = { ms: 0 };
   debug.gui.add(strain, 'ms', 0, 80, 1).name('Carga artificial (ms)');
   debug.gui.add(physics, 'debugEnabled').name('Colisores (Rapier)');
-  debug.gui.add({ respawn: () => player.teleport(level.spawn) }, 'respawn').name('Respawn');
+  debug.gui.add({ respawn: () => (ride?.reset(), player.teleport(level.spawn)) }, 'respawn').name('Respawn');
   // Troca de cena: recarrega a página com ?scene=...
   const SCENES: Record<string, string> = {
     'Fase de movimento': 'test',
@@ -464,6 +477,7 @@ async function main(): Promise<void> {
     if (swapping || !(level instanceof WorldLevel)) return;
     swapping = true;
     try {
+      ride?.reset();
       title?.dispose();
       title = null;
       level.dispose();
@@ -485,6 +499,7 @@ async function main(): Promise<void> {
       }
       waterGuard.setLevel({ spawn: player.feet.clone(), waterDepthAt: (x, y, z) => next.waterDepthAt(x, y, z) });
       mogu?.setWorld({ waterDepth: (x, y, z) => next.waterDepthAt(x, y, z) });
+      ride?.setWorld({ waterDepth: (x, y, z) => next.waterDepthAt(x, y, z) });
       moguBeside();
       gates = new GateWatch(def);
       soundTracker.reset();
@@ -551,6 +566,7 @@ async function main(): Promise<void> {
     try {
       if (mapOf()?.def.id !== save.map) await loadMap(save.map);
       title?.exit();
+      ride?.reset();
       const world = mapOf()!;
       const floor = world.terrain.heightAt(save.x, save.z) + 0.05;
       const at = new THREE.Vector3(save.x, Math.max(save.y, floor), save.z);
@@ -619,21 +635,28 @@ async function main(): Promise<void> {
       // Na troca de mapa não há chão: a física espera
       if (game.mode === 'paused' || swapping) return;
       if (input.consume('debug')) physics.debugEnabled = debug.toggle();
-      player.fixedUpdate(dt, input, cam.yaw);
       // No acampamento o Mogu do jogo espera fora de cena
       const moguOn = mogu?.object.visible;
+      // Montada, o input vai para o Mogu (e subir nas costas dele vem antes do "chamar")
+      if (moguOn) ride?.preStep(dt, input, cam.yaw);
+      player.fixedUpdate(dt, input, cam.yaw);
       if (moguOn) mogu!.fixedUpdate(dt, player.feet, player.facing);
+      ride?.seat(dt);
       physics.step(dt);
       player.postPhysics();
       if (moguOn) mogu!.postPhysics();
-      const rescued = waterGuard.fixedUpdate();
+      const water = waterGuard.fixedUpdate();
+      followSeat();
       // Salva sozinho de tempos em tempos, enquanto se joga
       if (game.playing && (saveClock += dt) >= AUTOSAVE_EVERY) {
         saveClock = 0;
         saveNow();
       }
       level.sync();
-      if (player.object.position.y < -30) player.teleport(level.spawn);
+      if (player.object.position.y < -30) {
+        ride?.reset();
+        player.teleport(level.spawn);
+      }
       // Atravessou um portão: viaja para o mapa do outro lado
       if (game.playing) {
         const gate = gates?.update(player.feet.x, player.feet.z);
@@ -649,7 +672,8 @@ async function main(): Promise<void> {
           nagi: { feet, speed: Math.hypot(player.velocity.x, player.velocity.z), state: player.state, grounded: player.grounded, waterDepth: level.waterDepthAt?.(feet.x, feet.y, feet.z) ?? 0 },
           mogu: mogu!,
           threat: nearestThreat(),
-          rescued,
+          rescued: water === 'returned',
+          carried: water === 'rescued',
           interact: input.consume('interact'),
         });
         for (const cue of cues) playCue(cue);
@@ -712,7 +736,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, player, cam, assets, audio, nagi, animator, mogu, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, player, cam, assets, audio, nagi, animator, mogu, ride, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

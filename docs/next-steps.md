@@ -10,7 +10,7 @@
 | 1. Movimento | ✅ pronta (andar, correr, pular, agachar, pendurar e subir bordas) |
 | 2. Personagem | ✅ aprovada em 2026-12-11 (Nagi com 11 animações em código e lenço com vento) |
 | Troca de assets (retrô realista) | tudo aprovado até 2026-12-11; falta o último item, as carpas do lago |
-| 3. Água e Mogu | parcial: água com ondas, raso e fundo, Mogu seguindo, nadando e com prato d'água, microinterações. Faltam montaria, resgate e comando contextual |
+| 3. Água e Mogu | quase pronta: água com ondas, raso e fundo, Mogu seguindo, nadando e com prato d'água, microinterações, resgate na água funda e montaria. Faltam o comando contextual e o jato d'água |
 | 4 a 8 | não começadas |
 
 Além de Minasoko, Iwane e Homura existem como mapas-rascunho, ligados pelos portões (torii).
@@ -30,6 +30,10 @@ vista no visualizador (`?scene=viewer&model=<modelo>`), e aprovação antes de e
 - **Backend sem autenticação** (`backend/src/routes/saves.ts`): fica como está por decisão de
   2026-12-11. O jogo salva no navegador e não usa o backend; ele serve só para desenvolvimento e
   não deve ser publicado. Contas e ranking ficam para a fase 8.
+- **Resgate falho sem custo:** quando o Mogu não pode resgatar, a Nagi volta à margem sem perder
+  vida (ainda não há vida). Entra com a fase 5.
+- **Carpas em espera:** o script está na branch `feat/carpas`; falta gerar o modelo e a prévia
+  no Mac (`npm run assets:build -- carp`) e aprovar.
 - **Histórico do git reescrito em 2026-12-11** (prévias removidas): clones antigos precisam ser
   clonados de novo.
 
@@ -38,9 +42,9 @@ vista no visualizador (`?scene=viewer&model=<modelo>`), e aprovação antes de e
 Em ordem, cada um termina com algo jogável.
 
 1. **Fechar a troca de assets:** fazer as **carpas do lago** (o último item).
-2. **Terminar a fase 3 (Água e Mogu):** montaria na água funda, resgate da Nagi (gasta 25% do
-   prato; hoje a água funda só a devolve à margem), comando contextual do Mogu (mirar e ele faz a
-   ação certa), jato d'água. *Pronta quando atravessar a vila com o Mogu for natural.*
+2. **Terminar a fase 3 (Água e Mogu):** resgate e montaria feitos. Faltam o comando contextual do
+   Mogu (mirar e ele faz a ação certa) e o jato d'água, que pedem alvos no mundo (lanternas,
+   alavancas, recipientes). *Pronta quando atravessar a vila com o Mogu for natural.*
 3. **Fase 4, Maré:** ciclo automático de ~6 min com variação por Perlin, sino que controla o nível,
    objetos que boiam, marcas de nível nas paredes.
 4. **Fase 5, Combate:** espada curta, combo leve, rolamento, vida em pinceladas, knockback,

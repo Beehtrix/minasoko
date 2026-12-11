@@ -5,9 +5,9 @@ import { playerConfig as cfg } from '../data/config';
 
 /**
  * move: chão/ar normal · roll: rolando no chão · attack: golpeando ·
- * hang: pendurada numa borda · climb: subindo a borda
+ * hang: pendurada numa borda · climb: subindo a borda · ride: nas costas do Mogu (companion/ride.ts)
  */
-export type PlayerState = 'move' | 'roll' | 'attack' | 'hang' | 'climb';
+export type PlayerState = 'move' | 'roll' | 'attack' | 'hang' | 'climb' | 'ride';
 
 const QUERY_FLAGS = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS | RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC;
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
@@ -145,6 +145,8 @@ export class PlayerController {
     this.grabCooldown = Math.max(0, this.grabCooldown - dt);
     this.rollCooldown = Math.max(0, this.rollCooldown - dt);
 
+    // Montada, quem a leva é o Mogu: o Ride põe o corpo no assento a cada passo (ride())
+    if (this.state === 'ride') return;
     if (this.state === 'roll') this.updateRoll(dt);
     else if (this.state === 'attack') this.updateAttack(dt, input);
     else if (this.state === 'hang') this.updateHang(dt, input);
@@ -642,6 +644,23 @@ export class PlayerController {
     this.prevFacing = yaw;
     this.visualFacing = yaw;
     this.object.rotation.y = yaw;
+  }
+
+  /**
+   * Nas costas do Mogu: o corpo vai direto para `at` (os pés, no assento), virada para `facing`.
+   * Sem gravidade, sem pulo e sem esbarrar em nada: chamar a cada passo enquanto ela estiver montada.
+   * Para descer, `teleport` (volta ao estado 'move').
+   */
+  ride(at: THREE.Vector3, facing: number, dt: number): void {
+    if (this.crouching) this.setCrouch(false);
+    this.state = 'ride';
+    this.facing = facing;
+    this.velocity.set((at.x - this.currPos.x) / dt, (at.y - this.currPos.y) / dt, (at.z - this.currPos.z) / dt);
+    this.grounded = true;
+    this.airTime = 0;
+    this.landImpact = 0;
+    this.jumpRising = false;
+    this.body.setNextKinematicTranslation({ x: at.x, y: at.y + this.halfHeight + cfg.radius, z: at.z });
   }
 
   teleport(p: THREE.Vector3): void {

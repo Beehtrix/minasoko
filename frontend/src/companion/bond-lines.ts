@@ -13,6 +13,8 @@ export const BOND_LINES = {
   wade: ['Não ria. Eu chego lá.', 'Fria. Como você aguenta?', 'Daqui eu não passo.'],
   /** A água funda a devolveu à margem. */
   rescued: ['…Obrigada por não comentar.', 'Nem uma palavra.', 'Um dia você me ensina.'],
+  /** Ele a tirou da água funda e a leva nas costas. */
+  carried: ['Obrigada, Mogu.', 'Eu ia conseguir sozinha. …Talvez.', 'De novo eu te devo uma.'],
   /** Ele apontou um perigo. */
   danger: ['Eu vi.', 'Fica atrás de mim.', 'Quieto. Sem barulho.'],
   /** Ele ficou para trás e reapareceu. */

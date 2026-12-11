@@ -13,6 +13,7 @@ function scene() {
     mogu: { feet: { x: 1.5, y: 0, z: 0 }, dish: 1, swimming: false as boolean, goal: 'follow', catchUps: 0 },
     threat: null as { x: number; y: number; z: number } | null,
     rescued: false as boolean,
+    carried: false as boolean,
     interact: false as boolean,
   } satisfies BondSnapshot;
   const director = new BondDirector();

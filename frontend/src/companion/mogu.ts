@@ -43,6 +43,13 @@ export const moguConfig = {
   callNear: 1.4,
   /** Quanto do prato derrama numa reverência. */
   bowSpill: 0.25,
+  /** Com a Nagi nas costas: nadando (m/s) e apressado. */
+  rideSpeed: 3,
+  rideSprint: 4.4,
+  /** Montado, ele só vai onde a água tem pelo menos isto (m): nos riachos rasos ela desce. */
+  rideMinDepth: 0.9,
+  /** Montado ele boia mais alto (dos pés até a linha d'água, m): o casco fica fora d'água para ela sentar. */
+  rideFloat: 0.5,
 };
 const cfg = moguConfig;
 
@@ -88,6 +95,10 @@ export class Mogu {
   facing = 0;
   /** Quantas vezes reapareceu atrás da Nagi por ter ficado para trás. */
   catchUps = 0;
+  /** A Nagi está nas costas dele: quem guia é o jogador (`steer`), não o "seguir". */
+  ridden = false;
+  /** Montado, com a margem (ou água rasa) logo à frente de para onde o jogador manda. */
+  atShore = false;
 
   private readonly cc: RAPIER.KinematicCharacterController;
   private readonly half = cfg.height / 2 - cfg.radius;
@@ -115,6 +126,9 @@ export class Mogu {
   private readonly gesture = restGesture();
   private called = 0;
   private lookUp = 0;
+  private readonly rideWish = new THREE.Vector3();
+  private rideSprint = false;
+  private readonly nextPos = new THREE.Vector3();
 
   /** `gltf`: o modelo; sem ele (nos testes) só o esqueleto. `nagi`: o colisor dela, que ele atravessa. */
   constructor(
@@ -199,6 +213,44 @@ export class Mogu {
     this.dish = Math.max(0, this.dish - amount);
   }
 
+  /** A Nagi subiu nas costas dele: larga o que fazia e passa a ir para onde o jogador manda. */
+  mount(): void {
+    this.ridden = true;
+    this.goal = 'follow';
+    this.acting = null;
+    this.called = 0;
+    this.rideWish.set(0, 0, 0);
+  }
+
+  /** Ela desceu: ele volta a segui-la. */
+  unmount(): void {
+    this.ridden = false;
+    this.atShore = false;
+    this.rideWish.set(0, 0, 0);
+    this.moving = false;
+  }
+
+  /** Montado: para onde ir (no chão, comprimento de 0 a 1) e se com pressa. */
+  steer(wish: THREE.Vector3, sprint: boolean): void {
+    this.rideWish.copy(wish);
+    this.rideSprint = sprint;
+  }
+
+  /**
+   * Resgate: ele mergulha e aparece debaixo de (x, z), um pouco abaixo da linha em que boia na
+   * superfície `surface`; a boia o traz para cima, com ela junto.
+   */
+  dive(x: number, z: number, surface: number, facing: number): void {
+    this.place(new THREE.Vector3(x, surface - cfg.floatLine - 0.7, z), facing);
+    this.acting = null;
+  }
+
+  /** Onde os pés vão estar depois deste passo de física (com o movimento já decidido). */
+  get nextFeet(): THREE.Vector3 {
+    const t = this.body.nextTranslation();
+    return this.nextPos.set(t.x, t.y - this.half - cfg.radius, t.z);
+  }
+
   /** Antes do physics.step(): decide para onde ir e move a cápsula. `nagi`: os pés dela. */
   fixedUpdate(dt: number, nagi: THREE.Vector3, nagiFacing = 0): void {
     const p = this.currPos;
@@ -218,38 +270,24 @@ export class Mogu {
     }
     this.called = Math.max(0, this.called - dt);
 
-    const away = Math.hypot(nagi.x - p.x, nagi.z - p.z);
-    if (away > cfg.lost || this.stuck > 6 || p.y < nagi.y - 40) {
-      this.catchUp(nagi, nagiFacing);
-      return;
-    }
-    this.chooseGoal(dt, nagi, away);
-
-    // Para onde, e a que passo
-    const goal = this.goal === 'refill' ? this.water : nagi;
-    this.target.set(goal.x - p.x, 0, goal.z - p.z);
-    const dist = this.target.length();
-    // Chamado, ele para mais perto dela e não espera ela se afastar para sair do lugar
-    const near = this.called > 0 ? cfg.callNear : cfg.near;
-    const far = this.called > 0 ? cfg.callNear + 0.3 : cfg.far;
-    if (this.goal === 'refill') this.moving = true;
-    else if (this.moving ? dist < near : dist > far) {
-      this.moving = !this.moving;
-      if (!this.moving) this.called = 0;
-    }
-    let wanted = 0;
-    if (this.moving && dist > 0.05) {
-      wanted = this.swimming ? cfg.swimSpeed : dist > cfg.hurry ? cfg.runSpeed : THREE.MathUtils.mapLinear(dist, cfg.near, cfg.hurry, cfg.walkSpeed, cfg.runSpeed * 0.7);
-      wanted = Math.max(wanted, cfg.walkSpeed);
-      if (this.called > 0 && !this.swimming && dist > 2.5) wanted = cfg.runSpeed;
-      // Prato seco: fraco. Na água ele é ele mesmo de novo.
-      if (!wet && this.dish < 0.05) wanted *= cfg.drySlow;
+    // Para onde, e a que passo: montado manda o jogador; senão, ele segue a Nagi
+    let heading: number;
+    let wanted: number;
+    if (this.ridden) {
+      [heading, wanted] = this.rideIntent(p);
+    } else {
+      const away = Math.hypot(nagi.x - p.x, nagi.z - p.z);
+      if (away > cfg.lost || this.stuck > 6 || p.y < nagi.y - 40) {
+        this.catchUp(nagi, nagiFacing);
+        return;
+      }
+      this.chooseGoal(dt, nagi, away);
+      [heading, wanted] = this.followIntent(p, nagi, wet);
     }
     this.speed += (wanted - this.speed) * (1 - Math.exp(-dt * 6));
 
     // Travou em alguma coisa: tenta contornar por um lado, depois pelo outro
-    let heading = dist > 0.05 ? Math.atan2(this.target.x, this.target.z) : this.facing;
-    if (this.detourTime > 0) {
+    if (this.detourTime > 0 && !this.ridden) {
       this.detourTime -= dt;
       heading += this.detour;
     }
@@ -257,6 +295,8 @@ export class Mogu {
       const turn = angleDiff(this.facing, heading);
       this.prevFacing = this.facing;
       this.facing += THREE.MathUtils.clamp(turn * (1 - Math.exp(-dt * 9)), -7 * dt, 7 * dt);
+    } else if (this.ridden) {
+      this.prevFacing = this.facing;
     } else {
       this.prevFacing = this.facing;
       // Parado de costas para ela: vira o corpo; o resto fica por conta da cabeça.
@@ -270,8 +310,9 @@ export class Mogu {
     this.velocity.z = Math.cos(this.facing) * this.speed;
 
     // Na vertical: boia com a linha d'água na altura certa, ou cai
-    const floating = this.depth > cfg.floatLine - 0.04;
-    if (floating) this.velocity.y = THREE.MathUtils.clamp((this.depth - cfg.floatLine) * 5, -1.2, 1.5);
+    const line = this.ridden ? cfg.rideFloat : cfg.floatLine;
+    const floating = this.depth > line - 0.04;
+    if (floating) this.velocity.y = THREE.MathUtils.clamp((this.depth - line) * 5, -1.2, 1.5);
     else this.velocity.y = this.grounded ? 0 : Math.max(this.velocity.y - cfg.gravity * dt, -30);
 
     const desired = { x: this.velocity.x * dt, y: this.velocity.y * dt, z: this.velocity.z * dt };
@@ -284,7 +325,7 @@ export class Mogu {
     // Quis andar e não saiu do lugar
     const made = Math.hypot(moved.x, moved.z);
     const meant = Math.hypot(desired.x, desired.z);
-    if (meant > 0.005 && made < meant * 0.35) {
+    if (meant > 0.005 && made < meant * 0.35 && !this.ridden) {
       this.stuck += dt;
       if (this.detourTime <= 0 && this.stuck > 0.25) {
         this.detour = (this.detour > 0 ? -1 : 1) * 75 * DEG;
@@ -368,6 +409,52 @@ export class Mogu {
     this.physics.world.removeRigidBody(this.body);
   }
 
+  /** Seguindo a Nagi (ou indo encher o prato): para onde virar e a que velocidade. */
+  private followIntent(p: THREE.Vector3, nagi: THREE.Vector3, wet: boolean): [number, number] {
+    const goal = this.goal === 'refill' ? this.water : nagi;
+    this.target.set(goal.x - p.x, 0, goal.z - p.z);
+    const dist = this.target.length();
+    // Chamado, ele para mais perto dela e não espera ela se afastar para sair do lugar
+    const near = this.called > 0 ? cfg.callNear : cfg.near;
+    const far = this.called > 0 ? cfg.callNear + 0.3 : cfg.far;
+    if (this.goal === 'refill') this.moving = true;
+    else if (this.moving ? dist < near : dist > far) {
+      this.moving = !this.moving;
+      if (!this.moving) this.called = 0;
+    }
+    let wanted = 0;
+    if (this.moving && dist > 0.05) {
+      wanted = this.swimming ? cfg.swimSpeed : dist > cfg.hurry ? cfg.runSpeed : THREE.MathUtils.mapLinear(dist, cfg.near, cfg.hurry, cfg.walkSpeed, cfg.runSpeed * 0.7);
+      wanted = Math.max(wanted, cfg.walkSpeed);
+      if (this.called > 0 && !this.swimming && dist > 2.5) wanted = cfg.runSpeed;
+      // Prato seco: fraco. Na água ele é ele mesmo de novo.
+      if (!wet && this.dish < 0.05) wanted *= cfg.drySlow;
+    }
+    return [dist > 0.05 ? Math.atan2(this.target.x, this.target.z) : this.facing, wanted];
+  }
+
+  /**
+   * Montado: vai para onde o jogador manda, nadando. Não sai da água funda com ela nas costas: com
+   * a margem logo à frente ele para (`atShore`), e quem decide descer é o Ride.
+   */
+  private rideIntent(p: THREE.Vector3): [number, number] {
+    const w = this.rideWish;
+    const amount = Math.min(1, Math.hypot(w.x, w.z));
+    this.atShore = false;
+    if (amount < 0.1) return [this.facing, 0];
+    const heading = Math.atan2(w.x, w.z);
+    const ax = p.x + Math.sin(heading) * 0.9;
+    const az = p.z + Math.cos(heading) * 0.9;
+    const floor = this.groundAt(ax, az, p.y + 3, 8);
+    if (floor === null || this.world.waterDepth(ax, floor, az) < cfg.rideMinDepth) {
+      // Para de vez: ir devagar até a margem o poria na água rasa, já sem boiar
+      this.atShore = true;
+      this.speed = Math.min(this.speed, 0.3);
+      return [heading, 0];
+    }
+    return [heading, amount * (this.rideSprint ? cfg.rideSprint : cfg.rideSpeed)];
+  }
+
   /** Prato quase seco e água por perto: vai encher, e volta quando encheu. */
   private chooseGoal(dt: number, nagi: THREE.Vector3, away: number): void {
     if (this.goal === 'refill') {
@@ -420,8 +507,8 @@ export class Mogu {
     this.stuck = 0;
   }
 
-  /** O chão em (x, z), olhando de `fromY` para baixo. */
-  private groundAt(x: number, z: number, fromY: number, reach: number): number | null {
+  /** O chão em (x, z), olhando de `fromY` para baixo (null se não achar em `reach` metros). */
+  groundAt(x: number, z: number, fromY: number, reach: number): number | null {
     const hit = this.physics.world.castRay(new RAPIER.Ray({ x, y: fromY, z }, DOWN), reach, true, QUERY_FLAGS);
     return hit ? fromY - hit.timeOfImpact : null;
   }
