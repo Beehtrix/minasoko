@@ -234,6 +234,8 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
   | Giro | 1, 2, deixar o 2 terminar e atacar em até 0,6 s | uma volta inteira com a lâmina na horizontal, acerta em volta duas vezes, empurra para fora | — |
   | Corte subindo | atacar rolando (sai no fim do rolamento) | levanta cortando de baixo para cima, joga para o alto | 2 |
   | Rasteira | atacar agachada | corte rente ao chão, sem levantar | outra rasteira, de revés (e assim por diante) |
+  | No ar 1 e 2 | atacar no ar | dois cortes por pulo (ida e revés); durante cada um a queda quase para; pousar termina o golpe | 2 (no ar) |
+  | Mergulho | agachar no ar (também depois dos cortes) | um instante suspensa erguendo a lâmina, desce rápido com ela para baixo e, no chão, acerta tudo em volta (empurra para fora) com um pouso pesado | — |
 
   Rolar cancela qualquer golpe; depois do acerto, pular solta o golpe; no fim da recuperação, o
   direcional leva embora. O aperto fica guardado e emenda na hora certa. Cada acerto para a pose um

@@ -95,6 +95,13 @@ parada, freada de passo e derrapagem, o corpo inclinado na rampa, mãos acima da
 na parede; poeira, respingos e ondinhas nos pés; e a câmera que abre o campo de visão correndo,
 inclina nas curvas e cede no pouso forte.
 
+Adiantado da fase 5, o **combo da Nagi** ([golpes em mecânicas](design/mechanics.md#combate)): o 3º
+golpe virou um kesa-giri com uma mão (antes erguia os dois braços), cada golpe tem os seus tempos
+numa tabela, o acerto para a pose e dá um tranco na câmera, e entraram o corte em avanço (correndo),
+o giro (1, 2 e pausa), o corte subindo (rolando), as rasteiras (agachada), dois cortes no ar e o
+mergulho. Os golpes ainda só empurram caixas: dano, inimigos que reagem e trava de mira continuam
+na fase 5.
+
 ## 4. Vida e inventário
 
 A estrutura de vida e de itens entra antes da fase 4, em cinco partes, cada uma num PR

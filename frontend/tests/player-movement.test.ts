@@ -497,6 +497,75 @@ describe('ataque', () => {
     sim.step(0.4);
   });
 
+  it('no ar: dois cortes por pulo, a queda segurada durante eles, e pousar termina o golpe', () => {
+    sim.placeAt(-5, 4);
+    sim.press('jump');
+    sim.step(0.35);
+    expect(sim.player.grounded).toBe(false);
+    sim.press('attack');
+    sim.step(1 / 60);
+    expect(sim.player.attackId).toBe('air1');
+    // Durante o corte ela quase não cai
+    const y0 = sim.feet.y;
+    sim.step(0.15);
+    expect(y0 - sim.feet.y).toBeLessThan(0.15);
+    sim.press('attack');
+    sim.step(0.3);
+    expect(sim.player.attackId).toBe('air2');
+    // Um terceiro no mesmo pulo não sai
+    const count = sim.player.attackCount;
+    sim.step(0.15);
+    expect(sim.player.grounded).toBe(false);
+    sim.press('attack');
+    sim.step(0.05);
+    expect(sim.player.attackCount).toBe(count);
+    sim.pressed.clear();
+    sim.step(1.5);
+    expect(sim.player.grounded).toBe(true);
+    expect(sim.player.state).toBe('move');
+    // No chão de novo, o pulo seguinte rearma
+    sim.press('jump');
+    sim.step(0.35);
+    sim.press('attack');
+    sim.step(1 / 60);
+    expect(sim.player.attackId).toBe('air1');
+    sim.step(1.5);
+  });
+
+  it('agachar no ar: o mergulho desce rápido e, no chão, empurra as caixas em volta', async () => {
+    const sim = await PlayerSim.create();
+    sim.placeAt(7.2, 9.4); // caixas em x = 6, 7,2 e 8,4, z = 8
+    sim.player.face(0);
+    sim.step(0.2);
+    const crates = () => {
+      const out: { x: number; z: number }[] = [];
+      sim.physics.world.forEachRigidBody((b) => {
+        if (b.isDynamic()) out.push({ ...b.translation() });
+      });
+      return out.sort((a, b) => a.x - b.x);
+    };
+    const before = crates();
+    sim.press('jump');
+    sim.step(0.4);
+    sim.press('crouch');
+    let fastest = 0;
+    sim.onStep = () => (fastest = Math.min(fastest, sim.player.velocity.y));
+    sim.step(1 / 60);
+    expect(sim.player.attackId).toBe('plunge');
+    sim.step(0.6);
+    sim.onStep = null;
+    expect(fastest).toBeLessThan(-10);
+    expect(sim.player.grounded).toBe(true);
+    expect(sim.player.crouching).toBe(false);
+    sim.step(0.6);
+    expect(sim.player.state).toBe('move');
+    const after = crates();
+    // A do meio vai para trás dela (para longe), as dos lados para os lados
+    expect(after[1].z).toBeLessThan(before[1].z - 0.2);
+    expect(after[0].x).toBeLessThan(before[0].x - 0.1);
+    expect(after[2].x).toBeGreaterThan(before[2].x + 0.1);
+  });
+
   it('golpe no vazio não acerta nada; rolar cancela o golpe', () => {
     sim.placeAt(-5, 4);
     const before = sim.player.attackHits;
