@@ -213,6 +213,11 @@ const PATIENCE: Partial<Record<BondId, number>> = {
   teeter: 1.5,
   hint: 4,
 };
+/**
+ * As cenas que respondem a algo que ela acabou de fazer (golpe sofrido, levantar, um gesto para ele
+ * imitar, sem fôlego, comer): saem mesmo no silêncio entre duas cenas, que as faria expirar.
+ */
+const PROMPT: ReadonlySet<BondId> = new Set<BondId>(['hurt', 'rise', 'mimic', 'fan', 'eat']);
 /** Quem passa na frente quando dois gatilhos esperam ao mesmo tempo. */
 const PRIORITY: BondId[] = ['rescued', 'carried', 'hurt', 'rise', 'danger', 'offer', 'teeter', 'hint', 'dishDry', 'reunion', 'fan', 'dishFull', 'arrival', 'mimic', 'eat', 'wade', 'idle'];
 const IDLE_ACTS: MoguAct[] = ['tilt', 'fixDish', 'peek', 'taste', 'snap', 'yawn', 'sit'];
@@ -330,9 +335,10 @@ export class BondDirector {
       } else if (this.ready('call')) this.start('call', s);
     }
 
-    if (!this.busy && this.quiet <= 0) {
+    if (!this.busy) {
       for (const id of PRIORITY) {
-        if (!this.pending.has(id) || !this.ready(id)) continue;
+        // As respostas ao que ela acabou de fazer não esperam o silêncio: senão se perdem
+        if (!this.pending.has(id) || !this.ready(id) || (this.quiet > 0 && !PROMPT.has(id))) continue;
         this.pending.delete(id);
         // Ele precisa estar junto para a cena acontecer (e fora d'água, para os gestos de terra)
         if (!together) continue;

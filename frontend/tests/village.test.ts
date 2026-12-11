@@ -399,6 +399,18 @@ describe('trocas com a Nagi', () => {
     expect(cues.some((c) => c.kind === 'returned')).toBe(false);
   });
 
+  it('quem está perto mas ocupado (recebendo, aplaudindo) vai buscar o item quando termina', () => {
+    const v = of('hoe');
+    sense.nagi = { feet: before(v, 4.5), speed: 0, state: 'move' };
+    run(0.2);
+    v.play('clap', before(v, 3));
+    let taken = 0;
+    expect(director.itemDropped('onigiri', 1, before(v, 2.5), () => (taken++, true))).toBe(false);
+    run(30);
+    expect(taken).toBe(1);
+    expect(cues.some((c) => c.kind === 'returned')).toBe(true);
+  });
+
   it('ninguém por perto: o item fica no chão', () => {
     expect(director.itemDropped('onigiri', 1, far.clone(), () => true)).toBe(false);
   });
@@ -409,11 +421,15 @@ describe('trocas com a Nagi', () => {
     const saved = { hint: villageConfig.lanternHint, near: villageConfig.lanternNear };
     Object.assign(villageConfig, { lanternHint: 30, lanternNear: 32 });
     let pair: { v: Villager; l: Lantern; feet: THREE.Vector3 } | null = null;
-    for (const l of lanterns) {
-      for (const v of villagers.villagers) {
-        if (v.job === 'sit' || Math.hypot(v.position.x - l.x, v.position.z - l.z) > villageConfig.lanternHint) continue;
-        const feet = before(v, 2);
-        if (Math.hypot(feet.x - l.x, feet.z - l.z) <= villageConfig.lanternNear && Math.hypot(v.position.x - l.x, v.position.z - l.z) <= villageConfig.approveReach) pair = { v, l, feet };
+    // Quem anda pode estar longe agora: espera alguém passar perto de uma lanterna
+    for (let k = 0; k < 120 && !pair; k++) {
+      if (k > 0) run(1);
+      for (const l of lanterns) {
+        for (const v of villagers.villagers) {
+          if (v.job === 'sit' || Math.hypot(v.position.x - l.x, v.position.z - l.z) > villageConfig.lanternHint) continue;
+          const feet = before(v, 2);
+          if (Math.hypot(feet.x - l.x, feet.z - l.z) <= villageConfig.lanternNear && Math.hypot(v.position.x - l.x, v.position.z - l.z) <= villageConfig.approveReach) pair = { v, l, feet };
+        }
       }
     }
     expect(pair).not.toBeNull();

@@ -139,6 +139,11 @@ export const villageConfig = {
   /** Item largado a até isto (m) de alguém livre: ele pega e devolve, se ela estiver a até `returnReach` m quando ele chega. */
   fetchReach: 6,
   returnReach: 3.5,
+  /** Ninguém livre agora: tenta de novo a cada `fetchRetry` s, até `fetchTries` vezes. */
+  fetchRetry: 1.5,
+  fetchTries: 5,
+  /** Mais perto que isto (m), quem busca ou devolve um item vai em linha reta. */
+  directWalk: 3,
   /** Lanterna apagada a até `lanternHint` m de alguém livre, com ela a até `lanternNear` m: ele aponta. */
   lanternHint: 8,
   lanternNear: 10,
@@ -324,7 +329,11 @@ export class VillageDirector {
    * (`take` tira do chão; false se ela já pegou de volta) e leva até onde ela estiver. Perto dela,
    * entrega; se ela já foi, deixa no chão ali mesmo. Devolve se alguém foi.
    */
-  itemDropped(item: string, count: number, at: THREE.Vector3, take: () => boolean): boolean {
+  itemDropped(item: string, count: number, at: THREE.Vector3, take: () => boolean, tries = cfg.fetchTries): boolean {
+    // Quem está perto pode estar ocupado agora (recebendo, aplaudindo): tenta de novo daqui a pouco
+    const later = (): void => {
+      if (tries > 1) this.after(cfg.fetchRetry, () => void this.itemDropped(item, count, at, take, tries - 1));
+    };
     let best: Villager | null = null;
     let bestD = cfg.fetchReach;
     for (const v of this.village.villagers) {
@@ -333,7 +342,10 @@ export class VillageDirector {
       if (d < bestD) [best, bestD] = [v, d];
     }
     const v = best as Villager | null;
-    if (!v) return false;
+    if (!v) {
+      if (this.village.villagers.some((x) => x.object.visible && Math.hypot(x.position.x - at.x, x.position.z - at.z) < cfg.fetchReach)) later();
+      return false;
+    }
     const home = { x: v.position.x, z: v.position.z };
     // Do lado de quem vem; se não houver caminho até ali, tenta pelos outros lados do item
     let stand = this.standNear(v.position, at, 0.6);
@@ -644,6 +656,8 @@ export class VillageDirector {
    * linha reta até o ponto livre mais próximo. Null se não há caminho.
    */
   private route(a: { x: number; z: number }, b: { x: number; z: number }): RoutePoint[] | null {
+    // Pertinho: vai direto (pelo caminho dos pontos livres, ele daria a volta no quintal inteiro)
+    if (Math.hypot(b.x - a.x, b.z - a.z) < cfg.directWalk) return [{ x: b.x, z: b.z, stop: false }];
     const ground = this.village.ground;
     const s = ground.nearestClear(a.x, a.z, 4);
     const e = ground.nearestClear(b.x, b.z, 5);
