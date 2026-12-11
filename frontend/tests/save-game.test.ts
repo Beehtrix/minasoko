@@ -59,6 +59,19 @@ describe('jogo salvo', () => {
     expect(sanitizeSave({ ...SAVE, dish: -1 }, known)?.dish).toBe(0);
   });
 
+  it('guarda o marcador do mapa; um marcador estragado some sem levar o save junto', () => {
+    const pin = { map: 'iwane', x: -20, z: 64 };
+    const store = new SaveStore(memoryStorage(), known);
+    store.write({ ...SAVE, pin });
+    expect(store.load()?.pin).toEqual(pin);
+    expect(sanitizeSave(SAVE, known)).not.toHaveProperty('pin'); // save antigo, sem marcador
+    for (const bad of [{ ...pin, map: 'atlantida' }, { ...pin, x: Number.NaN }, { ...pin, z: 1e9 }, 'aqui', null]) {
+      const save = sanitizeSave({ ...SAVE, pin: bad }, known);
+      expect(save?.map).toBe('minasoko');
+      expect(save).not.toHaveProperty('pin');
+    }
+  });
+
   it('dado estragado no navegador não derruba o jogo', () => {
     const storage = memoryStorage();
     storage.data.set('minasoko.save.v1', '{isto não é json');

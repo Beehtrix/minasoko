@@ -117,6 +117,7 @@ export const text = {
       'Com o Mogu nadando ao lado, interagir faz a Nagi subir nas costas dele.',
       'Perto de alguém ou de algo com que dá para interagir, um aviso aparece em cima, com a tecla: cumprimentar, acender, subir no Mogu, reverência.',
       'A tigelinha no canto de baixo é o prato do Mogu; o risco marca o mínimo para o jato.',
+      'No mapa, Enter ou um clique põe o marcador; de novo em cima dele, tira. A faixa no alto da tela aponta para ele.',
       'Comando do Mogu: mire com a câmera. Numa lanterna acesa (o losango aparece em cima), ele vai até perto e apaga com um jato d\'água; na água, ele vai encher o prato.',
       'O jato gasta 30% do prato: sem água, o Mogu cobre a cabeça e não atira.',
       'Perto de uma lanterna apagada, interagir faz a Nagi acendê-la de novo.',
@@ -133,15 +134,18 @@ export const text = {
     kanji: '地図',
     none: 'Não há mapa desta região.',
     north: '北',
-    legend: { you: 'Nagi', building: 'Construção', gate: 'Portão para outra região', water: 'Água', grove: 'Bosque', trail: 'Trilha', slope: 'Encosta' },
+    pinElsewhere: 'Marcador em',
+    legend: { you: 'Nagi', pin: 'Marcador', building: 'Construção', gate: 'Portão para outra região', water: 'Água', grove: 'Bosque', trail: 'Trilha', slope: 'Encosta' },
   },
+
+  waypoint: { east: '東', south: '南', west: '西', via: 'Portão para' },
 
   hints: {
     list: '↑ ↓ escolher · Enter confirmar · Esc voltar',
     root: '↑ ↓ escolher · Enter confirmar',
     settings: '↑ ↓ escolher · ← → ajustar · Q E trocar de aba · Esc voltar',
     scroll: '↑ ↓ rolar · Esc voltar',
-    map: '↑ ↓ ← → mover · Q E zoom · Esc voltar',
+    map: '↑ ↓ ← → mover · Q E zoom · Enter marcar · Esc voltar',
     back: 'Esc voltar',
   },
 } as const;

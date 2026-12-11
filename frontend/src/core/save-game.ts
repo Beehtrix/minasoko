@@ -1,5 +1,12 @@
 import type { SettingsStorage } from './settings';
 
+/** O marcador que o jogador pôs no mapa: um só, em qualquer mapa. */
+export interface MapPin {
+  map: string;
+  x: number;
+  z: number;
+}
+
 /**
  * O progresso salvo: em que mapa a Nagi está, onde e para onde olha, e quanto d'água o Mogu
  * leva no prato. Por enquanto é tudo o que o jogo tem de progresso; itens, chaves e lanternas
@@ -17,6 +24,8 @@ export interface SaveGame {
   dish: number;
   /** Quando foi salvo (ms desde 1970). */
   savedAt: number;
+  /** O marcador do mapa, se houver. */
+  pin?: MapPin;
 }
 
 const STORAGE_KEY = 'minasoko.save.v1';
@@ -30,6 +39,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean): S
   if (typeof r.map !== 'string' || !knownMap(r.map)) return null;
   const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
   if (![r.x, r.y, r.z].every((v) => num(v) && Math.abs(v) < MAX_COORD)) return null;
+  const pin = sanitizePin(r.pin, knownMap);
   return {
     map: r.map,
     x: r.x as number,
@@ -38,7 +48,17 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean): S
     facing: num(r.facing) ? r.facing : 0,
     dish: num(r.dish) ? Math.min(1, Math.max(0, r.dish)) : 1,
     savedAt: num(r.savedAt) ? r.savedAt : 0,
+    ...(pin ? { pin } : {}),
   };
+}
+
+/** O marcador, se servir; um marcador estragado só some (o resto do save continua valendo). */
+function sanitizePin(raw: unknown, knownMap: (id: string) => boolean): MapPin | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const p = raw as Record<string, unknown>;
+  const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < MAX_COORD;
+  if (typeof p.map !== 'string' || !knownMap(p.map) || !coord(p.x) || !coord(p.z)) return null;
+  return { map: p.map, x: p.x, z: p.z };
 }
 
 /**
