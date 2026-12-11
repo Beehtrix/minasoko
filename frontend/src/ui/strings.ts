@@ -141,6 +141,7 @@ export const text = {
     root: '↑ ↓ escolher · Enter confirmar',
     settings: '↑ ↓ escolher · ← → ajustar · Q E trocar de aba · Esc voltar',
     scroll: '↑ ↓ rolar · Esc voltar',
+    map: '↑ ↓ ← → mover · Q E zoom · Esc voltar',
     back: 'Esc voltar',
   },
 } as const;

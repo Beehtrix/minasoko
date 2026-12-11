@@ -62,7 +62,7 @@ export class GameMenu {
   ) {
     const settingsScreen = new SettingsScreen(settings);
     const helpScreen = new HelpScreen(settings);
-    const mapScreen = new MapScreen(map);
+    const mapScreen = new MapScreen(map, (s) => this.sounds?.play(s));
     const c = text.confirmTitle;
     const confirm = new ListScreen(
       c.title,
