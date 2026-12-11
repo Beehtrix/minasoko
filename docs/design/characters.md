@@ -175,6 +175,10 @@ mão na boca, "desce daí", "não, não").
 | O Mogu fazendo graça a até 10 m (boiando de costas, esguichando, sentado, bocejando, se sacudindo, imitando a Nagi) | quem vê ri de mão na boca |
 | Quem desconfia do Mogu, a cada encontro | recua cada vez menos; no 3º encontro acena com a cabeça; do 5º em diante se curva como os outros, e o Mogu se curva de volta (a conta vale enquanto o jogo está aberto) |
 | O Mogu passa de prato cheio a até 6 m do poço | a aldeã do poço acena |
+| A Nagi, com um item na barra que ele aceita, interage com ele | o aviso vira "Dar Pepino" (ou o item); ela entrega com as duas mãos e uma fala ("Para o seu chá."); ele recebe e se curva fundo. O velho sentado aceita pepino e onigiri; quem varre, capina, tira água ou remenda a rede, onigiri; quem seca o arroz, pepino. Quem recebe dá o presente dele de novo em um quarto da espera |
+| Ela larga um item a até 6 m de alguém livre | ele vai até o item, pega e leva até ela; perto, devolve com as duas mãos ("Ah, caiu? Obrigada."); se ela foi embora, deixa no chão onde está |
+| Uma lanterna apagada a até 8 m de alguém livre, com ela a até 10 m | ele aponta para a lanterna (uma vez por lanterna, uma a cada 30 s) |
+| Ela acende uma lanterna | quem está a até 12 m e a vê acena aprovando |
 
 ## NPCs da Vila das Palafitas
 

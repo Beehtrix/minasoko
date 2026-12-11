@@ -3,14 +3,16 @@ import * as THREE from 'three';
 
 /**
  * O que o botão de interagir faz agora, e o aviso na tela em cima de quem (ou do quê) vai receber.
- * Uma coisa só por vez, nesta ordem: subir no Mogu nadando ao lado, acender a lanterna apagada,
- * cumprimentar o aldeão, fazer a reverência ao Mogu. Sem nada disso, o botão chama o Mogu.
+ * Uma coisa só por vez, nesta ordem: subir no Mogu nadando ao lado, acender a lanterna apagada, dar
+ * ao aldeão o item escolhido na barra (se ele aceita), cumprimentar o aldeão, fazer a reverência ao
+ * Mogu. Sem nada disso, o botão chama o Mogu.
  */
-export type InteractionKind = 'mount' | 'kindle' | 'greet' | 'bow';
+export type InteractionKind = 'mount' | 'kindle' | 'give' | 'greet' | 'bow';
 
 export const INTERACTION_LABELS: Record<InteractionKind, string> = {
   mount: 'Subir no Mogu',
   kindle: 'Acender',
+  give: 'Dar item',
   greet: 'Cumprimentar',
   bow: 'Reverência',
 };
@@ -19,11 +21,12 @@ export const INTERACTION_LABELS: Record<InteractionKind, string> = {
 export interface InteractionOptions {
   mount: boolean;
   kindle: boolean;
+  give: boolean;
   greet: boolean;
   bow: boolean;
 }
 
-const ORDER: InteractionKind[] = ['mount', 'kindle', 'greet', 'bow'];
+const ORDER: InteractionKind[] = ['mount', 'kindle', 'give', 'greet', 'bow'];
 
 /** A interação que vale agora (a primeira da ordem que está ao alcance), ou null. */
 export function chooseInteraction(o: InteractionOptions): InteractionKind | null {

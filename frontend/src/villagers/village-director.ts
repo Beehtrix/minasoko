@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { cellRandom } from '../core/random';
 import type { Lantern } from '../world/lanterns';
 import type { VillagerAct } from './villager-acts';
-import { BREAK_GESTURES, KINDLE_AT, POUR_AT, SHOO_AT, type VillagerGesture } from './villager-gestures';
+import type { RoutePoint } from './villager-plan';
+import { BREAK_GESTURES, HAND_AT, KINDLE_AT, POUR_AT, SHOO_AT, STOOP_AT, type VillagerGesture } from './villager-gestures';
 import type { Villager, Villagers } from './villagers';
 
 /** As falas da Nagi para os aldeões, pelo trabalho de cada um. Eles não falam: respondem com gestos. */
@@ -37,6 +38,22 @@ export const GIFT_LINES: Record<string, readonly string[]> = {
   onigiri: ['Para mim? Obrigada.', 'Ainda está quentinho. Obrigada!', 'Vou guardar para a estrada.'],
   cucumber: ['Pepino! O Mogu vai adorar.', 'Obrigada. Ele merece.', 'Da horta? Ele agradece.'],
 };
+/** O que cada um aceita da Nagi (e agradece com uma reverência funda). Os outros recusam com a cabeça. */
+export const VILLAGER_WANTS: Partial<Record<VillagerAct, readonly string[]>> = {
+  sit: ['cucumber', 'onigiri'],
+  hoe: ['onigiri'],
+  sweep: ['onigiri'],
+  'draw-water': ['onigiri'],
+  'mend-net': ['onigiri'],
+  'tend-rack': ['cucumber'],
+};
+/** O que ela diz ao dar, por item. */
+export const GIVE_LINES: Record<string, readonly string[]> = {
+  cucumber: ['Para o seu chá.', 'Fresquinho, da horta.', 'Um pepino. O Mogu que não veja.'],
+  onigiri: ['Para o intervalo.', 'Come alguma coisa. Trabalho pesado.', 'Sobrou um. Fica com você.'],
+};
+/** Quando alguém devolve o que ela deixou cair. */
+export const RETURN_LINES = ['Ah, caiu? Obrigada.', 'Não precisava. Mas obrigada.', 'Nem vi que tinha deixado.'];
 /** Quando não cabe mais nada na mochila. */
 export const FULL_LINES = ['Não tenho onde levar. Obrigada mesmo assim.', 'A mochila está cheia.'];
 /** Quando a Nagi assusta alguém correndo ou rolando por perto. */
@@ -117,6 +134,17 @@ export const villageConfig = {
   trustBow: 5,
   /** A aldeã do poço acena quando ele passa de prato cheio, a até isto (m). */
   wellWave: 6,
+  /** Quem recebe um presente dela dá o dele de novo em tanto menos tempo (fração da espera). */
+  thankfulWait: 0.25,
+  /** Item largado a até isto (m) de alguém livre: ele pega e devolve, se ela estiver a até `returnReach` m quando ele chega. */
+  fetchReach: 6,
+  returnReach: 3.5,
+  /** Lanterna apagada a até `lanternHint` m de alguém livre, com ela a até `lanternNear` m: ele aponta. */
+  lanternHint: 8,
+  lanternNear: 10,
+  lanternHintWait: 30,
+  /** Ela acende uma lanterna: quem está a até isto (m) acena aprovando. */
+  approveReach: 12,
 };
 
 /** Os gestos do Mogu que fazem graça para a vila. */
@@ -162,7 +190,11 @@ export type VillageCue =
   /** Um aldeão deu um item à Nagi. */
   | { kind: 'gift'; item: string; count: number; at: THREE.Vector3 }
   /** Alguém abanou os braços para os corvos pousados ali: eles levantam voo. */
-  | { kind: 'shoo'; at: THREE.Vector3 };
+  | { kind: 'shoo'; at: THREE.Vector3 }
+  /** Alguém devolveu o que ela deixou cair (ela recebe, como um presente). */
+  | { kind: 'returned'; item: string; count: number; at: THREE.Vector3 }
+  /** Ela já tinha ido embora: ele deixa o item no chão onde está. */
+  | { kind: 'redrop'; item: string; count: number; at: THREE.Vector3 };
 
 /** O que a Nagi fez, para a vila reagir: um golpe que começou (qual), golpe sofrido, comer. */
 export type VillageEvent = { kind: 'strike'; finisher: boolean; around: boolean } | { kind: 'hurt' } | { kind: 'eat'; item: string };
@@ -188,6 +220,10 @@ export class VillageDirector {
   private readonly gifts = new Map<number, number>();
   /** Lanternas que alguém já vai reacender. */
   private readonly pending = new Set<Lantern>();
+  /** Quem foi pegar um item que ela largou (e, pego, vai levar até ela). */
+  private readonly fetching: { v: Villager; item: string; count: number; home: { x: number; z: number }; got: boolean }[] = [];
+  /** Onde ela estava no último quadro (para quem vai devolver algo a ela). */
+  private readonly nagiAt = new THREE.Vector3(500, 0, 500);
   /** Quantas vezes quem desconfia do Mogu já o encontrou (vai se acostumando). */
   private readonly trust = new Map<number, number>();
   /** A última pausa de cada um (para não repetir). */
@@ -266,6 +302,67 @@ export class VillageDirector {
     this.after(this.span(cfg.relight), () => this.sendToRelight(l));
   }
 
+  /** Ele aceita `item` da Nagi? */
+  wants(v: Villager, item: string): boolean {
+    return VILLAGER_WANTS[v.job]?.includes(item) ?? false;
+  }
+
+  /**
+   * A Nagi deu `item` a `v` (o item já saiu do inventário): ele recebe com as duas mãos e se curva
+   * fundo; o presente dele vem mais cedo da próxima vez. Devolve a fala dela.
+   */
+  receive(v: Villager, item: string): VillageCue[] {
+    v.play('accept');
+    const last = this.gifts.get(v.index);
+    if (last !== undefined) this.gifts.set(v.index, last - cfg.giftWait * (1 - cfg.thankfulWait));
+    else this.gifts.set(v.index, this.clock - cfg.giftWait * (1 - cfg.thankfulWait));
+    return [{ kind: 'line', text: this.pick(`give:${item}`, GIVE_LINES[item] ?? ['Para você.']) }];
+  }
+
+  /**
+   * Ela largou um item em `at`: o aldeão livre mais perto (a até `fetchReach`) vai até ele, pega
+   * (`take` tira do chão; false se ela já pegou de volta) e leva até onde ela estiver. Perto dela,
+   * entrega; se ela já foi, deixa no chão ali mesmo. Devolve se alguém foi.
+   */
+  itemDropped(item: string, count: number, at: THREE.Vector3, take: () => boolean): boolean {
+    let best: Villager | null = null;
+    let bestD = cfg.fetchReach;
+    for (const v of this.village.villagers) {
+      if (!v.object.visible || this.busy(v) || v.job === 'sit' || v.job === 'carry') continue;
+      const d = Math.hypot(v.position.x - at.x, v.position.z - at.z);
+      if (d < bestD) [best, bestD] = [v, d];
+    }
+    const v = best as Villager | null;
+    if (!v) return false;
+    const home = { x: v.position.x, z: v.position.z };
+    // Do lado de quem vem; se não houver caminho até ali, tenta pelos outros lados do item
+    let stand = this.standNear(v.position, at, 0.6);
+    let there = this.route(home, stand);
+    for (let k = 0; k < 8 && !there; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      stand = { x: at.x + Math.sin(a) * 0.7, z: at.z + Math.cos(a) * 0.7 };
+      there = this.route(home, stand);
+    }
+    if (!there) return false;
+    const fetch = { v, item, count, home, got: false };
+    v.sendOnErrand(there, [{ ...stand, stop: false }], at.clone(), 'stoop', STOOP_AT, () => {
+      fetch.got = take();
+    });
+    // Quando terminar de pegar, leva até ela (onde ela estiver nessa hora)
+    this.fetching.push(fetch);
+    return true;
+  }
+
+  /** A Nagi acendeu uma lanterna: quem está perto acena aprovando. */
+  kindledByNagi(l: Lantern, feet: THREE.Vector3): void {
+    const head = feet.clone().setY(feet.y + 1.4);
+    for (const v of this.village.villagers) {
+      if (!v.object.visible || this.busy(v)) continue;
+      if (Math.hypot(v.position.x - l.x, v.position.z - l.z) > cfg.approveReach || !this.sees(v, feet)) continue;
+      this.after(0.5 + 0.8 * this.random(), () => !this.busy(v) && v.play('nod', head));
+    }
+  }
+
   /** O sino do templo tocou em `at`: quem está livre para, vira para lá e se curva, cada um num instante. */
   bell(at: THREE.Vector3): void {
     for (const v of this.village.villagers) {
@@ -290,7 +387,16 @@ export class VillageDirector {
       job.run();
     }
     const villagers = this.village.villagers;
+    this.nagiAt.copy(s.nagi.feet);
+    // Quem terminou de pegar o item do chão leva até ela
+    for (let i = this.fetching.length - 1; i >= 0; i--) {
+      const f = this.fetching[i];
+      if (f.v.occupied) continue;
+      this.fetching.splice(i, 1);
+      if (f.got) this.bringBack(f.v, f.item, f.count, f.home);
+    }
     for (const e of s.nagi.events ?? []) this.nagiDid(e, s);
+    this.lanternHints(s);
     for (const v of villagers) {
       if (!v.object.visible) continue;
       this.reactToNagi(v, s);
@@ -490,6 +596,60 @@ export class VillageDirector {
         if (this.ready('deerPoint', cfg.deerWait)) v.play('point', at);
       }
     }
+  }
+
+  /** Lanterna apagada perto de alguém livre e dela: ele aponta para a lanterna (ela pode acender). */
+  private lanternHints(s: VillageSense): void {
+    const feet = s.nagi.feet;
+    for (const l of s.lanterns) {
+      if (l.lit || this.pending.has(l) || Math.hypot(l.x - feet.x, l.z - feet.z) > cfg.lanternNear) continue;
+      for (const v of this.village.villagers) {
+        if (!v.object.visible || this.busy(v) || Math.hypot(v.position.x - l.x, v.position.z - l.z) > cfg.lanternHint || !this.sees(v, feet)) continue;
+        if (!this.ready(`lanternHint:${l.x.toFixed(1)},${l.z.toFixed(1)}`, 120) || !this.ready('lanternHint', cfg.lanternHintWait)) return;
+        const at = new THREE.Vector3(l.x, l.y, l.z);
+        v.play('point', at);
+        return;
+      }
+    }
+  }
+
+  /** Leva o item até ela; perto, entrega e volta ao posto; se ela foi embora, deixa no chão. */
+  private bringBack(v: Villager, item: string, count: number, home: { x: number; z: number }): void {
+    const from = { x: v.position.x, z: v.position.z };
+    const her = this.nagiAt.clone();
+    const stand = this.standNear(v.position, her, 1.1);
+    const there = this.route(from, stand);
+    const back = there ? this.route(stand, home) : null;
+    if (!there || !back || Math.hypot(her.x - from.x, her.z - from.z) > 30) {
+      this.cues.push({ kind: 'redrop', item, count, at: v.position.clone() });
+      return;
+    }
+    v.sendOnErrand(there, back, her.clone().setY(her.y + 1.2), 'hand', HAND_AT, () => {
+      if (Math.hypot(this.nagiAt.x - v.position.x, this.nagiAt.z - v.position.z) <= cfg.returnReach) {
+        this.cues.push({ kind: 'returned', item, count, at: v.position.clone() });
+      } else this.cues.push({ kind: 'redrop', item, count, at: v.position.clone() });
+    });
+  }
+
+  /** Um ponto a `gap` m de `target`, do lado de quem vem de `from`. */
+  private standNear(from: { x: number; z: number }, target: { x: number; z: number }, gap: number): { x: number; z: number } {
+    const dx = from.x - target.x;
+    const dz = from.z - target.z;
+    const len = Math.hypot(dx, dz) || 1;
+    return { x: target.x + (dx / len) * gap, z: target.z + (dz / len) * gap };
+  }
+
+  /**
+   * O caminho de `a` até `b` pelos pontos livres (como o de reacender a lanterna): as pontas vão em
+   * linha reta até o ponto livre mais próximo. Null se não há caminho.
+   */
+  private route(a: { x: number; z: number }, b: { x: number; z: number }): RoutePoint[] | null {
+    const ground = this.village.ground;
+    const s = ground.nearestClear(a.x, a.z, 4);
+    const e = ground.nearestClear(b.x, b.z, 5);
+    const middle = s && e ? ground.path(s, e) : null;
+    if (!s || !e || !middle) return null;
+    return [s, ...middle, b].map((p) => ({ x: p.x, z: p.z, stop: false }));
   }
 
   /** Manda o aldeão livre mais perto reacender a lanterna (se ninguém o fez antes). */

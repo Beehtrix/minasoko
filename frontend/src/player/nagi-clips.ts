@@ -80,6 +80,7 @@ export const STAND_GESTURES = [
   'checkBlade',
   'tapSandal',
   'handsOnKnees',
+  'give',
 ] as const;
 export type StandGesture = (typeof STAND_GESTURES)[number];
 
@@ -107,6 +108,7 @@ export const STAND_CUES: Record<StandGesture, { at?: number; hold?: [number, num
   checkBlade: {},
   tapSandal: {},
   handsOnKnees: {},
+  give: { at: 0.78, hold: [0.32, 0.8] },
 };
 
 /**
@@ -1638,6 +1640,19 @@ const receiveKeep = with_(idleA, {
   forearm_L: [-70, 0, -20],
 });
 
+// Dar a alguém em pé: o item nas duas mãos à frente do peito, numa leve reverência
+const giveOut = with_(idleA, {
+  spine: [14, 0, 0],
+  chest: [4, 0, 0],
+  head: [8, 0, 0],
+  upperArm_R: [-52, 0, 6],
+  forearm_R: [-44, 0, 14],
+  hand_R: [-10, 0, 0],
+  upperArm_L: [-46, 0, -6],
+  forearm_L: [-52, 0, -18],
+});
+const giveBow = with_(giveOut, { spine: [20, 0, 0], chest: [8, 0, 0], upperArm_R: [-30, 0, 4], forearm_R: [-30, 0, 6], upperArm_L: [-24, 0, -4], forearm_L: [-30, 0, -6] });
+
 // Largar: dobra um pouco os joelhos e joga o item de leve, rente ao chão, à frente
 const dropToss = with_(HALF_SQUAT, {
   spine: [18, 0, 0],
@@ -2174,6 +2189,18 @@ export function createNagiClips(): Record<NagiClipName, THREE.AnimationClip> {
         [0.45, kneelPush],
         [0.95, riseHalf],
         [1.45, idleA],
+      ],
+      { plant: true },
+    ),
+    give: makeClip(
+      'give',
+      [
+        [0, idleA],
+        [0.32, pouch],
+        [0.72, giveOut],
+        [0.95, giveOut],
+        [1.3, giveBow],
+        [1.8, idleA],
       ],
       { plant: true },
     ),

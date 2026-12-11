@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Physics } from '../src/core/physics';
-import { GIFT_LINES, GREET_LINES, VILLAGER_GIFTS, VillageDirector, villageConfig, type VillageCue, type VillageEvent, type VillageSense } from '../src/villagers/village-director';
+import { GIFT_LINES, GIVE_LINES, GREET_LINES, VILLAGER_GIFTS, VillageDirector, villageConfig, type VillageCue, type VillageEvent, type VillageSense } from '../src/villagers/village-director';
 import { VILLAGER_GESTURE_TIME } from '../src/villagers/villager-gestures';
 import { Villagers, type Villager, type VillagerAct } from '../src/villagers';
 import { siteLanterns, type Lantern } from '../src/world/lanterns';
@@ -350,5 +350,86 @@ describe('presentes dos aldeões', () => {
 
   it('cada agradecimento existe para o que se dá', () => {
     for (const gift of Object.values(VILLAGER_GIFTS)) expect(GIFT_LINES[gift!.item]?.length).toBeGreaterThan(0);
+  });
+});
+
+describe('trocas com a Nagi', () => {
+  it('cada um aceita o que lhe serve; quem recebe se curva com as duas mãos e o presente dele vem mais cedo', () => {
+    const old = of('sit');
+    const farmer = of('hoe');
+    expect(director.wants(old, 'cucumber')).toBe(true);
+    expect(director.wants(farmer, 'cucumber')).toBe(false);
+    expect(director.wants(farmer, 'onigiri')).toBe(true);
+    sense.nagi = { feet: before(old, 1.5), speed: 0, state: 'move' };
+    // Ele dá o onigiri; logo depois, não dá de novo
+    director.greet(old);
+    run(4);
+    expect(cues.filter((c) => c.kind === 'gift')).toHaveLength(1);
+    // Ela dá um pepino: ele recebe; ela diz uma das falas
+    const said = director.receive(old, 'cucumber');
+    expect(GIVE_LINES.cucumber).toContain((said[0] as { text: string }).text);
+    run(0.1);
+    expect(old.doing).toBe('accept');
+    // Agradecido, dá de novo depois de um quarto da espera
+    run(villageConfig.giftWait * villageConfig.thankfulWait + 2);
+    cues = [];
+    director.greet(old);
+    run(4);
+    expect(cues.filter((c) => c.kind === 'gift')).toHaveLength(1);
+  });
+
+  it('item largado perto de alguém: ele pega e vem devolver; com ela longe, deixa no chão', () => {
+    const v = of('hoe');
+    const at = before(v, 2.5);
+    sense.nagi = { feet: before(v, 4.5), speed: 0, state: 'move' };
+    run(0.2); // com ela perto, ele é desenhado e anda
+    let taken = 0;
+    expect(director.itemDropped('onigiri', 1, at, () => (taken++, true))).toBe(true);
+    run(25);
+    expect(taken).toBe(1);
+    expect(cues.find((c) => c.kind === 'returned')).toMatchObject({ item: 'onigiri', count: 1 });
+    // De novo, e ela vai embora
+    run(5);
+    cues = [];
+    director.itemDropped('cucumber', 2, before(v, 2.5), () => true);
+    run(3);
+    sense.nagi = { feet: far.clone(), speed: 0, state: 'move' };
+    run(25);
+    expect(cues.find((c) => c.kind === 'redrop')).toMatchObject({ item: 'cucumber', count: 2 });
+    expect(cues.some((c) => c.kind === 'returned')).toBe(false);
+  });
+
+  it('ninguém por perto: o item fica no chão', () => {
+    expect(director.itemDropped('onigiri', 1, far.clone(), () => true)).toBe(false);
+  });
+
+  it('lanterna apagada perto dela e de alguém: ele aponta; ela acende, quem está perto acena', () => {
+    // Um aldeão perto de uma lanterna (os que andam podem estar longe agora: o alcance cresce só no teste),
+    // com ela à frente dele e perto da lanterna
+    const saved = { hint: villageConfig.lanternHint, near: villageConfig.lanternNear };
+    Object.assign(villageConfig, { lanternHint: 30, lanternNear: 32 });
+    let pair: { v: Villager; l: Lantern; feet: THREE.Vector3 } | null = null;
+    for (const l of lanterns) {
+      for (const v of villagers.villagers) {
+        if (v.job === 'sit' || Math.hypot(v.position.x - l.x, v.position.z - l.z) > villageConfig.lanternHint) continue;
+        const feet = before(v, 2);
+        if (Math.hypot(feet.x - l.x, feet.z - l.z) <= villageConfig.lanternNear && Math.hypot(v.position.x - l.x, v.position.z - l.z) <= villageConfig.approveReach) pair = { v, l, feet };
+      }
+    }
+    expect(pair).not.toBeNull();
+    const { l, feet } = pair!;
+    sense.nagi = { feet, speed: 0, state: 'move' };
+    run(0.1);
+    l.lit = false;
+    let pointed = false;
+    run(1, () => villagers.villagers.some((x) => x.doing === 'point') && (pointed = true));
+    expect(pointed).toBe(true);
+    run(VILLAGER_GESTURE_TIME.point - 0.8);
+    l.lit = true;
+    director.kindledByNagi(l, feet);
+    let nodded = false;
+    run(2, () => villagers.villagers.some((x) => x.doing === 'nod') && (nodded = true));
+    expect(nodded).toBe(true);
+    Object.assign(villageConfig, { lanternHint: saved.hint, lanternNear: saved.near });
   });
 });

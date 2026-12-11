@@ -25,6 +25,9 @@ import { lean } from './villager-acts';
  *   shoo     espanta os corvos: os dois braços abanando para a frente
  *   hitch    ajeita o fardo no ombro (um tranco dos ombros)
  *   chuckle  ri de mão na boca, os ombros sacudindo (o Mogu fazendo graça)
+ *   accept   recebe com as duas mãos e se curva fundo (a Nagi deu algo)
+ *   stoop    abaixa e pega algo do chão
+ *   hand     estende as duas mãos devolvendo algo
  */
 export type VillagerGesture =
   | 'bowDeep'
@@ -47,7 +50,10 @@ export type VillagerGesture =
   | 'yawn'
   | 'shoo'
   | 'hitch'
-  | 'chuckle';
+  | 'chuckle'
+  | 'accept'
+  | 'stoop'
+  | 'hand';
 
 /** Duração (s) de cada gesto. */
 export const VILLAGER_GESTURE_TIME: Record<VillagerGesture, number> = {
@@ -72,7 +78,14 @@ export const VILLAGER_GESTURE_TIME: Record<VillagerGesture, number> = {
   shoo: 2.2,
   hitch: 1.2,
   chuckle: 2.4,
+  accept: 2.8,
+  stoop: 1.6,
+  hand: 2.2,
 };
+
+/** Instante (s) em que ele pega o item do chão, e em que o entrega. */
+export const STOOP_AT = 0.75;
+export const HAND_AT = 0.9;
 
 /** As pausas do trabalho (quem trabalha parado as sorteia no descanso). */
 export const BREAK_GESTURES: readonly VillagerGesture[] = ['wipe', 'stretchBack', 'lookSky', 'drink', 'yawn'];
@@ -81,7 +94,7 @@ export const BREAK_GESTURES: readonly VillagerGesture[] = ['wipe', 'stretchBack'
 export const SHOO_AT = 0.7;
 
 /** Gestos em que ele vira o corpo para quem (ou o quê) o gesto se dirige. */
-export const FACING_GESTURES: ReadonlySet<VillagerGesture> = new Set<VillagerGesture>(['bowDeep', 'wave', 'point', 'chat', 'pour', 'kindle', 'clap', 'gasp', 'callDown', 'warn', 'shoo', 'chuckle']);
+export const FACING_GESTURES: ReadonlySet<VillagerGesture> = new Set<VillagerGesture>(['bowDeep', 'wave', 'point', 'chat', 'pour', 'kindle', 'clap', 'gasp', 'callDown', 'warn', 'shoo', 'chuckle', 'accept', 'stoop', 'hand']);
 
 /** Instante (s) em que a água sai do balde, e em que a lanterna pega fogo. */
 export const POUR_AT = 1.3;
@@ -309,6 +322,38 @@ export function poseGesture(g: VillagerGesture, t: number, figure: Figure, out: 
       lean(b.spine, w, 4 + 5 * laugh);
       out.headPitch = (6 + 6 * laugh) * w;
       out.headRoll = 4 * w;
+      out.toTarget = w;
+      break;
+    }
+    case 'accept': {
+      // As duas mãos à frente, palmas para cima, e depois a reverência funda segurando o presente
+      const w = envelope(t, total, 0.35, 0.6);
+      const bow = smooth((t - 0.8) / 0.5) * smooth((total - 0.3 - t) / 0.6);
+      lean(b.upperArm_L, w, -50 + 18 * bow, 0, -8);
+      lean(b.forearm_L, w, -60);
+      lean(b.upperArm_R, w, -50 + 18 * bow, 0, 8);
+      lean(b.forearm_R, w, -60);
+      out.bow = 0.85 * bow * w;
+      out.toTarget = w;
+      break;
+    }
+    case 'stoop': {
+      // Abaixa, a mão direita até o chão, e levanta
+      const w = envelope(t, total, 0.5, 0.6);
+      lean(b.upperArm_R, w, -60, 0, -4);
+      lean(b.forearm_R, w, -10);
+      out.bow = 0.95 * w;
+      out.toTarget = w;
+      break;
+    }
+    case 'hand': {
+      // Estende as duas mãos devolvendo, com um aceno de cabeça
+      const w = envelope(t, total, 0.4, 0.6);
+      lean(b.upperArm_L, w, -62, 0, -6);
+      lean(b.forearm_L, w, -40);
+      lean(b.upperArm_R, w, -62, 0, 6);
+      lean(b.forearm_R, w, -40);
+      out.bow = 0.25 * w;
       out.toTarget = w;
       break;
     }
