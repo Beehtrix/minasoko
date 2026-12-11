@@ -327,6 +327,31 @@ describe('Mogu no recorte de mundo', () => {
     expect(heard).toContain('shake');
   });
 
+  it('ela hesita na beira do lago: ele entra na água ao lado dela, para ao alcance e acena', () => {
+    // Onde ela hesitaria: do acampamento para o lago, até a água funda ficar a um passo à frente
+    const dir = new THREE.Vector2(MOGU_SPOT.x - CAMP.seat.x, MOGU_SPOT.z - CAMP.seat.z).normalize();
+    const deepAt = (p: THREE.Vector2): number => {
+      const q = p.clone().addScaledVector(dir, 1.1);
+      return worldWaterDepth(ground.terrain, q.x, heightAt(q.x, q.y), q.y);
+    };
+    const shore = new THREE.Vector2(CAMP.seat.x, CAMP.seat.z);
+    for (let i = 0; i < 400 && deepAt(shore) < 0.95; i++) shore.addScaledVector(dir, 0.1);
+    nagiAt(shore.x, shore.y);
+    put(shore.x - dir.x * 1.5 + dir.y * 1.2, shore.y - dir.y * 1.5 - dir.x * 1.2);
+    run(1);
+    expect(mogu.offerRide(nagi, Math.atan2(dir.x, dir.y))).toBe(true);
+    expect(mogu.goal).toBe('offer');
+    const acts = new Set<string>();
+    run(9, () => mogu.act && acts.add(mogu.act));
+    expect(mogu.swimming).toBe(true);
+    expect(away()).toBeLessThan(2.2);
+    expect(acts.has('beckon')).toBe(true);
+    // Ela vai embora: ele desiste e volta a segui-la
+    nagiAt(CAMP.seat.x, CAMP.seat.z);
+    run(10);
+    expect(mogu.goal).toBe('follow');
+  });
+
   it('nenhuma troca de pose estala', () => {
     expect(THREE.MathUtils.radToDeg(worstTurn), worstAt).toBeLessThan(30);
   });

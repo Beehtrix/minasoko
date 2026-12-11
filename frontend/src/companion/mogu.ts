@@ -5,7 +5,7 @@ import { poseBiped, restBipedPose, type BipedStyle } from '../characters/biped-p
 import { createFigure, modelUrl, referenceFigure, type Figure, type FigureSkeleton } from '../characters/figure';
 import skeletonData from '../data/mogu-skeleton.json';
 import type { MoguAct } from './bond-director';
-import { BOW_SPILL_AT, FACING_ACTS, GESTURE_TIME, JET_FIRE_AT, SNAP_AT, SPOUT_AT, WATER_ACTS, restGesture, sampleGesture } from './mogu-gestures';
+import { BOW_SPILL_AT, FACING_ACTS, GESTURE_TIME, JET_FIRE_AT, SNAP_AT, SPOUT_AT, SWIM_ACTS, WATER_ACTS, mixGesture, restGesture, sampleGesture } from './mogu-gestures';
 
 export const MOGU_SKELETON = skeletonData as FigureSkeleton;
 export const MOGU_MODEL_URL = modelUrl('mogu');
@@ -63,6 +63,13 @@ export const moguConfig = {
   weary: 0.25,
   /** Um gesto largado no meio sai em tantos segundos, sem pular de pose. */
   release: 0.4,
+  /** Oferecendo as costas: desiste depois disto (s), ou com ela a mais disto (m) do ponto; acena a cada `beckonEvery` s. */
+  offerTime: 15,
+  offerLeave: 5,
+  beckonEvery: 3.2,
+  /** Pulo para trás (o giro dela perto): quanto dura (s) e a que passo (m/s). */
+  dodgeTime: 0.3,
+  dodgeSpeed: 3.4,
 };
 
 /** Os barulhos dele que viram som ou respingo no main (o Mogu não toca nada sozinho). */
@@ -79,8 +86,11 @@ const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const qx = new THREE.Quaternion();
 const qz = new THREE.Quaternion();
 
-/** follow: atrás da Nagi · refill: foi buscar água para o prato · jet: foi apagar algo com o jato */
-export type MoguGoal = 'follow' | 'refill' | 'jet';
+/**
+ * follow: atrás da Nagi · refill: foi buscar água para o prato · jet: foi apagar algo com o jato ·
+ * offer: foi para a água ao lado dela oferecer as costas (ela hesitou na água funda)
+ */
+export type MoguGoal = 'follow' | 'refill' | 'jet' | 'offer';
 
 /** Como uma ordem foi recebida: ok · dry (prato sem água para isso) · far (montado, longe demais). */
 export type OrderReply = 'ok' | 'dry' | 'far';
@@ -160,12 +170,23 @@ export class Mogu {
   /** Saindo de um gesto largado: quanto dele ainda aparece (1 = inteiro). */
   private release = 1;
   private releasing = false;
+  /** O gesto que estava em andamento quando outro começou: some aos poucos, para não pular de pose. */
+  private prevAct: MoguAct | null = null;
+  private prevTime = 0;
+  private prevMix = 1;
+  private prevScale = 1;
+  private readonly prevGesture = restGesture();
+  private readonly mixed = restGesture();
   private waterIdle = 0;
   private dripClock = 0;
   private wasSwimming = false;
   /** Quanto ele está cabisbaixo (prato secando), suavizado, e o quanto a respiração já adiantou. */
   private wearyLevel = 0;
   private breath = 0;
+  private offerClock = 0;
+  private beckonClock = 0;
+  private dodgeLeft = 0;
+  private dodgeHeading = 0;
 
   /** `gltf`: o modelo; sem ele (nos testes) só o esqueleto. `nagi`: o colisor dela, que ele atravessa. */
   constructor(
@@ -239,6 +260,12 @@ export class Mogu {
    * para a Nagi. Andando ou nadando o gesto some sozinho: as pernas mandam.
    */
   play(act: MoguAct, target: { x: number; y: number; z: number } | null = null): void {
+    if (this.acting) {
+      this.prevAct = this.acting;
+      this.prevTime = this.actTime;
+      this.prevMix = 0;
+      this.prevScale = this.release;
+    }
     this.acting = act;
     this.actTime = 0;
     this.release = 1;
@@ -249,6 +276,38 @@ export class Mogu {
   /** Larga o gesto em andamento saindo dele suave (em `release` s), sem pular de pose. */
   endAct(): void {
     if (this.acting) this.releasing = true;
+  }
+
+  /**
+   * Ela hesita diante da água funda: ele vai para a água logo à frente dela (onde dá para levá-la),
+   * para ali, virado para ela, e acena. Devolve false se não há água funda bastante por perto.
+   */
+  offerRide(nagi: { x: number; y: number; z: number }, facing: number): boolean {
+    if (this.ridden) return false;
+    for (const ahead of [1.6, 2, 1.3]) {
+      for (const side of [0, 0.7, -0.7, 1.3, -1.3]) {
+        const x = nagi.x + Math.sin(facing) * ahead + Math.cos(facing) * side;
+        const z = nagi.z + Math.cos(facing) * ahead - Math.sin(facing) * side;
+        const floor = this.groundAt(x, z, nagi.y + 3, 10);
+        if (floor === null || this.world.waterDepth(x, floor, z) < cfg.rideMinDepth) continue;
+        this.water.set(x, floor, z);
+        this.goal = 'offer';
+        this.offerClock = 0;
+        this.beckonClock = cfg.beckonEvery - 0.4;
+        this.called = 0;
+        if (this.acting) this.endAct();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Pula para trás, para longe de `from` (o giro ou o mergulho dela perto). */
+  dodge(from: { x: number; z: number }): void {
+    if (this.ridden || this.swimming) return;
+    const p = this.currPos;
+    this.dodgeHeading = Math.atan2(p.x - from.x, p.z - from.z);
+    this.dodgeLeft = cfg.dodgeTime;
   }
 
   /** Os barulhos desde a última chamada (respingos, estalos, esguichos); a lista é esvaziada. */
@@ -371,6 +430,11 @@ export class Mogu {
     this.dish = THREE.MathUtils.clamp(this.dish + (wet ? dt / cfg.fill : -dt / cfg.drain), 0, 1);
 
     // O gesto anda no relógio da física; curvado até o fim, a água do prato escorre
+    if (this.prevAct) {
+      this.prevTime += dt;
+      this.prevMix += dt / 0.25;
+      if (this.prevMix >= 1) this.prevAct = null;
+    }
     if (this.releasing) {
       this.release -= dt / cfg.release;
       if (this.release <= 0) {
@@ -459,6 +523,12 @@ export class Mogu {
     }
     this.velocity.x = Math.sin(this.facing) * this.speed;
     this.velocity.z = Math.cos(this.facing) * this.speed;
+    // Pulo para trás: por um instante ele recua para longe dela, sem virar o corpo
+    if (this.dodgeLeft > 0) {
+      this.dodgeLeft -= dt;
+      this.velocity.x = Math.sin(this.dodgeHeading) * cfg.dodgeSpeed;
+      this.velocity.z = Math.cos(this.dodgeHeading) * cfg.dodgeSpeed;
+    }
 
     // Na vertical: boia com a linha d'água na altura certa, ou cai
     const line = this.ridden ? cfg.rideFloat : cfg.floatLine;
@@ -521,8 +591,14 @@ export class Mogu {
     const near = Math.hypot(nagi.x - o.position.x, nagi.z - o.position.z) < 12;
     this.lookYaw += ((near ? THREE.MathUtils.clamp(to / DEG, -65, 65) : 0) - this.lookYaw) * (1 - Math.exp(-frameDt * 5));
     // O gesto: some com ele andando ou nadando, para não brigar com as pernas e as braçadas
-    const g = this.acting ? sampleGesture(this.acting, this.actTime, this.gesture) : sampleGesture('nod', -1, this.gesture);
-    const fade = (1 - pose.move) * (1 - s) * this.release;
+    let g = this.acting ? sampleGesture(this.acting, this.actTime, this.gesture) : sampleGesture('nod', -1, this.gesture);
+    if (this.prevAct) {
+      // O gesto anterior sai enquanto o novo entra
+      const before = sampleGesture(this.prevAct, this.prevTime, this.prevGesture);
+      const t = this.prevMix * this.prevMix * (3 - 2 * this.prevMix);
+      g = mixGesture(before, g, 1 - (1 - t) * this.prevScale, this.mixed);
+    }
+    const fade = (1 - pose.move) * (this.acting && SWIM_ACTS.has(this.acting) ? 1 : 1 - s) * this.release;
     let yaw = this.lookYaw + (g.headYaw - this.lookYaw) * g.look * fade;
     if (this.actTarget && g.toTarget > 0) {
       const aim = angleDiff(o.rotation.y, Math.atan2(this.actTarget.x - o.position.x, this.actTarget.z - o.position.z));
@@ -572,6 +648,7 @@ export class Mogu {
   /** Seguindo a Nagi (ou indo encher o prato): para onde virar e a que velocidade. */
   private followIntent(p: THREE.Vector3, nagi: THREE.Vector3, wet: boolean): [number, number] {
     if (this.goal === 'jet') return this.jetIntent(p);
+    if (this.goal === 'offer') return this.offerIntent(p);
     const goal = this.goal === 'refill' ? this.water : nagi;
     this.target.set(goal.x - p.x, 0, goal.z - p.z);
     const dist = this.target.length();
@@ -678,8 +755,28 @@ export class Mogu {
   }
 
   /** Prato quase seco e água por perto: vai encher, e volta quando encheu. */
+  /** Oferecendo as costas: nada até o ponto na água ao lado dela, para e acena de tempos em tempos. */
+  private offerIntent(p: THREE.Vector3): [number, number] {
+    const dx = this.water.x - p.x;
+    const dz = this.water.z - p.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.4) return [Math.atan2(dx, dz), this.swimming ? cfg.swimSpeed : cfg.runSpeed * 0.7];
+    return [this.facing, 0];
+  }
+
   private chooseGoal(dt: number, nagi: THREE.Vector3, away: number): void {
     if (this.goal === 'jet') return;
+    if (this.goal === 'offer') {
+      // Ela foi embora, ou demorou demais: volta a segui-la. Parado no lugar, acena
+      this.offerClock += dt;
+      const there = Math.hypot(this.water.x - this.currPos.x, this.water.z - this.currPos.z) < 0.6;
+      if (there && this.swimming && (this.beckonClock += dt) >= cfg.beckonEvery) {
+        this.beckonClock = 0;
+        this.play('beckon');
+      }
+      if (this.offerClock > cfg.offerTime || Math.hypot(nagi.x - this.water.x, nagi.z - this.water.z) > cfg.offerLeave) this.goal = 'follow';
+      return;
+    }
     if (this.goal === 'refill') {
       // Encheu, ou ela foi embora: volta para junto dela
       if (this.dish >= 0.999 || away > cfg.reach + 8) {

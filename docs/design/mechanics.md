@@ -192,6 +192,15 @@ com pelo menos 6 s de silêncio entre elas, e só com ele a menos de 12 m.
 | Chegada a uma província | olha em volta | comenta o lugar (água, terra, fogo) |
 | **Interagir, parada, a até 2,5 m** | curva-se de volta e derrama 25% do prato | reverência |
 | **Interagir, mais longe** | responde e vem correndo | "Mogu!" e um assobio |
+| Ela leva um golpe | voz aflita, vem correndo e puxa a manga | "Tô bem." |
+| A vida dela acaba | tapa os olhos, aflito (antes de a tela escurecer) | — |
+| Ela se levanta diante da lanterna | pulinhos, contente | "De volta." |
+| Ela olha o céu, alonga, sacode a água, bate a sandália, ajeita o lenço | **imita** meio segundo depois (olha o céu, alonga, se sacode, bate o pé, espia o lenço) | — |
+| Ela sem fôlego, mãos nos joelhos | vem e abana ela com as duas mãos | "Obrigada… já passa." |
+| Ela come o onigiri perto | inclina a cabeça, curioso | às vezes: "Depois tem pepino pra você." |
+| O giro ou o mergulho dela a menos de 4 m | encolhe e pula para trás | — |
+| Ela hesita diante da água funda por 1,5 s (ele com prato ≥ 25%) | entra na água logo à frente dela, para ao alcance e acena: o aviso "Subir no Mogu" aparece | "…Tá bom. Eu subo." |
+| Ela na beira de uma queda | puxa a manga para trás, aflito | "Eu sei, eu sei." |
 
 Cada fala tem duas ou três variações e nunca se repete em seguida. Prioridade quando duas coisas
 acontecem juntas: resgate, perigo, prato, reencontro, o resto. O apontar é a semente do sistema de

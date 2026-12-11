@@ -64,6 +64,8 @@ export class PlayerController {
   attackCount = 0;
   /** Quantas coisas os golpes já acertaram (para efeitos e testes). */
   attackHits = 0;
+  /** Quantas vezes um golpe que acerta em volta (o giro, o pouso do mergulho) já soltou o acerto. */
+  sweepingStrikes = 0;
   /**
    * Quanto de água tem acima de um ponto (m). Com ela, a Nagi anda mais devagar no raso
    * (`playerConfig.wadeSlow`). Sem ela (fase de teste), a água não existe.
@@ -598,6 +600,7 @@ export class PlayerController {
     const t = this.body.translation();
     const center = { x: t.x + fx * def.reach, y: t.y + def.height, z: t.z + fz * def.reach };
     const around = !!def.around;
+    if (around) this.sweepingStrikes++;
     let shape = this.hitShapes.get(def.radius);
     if (!shape) this.hitShapes.set(def.radius, (shape = new RAPIER.Ball(def.radius)));
     // Primeiro junta os corpos, depois empurra: o Rapier não deixa mexer num corpo no meio da consulta

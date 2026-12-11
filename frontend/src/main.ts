@@ -29,7 +29,7 @@ import { PlayerSoundTracker } from './player/player-sound-events';
 import { Hud } from './ui/hud';
 import { MOGU_SPOT, TitleScene } from './title/title-scene';
 import { MOGU_MODEL_URL, MOGU_SKELETON, Mogu, moguConfig } from './companion/mogu';
-import { BondDirector, type BondCue } from './companion/bond-director';
+import { type NagiEvent, BondDirector, type BondCue } from './companion/bond-director';
 import { Ride } from './companion/ride';
 import { CommandMarker, pickTarget, type CommandTarget } from './companion/mogu-command';
 import { WaterJets } from './render/water-jet';
@@ -233,6 +233,7 @@ async function main(): Promise<void> {
   health.onChange((_hp, delta, source) => {
     if (delta >= 0 || source === null) return;
     animator.pulse('hurt');
+    nagiEvents.push('hurt');
     hitStop = HIT_STOP;
     flash = 1;
     cam.shake(Math.min(1, 0.4 + 0.15 * -delta));
@@ -244,8 +245,11 @@ async function main(): Promise<void> {
   const edgeSense = new EdgeSense(physics, player.body);
   /** Parada à toa, de vez em quando ela faz um gesto sozinha; cansada, mãos nos joelhos. */
   const idle = new IdleDirector();
-  /** Daqui a quanto (s) o Mogu espia o lenço que ela ajeita; < 0, nada marcado. */
-  let peekIn = -1;
+  /** O que ela fez neste passo, para o Mogu reagir (o vínculo lê e a lista esvazia). */
+  const nagiEvents: NagiEvent[] = [];
+  let lastSweeps = 0;
+  /** Ela hesita diante da água funda / se equilibra na beira, neste passo. */
+  let edgeNow = { wary: false, teeter: false };
   const sounds = new GameSounds(audio.context, audio.channelInput('sfx'));
   // Os sons do lugar: água, trabalho na vila, o sino e as lanternas (core/ambience.ts)
   const ambience = new Ambience(audio.context, audio.channelInput('sfx'));
@@ -571,6 +575,8 @@ async function main(): Promise<void> {
     }
     if (cue.act) mogu.play(cue.act, cue.target);
     if (cue.come) mogu.come();
+    if (cue.offer) mogu.offerRide(player.feet, player.facing);
+    if (cue.dodge) mogu.dodge(player.feet);
     // De longe a voz dele chega mais fraca
     const far = mogu.feet.distanceTo(player.feet);
     if (cue.sound) moguVoice.play(cue.sound, 1 / (1 + (far / 9) ** 2));
@@ -1060,6 +1066,11 @@ async function main(): Promise<void> {
     try {
       // Ela cai de joelhos antes de a tela escurecer
       const fall = player.state === 'move' && player.grounded && !ride?.mounted ? animator.collapse() : 0;
+      // O Mogu perto vê: tapa os olhos, aflito
+      if (mogu?.object.visible && !mogu.ridden && mogu.feet.distanceTo(player.feet) < 14) {
+        mogu.play('coverEyes');
+        moguVoice.play('worry', 0.8);
+      }
       if (fall > 0) await wait(reducedMotion ? 300 : fall * 750);
       await veil.cover();
       ride?.reset();
@@ -1083,6 +1094,7 @@ async function main(): Promise<void> {
       await wait(reducedMotion ? 200 : 600);
     } finally {
       animator.rise();
+      nagiEvents.push('rise');
       health.fill();
       health.protect(healthConfig.respawnGrace);
       game.set('playing');
@@ -1243,6 +1255,7 @@ async function main(): Promise<void> {
               if (use.run()) menuSounds.play('confirm');
             };
             if (use.gesture) nagiAct(use.gesture, toMogu, run, use.item);
+            if (use.gesture === 'eat') nagiEvents.push('eat');
             else run();
           };
           const result = useSelected({ health, inventory, mogu: feeding }, perform);
@@ -1307,18 +1320,19 @@ async function main(): Promise<void> {
           bondBusy: bond.busy,
           breath: animator.breath,
         });
+        // O gesto dela vai para o vínculo: o Mogu imita (ou, sem fôlego ela, abana)
         if (fidget && animator.playGesture(fidget) > 0) {
           bond.restIdle();
-          // Ela ajeita o lenço e ele, curioso, espia
-          if (fidget === 'fixScarf' && mogu?.object.visible && !mogu.swimming && mogu.feet.distanceTo(f) < 4.5) peekIn = 0.8;
+          nagiEvents.push({ gesture: fidget });
         }
       }
-      if (peekIn >= 0 && (peekIn -= dt) < 0 && mogu && !mogu.ridden && !bond.busy) {
-        mogu.play('peek', null);
-        moguVoice.play('curious', 0.7);
-      }
       // Saiu da água funda: tosse e sacode a água (se estiver parada; andando, segue em frente)
-      if (shakeIn >= 0 && (shakeIn -= dt) < 0 && game.playing) animator.playGesture('shakeOff');
+      if (shakeIn >= 0 && (shakeIn -= dt) < 0 && game.playing && animator.playGesture('shakeOff') > 0) nagiEvents.push({ gesture: 'shakeOff' });
+      // O giro e o mergulho dela assustam o Mogu de mais longe
+      if (player.sweepingStrikes !== lastSweeps) {
+        lastSweeps = player.sweepingStrikes;
+        nagiEvents.push('bigStrike');
+      }
       // A beira da água funda (ela não nada) ou de uma queda, logo à frente dos pés
       {
         const f = player.feet;
@@ -1335,6 +1349,7 @@ async function main(): Promise<void> {
           : { wary: false, teeter: false };
         animator.hold('wary', edge.wary ? 1 : 0);
         animator.hold('teeter', edge.teeter ? 1 : 0);
+        edgeNow = edge;
       }
       if (tutorial && game.playing && settings.value.audio.hints) updateTips(dt);
       const world = mapOf();
@@ -1390,9 +1405,13 @@ async function main(): Promise<void> {
           rescued: water === 'returned',
           carried: water === 'rescued',
           interact: bondInteract,
+          events: nagiEvents,
+          wary: edgeNow.wary,
+          teeter: edgeNow.teeter,
         });
         for (const cue of cues) playCue(cue);
       }
+      nagiEvents.length = 0;
     },
     (alpha, frameDt) => {
       if (game.mode !== 'paused') {

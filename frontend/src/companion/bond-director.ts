@@ -2,7 +2,26 @@ import { cellRandom } from '../core/random';
 import { ARRIVAL_LINES, BOND_LINES } from './bond-lines';
 
 /** As microinterações entre a Nagi e o Mogu. */
-export type BondId = 'idle' | 'dishDry' | 'dishFull' | 'wade' | 'rescued' | 'carried' | 'danger' | 'flinch' | 'reunion' | 'arrival' | 'bow' | 'call';
+export type BondId =
+  | 'idle'
+  | 'dishDry'
+  | 'dishFull'
+  | 'wade'
+  | 'rescued'
+  | 'carried'
+  | 'danger'
+  | 'flinch'
+  | 'reunion'
+  | 'arrival'
+  | 'bow'
+  | 'call'
+  | 'hurt'
+  | 'rise'
+  | 'mimic'
+  | 'fan'
+  | 'eat'
+  | 'offer'
+  | 'teeter';
 
 /** Gestos do Mogu (companion/mogu-gestures.ts). */
 export type MoguAct =
@@ -24,7 +43,13 @@ export type MoguAct =
   | 'yawn'
   | 'floatBack'
   | 'spout'
-  | 'shake';
+  | 'shake'
+  | 'coverEyes'
+  | 'lookUp'
+  | 'stretch'
+  | 'tapFoot'
+  | 'fan'
+  | 'beckon';
 /** Sons do Mogu, um por situação (companion/mogu-voice.ts). */
 export type MoguCall = 'danger' | 'happy' | 'dry' | 'worry' | 'ack' | 'curious' | 'clack';
 /** Gestos da Nagi em pé (player/nagi-animator.ts). */
@@ -49,7 +74,22 @@ export type BondCue =
       target: BondPoint | null;
       /** Vem correndo até ela. */
       come: boolean;
+      /** Vai para a água ao lado dela e oferece as costas (ela hesitou na água funda). */
+      offer?: boolean;
+      /** Pula para trás, para longe dela (o giro, o mergulho). */
+      dodge?: boolean;
     };
+
+/** O que a Nagi acabou de fazer, para ele reagir (o main junta a cada passo). */
+export type NagiEvent =
+  /** Levou um golpe. */
+  | 'hurt'
+  | 'rise'
+  | 'eat'
+  /** Um golpe dela que acerta em volta (o giro, o pouso do mergulho), perto ou não. */
+  | 'bigStrike'
+  /** Começou um gesto à toa (ou sacudir a água): ele imita. */
+  | { gesture: string };
 
 /** O que o diretor lê do jogo a cada passo da física. */
 export interface BondSnapshot {
@@ -78,7 +118,21 @@ export interface BondSnapshot {
   carried: boolean;
   /** O jogador apertou o botão de interagir. */
   interact: boolean;
+  /** O que ela acabou de fazer neste passo. */
+  events?: readonly NagiEvent[];
+  /** Ela hesita diante da água funda, ou se equilibra na beira de uma queda. */
+  wary?: boolean;
+  teeter?: boolean;
 }
+
+/** O gesto que ele faz imitando o dela. */
+const MIMIC: Record<string, MoguAct> = {
+  lookSky: 'lookUp',
+  stretch: 'stretch',
+  shakeOff: 'shake',
+  tapSandal: 'tapFoot',
+  fixScarf: 'peek',
+};
 
 export const bondConfig = {
   /** Silêncio (s) depois de uma interação, antes da próxima. */
@@ -102,6 +156,13 @@ export const bondConfig = {
   idleSpread: 7,
   /** Quanto do prato a reverência derrama. */
   bowSpill: 0.25,
+  /** Golpe dela que acerta em volta a menos disto (m): ele pula para trás. */
+  bigFlinch: 4,
+  /** Hesitando na água funda por isto (s), com prato para o resgate: ele oferece as costas. */
+  offerAfter: 1.5,
+  offerDish: 0.25,
+  /** Ela a menos disto (m) para ele imitar, abanar ou olhar ela comer. */
+  close: 6,
 };
 const cfg = bondConfig;
 
@@ -119,11 +180,35 @@ const COOLDOWN: Record<BondId, number> = {
   arrival: 0,
   bow: 2.6,
   call: 2.5,
+  hurt: 10,
+  rise: 0,
+  mimic: 12,
+  fan: 30,
+  eat: 30,
+  offer: 30,
+  teeter: 30,
 };
 /** Por quanto tempo (s) um gatilho espera a vez antes de ser esquecido. */
-const PATIENCE: Partial<Record<BondId, number>> = { rescued: 4, carried: 4, danger: 3, dishDry: 10, reunion: 5, dishFull: 5, arrival: 10, wade: 3, idle: 0.5 };
+const PATIENCE: Partial<Record<BondId, number>> = {
+  rescued: 4,
+  carried: 4,
+  danger: 3,
+  dishDry: 10,
+  reunion: 5,
+  dishFull: 5,
+  arrival: 10,
+  wade: 3,
+  idle: 0.5,
+  hurt: 2,
+  rise: 4,
+  mimic: 1,
+  fan: 2,
+  eat: 1.5,
+  offer: 2,
+  teeter: 1.5,
+};
 /** Quem passa na frente quando dois gatilhos esperam ao mesmo tempo. */
-const PRIORITY: BondId[] = ['rescued', 'carried', 'danger', 'dishDry', 'reunion', 'dishFull', 'arrival', 'wade', 'idle'];
+const PRIORITY: BondId[] = ['rescued', 'carried', 'hurt', 'rise', 'danger', 'offer', 'teeter', 'dishDry', 'reunion', 'fan', 'dishFull', 'arrival', 'mimic', 'eat', 'wade', 'idle'];
 const IDLE_ACTS: MoguAct[] = ['tilt', 'fixDish', 'peek', 'taste', 'snap', 'yawn', 'sit'];
 /** Os dois parados há mais que isto (s): ele prefere sentar. */
 const SIT_AFTER = 20;
@@ -163,6 +248,10 @@ export class BondDirector {
   private idleWait = cfg.idleWait;
   private arrival: string | null = null;
   private arrivalWait = 0;
+  /** O gesto dela que ele vai imitar, e há quanto tempo (s) ela hesita na água funda. */
+  private mimicOf: MoguAct | null = null;
+  private waryTime = 0;
+  private teeterArmed = true;
 
   constructor(private readonly seed = 11) {}
 
@@ -209,11 +298,14 @@ export class BondDirector {
 
     this.watch(dt, s, dist, together, still);
 
-    // O golpe dela perto dele é reflexo: não espera a vez nem ocupa o silêncio
+    // O golpe dela perto dele é reflexo: não espera a vez nem ocupa o silêncio. Os que acertam em
+    // volta (o giro, o mergulho) assustam de mais longe, e ele pula para trás
     const attacking = s.nagi.state === 'attack';
-    if (attacking && !this.attacking && dist < cfg.flinch && !s.mogu.swimming && this.ready('flinch') && !this.busy) {
+    const big = s.events?.includes('bigStrike') ?? false;
+    const reach = big ? cfg.bigFlinch : cfg.flinch;
+    if (((attacking && !this.attacking) || big) && dist < reach && !s.mogu.swimming && this.ready('flinch') && !this.busy) {
       this.cooldown.set('flinch', COOLDOWN.flinch);
-      out.push({ id: 'flinch', kind: 'mogu', act: 'flinch', sound: null, target: null, come: false });
+      out.push({ id: 'flinch', kind: 'mogu', act: 'flinch', sound: null, target: null, come: false, dodge: big });
     }
     this.attacking = attacking;
 
@@ -263,6 +355,33 @@ export class BondDirector {
     }
     if (s.rescued) this.wait('rescued');
     if (s.carried) this.wait('carried');
+
+    // O que ela acabou de fazer
+    const close = dist < cfg.close && !s.mogu.swimming;
+    for (const e of s.events ?? []) {
+      if (e === 'hurt') this.wait('hurt');
+      else if (e === 'rise') this.wait('rise');
+      else if (e === 'eat' && close) this.wait('eat');
+      else if (typeof e === 'object') {
+        if (e.gesture === 'handsOnKnees' && close) this.wait('fan');
+        else if (MIMIC[e.gesture] && close) {
+          this.mimicOf = MIMIC[e.gesture];
+          this.wait('mimic');
+        }
+      }
+    }
+    // Hesitando na água funda: ele oferece as costas (se tem água no prato para levá-la)
+    this.waryTime = s.wary ? this.waryTime + dt : 0;
+    if (this.waryTime > cfg.offerAfter && together && s.mogu.dish >= cfg.offerDish && s.mogu.goal === 'follow') {
+      this.waryTime = 0;
+      this.wait('offer');
+    }
+    // Na beira de uma queda: puxa a manga (rearma quando ela sai da beira)
+    if (!s.teeter) this.teeterArmed = true;
+    else if (this.teeterArmed && dist < cfg.close) {
+      this.teeterArmed = false;
+      this.wait('teeter');
+    }
 
     const threat = s.threat ? away(s.threat, s.nagi.feet) : Infinity;
     if (threat > cfg.dangerClear) this.threatArmed = true;
@@ -315,7 +434,7 @@ export class BondDirector {
   private start(id: BondId, s: BondSnapshot): void {
     this.count++;
     this.cooldown.set(id, COOLDOWN[id]);
-    const mogu = (act: MoguAct | null, sound: MoguCall | null, target: BondPoint | null = null, come = false): BondCue => ({ id, kind: 'mogu', act, sound, target, come });
+    const mogu = (act: MoguAct | null, sound: MoguCall | null, target: BondPoint | null = null, come = false): Extract<BondCue, { kind: 'mogu' }> => ({ id, kind: 'mogu', act, sound, target, come });
     const line = (key: string, pool: readonly string[]): BondCue => ({ id, kind: 'line', text: this.pick(key, pool) });
     const q: Timed[] = [];
     switch (id) {
@@ -366,6 +485,31 @@ export class BondDirector {
         q.push([0, { id, kind: 'nagi', act: 'call' }], [0, line(id, BOND_LINES.call)], [0.7, mogu(null, 'ack', null, true)]);
         break;
       case 'flinch':
+        break;
+      case 'hurt':
+        // Aflito, vem correndo; chegando, puxa a manga
+        q.push([0, mogu(null, 'worry', null, true)], [1.3, mogu('tug', null)], [2.4, line(id, BOND_LINES.hurt)]);
+        break;
+      case 'rise':
+        q.push([0.4, mogu('hop', 'happy', null, true)], [1.6, line(id, BOND_LINES.rise)]);
+        break;
+      case 'mimic':
+        // Imita o gesto dela, meio segundo depois
+        q.push([0.5, mogu(this.mimicOf ?? 'tilt', this.random(9) < 0.4 ? 'curious' : null)]);
+        this.mimicOf = null;
+        break;
+      case 'fan':
+        q.push([0, mogu(null, null, null, true)], [1.1, mogu('fan', null)], [3, line(id, BOND_LINES.fan)]);
+        break;
+      case 'eat':
+        q.push([0.2, mogu('tilt', 'curious')]);
+        if (this.random(10) < 0.5) q.push([1.4, line(id, BOND_LINES.eat)]);
+        break;
+      case 'offer':
+        q.push([0, { ...mogu(null, 'ack'), offer: true }], [1.8, line(id, BOND_LINES.offer)]);
+        break;
+      case 'teeter':
+        q.push([0, mogu('tug', 'worry', null, true)], [1.4, line(id, BOND_LINES.teeter)]);
         break;
     }
     this.queue = q;
