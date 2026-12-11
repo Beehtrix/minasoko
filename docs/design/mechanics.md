@@ -49,6 +49,20 @@ Com o prato vazio, o Mogu fica lento e sem habilidades até voltar para a água.
 **Resgate:** se a Nagi cai em água funda e o Mogu está perto e tem pelo menos 25% de prato, ele
 mergulha e a traz à tona. Se não, ela volta à última borda segura e perde vida.
 
+**Como está no jogo** (`companion/ride.ts`):
+- Resgate com o Mogu a até 16 m, em cena, e prato ≥ 25%: ele mergulha, aparece debaixo dela e a
+  sobe para as costas em 1 s, gastando 25% do prato (na água ele enche de novo depressa). A Nagi
+  agradece ("Obrigada, Mogu.") e ele responde com a voz. Sem resgate, ela volta à última borda
+  seca; a perda de vida entra com a vida, na fase 5.
+- Montada: a Nagi vai sentada no casco; os comandos de movimento guiam os dois a 3 m/s (4,4 m/s
+  correndo). Montado ele boia mais alto, com o casco fora d'água, e só vai onde a água tem pelo
+  menos 0,9 m: nos riachos rasos e na beira ele para.
+- Descer: empurrando contra a margem por 0,3 s, ou pulando perto do seco; ela desce até 3,2 m à
+  frente, no seco ou no raso (até 0,45 m de água). Se ele encalhar sem seco à frente, ela desce
+  ao lado dele.
+- Subir por vontade: Interagir com ele nadando a até 2,2 m, ela na margem ou no raso (sem gastar
+  o prato). Tem prioridade sobre a reverência e o chamado.
+
 **Reverência**
 - **Fraqueza:** os Kawauso se curvam para o Mogu, ele se curva de volta e derrama a água. A Nagi
   pode interromper atacando o Kawauso durante a reverência (janela curta).

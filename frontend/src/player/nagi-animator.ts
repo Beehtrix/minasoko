@@ -154,6 +154,20 @@ export class NagiAnimator {
     this.riseBlend = 0;
   }
 
+  /** Senta aos poucos (nas costas do Mogu): a pose entra em ~0,35 s, sem estalo. */
+  sitDown(): void {
+    if (this.seat === 'sitting') return;
+    this.seat = 'sitting';
+    this.riseBlend = 0;
+    this.actions.standUp.setEffectiveWeight(0);
+  }
+
+  /** Sai da pose sentada sem o clipe de levantar (descendo do Mogu): a pose some em ~0,3 s. */
+  leaveSeat(): void {
+    this.seat = 'none';
+    this.riseBlend = 0;
+  }
+
   /**
    * Levanta do chão, mesmo no meio de um gesto. Devolve quantos segundos leva até ela estar de
    * pé, pronta para andar.
@@ -227,6 +241,7 @@ export class NagiAnimator {
       if (this.actions.standUp.time >= this.actions.standUp.getClip().duration - 0.02) this.seat = 'none';
     }
     if (this.seat === 'none') this.seatWeight = Math.max(0, this.seatWeight - dt / 0.3);
+    else if (this.seat === 'sitting') this.seatWeight = Math.min(1, this.seatWeight + dt / 0.35);
     const seatW = smoothstep(0, 1, this.seatWeight);
     this.bodyScale = 1 - seatW;
     // Gesto: entra e sai com um fade curto sobre a pose de sentar; levantar passa por cima dele
@@ -249,7 +264,8 @@ export class NagiAnimator {
     }
     this.actions.sit.setEffectiveWeight(seatW * (1 - this.riseBlend) - gestureW);
     this.actions.standUp.setEffectiveWeight(seatW * this.riseBlend);
-    const rawSpeed = Math.hypot(p.velocity.x, p.velocity.z);
+    // Montada ela vai sentada: a velocidade é a do Mogu, não de passada nenhuma
+    const rawSpeed = p.state === 'ride' ? 0 : Math.hypot(p.velocity.x, p.velocity.z);
     const k = 1 - Math.exp(-16 * dt);
     // Rolando, a velocidade é a do rolamento, não a de uma passada: a passada fica como estava
     // (ela está sumindo) em vez de disparar a correr

@@ -2,7 +2,7 @@ import { cellRandom } from '../core/random';
 import { ARRIVAL_LINES, BOND_LINES } from './bond-lines';
 
 /** As microinterações entre a Nagi e o Mogu. */
-export type BondId = 'idle' | 'dishDry' | 'dishFull' | 'wade' | 'rescued' | 'danger' | 'flinch' | 'reunion' | 'arrival' | 'bow' | 'call';
+export type BondId = 'idle' | 'dishDry' | 'dishFull' | 'wade' | 'rescued' | 'carried' | 'danger' | 'flinch' | 'reunion' | 'arrival' | 'bow' | 'call';
 
 /** Gestos do Mogu (companion/mogu-gestures.ts). */
 export type MoguAct = 'bow' | 'nod' | 'point' | 'coverHead' | 'tug' | 'hop' | 'tilt' | 'flinch' | 'lookAround' | 'fixDish' | 'peek';
@@ -55,6 +55,8 @@ export interface BondSnapshot {
   threat: BondPoint | null;
   /** A água funda acabou de devolvê-la à margem. */
   rescued: boolean;
+  /** O Mogu acabou de tirá-la da água funda (ela vai nas costas dele). */
+  carried: boolean;
   /** O jogador apertou o botão de interagir. */
   interact: boolean;
 }
@@ -91,6 +93,7 @@ const COOLDOWN: Record<BondId, number> = {
   dishFull: 30,
   wade: 90,
   rescued: 20,
+  carried: 20,
   danger: 40,
   flinch: 8,
   reunion: 30,
@@ -99,9 +102,9 @@ const COOLDOWN: Record<BondId, number> = {
   call: 2.5,
 };
 /** Por quanto tempo (s) um gatilho espera a vez antes de ser esquecido. */
-const PATIENCE: Partial<Record<BondId, number>> = { rescued: 4, danger: 3, dishDry: 10, reunion: 5, dishFull: 5, arrival: 10, wade: 3, idle: 0.5 };
+const PATIENCE: Partial<Record<BondId, number>> = { rescued: 4, carried: 4, danger: 3, dishDry: 10, reunion: 5, dishFull: 5, arrival: 10, wade: 3, idle: 0.5 };
 /** Quem passa na frente quando dois gatilhos esperam ao mesmo tempo. */
-const PRIORITY: BondId[] = ['rescued', 'danger', 'dishDry', 'reunion', 'dishFull', 'arrival', 'wade', 'idle'];
+const PRIORITY: BondId[] = ['rescued', 'carried', 'danger', 'dishDry', 'reunion', 'dishFull', 'arrival', 'wade', 'idle'];
 const IDLE_ACTS: MoguAct[] = ['tilt', 'fixDish', 'peek'];
 
 type Timed = [delay: number, cue: BondCue];
@@ -231,6 +234,7 @@ export class BondDirector {
       return;
     }
     if (s.rescued) this.wait('rescued');
+    if (s.carried) this.wait('carried');
 
     const threat = s.threat ? away(s.threat, s.nagi.feet) : Infinity;
     if (threat > cfg.dangerClear) this.threatArmed = true;
@@ -305,6 +309,10 @@ export class BondDirector {
         break;
       case 'rescued':
         q.push([0.4, mogu('tug', 'worry')], [1.8, line(id, BOND_LINES.rescued)]);
+        break;
+      case 'carried':
+        // Nadando ele não gesticula: responde só com a voz
+        q.push([0.6, mogu(null, 'happy')], [1.3, line(id, BOND_LINES.carried)]);
         break;
       case 'danger':
         q.push([0, mogu('point', 'danger', s.threat)], [1.1, line(id, BOND_LINES.danger)]);
