@@ -1,7 +1,7 @@
 import type { SettingsStore } from '../../core/settings';
 import { labelFor } from '../../data/bindings';
 import { itemDef } from '../../data/items';
-import { BACKPACK_SLOTS, HOTBAR_SLOTS, TOTAL_SLOTS, type Catalog, type Inventory } from '../../inventory/inventory';
+import { BACKPACK_SLOTS, HOTBAR_SLOTS, TOTAL_SLOTS, type Catalog, type Inventory, type ItemStack } from '../../inventory/inventory';
 import type { NavCommand } from '../menu-nav';
 import { text } from '../strings';
 import { el, type MenuScreen } from './screen';
@@ -47,6 +47,8 @@ export function moveCell(cell: number, cmd: 'up' | 'down' | 'left' | 'right'): n
  * - Mouse: clique pega e solta (junta ou troca), botão direito pega metade ou solta um, Shift+clique
  *   manda entre mochila e barra, e um número com o mouse em cima troca com aquele espaço da barra.
  * - Teclado e controle: setas movem, Enter (A) pega e solta, Shift+Enter manda entre mochila e barra.
+ * - Largar (G, ou o botão ao lado): um do que está na mão ou, sem nada na mão, do espaço em foco;
+ *   com Shift, a pilha toda. O item cai à frente da Nagi.
  * - Fechando, o que estava na mão volta para o inventário.
  */
 export class InventoryScreen implements MenuScreen {
@@ -63,6 +65,7 @@ export class InventoryScreen implements MenuScreen {
   private readonly infoName = el('h3', 'inv-info-name');
   private readonly infoKind = el('p', 'inv-info-kind');
   private readonly infoText = el('p', 'inv-info-text');
+  private readonly dropButton = el('button', 'inv-drop', t.drop);
   private readonly hand = el('div', 'inv-hand');
   private tab: Tab = 'bag';
   private focus = cellOf(0);
@@ -71,6 +74,8 @@ export class InventoryScreen implements MenuScreen {
   constructor(
     private readonly inventory: Inventory,
     private readonly settings: SettingsStore,
+    /** Põe no chão, à frente da Nagi; false se não dá (fora do mundo aberto). Sem isto, não se larga. */
+    private readonly drop: ((stack: ItemStack) => boolean) | null = null,
     private readonly catalog: Catalog = itemDef,
   ) {
     TABS.forEach((tab) => {
@@ -105,7 +110,9 @@ export class InventoryScreen implements MenuScreen {
       this.cells.push({ root, icon, count });
     }
     const info = el('div', 'inv-info');
-    info.append(this.infoName, this.infoKind, this.infoText);
+    this.dropButton.type = 'button';
+    this.dropButton.addEventListener('click', (e) => this.dropHere(e.shiftKey));
+    info.append(this.infoName, this.infoKind, this.infoText, this.dropButton);
     this.bag.append(grid, info);
 
     this.hand.setAttribute('aria-hidden', 'true');
@@ -167,10 +174,22 @@ export class InventoryScreen implements MenuScreen {
       return true;
     }
     const b = this.settings.value.bindings;
+    if (e.code === b.dropItem) {
+      this.dropHere(e.shiftKey);
+      return true;
+    }
     const hotbar = [b.hotbar1, b.hotbar2, b.hotbar3, b.hotbar4, b.hotbar5, b.hotbar6, b.hotbar7, b.hotbar8, b.hotbar9].indexOf(e.code);
     if (hotbar < 0) return false;
     this.inventory.swapWithHotbar(slotAt(this.focus), hotbar);
     return true;
+  }
+
+  /** Larga do que está na mão ou, sem nada na mão, do espaço em foco: um, ou tudo com `all`. */
+  private dropHere(all: boolean): void {
+    const sink = this.drop;
+    if (!sink || this.tab !== 'bag') return;
+    if (this.inventory.cursor) this.inventory.dropCursor(all, sink);
+    else this.inventory.dropFromSlot(slotAt(this.focus), all, sink);
   }
 
   private selectTab(tab: Tab): void {
@@ -222,6 +241,14 @@ export class InventoryScreen implements MenuScreen {
       this.infoName.textContent = this.inventory.slots.every((s) => !s) ? t.emptyBag : '';
       this.infoKind.textContent = '';
       this.infoText.textContent = this.inventory.slots.every((s) => !s) ? t.emptyBagNote : '';
+    }
+    // O botão de largar só aparece com algo para largar
+    const droppable = !!this.drop && !!def;
+    this.dropButton.hidden = !droppable;
+    if (droppable) {
+      const key = labelFor(this.settings.value.bindings.dropItem);
+      this.dropButton.textContent = `${t.drop} (${key})`;
+      this.dropButton.title = (stack?.count ?? 0) > 1 ? `Shift+${key}: ${t.dropAll.toLowerCase()}` : '';
     }
     this.placeHand();
   }

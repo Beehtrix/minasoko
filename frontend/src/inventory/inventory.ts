@@ -150,6 +150,34 @@ export class Inventory {
     return this.keyItems.length === 0 && this.slots.every((s) => !s);
   }
 
+  /**
+   * Larga um (ou a pilha toda, com `all`) do espaço `slot` no chão. `sink` põe no mundo e diz se deu;
+   * se não der (sem chão, fora do mundo aberto), nada sai do inventário. Devolve o que saiu.
+   */
+  dropFromSlot(slot: number, all: boolean, sink: (stack: ItemStack) => boolean): ItemStack | null {
+    if (!this.valid(slot)) return null;
+    const stack = this.slots[slot];
+    if (!stack) return null;
+    const out = { id: stack.id, count: all ? stack.count : 1 };
+    if (!sink(out)) return null;
+    stack.count -= out.count;
+    if (stack.count === 0) this.slots[slot] = null;
+    this.changed();
+    return out;
+  }
+
+  /** Larga o que está na mão (tela do inventário): um, ou tudo com `all`. */
+  dropCursor(all: boolean, sink: (stack: ItemStack) => boolean): ItemStack | null {
+    const hand = this.cursor;
+    if (!hand) return null;
+    const out = { id: hand.id, count: all ? hand.count : 1 };
+    if (!sink(out)) return null;
+    hand.count -= out.count;
+    if (hand.count === 0) this.cursor = null;
+    this.changed();
+    return out;
+  }
+
   // --- Tela do inventário ---
 
   /**

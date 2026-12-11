@@ -8,7 +8,7 @@ import type { GenerativeMusic } from '../core/generative-music';
 import type { MenuSound, MenuSounds } from './menu-sounds';
 import { HelpScreen } from './screens/help-screen';
 import { InventoryScreen } from './screens/inventory-screen';
-import type { Inventory } from '../inventory/inventory';
+import type { Inventory, ItemStack } from '../inventory/inventory';
 import { ListScreen } from './screens/list-screen';
 import { MapScreen, type MapProvider } from './screens/map-screen';
 import { el, type MenuScreen } from './screens/screen';
@@ -62,11 +62,13 @@ export class GameMenu {
     private readonly sounds: MenuSounds | null = null,
     private readonly music: GenerativeMusic | null = null,
     inventory: Inventory | null = null,
+    /** Larga um item no chão, à frente da Nagi (a tela do inventário usa). */
+    drop: ((stack: ItemStack) => boolean) | null = null,
   ) {
     const settingsScreen = new SettingsScreen(settings);
     const helpScreen = new HelpScreen(settings);
     const mapScreen = new MapScreen(map, (s) => this.sounds?.play(s));
-    const inventoryScreen = inventory ? new InventoryScreen(inventory, settings) : null;
+    const inventoryScreen = inventory ? new InventoryScreen(inventory, settings, drop) : null;
     const c = text.confirmTitle;
     const confirm = new ListScreen(
       c.title,

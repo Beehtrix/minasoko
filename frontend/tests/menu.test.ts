@@ -38,31 +38,41 @@ describe('comandos', () => {
   });
 
   it('trocar para uma tecla livre muda só aquela ação', () => {
-    const next = rebind(DEFAULT_BINDINGS, 'jump', 'KeyG');
-    expect(next.jump).toBe('KeyG');
+    const next = rebind(DEFAULT_BINDINGS, 'jump', 'KeyH');
+    expect(next.jump).toBe('KeyH');
     expect({ ...next, jump: 'Space' }).toEqual(DEFAULT_BINDINGS);
     expect(DEFAULT_BINDINGS.jump).toBe('Space'); // não mexe na tabela original
   });
 
   it('uma tabela salva antes de existir o comando do Mogu ganha a tecla padrão dele e guarda as trocas', () => {
-    const { command: _, ...old } = { ...DEFAULT_BINDINGS, jump: 'KeyG' };
+    const { command: _, ...old } = { ...DEFAULT_BINDINGS, jump: 'KeyH' };
     const s = sanitize({ bindings: old }, createDefaults());
-    expect(s.bindings.jump).toBe('KeyG');
+    expect(s.bindings.jump).toBe('KeyH');
     expect(s.bindings.command).toBe(DEFAULT_BINDINGS.command);
-    // Se a tecla padrão já foi pega por outra ação, a tabela velha não vale (volta tudo ao padrão)
+    // Se a tecla padrão já foi pega por outra ação, a nova ganha uma tecla livre e as trocas ficam
     const { command: __, ...taken } = { ...DEFAULT_BINDINGS, jump: DEFAULT_BINDINGS.command };
-    expect(sanitize({ bindings: taken }, createDefaults()).bindings).toEqual(DEFAULT_BINDINGS);
+    const kept = sanitize({ bindings: taken }, createDefaults()).bindings;
+    expect(kept.jump).toBe(DEFAULT_BINDINGS.command);
+    expect(kept.command).not.toBe(DEFAULT_BINDINGS.command);
+    expect(new Set(Object.values(kept)).size).toBe(Object.keys(kept).length);
   });
 
   it('uma tabela de antes da barra de atalhos ganha Usar (R) e os números 1–9, guardando as trocas', () => {
     const fresh = ['useItem', 'hotbar1', 'hotbar2', 'hotbar3', 'hotbar4', 'hotbar5', 'hotbar6', 'hotbar7', 'hotbar8', 'hotbar9'] as const;
-    const old: Record<string, string> = { ...DEFAULT_BINDINGS, jump: 'KeyG' };
+    const old: Record<string, string> = { ...DEFAULT_BINDINGS, jump: 'KeyH' };
     for (const a of fresh) delete old[a];
     const s = sanitize({ bindings: old }, createDefaults());
-    expect(s.bindings.jump).toBe('KeyG');
+    expect(s.bindings.jump).toBe('KeyH');
     expect(s.bindings.useItem).toBe('KeyR');
     expect(s.bindings.hotbar1).toBe('Digit1');
     expect(s.bindings.hotbar9).toBe('Digit9');
+  });
+
+  it('quem já usava o G antes de existir Largar item continua com ele, e Largar ganha uma tecla livre', () => {
+    const { dropItem: _, ...old } = { ...DEFAULT_BINDINGS, jump: 'KeyG' };
+    const s = sanitize({ bindings: old }, createDefaults());
+    expect(s.bindings.jump).toBe('KeyG');
+    expect(s.bindings.dropItem).toBe('KeyT');
   });
 
   it('trocar para uma tecla em uso faz as duas ações trocarem de tecla', () => {

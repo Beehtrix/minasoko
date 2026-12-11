@@ -18,6 +18,7 @@ export const BIND_ACTIONS = [
   'interact',
   'command',
   'useItem',
+  'dropItem',
   'inventory',
   'map',
   'pause',
@@ -51,6 +52,7 @@ export const DEFAULT_BINDINGS: Readonly<Bindings> = {
   interact: 'KeyE',
   command: 'KeyF',
   useItem: 'KeyR',
+  dropItem: 'KeyG',
   inventory: 'KeyI',
   map: 'KeyM',
   pause: 'KeyP',
@@ -87,18 +89,24 @@ export function rebind(bindings: Readonly<Bindings>, action: BindAction, code: s
   return next;
 }
 
+/** Teclas para uma ação nova cuja tecla padrão o jogador já usa em outra. */
+const SPARE_KEYS = ['KeyT', 'KeyY', 'KeyU', 'KeyO', 'KeyH', 'KeyL', 'KeyN', 'KeyB', 'KeyV', 'KeyX', 'KeyZ', 'KeyG', 'Digit0', 'Minus', 'Equal'];
+
 /**
- * Uma tabela salva antes de existir alguma ação nova: as que faltam ganham a tecla padrão, se ela
- * estiver livre. Assim quem trocou teclas não perde as suas quando o jogo ganha um comando.
+ * Uma tabela salva antes de existir alguma ação nova: as que faltam ganham a tecla padrão ou, se o
+ * jogador já a usa em outra coisa, a primeira tecla livre de SPARE_KEYS. Assim quem trocou teclas
+ * não perde as suas quando o jogo ganha um comando.
  */
 export function completeBindings(raw: unknown): unknown {
   if (typeof raw !== 'object' || raw === null) return raw;
   const out: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
+  // Faltando mais da metade, não é uma tabela antiga: é lixo (vale o padrão)
+  if (BIND_ACTIONS.filter((a) => !(a in out)).length > BIND_ACTIONS.length / 2) return raw;
   const used = new Set(Object.values(out));
   for (const a of BIND_ACTIONS) {
     if (a in out) continue;
-    const code = DEFAULT_BINDINGS[a];
-    if (used.has(code)) return raw;
+    const code = [DEFAULT_BINDINGS[a], ...SPARE_KEYS].find((k) => !used.has(k));
+    if (!code) return raw;
     out[a] = code;
     used.add(code);
   }

@@ -31,6 +31,12 @@
 .inv-info-name { margin: 0 0 4px; font-size: 22px; font-weight: 400; }
 .inv-info-kind { margin: 0 0 10px; font-size: 14px; opacity: 0.65; }
 .inv-info-text { margin: 0; font-size: 15px; line-height: 1.5; }
+.inv-drop {
+  margin-top: 14px; padding: 4px 12px 6px; font-size: 15px;
+  border: 1.5px solid rgb(26 20 32 / 0.55); border-radius: 3px; background: rgb(255 250 235 / 0.35);
+}
+.inv-drop:hover { background: var(--stroke-img) center / 100% 100% no-repeat; color: var(--paper); border-color: transparent; }
+.inv-drop[hidden] { display: none; }
 
 .inv-keys { overflow-y: auto; min-height: 0; }
 .inv-keys-empty { margin: 8px 0; font-size: 16px; opacity: 0.75; max-width: 46ch; line-height: 1.5; }

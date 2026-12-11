@@ -62,7 +62,7 @@ import { CheckpointTracker } from './player/checkpoint';
 import { HOTBAR_SLOTS, Inventory } from './inventory/inventory';
 import { itemUseConfig, registerGameUses, useSelected, type MoguFeeding } from './inventory/item-use';
 import { Hotbar } from './ui/hotbar';
-import { PickupField, PickupLedger, PickupView, placePickups } from './world/pickups';
+import { PickupField, PickupLedger, PickupView, pickupConfig, placePickups } from './world/pickups';
 import { DEV_ITEMS, GAME_ITEMS, itemDef, registerItems } from './data/items';
 import { HealthStrokes } from './ui/health-strokes';
 
@@ -308,6 +308,20 @@ async function main(): Promise<void> {
     return new PickupField(world.def.id, placed, pickupLedger);
   };
   let pickups = makePickups();
+  /** Põe um item no chão, à frente da Nagi (fora do alcance de pegar de volta na hora). */
+  const dropAhead = (item: string, count: number): boolean => {
+    const world = mapOf();
+    if (!pickups || !world) return false;
+    const f = player.feet;
+    let x = f.x + Math.sin(player.facing) * pickupConfig.dropAhead;
+    let z = f.z + Math.cos(player.facing) * pickupConfig.dropAhead;
+    // Em cima de algo (deck, ponte), cai na altura dos pés; no chão, no chão
+    let y = Math.max(world.terrain.heightAt(x, z), f.y - 0.3);
+    // À frente é água funda: cai aos pés dela, para não sumir no fundo
+    if (world.waterDepthAt(x, y, z) > 0.25) [x, y, z] = [f.x, f.y, f.z];
+    pickups.drop(item, count, { x, y, z });
+    return true;
+  };
   /** As dicas: o que está à volta da Nagi agora, e a que entrou (se alguma) vai para a tela. */
   const updateTips = (dt: number): void => {
     const feet = player.feet;
@@ -642,6 +656,7 @@ async function main(): Promise<void> {
     menuSounds,
     new GenerativeMusic(audio.context, audio.channelInput('music'), MENU_SCORE),
     inventory,
+    (stack) => dropAhead(stack.id, stack.count),
   );
   // Abertura: o pergaminho que conta a história, com a música dela
   const intro = new ScrollCutscene(uiRoot, { panels: INTRO, text: text.story, reducedMotion, sounds: menuSounds });
@@ -806,12 +821,7 @@ async function main(): Promise<void> {
     gi.add({ clear: () => inventory.clear() }, 'clear').name('Esvaziar');
     gi.add(
       {
-        drop: () => {
-          const f = player.feet;
-          const x = f.x + Math.sin(player.facing) * 1.6;
-          const z = f.z + Math.cos(player.facing) * 1.6;
-          pickups?.drop('onigiri', 1, { x, y: mapOf()?.terrain.heightAt(x, z) ?? f.y, z });
-        },
+        drop: () => dropAhead('onigiri', 1),
       },
       'drop',
     ).name('Largar onigiri aqui perto');
@@ -1078,6 +1088,9 @@ async function main(): Promise<void> {
         if (slot !== null) inventory.select(slot);
         const steps = input.consumeCycle();
         for (let i = 0; i < Math.min(Math.abs(steps), HOTBAR_SLOTS); i++) inventory.cycle(Math.sign(steps));
+        // Largar: um do espaço escolhido (com Shift, a pilha toda), à frente dela
+        const drop = input.consumeDrop();
+        if (drop && inventory.dropFromSlot(inventory.selected, drop === 'all', (s) => dropAhead(s.id, s.count))) menuSounds.play('adjust');
         if (input.consume('useItem')) {
           const result = useSelected({ health, inventory, mogu: moguToFeed() });
           if (result === 'used') menuSounds.play('confirm');
