@@ -40,6 +40,11 @@ export interface Site {
    * `height` acima do nível da água, para a bacia não vazar.
    */
   shore?: boolean;
+  /**
+   * Ponte: só as cabeceiras ficam no chão nivelado; um canal passa por baixo, no meio (o riacho
+   * cava depois do nivelamento). O comprimento da ponte é o z do terreno.
+   */
+  spans?: boolean;
   pieces: SitePiece[];
 }
 
@@ -128,6 +133,16 @@ export const CAMP = {
   clearing: 11,
 };
 
+/**
+ * As duas pontes do riacho do oeste (village-stream.ts): a arqueada onde ele cruza a volta do lago,
+ * logo abaixo do açude, e a pinguela na trilha da praia do oeste. `along`: a direção do caminho
+ * (o comprimento da ponte); o riacho passa de lado, na perpendicular.
+ */
+export const BRIDGES = {
+  arched: { x: -65, z: -0.5, along: Math.atan2(-10, -9) },
+  flat: { x: -86.5, z: 42, along: -Math.PI / 2 },
+};
+
 /** Giro dos terrenos do morro sagrado: todos olham para o lago, no mesmo eixo. */
 const SACRED = -1.05;
 /** Altura do pátio no alto do morro: santuário, sino e pagode ficam quase no mesmo plano. */
@@ -180,8 +195,9 @@ export const SITES: Site[] = [
   // ---- Pescadores: na praia oeste. O barco fica na areia e o píer avança sobre o mar ----
   {
     name: 'pescadores',
-    x: -49,
-    z: 39.5,
+    // Um pouco a sudeste da casa do chefe: entre os dois passa a trilha da praia do oeste
+    x: -46.5,
+    z: 41.5,
     yaw: 0,
     halfX: 5.5,
     halfZ: 3.5,
@@ -194,6 +210,30 @@ export const SITES: Site[] = [
       { model: 'fishing-hut', piece: 'pier', dx: -2, dz: 8.2, ground: [0, -5] },
       prop('barrels', -6.5, -1, 1.2),
     ],
+  },
+
+  // ---- Riacho do oeste: as pontes ficam no nível das margens; o canal passa por baixo ----
+  {
+    name: 'ponte arqueada',
+    x: BRIDGES.arched.x,
+    z: BRIDGES.arched.z,
+    yaw: BRIDGES.arched.along,
+    halfX: 1.6,
+    halfZ: 4.6,
+    blend: 5,
+    spans: true,
+    pieces: [{ model: 'bridge', piece: 'bridge-arched' }],
+  },
+  {
+    name: 'pinguela',
+    x: BRIDGES.flat.x,
+    z: BRIDGES.flat.z,
+    yaw: BRIDGES.flat.along,
+    halfX: 1,
+    halfZ: 3.6,
+    blend: 4,
+    spans: true,
+    pieces: [{ model: 'bridge', piece: 'bridge-flat' }],
   },
 
   // ---- Ponta oeste: a casa do chefe, com muro e portão próprios, de frente para a vila ----

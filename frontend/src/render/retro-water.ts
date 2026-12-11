@@ -178,7 +178,10 @@ export class RetroWater {
         const x = terrain.coord(ix);
         const z = terrain.coord(iz);
         positions.push(x, this.level, z);
-        depth.push(this.level - terrain.heights[i]);
+        // Vértice fora da água (no fim de um poço de riacho o chão segue mais baixo que o nível):
+        // conta como seco, para a borda esmaecer em vez de a água flutuar no ar
+        const d = this.level - terrain.heights[i];
+        depth.push(mask[i] || d <= 0 ? d : -0.1);
         wave.push(this.borderFade(x, z));
         remap.set(i, v);
       }

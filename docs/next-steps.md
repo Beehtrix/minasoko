@@ -38,8 +38,9 @@ visualizador (`?scene=viewer&model=<modelo>`).
 
 ## 2. Pendências técnicas e de limpeza
 
-- **Pontes** estão prontas mas ainda sem lugar no mapa.
-- **Backend sem autenticação** (`backend/src/routes/saves.ts`): não expor publicamente antes disso.
+- **Backend sem autenticação** (`backend/src/routes/saves.ts`): fica como está por decisão de
+  2026-12-11. O jogo salva no navegador e não usa o backend; ele serve só para desenvolvimento e
+  não deve ser publicado. Contas e ranking ficam para a fase 8.
 - **Histórico do git reescrito em 2026-12-11** (prévias removidas): clones antigos precisam ser
   clonados de novo.
 

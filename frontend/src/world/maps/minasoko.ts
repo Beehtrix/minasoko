@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { palette } from '../../data/palette';
 import { MINASOKO_TREES } from '../forest';
-import { LAKE, SEA_LEVEL, WORLD_SIZE, lakeDistance, siteHeight, terrainHeight } from '../terrain-shape';
+import { LAKE, SEA_LEVEL, WEST_STREAM_CHANNEL, WORLD_SIZE, lakeDistance, siteHeight, terrainHeight } from '../terrain-shape';
 import { CAMP, SITES, VILLAGE_CENTER } from '../village-layout';
 import { villageTrailAt } from '../village-paths';
-import type { MapDefinition, Mood } from './map-definition';
+import type { MapDefinition, Mood, WaterBody } from './map-definition';
 import { MINASOKO_VILLAGERS } from './minasoko-villagers';
 
 const FOG_COLOR = '#b7c6cf';
@@ -84,6 +84,29 @@ export const MINASOKO: MapDefinition = {
         seed: 777,
       },
     },
+    // Riacho do oeste: um poço por degrau, cada um um palmo abaixo do anterior (o último é a foz,
+    // onde entra o mar)
+    ...WEST_STREAM_CHANNEL.pools.map(
+      (pool, i): WaterBody => ({
+        name: `riacho ${i + 1}`,
+        level: pool.level,
+        source: pool.source,
+        covers: (x, z) => WEST_STREAM_CHANNEL.poolAt(x, z) === i,
+        look: {
+          shallow: '#5a9a86',
+          deep: '#2a5a55',
+          reflect: 0.35,
+          deepAt: 1.2,
+          waveHeight: 0.01,
+          waveLength: 6,
+          waveSpeed: 0.6,
+          rippleSize: 0.6,
+          foam: 0.03,
+          foamStrength: 0.15,
+          seed: 900 + i,
+        },
+      }),
+    ),
     // Mar: índigo, com ondas que lavam a praia
     {
       name: 'mar',

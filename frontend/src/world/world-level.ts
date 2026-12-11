@@ -42,7 +42,7 @@ export function buildWorldGround(physics: Physics, def: MapDefinition = MINASOKO
   terrain.addCollider(physics);
   const spawn = flattestSpot(terrain, def.spawnNear.x, def.spawnNear.z, 2);
   spawn.y = terrain.heightAt(spawn.x, spawn.z) + 0.05;
-  const waterMasks = def.waters.map((w) => terrain.flood(w.level, w.source.x, w.source.z));
+  const waterMasks = def.waters.map((w) => waterMask(terrain, w));
   const trees = scatterTrees(terrain, {
     seaLevel: def.seaLevel,
     waterDepth: (x, y, z) => waterDepth(def.waters, waterMasks, terrain, x, y, z),
@@ -61,6 +61,22 @@ export function buildWorldGround(physics: Physics, def: MapDefinition = MINASOKO
   });
   addRockColliders(physics, rocks);
   return { terrain, spawn, trees, rocks, waterMasks };
+}
+
+/**
+ * Até onde uma água chega: o chão abaixo do nível ligado à fonte (Terrain.flood) e, se ela diz onde
+ * fica (`covers`), só ali. Os poços de um riacho ficam cada um no seu trecho do canal.
+ */
+function waterMask(terrain: Terrain, water: WaterBody): Uint8Array {
+  const mask = terrain.flood(water.level, water.source.x, water.source.z);
+  if (!water.covers) return mask;
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) continue;
+    const ix = i % (terrain.cells + 1);
+    const iz = (i - ix) / (terrain.cells + 1);
+    if (!water.covers(ix * terrain.step - terrain.size / 2, iz * terrain.step - terrain.size / 2)) mask[i] = 0;
+  }
+  return mask;
 }
 
 /**

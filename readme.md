@@ -45,7 +45,7 @@ Cenas (também no seletor "Cena" do painel de debug, tecla `` ` ``):
 
 | Endereço | Cena |
 |---|---|
-| http://localhost:5173 | o jogo: abertura, tela de início no acampamento à beira do lago e o recorte de mundo (vale entre colinas com lago, vila, santuário no morro, praia, mar e mata de pinheiros, cedros, bordos e bambuzais). `?notitle` pula a abertura e a tela de início |
+| http://localhost:5173 | o jogo: abertura, tela de início no acampamento à beira do lago e o recorte de mundo (vale entre colinas com lago, riacho do oeste com duas pontes, vila, santuário no morro, praia, mar e mata de pinheiros, cedros, bordos e bambuzais). `?notitle` pula a abertura e a tela de início |
 | http://localhost:5173/?notitle&map=iwane | abre direto num mapa: `minasoko` (água), `iwane` (terra) ou `homura` (fogo). No jogo, passa-se de um para outro pelos portões (torii) na borda |
 | http://localhost:5173/?scene=test | fase de movimento |
 | http://localhost:5173/?scene=viewer&model=nagi | visualizador de modelos: o modelo gira num pedestal, com a luz do jogo (`model=tree-pine`, `tree-cedar`, `tree-maple` e `tree-bamboo` mostram as árvores; `rock-boulder`, `rock-field`, `rock-shore`, `rock-pebbles` e `grass`, as pedras e a grama; `bird-crow`, `bird-heron`, `bird-sparrow` e `bird-kite`, os pássaros, de asas abertas; `animal-deer`, `animal-fox`, `animal-tanuki` e `animal-boar`, os animais; `mogu`, o Mogu; `kawauso`, `kurozumi-soldier`, `funayurei` e `nure-onna`, os inimigos; `villager-man` e `villager-woman`, os aldeões). Construções (`model=house-minka`, `storehouse-kura`, `watchtower`, `gate-wall`, `shrine-hall`, `pagoda`) ficam paradas, com a colisão ligada: dá para subir nelas |
@@ -118,7 +118,8 @@ world/     world-level.ts (recorte de mundo), terrain-shape.ts (relevo por Perli
            colisão), terrain-mesh.ts (malha e texturas), forest.ts (onde nascem as árvores, instâncias e
            colisores), ground-cover.ts (trilhas e bosques), buildings.ts (carrega as construções) e building-collision.ts (um colisor
            convexo por sólido da colisão delas), village-layout.ts (onde fica cada construção, por bairro), paths.ts (caminhos desenhados: pintam o chão, abrem a mata e
-           viram rampa) e village-paths.ts (a estrada e as trilhas de Minasoko), test-level.ts (fase de teste),
+           viram rampa) e village-paths.ts (a estrada e as trilhas de Minasoko), stream.ts (riacho em degraus:
+           canal, poços e foz) e village-stream.ts (o riacho do oeste), test-level.ts (fase de teste),
            model-viewer-level.ts (visualizador), level-loader.ts (lê nomes do .glb)
 ui/        HUD, menus, legenda das falas
 data/      config ajustável, nagi-skeleton.json (gerado pelo Blender), itens, inimigos e fases

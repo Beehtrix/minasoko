@@ -98,6 +98,18 @@ function readCollision(glb: Glb, piece: string) {
   return splitCollision(positions, uvs.length === (positions.length / 3) * 2 ? uvs : null, indices);
 }
 
+/** Cria os colisores de `<piece>_col` girados de `yaw` (como o terreno de uma construção) e postos em (x, y, z). */
+export function addCollisionAt(physics: Physics, glb: Glb, piece: string, x: number, y: number, z: number, yaw: number): void {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  addCollisionSolids(physics, readCollision(glb, piece), (p) => {
+    const [px, pz] = [p[0], p[2]];
+    p[0] = x + px * c + pz * s;
+    p[1] += y;
+    p[2] = z - px * s + pz * c;
+  });
+}
+
 /** Cria os colisores fixos de `<piece>_col` como o jogo faz, deslocados para (x, 0, z). */
 export function addCollision(physics: Physics, glb: Glb, piece: string, x = 0, z = 0): void {
   addCollisionSolids(physics, readCollision(glb, piece), (p) => {

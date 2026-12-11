@@ -98,7 +98,7 @@ Luz e hora do dia:
 | Portão de templo (*nijūmon*) | aguardando aprovação | `temple-gate.png` |
 | Oratório, jizō, fileira de jizō e komainu | aguardando aprovação | `roadside-shrine.png` |
 | Quiosque do lago | aguardando aprovação | `pavilion.png` |
-| Pontes (arqueada e pinguela; ainda sem lugar no mapa) | aguardando aprovação | `bridge.png` |
+| Pontes (arqueada e pinguela, no riacho do oeste) | aguardando aprovação | `bridge.png` |
 | Torre de canto do castelo | aguardando aprovação | `castle-turret.png` |
 | Muralha, canto e portão do castelo | aguardando aprovação | `castle-wall.png` |
 | Torre principal do castelo | aguardando aprovação | `castle-keep.png` |
@@ -139,6 +139,12 @@ Próximos: as carpas do lago, num lote próprio. Os inimigos por enquanto só fa
 - **Terrenos das construções:** `world/village-layout.ts` lista onde fica cada construção; o relevo
   nivela o chão ali (corta de um lado, aterra do outro), o chão vira terra batida e a floresta não
   planta em cima.
+- **Riacho do oeste:** sai do lago por um açude na margem sudoeste e desce pelo vale baixo a oeste
+  da casa do chefe até a praia (`world/stream.ts`, `world/village-stream.ts`). Desce em degraus,
+  como os canais de irrigação das vilas: poços de água parada separados por soleiras, cada um com o
+  nível abaixo da margem mais baixa do trecho, para nunca transbordar. No alto da praia os poços
+  acabam e ele segue numa vala rasa até o mar. A ponte arqueada fica onde ele cruza a volta do
+  lago, logo abaixo do açude; a pinguela, na trilha da praia do oeste.
 - **Pano de fundo:** duas fileiras de colinas distantes e um monte nevado em low-poly, já esmaecidos
   pela distância (`render/distant-backdrop.ts`). Não se chega lá: é só o horizonte.
 - **Chão:** quatro texturas pintadas (grama, terra, rocha, areia) misturadas por altura e

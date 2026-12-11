@@ -1,10 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { distanceToPath, gradePaths, pathAt, samplePath, type Path } from '../src/world/paths';
-import { SEA_LEVEL } from '../src/world/terrain-shape';
+import { SEA_LEVEL, siteHeight } from '../src/world/terrain-shape';
 import { SITES, distanceToSite } from '../src/world/village-layout';
 import { PATHS, villageTrailAt } from '../src/world/village-paths';
 import { buildWorldGround, worldWaterDepth, type WorldGround } from '../src/world/world-level';
 import { PlayerSim } from './support/player-sim';
+import { addCollisionAt, modelPath, readGlb } from './support/glb';
+
+/** As pontes: o caminho passa por cima do riacho nelas. */
+const BRIDGES = SITES.filter((s) => s.spans);
+const onBridge = (x: number, z: number): boolean => BRIDGES.some((b) => distanceToSite(b, x, z) === 0);
 
 /** Os caminhos de Minasoko (world/village-paths.ts) sobre o mundo de verdade, só com o chão. */
 let sim: PlayerSim;
@@ -14,6 +19,9 @@ beforeAll(async () => {
   sim = await PlayerSim.create({
     level: (physics) => {
       ground = buildWorldGround(physics);
+      // Só o chão e as pontes (sem elas a Nagi teria de descer no riacho)
+      const glb = readGlb(modelPath('bridge'));
+      for (const b of BRIDGES) addCollisionAt(physics, glb, b.pieces[0].piece, b.x, siteHeight(b), b.z, b.yaw);
       return { spawn: ground.spawn, sync: () => {} };
     },
   });
@@ -26,7 +34,8 @@ function steepest(path: Path): number {
   let worst = 0;
   for (let i = 0; i + 1 < pts.length; i++) {
     const run = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
-    if (run < 0.3) continue;
+    // Na ponte quem conta é o tabuleiro, não o canal por baixo
+    if (run < 0.3 || onBridge(pts[i].x, pts[i].z) || onBridge(pts[i + 1].x, pts[i + 1].z)) continue;
     const rise = ground.terrain.heightAt(pts[i + 1].x, pts[i + 1].z) - ground.terrain.heightAt(pts[i].x, pts[i].z);
     worst = Math.max(worst, (Math.atan(Math.abs(rise) / run) * 180) / Math.PI);
   }
@@ -73,6 +82,7 @@ describe('caminhos de Minasoko', () => {
   it('ficam em chão seco e sem ladeira forte', () => {
     for (const path of PATHS) {
       for (const p of samplePath(path, 1)) {
+        if (onBridge(p.x, p.z)) continue;
         const y = ground.terrain.heightAt(p.x, p.z);
         expect(worldWaterDepth(ground.terrain, p.x, y, p.z), `${path.name} em (${p.x.toFixed(0)}, ${p.z.toFixed(0)})`).toBeLessThanOrEqual(0);
         expect(y - SEA_LEVEL, path.name).toBeGreaterThan(2.5);
@@ -86,7 +96,7 @@ describe('caminhos de Minasoko', () => {
   });
 
   it('só atravessam o terreno de uma construção onde há passagem: portões, torii e praça', () => {
-    const open = ['poço', 'portão', 'torii do caminho', 'portão do templo', 'portão do norte', 'forte', 'celeiro'];
+    const open = ['poço', 'portão', 'torii do caminho', 'portão do templo', 'portão do norte', 'forte', 'celeiro', ...BRIDGES.map((b) => b.name)];
     for (const path of PATHS) {
       for (const p of samplePath(path, 0.5)) {
         for (const site of SITES) {
