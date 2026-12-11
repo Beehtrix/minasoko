@@ -15,7 +15,9 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
    real.
 2. **Poucos polígonos, superfície suave.** A forma vem da silhueta; o detalhe vem da textura.
 3. **Texturas pequenas e pintadas.** Dobras de tecido, costuras, casca de árvore e pelo são
-   pintados na textura, não modelados.
+   pintados na textura, não modelados. A exceção é a protagonista, que fica perto da câmera o jogo
+   todo: nela a roupa é modelada em camadas, com as dobras grandes na malha e as pequenas num
+   normal map. A luz continua só difusa, sem brilho.
 4. **Luz simples.** Uma luz principal (sol ou lua), luz ambiente e lanternas pontuais. Sem
    contorno e sem faixas de cor.
 5. **Névoa.** Esconde o limite do mapa e dá profundidade, como na época.
@@ -26,7 +28,7 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
 
 | Tipo | Triângulos | Textura |
 |---|---|---|
-| Protagonista | 2.000 a 3.500 | 512 px (fica perto da câmera o jogo todo) |
+| Protagonista | 10.000 a 12.000 | 2048 px de cor (com oclusão assada) + 2048 px de normal map; arquivo abaixo de 3 MB |
 | Inimigos e NPCs | 1.500 a 2.500 | 256 px |
 | Animais | 300 a 1.200 | 128 px |
 | Pássaros | 100 a 300 | 64 a 128 px |
@@ -65,7 +67,7 @@ Luz e hora do dia:
 
 | Modelo | Situação | Prévia (`docs/previews/`) |
 |---|---|---|
-| Nagi | aprovada em 2026-12-10 | `nagi.png`, `nagi-in-game-move.png` |
+| Nagi (versão detalhada, 2026-12-11) | forma aprovada em 2026-12-11; cor em aprovação | `nagi.png`, `nagi-closeup.png`, `nagi-in-game.png`, `nagi-clay.png` |
 | Terreno e água | aprovados em 2026-12-10 | `world-views.png`, [mapa](../previews/world-map.png), `terrain-textures.png` |
 | Pinheiro-negro (3 variações) | aprovado em 2026-12-11 | `tree-pine.png`, `world-pines.png` |
 | Cedro japonês (*sugi*, 3 variações) | aprovado em 2026-12-11 | `tree-cedar.png`, `world-trees.png` |
