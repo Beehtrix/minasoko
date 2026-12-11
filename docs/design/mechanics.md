@@ -230,6 +230,10 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
   | 1 | atacar parada ou andando | corte horizontal da direita para a esquerda, passo curto | 2 |
   | 2 | atacar de novo no 1 | revés da esquerda para a direita | 3 |
   | 3 (finalizador) | atacar de novo no 2 | kesa-giri com uma mão: de cima do ombro direito até o quadril esquerdo, passo longo, empurra mais | — |
+  | Corte em avanço | atacar correndo (acima de 5,5 m/s) | corte horizontal aproveitando o embalo, que freia até parar | 2 |
+  | Giro | 1, 2, deixar o 2 terminar e atacar em até 0,6 s | uma volta inteira com a lâmina na horizontal, acerta em volta duas vezes, empurra para fora | — |
+  | Corte subindo | atacar rolando (sai no fim do rolamento) | levanta cortando de baixo para cima, joga para o alto | 2 |
+  | Rasteira | atacar agachada | corte rente ao chão, sem levantar | outra rasteira, de revés (e assim por diante) |
 
   Rolar cancela qualquer golpe; depois do acerto, pular solta o golpe; no fim da recuperação, o
   direcional leva embora. O aperto fica guardado e emenda na hora certa. Cada acerto para a pose um

@@ -475,6 +475,56 @@ describe('animação da Nagi', () => {
     expect(worst.deg, `pior giro: ${worst.bone} em "${worst.group}"`).toBeLessThan(MAX_DEG_PER_FRAME);
   });
 
+  it('todos os golpes e as emendas, sem estalar', () => {
+    const seen = new Set<string>();
+    sim.placeAt(-20, -25);
+    sim.step(0.5);
+    resetTracking();
+    Object.assign(worst, { deg: 0, hips: 0 });
+    sim.onStep = () => {
+      trackPops();
+      if (sim.player.state === 'attack') seen.add(sim.player.attackId);
+    };
+    // Correndo: avanço, emenda no 2 e no 3
+    sim.move(1, 0);
+    sim.input.sprint = true;
+    sim.step(0.8);
+    sim.move(0, 0);
+    sim.input.sprint = false;
+    for (let i = 0; i < 3; i++) {
+      sim.press('attack');
+      sim.step(0.25);
+    }
+    sim.step(0.8);
+    // 1, 2, pausa, giro
+    sim.press('attack');
+    sim.step(0.2);
+    sim.press('attack');
+    sim.step(0.5);
+    sim.press('attack');
+    sim.step(1);
+    // Rolando: corte subindo, emenda no 2
+    sim.press('roll');
+    sim.step(0.1);
+    sim.press('attack');
+    sim.step(0.5);
+    sim.press('attack');
+    sim.step(1);
+    // Agachada: duas rasteiras
+    sim.press('crouch');
+    sim.step(0.4);
+    sim.press('attack');
+    sim.step(0.35);
+    sim.press('attack');
+    sim.step(0.8);
+    sim.press('crouch');
+    sim.step(0.5);
+    sim.onStep = null;
+    expect([...seen].sort()).toEqual(['dash', 'rising', 'slash1', 'slash2', 'slash3', 'spin', 'sweep', 'sweep2'].sort());
+    expect(worst.deg, `pior giro: ${worst.bone} em "${worst.group}"`).toBeLessThan(MAX_DEG_PER_FRAME);
+    expect(worst.hips, `pior salto do quadril em "${worst.hipsGroup}"`).toBeLessThan(MAX_HIPS_M_PER_FRAME);
+  });
+
   it('pendurada: as mãos ficam na quina do muro', () => {
     sim.placeAt(-15.5, -4.5); // muro de 2,4 m, face em x = -17
     sim.move(-1, 0);

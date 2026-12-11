@@ -410,6 +410,93 @@ describe('ataque', () => {
     sim.step(0.5);
   });
 
+  it('correndo, o golpe é o corte em avanço, que vai mais longe que o primeiro do combo', () => {
+    const run = (sprint: boolean): [string, number] => {
+      sim.placeAt(-20, -25);
+      sim.move(1, 0);
+      sim.input.sprint = sprint;
+      sim.step(1);
+      const x0 = sim.feet.x;
+      sim.press('attack');
+      sim.step(1 / 60);
+      const id = sim.player.attackId;
+      sim.move(0, 0);
+      sim.input.sprint = false;
+      sim.step(0.6);
+      return [id, sim.feet.x - x0];
+    };
+    const [dashId, dashGo] = run(true);
+    const [walkId, walkGo] = run(false);
+    expect(dashId).toBe('dash');
+    expect(walkId).toBe('slash1');
+    expect(dashGo).toBeGreaterThan(walkGo + 0.8);
+  });
+
+  it('1, 2, pausa e atacar: o giro, que empurra as caixas para os dois lados', async () => {
+    const sim = await PlayerSim.create();
+    sim.placeAt(7.2, 9.1); // caixas em x = 6, 7,2 e 8,4, z = 8; ela de costas para elas
+    sim.player.face(0);
+    sim.step(0.2);
+    const crates = () => {
+      const out: { x: number; z: number }[] = [];
+      sim.physics.world.forEachRigidBody((b) => {
+        if (b.isDynamic()) out.push({ ...b.translation() });
+      });
+      return out.sort((a, b) => a.x - b.x);
+    };
+    const before = crates();
+    sim.press('attack');
+    sim.step(0.2);
+    sim.press('attack');
+    sim.step(0.5);
+    expect(sim.player.state).toBe('move');
+    expect(sim.player.attackId).toBe('slash2');
+    sim.press('attack');
+    sim.step(1 / 60);
+    expect(sim.player.attackId).toBe('spin');
+    sim.step(1);
+    const after = crates();
+    expect(after[0].x).toBeLessThan(before[0].x - 0.2);
+    expect(after[2].x).toBeGreaterThan(before[2].x + 0.2);
+    // Sem pausa (esperou demais), recomeça do 1
+    sim.step(1);
+    sim.press('attack');
+    sim.step(1 / 60);
+    expect(sim.player.attackId).toBe('slash1');
+  });
+
+  it('atacar rolando dá o corte subindo no fim do rolamento, e ele emenda no 2', () => {
+    sim.placeAt(-5, 4);
+    sim.press('roll');
+    sim.step(0.1);
+    sim.press('attack');
+    sim.step(cfg.rollTime * 0.5);
+    expect(sim.player.state).toBe('roll');
+    sim.step(cfg.rollTime * 0.3);
+    expect(sim.player.state).toBe('attack');
+    expect(sim.player.attackId).toBe('rising');
+    sim.press('attack');
+    sim.step(0.4);
+    expect(sim.player.attackId).toBe('slash2');
+    sim.step(1);
+  });
+
+  it('agachada, o golpe é a rasteira, e ela continua agachada', () => {
+    sim.placeAt(-5, 4);
+    sim.press('crouch');
+    sim.step(0.4);
+    expect(sim.player.crouching).toBe(true);
+    sim.press('attack');
+    sim.step(1 / 60);
+    expect(sim.player.attackId).toBe('sweep');
+    expect(sim.player.crouching).toBe(true);
+    sim.step(0.6);
+    expect(sim.player.state).toBe('move');
+    expect(sim.player.crouching).toBe(true);
+    sim.press('crouch');
+    sim.step(0.4);
+  });
+
   it('golpe no vazio não acerta nada; rolar cancela o golpe', () => {
     sim.placeAt(-5, 4);
     const before = sim.player.attackHits;

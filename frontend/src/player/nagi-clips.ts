@@ -32,6 +32,11 @@ export type NagiClipName =
   | 'attack1'
   | 'attack2'
   | 'attack3'
+  | 'attackDash'
+  | 'attackSpin'
+  | 'attackRise'
+  | 'attackSweep'
+  | 'attackSweep2'
   | 'hang'
   | 'shimmy'
   | 'climb'
@@ -46,7 +51,7 @@ export type NagiClipName =
   | StandGesture;
 
 /** Os clipes dos golpes (duração 1, tempo = progresso do golpe); player/attacks.ts diz qual é qual. */
-export const ATTACK_CLIPS = ['attack1', 'attack2', 'attack3'] as const satisfies readonly NagiClipName[];
+export const ATTACK_CLIPS = ['attack1', 'attack2', 'attack3', 'attackDash', 'attackSpin', 'attackRise', 'attackSweep', 'attackSweep2'] as const satisfies readonly NagiClipName[];
 
 /** Gestos da Nagi sentada (tela de início). Todos começam e terminam na pose de sentar. */
 export const SEATED_GESTURES = ['sitInspect', 'sitSharpen', 'sitWarm', 'sitLook'] as const;
@@ -1076,6 +1081,111 @@ const kesaRecover = with_(STANCE, {
   hand_R: [64, 0, 0],
 });
 
+// Correndo: a lâmina vem baixa, atrás, e corta na horizontal num avanço fundo; termina onde o 2º
+// golpe começa (o fim do 1º), para emendar
+const dashReady = with_(STANCE, {
+  hipsY: -0.08,
+  spine: [22, 0, 0],
+  chest: [6, -10, 0],
+  head: [-16, 10, 0],
+  thigh_L: [-40, 0, 6],
+  shin_L: [50, 0, 0],
+  foot_L: [-10, 0, 0],
+  thigh_R: [30, 0, -8],
+  shin_R: [60, 0, 0],
+  foot_R: [-30, 0, 0],
+  upperArm_R: [28, 0, -34],
+  forearm_R: [-40, 0, 0],
+  upperArm_L: [-40, 0, 10],
+  forearm_L: [-80, 0, 0],
+});
+const dashCut = with_(STANCE, {
+  hipsY: -0.18,
+  hips: [0, 6, 0],
+  spine: [20, 8, 0],
+  chest: [4, 14, 0],
+  head: [-14, -16, 0],
+  thigh_L: [-55, 0, 6],
+  shin_L: [62, 0, 0],
+  foot_L: [-6, 0, 0],
+  thigh_R: [34, 0, -8],
+  shin_R: [30, 0, 0],
+  foot_R: [-40, 0, 0],
+  upperArm_R: [-84, 0, -6],
+  forearm_R: [-10, 0, 0],
+  upperArm_L: [0, 0, 24],
+  forearm_L: [-60, 0, 0],
+});
+const dashFollow = with_(slash1Follow, { hipsY: -0.16, thigh_L: [-48, 0, 6], shin_L: [56, 0, 0], thigh_R: [28, 0, -8], shin_R: [30, 0, 0], spine: [16, 14, 0] });
+
+// Giro: enrola o corpo para a direita, gira uma volta inteira com a lâmina na horizontal e o braço
+// estendido, e para de frente (o quadril dá a volta: 360° é a mesma pose de 0°)
+const spinWind = with_(STANCE, {
+  hipsY: -0.1,
+  hips: [0, -40, 0],
+  spine: [8, -14, 0],
+  chest: [0, -20, 0],
+  head: [-6, 50, 0],
+  upperArm_R: [-70, 0, -60],
+  forearm_R: [-30, 0, 0],
+  upperArm_L: [-30, 0, 20],
+  forearm_L: [-80, 0, 0],
+});
+const spinOut: Pose = {
+  ...spinWind,
+  hipsY: -0.06,
+  spine: [6, 0, 0],
+  chest: [0, 6, 0],
+  head: [-6, -10, 0],
+  upperArm_R: [-82, 0, -72],
+  forearm_R: [-6, 0, 0],
+  upperArm_L: [-10, 0, 40],
+  forearm_L: [-40, 0, 0],
+};
+const spinA = with_(spinOut, { hips: [0, 120, 0] });
+const spinB = with_(spinOut, { hips: [0, 250, 0] });
+const spinEnd = with_(STANCE, { hipsY: -0.08, hips: [0, 360, 0], spine: [8, 6, 0], upperArm_R: [-60, 0, 30], forearm_R: [-30, 0, 0], head: [-6, -10, 0] });
+
+// Saindo do rolamento: agachada, lâmina baixa atrás; levanta cortando de baixo para cima
+const riseLow = with_(crouchA, {
+  upperArm_R: [30, 0, -24],
+  forearm_R: [-20, 0, 0],
+  hand_R: [70, 0, 0],
+  upperArm_L: [-40, 0, 14],
+  forearm_L: [-70, 0, 0],
+  head: [-20, 0, 0],
+});
+const riseCut = with_(STANCE, {
+  hipsY: -0.1,
+  spine: [-6, 0, 0],
+  chest: [-8, 0, 0],
+  head: [-14, 0, 0],
+  thigh_L: [-20, 0, 6],
+  shin_L: [24, 0, 0],
+  upperArm_R: [-118, 0, -12],
+  forearm_R: [-10, 0, 0],
+  hand_R: [50, 0, 0],
+  upperArm_L: [-10, 0, 24],
+  forearm_L: [-60, 0, 0],
+});
+const riseFollow = with_(riseCut, { spine: [-10, 0, 0], head: [-18, 0, 0], upperArm_R: [-158, 0, -4], forearm_R: [-20, 0, 0] });
+
+// Rasteira, agachada: a mão esquerda no chão, a lâmina rente ao chão da direita para a esquerda
+const sweepWind = with_(crouchA, {
+  spine: [38, -12, 0],
+  chest: [8, -24, 0],
+  head: [-12, 20, 0],
+  upperArm_R: [-36, 0, -72],
+  forearm_R: [-12, 0, 0],
+  hand_R: [60, 0, 0],
+  upperArm_L: [-52, 0, 18],
+  forearm_L: [-10, 0, 0],
+});
+const sweepCut = with_(sweepWind, { spine: [40, 4, 0], chest: [8, 8, 0], head: [-14, -4, 0], upperArm_R: [-48, 0, -6], forearm_R: [-6, 0, 0] });
+const sweepFollow = with_(sweepWind, { spine: [38, 14, 0], chest: [8, 26, 0], head: [-12, -24, 0], upperArm_R: [-44, 0, 50], forearm_R: [-10, 0, 0] });
+// Fim da primeira rasteira (o braço do lado esquerdo, mais solto): a segunda começa daqui
+const sweepRest = with_(sweepFollow, { spine: [34, 8, 0], chest: [8, 16, 0], upperArm_R: [-36, 0, 40], forearm_R: [-24, 0, 0] });
+
 /**
  * Os pés ficam apontados para a frente enquanto o quadril gira no golpe: as coxas giram ao contrário
  * do quadril (o pé não "patina" girando junto).
@@ -1829,6 +1939,41 @@ export function createNagiClips(): Record<NagiClipName, THREE.AnimationClip> {
       [0.42, feetForward(kesaCut)],
       [0.6, feetForward(kesaFollow)],
       [1, feetForward(kesaRecover)],
+    ]),
+    attackDash: makeClip('attackDash', [
+      [0, dashReady],
+      [0.3, feetForward(dashCut)],
+      [0.52, feetForward(dashFollow)],
+      [1, feetForward(slash1Follow)],
+    ]),
+    // O giro: os pés giram junto (é uma volta no lugar)
+    attackSpin: makeClip('attackSpin', [
+      [0, STANCE],
+      [0.22, spinWind],
+      [0.42, spinA],
+      [0.62, spinB],
+      [0.8, spinEnd],
+      [1, with_(STANCE, { hips: [0, 360, 0] })],
+    ]),
+    attackRise: makeClip('attackRise', [
+      [0, riseLow],
+      [0.45, riseCut],
+      [0.62, riseFollow],
+      [1, feetForward(slash1Follow)],
+    ]),
+    attackSweep: makeClip('attackSweep', [
+      [0, crouchA],
+      [0.25, sweepWind],
+      [0.45, sweepCut],
+      [0.62, sweepFollow],
+      [1, sweepRest],
+    ]),
+    attackSweep2: makeClip('attackSweep2', [
+      [0, sweepRest],
+      [0.25, sweepFollow],
+      [0.45, sweepCut],
+      [0.62, sweepWind],
+      [1, crouchA],
     ]),
     hang: cycle('hang', 4.8, [hangA, hangB, hangA, hangC]),
     shimmy: cycle('shimmy', 0.8, [shimmyReach, hangA, mirror(shimmyReach), hangA]),

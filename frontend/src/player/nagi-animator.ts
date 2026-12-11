@@ -638,6 +638,9 @@ export class NagiAnimator {
     // ---- golpes: idem; a troca de um golpe para o outro é um fade curto ----
     let attackSum = 0;
     const playing = p.attackClip ?? ATTACK_CLIPS[p.attackIndex] ?? ATTACK_CLIPS[0];
+    // Entrando nos golpes de novo (o grupo já tinha sumido): começa direto no golpe de agora, em vez
+    // de passar pelo último golpe congelado
+    if (p.state === 'attack' && this.groupWeight.attack < 0.05) ATTACK_CLIPS.forEach((name, i) => (this.attackRamp[i] = name === playing ? 1 : 0));
     ATTACK_CLIPS.forEach((name, i) => {
       const current = name === playing;
       if (p.state === 'attack') {
