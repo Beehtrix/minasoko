@@ -140,9 +140,9 @@ Perlin), não senos:
 
 ## Roadmap
 
-Cada fase termina com algo jogável.
+Cada fase termina com algo jogável. Situação atual e próximos passos: [next-steps.md](../next-steps.md).
 
-1. **Movimento** ✅ base pronta. Falta: agachar, pendurar e subir bordas.
+1. **Movimento** ✅ pronta, com agachar, pendurar e subir bordas.
    *Pronta quando andar pela vila parecer bom.*
 2. **Personagem:** Nagi animada, com o lenço.
    *Pronta quando nenhuma troca de animação "estalar".*
