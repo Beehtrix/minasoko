@@ -104,10 +104,10 @@ export const STAND_CUES: Record<StandGesture, { at?: number; hold?: [number, num
  * recuo do golpe. Mantidas (`hold`, com peso que sobe e desce): `wary`, a cautela diante da água
  * funda; `teeter`, o equilíbrio na beira de uma queda.
  */
-export const NAGI_OVERLAYS = ['reach', 'hurt', 'wary', 'teeter', 'pant', 'turnStepL', 'turnStepR'] as const;
+export const NAGI_OVERLAYS = ['reach', 'hurt', 'wary', 'teeter', 'pant', 'turnStepL', 'turnStepR', 'wade', 'wallTouchL', 'wallTouchR'] as const;
 export type NagiOverlay = (typeof NAGI_OVERLAYS)[number];
 /** As camadas mantidas: em ciclo, com o peso dado pelo jogo. As outras tocam uma vez. `pant`: ofegante. */
-export const HELD_OVERLAYS: ReadonlySet<NagiOverlay> = new Set<NagiOverlay>(['wary', 'teeter', 'pant']);
+export const HELD_OVERLAYS: ReadonlySet<NagiOverlay> = new Set<NagiOverlay>(['wary', 'teeter', 'pant', 'wade', 'wallTouchL', 'wallTouchR']);
 
 /**
  * O que acontece dentro de cada gesto, em segundos do clipe: quando a lâmina e a pedra de amolar
@@ -1703,6 +1703,31 @@ const teeterB = with_(teeterA, { spine: [-8, 0, 0], chest: [-4, 0, 0], head: [6,
 // Ofegante: o peito sobe e desce depressa, a cabeça um pouco baixa
 const pantIn = with_(idleA, { spine: [1, 0, 0], chest: [-6, 0, 0], head: [2, 0, 0], upperArm_L: [2, 0, 11], upperArm_R: [2, 0, -11] });
 const pantOut = with_(idleA, { spine: [6, 0, 0], chest: [5, 0, 0], head: [9, 0, 0] });
+// Água pela cintura: cotovelos para cima e para fora, mãos acima da água, tronco um pouco à frente
+const wadeA = with_(idleA, {
+  spine: [8, 0, 0],
+  chest: [2, 0, 0],
+  head: [4, 0, 0],
+  upperArm_L: [-34, 0, 34],
+  forearm_L: [-74, 0, -12],
+  hand_L: [-10, 0, 0],
+  upperArm_R: [-30, 0, -34],
+  forearm_R: [-70, 0, 12],
+  hand_R: [-10, 0, 0],
+});
+const wadeB = with_(wadeA, { spine: [9, 0, 2], upperArm_L: [-30, 0, 32], upperArm_R: [-34, 0, -36] });
+// Mão na parede: o braço esquerdo estendido à frente, na altura do ombro; o corpo apoia um pouco
+const wallLean = with_(idleA, {
+  spine: [10, 0, 0],
+  chest: [4, 8, 0],
+  head: [-4, 10, 0],
+  // A parede fica a um raio do corpo (0,35 m): o cotovelo dobra para a palma parar nela
+  upperArm_L: [-78, 0, -6],
+  forearm_L: [-64, 0, 0],
+  hand_L: [-60, 0, 0],
+});
+const wallLeanB = with_(wallLean, { spine: [7, 0, 0], head: [-2, 12, 0] });
+
 // Passinho ao girar parada: o pé de dentro da curva sobe e pousa adiante
 const stepLiftL = with_(idleA, { thigh_L: [-26, 0, 8], shin_L: [44, 0, 0], foot_L: [-8, 0, 0] });
 const LEG_L: readonly NagiBone[] = ['thigh_L', 'shin_L', 'foot_L'];
@@ -2097,6 +2122,9 @@ export function createNagiOverlays(): Record<NagiOverlay, THREE.AnimationClip> {
     wary: held('wary', 3, [waryA, waryB]),
     teeter: held('teeter', 1.2, [teeterA, teeterB]),
     pant: held('pant', 0.7, [pantIn, pantOut]),
+    wade: held('wade', 1.6, [wadeA, wadeB]),
+    wallTouchL: held('wallTouchL', 3, [wallLean, wallLeanB]),
+    wallTouchR: held('wallTouchR', 3, [mirror(wallLean), mirror(wallLeanB)]),
     turnStepL: additive(
       makeClip(
         'turnStepL',

@@ -15,6 +15,10 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** Virar sozinha para o alvo de um gesto: constante de tempo (s) e giro máximo (rad/s). */
 const TURN_TOWARD_TIME = 0.16;
 const TURN_TOWARD_SPEED = 7;
+/** Bater numa parede acima desta velocidade (m/s) dá o tranco na animação. */
+const WALL_BUMP_SPEED = 4;
+/** Quanto da rampa nova entra a cada passo (suaviza os degraus da autoescada). */
+const SLOPE_FILTER = 0.12;
 
 /**
  * Controlador de personagem cinemático (Rapier KinematicCharacterController):
@@ -35,6 +39,14 @@ export class PlayerController {
   facing = 0;
   /** Para onde o comando aponta (yaw, rad); null sem comando. Só leitura: a animação antecipa a curva. */
   heading: number | null = null;
+  /** Rampa sob os pés na direção em que ela anda (m de subida por m; negativo descendo), suavizada. */
+  groundSlope = 0;
+  /** Água acima dos pés dela (m), no último passo. */
+  waterDepth = 0;
+  /** Empurrando o comando contra uma parede, quase parada: a normal da parede (aponta para ela). */
+  wallPush: { x: number; z: number } | null = null;
+  /** Quantas vezes ela bateu numa parede correndo (para a animação do tranco). */
+  wallBumps = 0;
   /** Velocidade lateral ao andar pendurada (m/s, com sinal). */
   shimmyVelocity = 0;
   /** Velocidade de queda (m/s, positiva) no último toque no chão. */
@@ -78,6 +90,9 @@ export class PlayerController {
   private readonly wish = new THREE.Vector3();
   /** Para onde ela se vira sozinha, parada (o alvo de um gesto); null = nada. */
   private turnGoal: number | null = null;
+  /** A parede mais de frente batida no último movimento (normal horizontal), e se já estava nela. */
+  private wallHit: { x: number; z: number } | null = null;
+  private againstWall = false;
 
   // Borda atual
   private readonly ledgePoint = new THREE.Vector3(); // ponto na quina (topo da parede)
@@ -153,6 +168,8 @@ export class PlayerController {
     );
     if (this.wish.lengthSq() > 1) this.wish.normalize();
     this.heading = this.wish.lengthSq() > 0.01 ? Math.atan2(this.wish.x, this.wish.z) : null;
+    this.waterDepth = this.waterDepthAt ? Math.max(0, this.waterDepthAt(this.currPos.x, this.currPos.y, this.currPos.z)) : 0;
+    this.wallPush = null;
     this.prevFacing = this.facing;
     this.shimmyVelocity = 0;
     this.grabCooldown = Math.max(0, this.grabCooldown - dt);
@@ -244,7 +261,14 @@ export class PlayerController {
       }
     }
     const fallSpeed = this.applyGravity(dt);
+    const pushing = Math.hypot(this.velocity.x, this.velocity.z);
     const next = this.moveWithCollision(dt, wasGrounded);
+    // Contra uma parede: empurrando o comando nela (a mão encosta), ou batendo nela correndo
+    const wall = this.wallHit;
+    const wishLen = this.wish.length();
+    if (wall && this.grounded && wishLen > 0.3 && (this.wish.x * wall.x + this.wish.z * wall.z) / wishLen < -0.7) this.wallPush = wall;
+    if (wall && !this.againstWall && pushing > WALL_BUMP_SPEED) this.wallBumps++;
+    this.againstWall = !!wall;
 
     // Pouso: guarda o impacto; se for pesado, perde parte da velocidade e demora a rearrancar
     if (this.grounded) {
@@ -303,6 +327,19 @@ export class PlayerController {
     const desired = { x: this.velocity.x * dt, y: desiredY, z: this.velocity.z * dt };
     this.cc.computeColliderMovement(this.collider, desired, QUERY_FLAGS);
     const moved = this.cc.computedMovement();
+    // A parede mais de frente para o movimento (normal quase horizontal, contra o caminho)
+    this.wallHit = null;
+    const len = Math.hypot(desired.x, desired.z);
+    if (len > 1e-5) {
+      let best = -0.6;
+      for (let i = 0; i < this.cc.numComputedCollisions(); i++) {
+        const n = this.cc.computedCollision(i)?.normal1;
+        if (!n || Math.abs(n.y) > 0.35) continue;
+        const h = Math.hypot(n.x, n.z);
+        const facing = (desired.x * n.x + desired.z * n.z) / (len * h);
+        if (facing < best) [best, this.wallHit] = [facing, { x: n.x / h, z: n.z / h }];
+      }
+    }
     const t = this.body.translation();
     const next = new THREE.Vector3(t.x + moved.x, t.y + moved.y, t.z + moved.z);
     this.body.setNextKinematicTranslation(next);
@@ -640,6 +677,10 @@ export class PlayerController {
   postPhysics(): void {
     this.prevPos.copy(this.currPos);
     this.readFeet(this.currPos);
+    // A rampa sob os pés: quanto subiu pelo quanto andou (a autoescada vira rampa na média)
+    const run = Math.hypot(this.currPos.x - this.prevPos.x, this.currPos.z - this.prevPos.z);
+    const slope = this.grounded && this.state === 'move' && run > 0.005 ? THREE.MathUtils.clamp((this.currPos.y - this.prevPos.y) / run, -1.5, 1.5) : 0;
+    this.groundSlope += (slope - this.groundSlope) * SLOPE_FILTER;
   }
 
   /** Atualiza o visual interpolando entre os dois últimos passos de física. */

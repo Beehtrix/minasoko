@@ -434,6 +434,47 @@ describe('animação da Nagi', () => {
     expect(worst.deg, `pior giro: ${worst.bone} em "${worst.group}"`).toBeLessThan(MAX_DEG_PER_FRAME);
   });
 
+  it('terreno: inclina na rampa, mãos acima da água, mão na parede; sem estalar', () => {
+    const animator = sim.animator!;
+    sim.placeAt(0, -5.5); // o pé da rampa de 20° fica em z = -6
+    sim.step(0.5);
+    resetTracking();
+    Object.assign(worst, { deg: 0, hips: 0 });
+    sim.onStep = trackPops;
+    // Subindo a rampa de 20°: o corpo vai para a frente
+    sim.move(0, 1);
+    sim.step(0.9);
+    expect(sim.nagi!.lean.rotation.x).toBeGreaterThan(0.04);
+    sim.move(0, 0);
+    sim.step(0.6);
+    // Água pela cintura (falsa): as mãos sobem
+    sim.onStep = null;
+    sim.placeAt(-5, 4);
+    resetTracking();
+    sim.onStep = trackPops;
+    sim.player.waterDepthAt = () => 0.8;
+    sim.move(0.4, 0);
+    sim.step(1.5);
+    expect(animator.holding('wade')).toBeGreaterThan(0.5);
+    sim.player.waterDepthAt = null;
+    sim.move(0, 0);
+    sim.step(1);
+    expect(animator.holding('wade')).toBe(0);
+    // Contra o muro: uma das mãos encosta
+    sim.onStep = null;
+    sim.placeAt(-14, -9);
+    resetTracking();
+    sim.onStep = trackPops;
+    sim.move(-1, 0);
+    sim.step(1.5);
+    expect(Math.max(animator.holding('wallTouchL'), animator.holding('wallTouchR'))).toBeGreaterThan(0.5);
+    sim.move(0, 0);
+    sim.step(1);
+    expect(animator.holding('wallTouchL') + animator.holding('wallTouchR')).toBe(0);
+    sim.onStep = null;
+    expect(worst.deg, `pior giro: ${worst.bone} em "${worst.group}"`).toBeLessThan(MAX_DEG_PER_FRAME);
+  });
+
   it('pendurada: as mãos ficam na quina do muro', () => {
     sim.placeAt(-15.5, -4.5); // muro de 2,4 m, face em x = -17
     sim.move(-1, 0);

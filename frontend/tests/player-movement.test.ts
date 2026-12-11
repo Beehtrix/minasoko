@@ -441,3 +441,53 @@ describe('agachar', () => {
     expect(sim.player.crouching).toBe(false);
   });
 });
+
+describe('leituras para a animação (não mudam o movimento)', () => {
+  it('o rumo do comando: null sem comando', () => {
+    sim.placeAt(-5, 4);
+    sim.step(0.2);
+    expect(sim.player.heading).toBeNull();
+    sim.move(1, 0);
+    sim.step(0.1);
+    expect(sim.player.heading).not.toBeNull();
+    sim.move(0, 0);
+    sim.step(0.1);
+  });
+
+  it('a rampa sob os pés: positiva subindo a de 20°, zero no plano', () => {
+    sim.placeAt(-5, 4);
+    sim.move(1, 0);
+    sim.step(0.6);
+    expect(Math.abs(sim.player.groundSlope)).toBeLessThan(0.05);
+    sim.placeAt(0, -5.5); // o pé da rampa fica em z = -6
+    sim.move(0, 1);
+    sim.step(0.9);
+    expect(sim.player.groundSlope).toBeGreaterThan(0.25);
+    expect(sim.player.groundSlope).toBeLessThan(0.5);
+    sim.move(0, 0);
+    sim.step(0.5);
+  });
+
+  it('a parede: empurrando contra o muro, a normal aponta para ela; chegar trotando conta um tranco', () => {
+    sim.placeAt(-14, -9); // muro de 1,6 m, face em x = -17
+    const bumps = sim.player.wallBumps;
+    sim.move(-1, 0);
+    sim.step(1.5);
+    expect(sim.player.wallPush).not.toBeNull();
+    expect(sim.player.wallPush!.x).toBeGreaterThan(0.9);
+    expect(sim.player.wallBumps).toBe(bumps + 1);
+    sim.move(0, 0);
+    sim.step(0.2);
+    expect(sim.player.wallPush).toBeNull();
+  });
+
+  it('a água acima dos pés', () => {
+    sim.placeAt(-5, 4);
+    sim.player.waterDepthAt = () => 0.6;
+    sim.step(0.1);
+    expect(sim.player.waterDepth).toBeCloseTo(0.6);
+    sim.player.waterDepthAt = null;
+    sim.step(0.1);
+    expect(sim.player.waterDepth).toBe(0);
+  });
+});

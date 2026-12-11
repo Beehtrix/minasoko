@@ -78,6 +78,10 @@ gesto ela se vira para o alvo. Regras:
 | Solta o comando trotando | freada de passo: um pé à frente de calcanhar, tronco para trás |
 | Solta o comando correndo (acima de 5 m/s) | derrapagem: mais baixa, de lado, braços abertos |
 | Inverte o comando correndo | o corpo vira na hora (como sempre) e, enquanto ainda escorrega para trás, empurra o chão para a nova direção |
+| Subindo ou descendo rampa e escada | o corpo inclina para a frente subindo e para trás descendo (até 10°); descendo, a cabeça olha o chão |
+| Com água acima de 0,25 m | as mãos sobem para fora da água, cotovelos abertos, mais quanto mais funda |
+| Empurrando o comando contra uma parede, quase parada | a mão do lado da parede encosta nela (de frente, a direita) |
+| Batendo numa parede acima de 4 m/s | um tranco leve no tronco, sem dano |
 
 Com "reduzir movimento" ligado no sistema, a câmera não treme e a queda é mais curta. A sonda da
 beira (`player/edge-sense.ts`) desce um raio no chão à frente dos pés: ponte e deque contam como

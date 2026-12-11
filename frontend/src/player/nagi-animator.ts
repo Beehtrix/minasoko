@@ -39,6 +39,14 @@ export interface AnimationInput {
   readonly flipProgress: number;
   /** Para onde o comando aponta (yaw); null sem comando. A cabeça antecipa a curva por ele. */
   readonly heading?: number | null;
+  /** Rampa sob os pés na direção do movimento (subida por metro). */
+  readonly groundSlope?: number;
+  /** Água acima dos pés (m). */
+  readonly waterDepth?: number;
+  /** Empurrando contra uma parede: a normal dela (aponta para a Nagi). */
+  readonly wallPush?: { readonly x: number; readonly z: number } | null;
+  /** Quantas vezes ela bateu numa parede correndo. */
+  readonly wallBumps?: number;
 }
 
 export type AnimGroup = 'ground' | 'crouch' | 'air' | 'land' | 'roll' | 'attack' | 'hang' | 'climb';
@@ -128,6 +136,8 @@ export class NagiAnimator {
   private brakeKind: 'brake' | 'skid' | null = null;
   /** A cabeça adiantada na curva (rad) e o giro parada acumulado desde o último passinho. */
   private leadYaw = 0;
+  /** A parte da inclinação que vem da rampa (rad; negativa descendo: a cabeça olha o chão). */
+  private slopeLean = 0;
   private turnAccum = 0;
   private turnFacing: number | null = null;
   private turnIdle = 0;
@@ -156,6 +166,8 @@ export class NagiAnimator {
   /** Camadas aditivas (por cima de qualquer pose) e quais estão tocando uma vez. */
   private readonly overlays: Record<NagiOverlay, THREE.AnimationAction>;
   private readonly pulsing = new Set<NagiOverlay>();
+  private readonly pulseWeight: Partial<Record<NagiOverlay, number>> = {};
+  private lastWallBumps = 0;
   /** Camadas mantidas: o peso pedido pelo jogo e o peso atual (que vai até ele aos poucos). */
   private readonly heldTarget: Partial<Record<NagiOverlay, number>> = {};
   private readonly heldLevel: Partial<Record<NagiOverlay, number>> = {};
@@ -299,9 +311,10 @@ export class NagiAnimator {
   }
 
   /** Toca uma camada aditiva uma vez, por cima do que estiver tocando (pegar um item andando). */
-  pulse(name: NagiOverlay): void {
+  pulse(name: NagiOverlay, weight = 1): void {
     this.overlays[name].reset();
     this.pulsing.add(name);
+    this.pulseWeight[name] = weight;
   }
 
   /** Quanto (0 a 1) de uma camada mantida (`wary`, `teeter`) ela deve mostrar; o peso vai aos poucos. */
@@ -449,6 +462,25 @@ export class NagiAnimator {
     this.breath = THREE.MathUtils.clamp(this.breath + (sprinting ? dt / BREATH_FILL : -dt / rest), 0, 1);
     this.hold('pant', smoothstep(0.35, 0.9, this.breath) * (1 - smoothstep(2.5, 5, speed)));
 
+    // Água pela cintura: as mãos sobem para fora da água
+    const onGround = target === 'ground' && p.state === 'move';
+    this.hold('wade', onGround ? smoothstep(cfg.wadeFrom, cfg.wadeDepth * 0.8, p.waterDepth ?? 0) : 0);
+    // Empurrando contra a parede: a mão do lado dela encosta; batendo correndo, um tranco leve
+    let wallL = 0;
+    let wallR = 0;
+    if (onGround && p.wallPush && speed < 1.5) {
+      const side = angleDiff(p.visualFacing, Math.atan2(-p.wallPush.x, -p.wallPush.z));
+      // +yaw é o lado esquerdo dela; de frente, a mão direita
+      if (side > 0.25) wallL = 1;
+      else wallR = 1;
+    }
+    this.hold('wallTouchL', wallL);
+    this.hold('wallTouchR', wallR);
+    if ((p.wallBumps ?? 0) !== this.lastWallBumps) {
+      this.lastWallBumps = p.wallBumps ?? 0;
+      this.pulse('hurt', 0.45);
+    }
+
     // ---- passinho ao girar parada: um passo a cada tanto de giro, o pé de dentro da curva primeiro ----
     const pivoting = target === 'ground' && p.state === 'move' && this.seat === 'none' && this.down === 'none' && speed < 0.8;
     if (!pivoting || this.turnFacing === null) {
@@ -523,7 +555,7 @@ export class NagiAnimator {
         continue;
       }
       if (this.pulsing.has(name) && action.time >= action.getClip().duration) this.pulsing.delete(name);
-      action.setEffectiveWeight(this.pulsing.has(name) ? 1 : 0);
+      action.setEffectiveWeight(this.pulsing.has(name) ? (this.pulseWeight[name] ?? 1) : 0);
     }
     // Freada: soltou o comando, ou ele aponta contra o movimento. Do trote, um pé à frente; da
     // corrida, derrapagem; invertendo, com o corpo já virado e ainda escorregando para trás, o
@@ -636,7 +668,10 @@ export class NagiAnimator {
     const forward = p.velocity.x * Math.sin(p.visualFacing) + p.velocity.z * Math.cos(p.visualFacing);
     this.forwardSpeed += (forward - this.forwardSpeed) * (1 - Math.exp(-ACCEL_FILTER * dt));
     const accel = (forward - this.forwardSpeed) * ACCEL_FILTER;
-    const pitchTarget = THREE.MathUtils.clamp(accel * 0.006, -0.1, 0.12) * onFoot;
+    // Na rampa o corpo inclina junto: para a frente subindo, para trás descendo
+    const slopeLean = THREE.MathUtils.clamp((p.groundSlope ?? 0) * 0.3, -0.16, 0.18) * smoothstep(0.3, 1.5, speed);
+    this.slopeLean += (slopeLean * onFoot - this.slopeLean) * (1 - Math.exp(-6 * dt));
+    const pitchTarget = (THREE.MathUtils.clamp(accel * 0.006, -0.1, 0.12) + slopeLean) * onFoot;
     this.pitch += (pitchTarget - this.pitch) * (1 - Math.exp(-9 * dt));
     // O mortal gira o corpo inteiro em volta do seu centro (o pivô de inclinação fica nos pés)
     this.model.lean.rotation.set(this.pitch + this.flipAngle, 0, this.bank);
@@ -671,7 +706,7 @@ export class NagiAnimator {
       p.heading === null || p.heading === undefined ? 0 : THREE.MathUtils.clamp(angleDiff(p.visualFacing, p.heading) * cfg.headLead, -leadMax, leadMax) * onFoot;
     this.leadYaw += (leadTarget - this.leadYaw) * (1 - Math.exp(-14 * dt));
     this.model.headLook.rotation.set(
-      noise.noise1(t * 0.25 + 11) * 0.12 * wander + this.lookPitch * w,
+      noise.noise1(t * 0.25 + 11) * 0.12 * wander + this.lookPitch * w + Math.max(0, -this.slopeLean) * 1.2 * (1 - w),
       noise.noise1(t * 0.18) * 0.45 * wander + this.lookYaw * w + this.leadYaw * (1 - 0.6 * w),
       noise.noise1(t * 0.2 + 5) * 0.05 * wander,
     );
