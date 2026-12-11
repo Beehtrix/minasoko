@@ -221,6 +221,12 @@ export class FootFx {
     } else this.rippleClock = 0;
   }
 
+  /** Um respingo solto (o Mogu se sacudindo, pingando, caindo na água): gotas a partir de (x, y, z). */
+  splashAt(x: number, y: number, z: number, strength: number, ring = false): void {
+    this.splash(x, y, z, strength);
+    if (ring) this.ring(x, y, z, cfg.rippleSize * (0.6 + strength));
+  }
+
   /** A cada quadro: move, apaga e manda para a placa de vídeo. `viewHeight`: altura da tela em pixels. */
   update(frameDt: number, camera: THREE.PerspectiveCamera, viewHeight: number): void {
     this.material.uniforms.uScale.value = viewHeight / (2 * Math.tan((camera.fov * Math.PI) / 360));

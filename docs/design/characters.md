@@ -56,6 +56,11 @@ Educado ao extremo, curioso sobre humanos, medroso em terra seca.
 | "Entendi" | aceno de cabeça | um estalo e um pio para cima |
 | Curioso | cabeça tombada, espia o lenço, ajeita o prato | gorgolejo que sobe, como pergunta |
 | Susto | encolhe e protege a cabeça | — |
+| Esperando à toa | senta no chão até ela andar (espera longa), prova a água do prato, pega um mosquito com o bico, boceja | o bico estalando |
+| Na água, parado | boia de costas, de braços abertos; às vezes solta um esguichinho para o alto | — |
+| Saindo da água | se sacode todo, respingando | — |
+| Prato quase seco | anda cabisbaixo, braços caídos, respirando rápido | — |
+| Correndo de prato cheio | a água pinga da cabeça | — |
 
 ![Gestos do Mogu e da Nagi](../previews/bond-gestures.png)
 

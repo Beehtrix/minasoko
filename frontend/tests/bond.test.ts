@@ -52,8 +52,11 @@ describe('vínculo entre a Nagi e o Mogu', () => {
     const { run } = scene();
     const acts = run(120).filter((c) => c.kind === 'mogu').map((c) => (c.kind === 'mogu' ? c.act : null));
     expect(acts.length).toBeGreaterThan(4);
-    for (const act of acts) expect(['tilt', 'fixDish', 'peek']).toContain(act);
+    for (const act of acts) expect(['tilt', 'fixDish', 'peek', 'taste', 'snap', 'yawn', 'sit']).toContain(act);
     for (let i = 1; i < acts.length; i++) expect(acts[i]).not.toBe(acts[i - 1]);
+    // Esperando muito tempo juntos, ele senta
+    expect(acts).toContain('sit');
+    expect(new Set(acts).size).toBeGreaterThan(4);
   });
 
   it('prato secando: ele cobre a cabeça e ela fala em achar água; depois de cheio, ele pula', () => {

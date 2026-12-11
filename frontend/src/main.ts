@@ -326,6 +326,8 @@ async function main(): Promise<void> {
   const footFx = new FootFx();
   scene.add(marker.object, jets.object, footFx.root);
   const aim = new THREE.Vector3();
+  const spoutFrom = new THREE.Vector3();
+  const spoutTo = new THREE.Vector3();
   /** O alvo do comando agora: à frente da câmera, a partir da Nagi (só no mundo aberto, com ele em cena). */
   const commandTarget = (): CommandTarget | null => {
     const world = mapOf();
@@ -1261,6 +1263,21 @@ async function main(): Promise<void> {
         for (const shot of mogu!.takeShots()) {
           jets.fire(mogu!.mouth(aim), shot, () => douse(shot));
           sounds.jet();
+        }
+        // Os barulhos dele: respingos, o estalo do bico, o esguicho de quem boia
+        const m = mogu!;
+        const near = 1 / (1 + (m.feet.distanceTo(player.feet) / 9) ** 2);
+        for (const noise of m.takeNoises()) {
+          const f = m.feet;
+          const surface = f.y + Math.max(0, level.waterDepthAt?.(f.x, f.y, f.z) ?? 0);
+          if (noise === 'splash') footFx.splashAt(f.x, surface, f.z, 0.7, true);
+          else if (noise === 'shake') footFx.splashAt(f.x, f.y + 0.55, f.z, 0.45);
+          else if (noise === 'drip') footFx.splashAt(f.x, f.y + 0.95, f.z, 0.02);
+          else if (noise === 'clack') moguVoice.play('clack', near);
+          else if (noise === 'spout') {
+            const from = m.mouth(spoutFrom);
+            jets.fire(from, spoutTo.set(from.x + Math.sin(m.facing) * 0.6, from.y + 0.05, from.z + Math.cos(m.facing) * 0.6), () => {});
+          }
         }
       }
       ride?.seat(dt);
