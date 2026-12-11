@@ -135,7 +135,8 @@ export const text = {
     none: 'Não há mapa desta região.',
     north: '北',
     pinElsewhere: 'Marcador em',
-    legend: { you: 'Nagi', pin: 'Marcador', building: 'Construção', gate: 'Portão para outra região', water: 'Água', grove: 'Bosque', trail: 'Trilha', slope: 'Encosta' },
+    goal: 'Rumo',
+    legend: { you: 'Nagi', goal: 'Objetivo', pin: 'Marcador', building: 'Construção', gate: 'Portão para outra região', water: 'Água', grove: 'Bosque', trail: 'Trilha', slope: 'Encosta' },
   },
 
   waypoint: { east: '東', south: '南', west: '西', via: 'Portão para' },

@@ -1,6 +1,6 @@
 import { worldToMap, type MapData } from '../../world/map-data';
 import type { MapMarks } from '../../world/map-marks';
-import { paintMapCrosshair, paintMapMarks, paintMapPin } from '../map-marks-painter';
+import { paintMapCrosshair, paintMapGoal, paintMapMarks, paintMapPin } from '../map-marks-painter';
 import { MAP_PAINT_SIZE, paintMap, paintMapFrame, paintMapLater, paintMapPaths } from '../map-painter';
 import { MapView, lerpWindow, toMap, toView, type MapWindow } from '../map-view';
 import type { NavCommand } from '../menu-nav';
@@ -18,6 +18,13 @@ const CLICK_SLOP = 5;
 /** Marcar perto do marcador (m, ou px da moldura, o que for maior) tira ele. */
 const PIN_REACH_M = 6;
 const PIN_REACH_PX = 14;
+
+/** O objetivo da história: o que fazer, e onde (aqui, ou o nome do outro mapa). */
+export interface MapGoalState {
+  text: string;
+  here: { x: number; z: number } | null;
+  elsewhere: string | null;
+}
 
 /** O marcador, do ponto de vista do mapa aberto: aqui (onde) ou em outro mapa (o nome dele). */
 export interface MapPinState {
@@ -37,6 +44,8 @@ export interface MapProvider {
   pin?(): MapPinState;
   /** Põe o marcador neste mapa (um só: o de antes sai), ou tira (null). */
   setPin?(at: { x: number; z: number } | null): void;
+  /** O objetivo atual da história; null quando não há (ou já se cumpriram todos). */
+  goal?(): MapGoalState | null;
 }
 
 /**
@@ -56,6 +65,8 @@ export class MapScreen implements MenuScreen {
   private marks: MapMarks | null = null;
   private pin: MapPinState = { here: null, elsewhere: null };
   private readonly pinNote = el('p', 'map-pin-note');
+  private goal: MapGoalState | null = null;
+  private readonly goalNote = el('p', 'map-goal-note');
   private frame: HTMLDivElement | null = null;
   /** O relevo do mapa inteiro e o de zoom (traço mais fino), que entra por cima ao ampliar. */
   private terrain: HTMLCanvasElement | null = null;
@@ -90,6 +101,9 @@ export class MapScreen implements MenuScreen {
     if (data !== this.painted || !this.frame) this.build(data);
     this.marks = this.provider.marks?.() ?? null;
     this.readPin();
+    this.goal = this.provider.goal?.() ?? null;
+    this.goalNote.hidden = !this.goal;
+    if (this.goal) this.goalNote.textContent = `${t.goal}: ${this.goal.text}${this.goal.elsewhere ? ` (${this.goal.elsewhere})` : ''}`;
     const p = this.provider.player();
     this.nagi = worldToMap(data.size, p.x, p.z);
     // A ponta do marcador nasce apontando para cima (norte, -z)
@@ -174,7 +188,7 @@ export class MapScreen implements MenuScreen {
       legend.append(item);
     }
     const side = el('div', 'map-side');
-    side.append(legend, this.pinNote);
+    side.append(this.goalNote, legend, this.pinNote);
     this.el.replaceChildren(frame, side);
     this.frame = frame;
     this.terrain = terrain;
@@ -298,6 +312,11 @@ export class MapScreen implements MenuScreen {
       else trails();
       // Com zoom, a mira no meio mostra onde o Enter marca
       if (this.provider.setPin && this.shown.size < 0.95) paintMapCrosshair(ctx, side / 2, side / 2, dpr);
+      const goal = this.goal?.here;
+      if (goal) {
+        const g = toView(this.shown, goal.x / data.size + 0.5, goal.z / data.size + 0.5);
+        if (g.x > -0.05 && g.x < 1.05 && g.y > -0.05 && g.y < 1.05) paintMapGoal(ctx, g.x * side, g.y * side, dpr);
+      }
       const pin = this.pin.here;
       if (pin) {
         const p = toView(this.shown, pin.x / data.size + 0.5, pin.z / data.size + 0.5);

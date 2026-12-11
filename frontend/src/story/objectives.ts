@@ -1,0 +1,83 @@
+import type { MapDefinition } from '../world/maps/map-definition';
+
+/**
+ * O rumo da história: uma fila de lugares aonde ir. Cada um se cumpre ao chegar perto; aí entra o
+ * seguinte. Só a lógica, sem tela: a faixa de rumo e o mapa mostram o atual.
+ */
+export interface Objective {
+  id: string;
+  /** O que a Nagi deve fazer, como aparece na tela. */
+  text: string;
+  /** Em que mapa fica o lugar. */
+  map: string;
+  /** Onde: um ponto, ou o centro de um terreno (pelo nome, em `MapDefinition.sites`). */
+  at: { x: number; z: number } | { site: string };
+  /** Chegar a menos disto (m) cumpre. */
+  radius: number;
+}
+
+/** Rascunho aprovado em 2026-12-11: os primeiros passos, com o que já existe no mundo. */
+export const OBJECTIVES: readonly Objective[] = [
+  { id: 'vila', text: 'Atravessar a ponte até a vila', map: 'minasoko', at: { site: 'poço' }, radius: 9 },
+  { id: 'santuario', text: 'Subir ao santuário do morro', map: 'minasoko', at: { site: 'santuário' }, radius: 12 },
+  // Cumpre-se do outro lado: chegando a Iwane pelo portão do sul
+  { id: 'iwane', text: 'Seguir pelo portão do norte, rumo a Iwane', map: 'iwane', at: { site: 'portão do sul' }, radius: 14 },
+];
+
+/** No save, quando todos já se cumpriram. */
+export const OBJECTIVES_DONE = 'fim';
+
+/** O ponto do objetivo no mapa dele (null se o terreno não existir). */
+export function objectivePoint(objective: Objective, def: MapDefinition): { x: number; z: number } | null {
+  if ('x' in objective.at) return objective.at;
+  const name = objective.at.site;
+  const site = def.sites.find((s) => s.name === name);
+  return site ? { x: site.x, z: site.z } : null;
+}
+
+export class ObjectiveTracker {
+  private index = 0;
+
+  constructor(
+    private readonly mapOf: (id: string) => MapDefinition | undefined,
+    private readonly list: readonly Objective[] = OBJECTIVES,
+  ) {}
+
+  /** O objetivo atual; null quando todos já se cumpriram. */
+  get current(): Objective | null {
+    return this.list[this.index] ?? null;
+  }
+
+  /** Para o save: o id do atual, ou `OBJECTIVES_DONE`. */
+  get saveId(): string {
+    return this.current?.id ?? OBJECTIVES_DONE;
+  }
+
+  /** Jogo novo: do primeiro. */
+  reset(): void {
+    this.index = 0;
+  }
+
+  /** Do save. Um id que não existe (save antigo, objetivo removido) recomeça do primeiro. */
+  restore(id: string | undefined): void {
+    if (id === OBJECTIVES_DONE) {
+      this.index = this.list.length;
+      return;
+    }
+    this.index = Math.max(0, this.list.findIndex((o) => o.id === id));
+  }
+
+  /**
+   * A Nagi está em (x, z) do mapa `mapId`. Devolve o objetivo cumprido agora, se algum (um por
+   * vez: o seguinte só conta a partir da próxima chamada).
+   */
+  update(mapId: string, x: number, z: number): Objective | null {
+    const goal = this.current;
+    if (!goal || goal.map !== mapId) return null;
+    const def = this.mapOf(goal.map);
+    const at = def && objectivePoint(goal, def);
+    if (!at || Math.hypot(at.x - x, at.z - z) > goal.radius) return null;
+    this.index++;
+    return goal;
+  }
+}

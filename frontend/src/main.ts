@@ -33,7 +33,8 @@ import { VillageDirector, type VillageCue } from './villagers/village-director';
 import { TIPS, TipBox, Tips, type TipId } from './ui/tips';
 import { INTERACTION_LABELS, InteractPrompt, chooseInteraction, type InteractionKind } from './ui/interaction';
 import { DishMeter } from './ui/dish-meter';
-import { Waypoint, pinTarget } from './ui/waypoint';
+import { Waypoint, objectiveTarget, pinTarget } from './ui/waypoint';
+import { ObjectiveTracker, objectivePoint } from './story/objectives';
 import { Ambience, type Hearing } from './core/ambience';
 import { VillageSounds } from './villagers/village-sounds';
 import { nearestSpot, streamSpot } from './world/soundscape';
@@ -481,12 +482,16 @@ async function main(): Promise<void> {
   const canSave = (): boolean => !!mapOf() && !params.has('notitle') && !params.has('map');
   /** O marcador que o jogador pôs no mapa (vai junto no save). */
   let pin: MapPin | null = null;
+  /** O rumo da história: aonde ir agora (vai junto no save). */
+  const objectives = new ObjectiveTracker((id) => MAPS[id]);
+  /** O próximo "jogando" mostra o rumo (jogo novo ou continuado). */
+  let announceGoal = false;
   /** Salva onde a Nagi está: o último lugar seco em que pisou, no mapa atual. */
   const saveNow = (): void => {
     const world = mapOf();
     if (!world || !canSave() || swapping) return;
     const safe = waterGuard.safe;
-    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, savedAt: Date.now(), ...(pin ? { pin } : {}) });
+    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}) });
   };
   let saveClock = 0;
   // O mapa é amostrado do terreno na primeira vez que o jogador abre; só o mundo aberto tem
@@ -501,6 +506,8 @@ async function main(): Promise<void> {
       play: () => {
         saves.clear();
         pin = null;
+        objectives.reset();
+        announceGoal = true;
         // Jogo novo: o tutorial começa do zero (as dicas só existem nele; continuar não mostra nenhuma)
         tips.reset();
         tutorial = true;
@@ -547,6 +554,15 @@ async function main(): Promise<void> {
         const here = mapOf()?.def.id;
         if (!pin) return { here: null, elsewhere: null };
         return pin.map === here ? { here: { x: pin.x, z: pin.z }, elsewhere: null } : { here: null, elsewhere: MAPS[pin.map]?.name ?? null };
+      },
+      goal: () => {
+        const goal = objectives.current;
+        const here = mapOf()?.def.id;
+        if (!goal) return null;
+        const home = MAPS[goal.map];
+        return goal.map === here
+          ? { text: goal.text, here: home ? objectivePoint(goal, home) : null, elsewhere: null }
+          : { text: goal.text, here: null, elsewhere: home?.name ?? null };
       },
       setPin: (at) => {
         const world = mapOf();
@@ -607,6 +623,10 @@ async function main(): Promise<void> {
     }
   };
   game.onChange((mode, previous) => {
+    if (mode === 'playing' && announceGoal) {
+      announceGoal = false;
+      if (objectives.current) waypoint.announce();
+    }
     // Pausar salva (inclusive quando a aba sai da frente ou a janela perde o foco)
     if (mode === 'paused' && previous === 'playing') saveNow();
     // Voltar ao título recomeça a fase: a Nagi volta ao ponto de partida
@@ -820,6 +840,8 @@ async function main(): Promise<void> {
       moguBeside();
       if (mogu) mogu.dish = save.dish;
       pin = save.pin ?? null;
+      objectives.restore(save.objective);
+      announceGoal = true;
       saveClock = 0;
     } catch (err) {
       console.error('O jogo salvo não carregou', err);
@@ -911,6 +933,13 @@ async function main(): Promise<void> {
       const water = waterGuard.fixedUpdate();
       followSeat();
       if (tutorial && game.playing && settings.value.audio.hints) updateTips(dt);
+      // Chegou aonde a história mandava: entra o rumo seguinte
+      const world = mapOf();
+      if (game.playing && world && objectives.update(world.def.id, player.feet.x, player.feet.z)) {
+        if (objectives.current) waypoint.announce();
+        menuSounds.play('confirm');
+        saveNow();
+      }
       // Salva sozinho de tempos em tempos, enquanto se joga
       if (game.playing && (saveClock += dt) >= AUTOSAVE_EVERY) {
         saveClock = 0;
@@ -981,7 +1010,18 @@ async function main(): Promise<void> {
         prompt.update(choice?.at ?? null, keyFor('interact'), choice ? INTERACTION_LABELS[choice.kind] : '', camera);
         dishMeter.update(frameDt, game.playing && mogu?.object.visible ? mogu.dish : null);
         const world = mapOf();
-        waypoint.update(world ? pinTarget(world.def, pin, (id) => MAPS[id]?.name) : null, player.feet.x, player.feet.z, cam.yaw);
+        const goal = objectives.current;
+        const goalAt = world ? objectiveTarget(world.def, goal, (id) => MAPS[id]) : null;
+        waypoint.update(
+          frameDt,
+          {
+            goal: goal && goalAt ? { ...goalAt, text: goal.text } : null,
+            pin: world ? pinTarget(world.def, pin, (id) => MAPS[id]?.name) : null,
+          },
+          player.feet.x,
+          player.feet.z,
+          cam.yaw,
+        );
         marker.update(game.playing ? commandTarget() : null, time);
         sounds.update(frameDt);
         music.update();

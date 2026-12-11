@@ -168,6 +168,31 @@ export function paintMapPin(ctx: CanvasRenderingContext2D, x: number, y: number,
   ctx.restore();
 }
 
+/** O objetivo da história: um selo redondo dourado com anel, como a luz das lanternas. */
+export function paintMapGoal(ctx: CanvasRenderingContext2D, x: number, y: number, dpr: number): void {
+  const r = 7.5 * dpr;
+  ctx.save();
+  // Halo largo, para achar de longe
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = palette.lanternLight;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = palette.lanternLight;
+  ctx.strokeStyle = palette.ink;
+  ctx.lineWidth = 2 * dpr;
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.4, 0, Math.PI * 2);
+  ctx.fillStyle = palette.ink;
+  ctx.fill();
+  ctx.restore();
+}
+
 /** A mira no meio da janela: quatro traços em volta de um vão. */
 export function paintMapCrosshair(ctx: CanvasRenderingContext2D, x: number, y: number, dpr: number): void {
   const gap = 4 * dpr;

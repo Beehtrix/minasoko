@@ -160,7 +160,9 @@
 .map-key-you { border: 0; height: 18px; background: var(--accent); clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); }
 .map-side { display: grid; gap: 18px; align-content: center; }
 .map-pin-note { margin: 0; font-size: 16px; }
-.map-pin-note[hidden] { display: none; }
+.map-pin-note[hidden], .map-goal-note[hidden] { display: none; }
+.map-goal-note { margin: 0; font-size: 18px; line-height: 1.35; padding-bottom: 10px; border-bottom: 1px solid rgb(26 20 32 / 0.35); }
+.map-key-goal { width: 14px; height: 14px; margin-inline: 4px; border: 2px solid var(--ink); border-radius: 50%; background: radial-gradient(circle, var(--ink) 0 28%, #ffc27a 32%); box-shadow: 0 0 0 4px rgb(255 194 122 / 0.35); }
 .map-key-pin { border: 0; width: 14px; height: 14px; margin-inline: 4px; background: var(--seal); border-radius: 50% 50% 0 50%; transform: rotate(45deg); box-shadow: inset 0 0 0 4px var(--seal), inset 0 0 0 7px var(--paper); }
 .map-key-building { background: rgb(26 20 32 / 0.65); width: 14px; margin-inline: 4px; }
 .map-key-gate {
