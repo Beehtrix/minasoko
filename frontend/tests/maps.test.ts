@@ -10,6 +10,7 @@ import { GateWatch, gateArrival, gateSiteOf, inGateZone } from '../src/world/gat
 import { HOME_MAP, MAPS, getMap } from '../src/world/maps';
 import { riverX } from '../src/world/maps/iwane';
 import type { TerrainTextures } from '../src/world/terrain-mesh';
+import { buildMapMarks, footprintCorners, markKind, siteLabel, type Footprint } from '../src/world/map-marks';
 import { fromSite } from '../src/world/village-layout';
 import { WorldLevel, buildWorldGround, waterDepth } from '../src/world/world-level';
 
@@ -175,6 +176,8 @@ describe('mapas', () => {
         // Terreno, árvores e pelo menos um sólido por peça de construção
         const pieces = def.sites.reduce((n, s) => n + s.pieces.length, 0);
         expect(physics.world.colliders.len()).toBeGreaterThan(before + pieces);
+        // E cada peça deixa a planta para o mapa do menu
+        expect(level.footprints).toHaveLength(pieces);
         expect(scene.fog).toBeInstanceOf(THREE.Fog);
 
         level.dispose();
@@ -187,6 +190,68 @@ describe('mapas', () => {
         again.dispose();
         expect(physics.world.colliders.len()).toBe(before);
       });
+    });
+  }
+});
+
+describe('marcas do mapa do menu', () => {
+  const box = { minX: -2, maxX: 2, minZ: -1, maxZ: 1 };
+  const piece = (extra: Partial<Footprint> = {}): Footprint => ({ site: 's', model: 'house-minka', piece: 'house-minka', x: 10, z: 20, yaw: 0, ...box, ...extra });
+
+  it('a planta gira com a peça, como fromSite', () => {
+    expect(footprintCorners(piece()).map(([x, z]) => [x, z])).toEqual([
+      [8, 19],
+      [12, 19],
+      [12, 21],
+      [8, 21],
+    ]);
+    const site = { name: 's', x: 10, z: 20, yaw: Math.PI / 2, halfX: 1, halfZ: 1, blend: 1, pieces: [] };
+    const turned = footprintCorners(piece({ yaw: Math.PI / 2 }));
+    const expected = [
+      [-2, -1],
+      [2, -1],
+      [2, 1],
+      [-2, 1],
+    ].map(([lx, lz]) => fromSite(site, lx, lz));
+    turned.forEach(([x, z], i) => {
+      expect(x).toBeCloseTo(expected[i].x, 9);
+      expect(z).toBeCloseTo(expected[i].z, 9);
+    });
+  });
+
+  it('separa construção, ponte e miudeza', () => {
+    expect(markKind(piece())).toBe('building');
+    expect(markKind(piece({ model: 'bridge', piece: 'bridge-flat' }))).toBe('bridge');
+    expect(markKind(piece({ model: 'stone-lantern', piece: 'stone-lantern' }))).toBe('small');
+    expect(markKind(piece({ minX: -0.5, maxX: 0.5, minZ: -0.5, maxZ: 0.5 }))).toBe('small');
+  });
+
+  it('o nome do terreno sai com maiúscula, troca pelo do mapa ou some', () => {
+    const site = { name: 'casa do chefe', x: 0, z: 0, yaw: 0, halfX: 1, halfZ: 1, blend: 1, pieces: [] };
+    expect(siteLabel(site)).toBe('Casa do chefe');
+    expect(siteLabel({ ...site, mapLabel: 'solar' })).toBe('Solar');
+    expect(siteLabel({ ...site, mapLabel: false })).toBeNull();
+  });
+
+  for (const def of Object.values(MAPS)) {
+    it(`${def.name}: portões apontam para fora e levam a um mapa que existe; os lugares ficam no mapa`, () => {
+      const marks = buildMapMarks(def, [piece()], (id) => MAPS[id]);
+      expect(marks.gates).toHaveLength(def.gates.length);
+      for (const gate of marks.gates) {
+        expect(Object.values(MAPS).some((m) => m.name === gate.name && m.kanji === gate.kanji)).toBe(true);
+        expect(Math.hypot(gate.out.x, gate.out.z)).toBeCloseTo(1, 6);
+        // Sair leva para mais perto da borda do mapa
+        const edge = (x: number, z: number): number => def.size / 2 - Math.max(Math.abs(x), Math.abs(z));
+        expect(edge(gate.x + gate.out.x * 5, gate.z + gate.out.z * 5)).toBeLessThan(edge(gate.x, gate.z));
+      }
+      expect(def.places?.length).toBeGreaterThan(0);
+      for (const label of marks.labels) {
+        expect(Math.abs(label.x), label.text).toBeLessThan(def.size / 2);
+        expect(Math.abs(label.z), label.text).toBeLessThan(def.size / 2);
+      }
+      // O terreno do portão não leva nome próprio: o portão já mostra o destino
+      const gateSites = new Set(def.gates.map((g) => g.site));
+      expect(marks.labels.filter((l) => l.rank === 'site')).toHaveLength(def.sites.filter((s) => !gateSites.has(s.name) && siteLabel(s)).length);
     });
   }
 });

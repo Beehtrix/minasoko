@@ -11,6 +11,7 @@ import type { GrassScatterOptions } from '../grass';
 import type { RockScatterOptions } from '../rocks';
 import type { GroundLook } from '../terrain-mesh';
 import type { HeightFn } from '../terrain';
+import type { MapPlace } from '../map-marks';
 import type { Path } from '../paths';
 import type { Stream } from '../stream';
 import type { Site } from '../village-layout';
@@ -87,6 +88,8 @@ export interface MapDefinition {
   /** Altura do chão nivelado de um terreno. */
   siteHeight: (site: Site) => number;
   sites: Site[];
+  /** Bairros e marcos: os nomes que o mapa do menu escreve em qualquer zoom. */
+  places?: MapPlace[];
   /**
    * Caminhos de terra do mapa: 0 = grama, 1 = miolo do caminho. Sem isto, valem as trilhas de
    * ruído (ground-cover.ts).

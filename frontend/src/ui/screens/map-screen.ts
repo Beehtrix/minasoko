@@ -1,4 +1,6 @@
 import { worldToMap, type MapData } from '../../world/map-data';
+import type { MapMarks } from '../../world/map-marks';
+import { paintMapMarks } from '../map-marks-painter';
 import { MAP_PAINT_SIZE, paintMap, paintMapFrame, paintMapLater, paintMapPaths } from '../map-painter';
 import { MapView, lerpWindow, toView, type MapWindow } from '../map-view';
 import type { NavCommand } from '../menu-nav';
@@ -16,6 +18,8 @@ const WHEEL_COOLDOWN_MS = 160;
 export interface MapProvider {
   /** null = fase sem mapa. Pode ser caro na primeira chamada; a tela só chama ao abrir. */
   data(): MapData | null;
+  /** Construções, nomes e portões da fase. Sem isto, só o relevo. */
+  marks?(): MapMarks | null;
   /** Posição no mundo e direção (radianos, 0 = +z/sul, como `PlayerController.facing`). */
   player(): { x: number; z: number; facing: number };
 }
@@ -33,6 +37,7 @@ export class MapScreen implements MenuScreen {
   private readonly marker = el('div', 'map-marker');
   private readonly view = new MapView();
   private painted: MapData | null = null;
+  private marks: MapMarks | null = null;
   private frame: HTMLDivElement | null = null;
   /** O relevo do mapa inteiro e o de zoom (traço mais fino), que entra por cima ao ampliar. */
   private terrain: HTMLCanvasElement | null = null;
@@ -65,6 +70,7 @@ export class MapScreen implements MenuScreen {
       return;
     }
     if (data !== this.painted || !this.frame) this.build(data);
+    this.marks = this.provider.marks?.() ?? null;
     const p = this.provider.player();
     this.nagi = worldToMap(data.size, p.x, p.z);
     // A ponta do marcador nasce apontando para cima (norte, -z)
@@ -230,7 +236,16 @@ export class MapScreen implements MenuScreen {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, side, side);
-    if (this.painted) paintMapPaths(ctx, this.painted, this.shown, side);
+    const data = this.painted;
+    if (data) {
+      const trails = (): void => paintMapPaths(ctx, data, this.shown, side);
+      if (this.marks) {
+        const dpr = side / this.frame.clientWidth;
+        paintMapMarks(ctx, this.marks, { worldSize: data.size, win: this.shown, side, dpr }, trails);
+      } else {
+        trails();
+      }
+    }
     paintMapFrame(ctx, side);
   }
 }

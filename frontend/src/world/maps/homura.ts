@@ -144,6 +144,11 @@ export const HOMURA: MapDefinition = {
   heightAt: ground.heightAt,
   siteHeight: ground.siteHeight,
   sites: SITES,
+  places: [
+    { name: 'Vila dos ferreiros', x: 14, z: 76 },
+    { name: 'Lava', x: LAVA.x, z: LAVA.z },
+    { name: 'Fonte termal', x: SPRING.x, z: SPRING.z },
+  ],
   spawnNear: { x: 8, z: 62 },
   clearings: [],
   // Não há mar nem praia: a referência fica abaixo de todo o chão
