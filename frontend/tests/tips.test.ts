@@ -8,7 +8,7 @@ function storage(): { getItem: (k: string) => string | null; setItem: (k: string
   return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) };
 }
 
-const quiet: TipContext = { walked: 0, played: 0, villagerNear: false, moguFar: false, lanternAhead: false, darkLanternNear: false, canMount: false };
+const quiet: TipContext = { walked: 0, played: 0, moguFar: false, lanternAhead: false };
 
 /** Roda `seconds` com o contexto `c` e devolve as dicas que entraram, na ordem. */
 function run(tips: Tips, seconds: number, c: Partial<TipContext> = {}): TipId[] {
@@ -35,9 +35,9 @@ describe('dicas dos primeiros minutos', () => {
     expect(run(tips, 30, { played: 20, walked: 20 })).toEqual([]);
   });
 
-  it('o que está à volta passa na frente: subir no Mogu antes de cumprimentar, cumprimentar antes do mapa', () => {
+  it('o que está à volta passa na frente: a lanterna à vista antes do mapa', () => {
     const tips = new Tips(storage());
-    expect(run(tips, 1, { canMount: true, villagerNear: true, played: 100 })).toEqual(['mount']);
+    expect(run(tips, 1, { lanternAhead: true, played: 100 })).toEqual(['command']);
   });
 
   it('quem já fez o que a dica ensina não a vê; e o que já apareceu fica lembrado no navegador', () => {
@@ -45,11 +45,11 @@ describe('dicas dos primeiros minutos', () => {
     const tips = new Tips(store);
     tips.done('move');
     expect(run(tips, 1, { played: 5 })).toEqual([]);
-    run(tips, 1, { villagerNear: true });
+    run(tips, 1, { lanternAhead: true });
     const again = new Tips(store);
     expect(again.has('move')).toBe(true);
-    expect(again.has('greet')).toBe(true);
-    expect(run(again, 1, { villagerNear: true })).toEqual([]);
+    expect(again.has('command')).toBe(true);
+    expect(run(again, 1, { lanternAhead: true })).toEqual([]);
   });
 
   it('dado estragado no navegador não derruba as dicas', () => {

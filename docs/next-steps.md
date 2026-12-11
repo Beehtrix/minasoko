@@ -47,13 +47,17 @@ Feito em 2026-12-11, com o que existe hoje (sem modelo novo):
   (reverência ou desconfiança; a aldeã do poço enche o prato dele), ao que ela faz (correr, rolar,
   golpear perto), às lanternas que apagam (olham, apontam e alguém vai reacender) e uns aos
   outros (acenos, conversas, enxugar a testa). Detalhes em [personagens](design/characters.md).
-- **Primeiros minutos:** dicas que aparecem uma vez só (andar, correr, pular, cumprimentar, chamar o
-  Mogu, comando, acender, subir no Mogu, mapa), com as teclas do jogador; dá para desligar em
+- **Primeiros minutos:** um tutorial só no jogo novo ("Jogar" ou "Novo jogo"; continuar não mostra
+  nada): dicas que aparecem uma vez cada (andar, correr, pular, chamar o Mogu, comando, mapa), com
+  as teclas do jogador; dá para desligar em
   Configurações → Áudio → "Dicas na tela". Saindo do acampamento, a ponte arqueada ganhou um par
   de lanternas e uma aldeã passa por ali com o balde.
 
 Também saiu da tela a linha de estado ("no chão · 0,0 m/s"): ela e o painel de debug agora só
-aparecem com a tecla `` ` ``. Ideias que ficaram de fora desta rodada: indicador do prato do Mogu, sons do lugar (riacho, mar, trabalho dos aldeões) e toques de impacto
+aparecem com a tecla `` ` ``. Depois entraram o **prato do Mogu na tela** (uma tigelinha no canto
+de baixo, com o risco dos 30% do jato; discreta cheia e parada, acesa quando muda, pulsando abaixo
+do risco) e o **aviso do botão de interagir** em cima de quem recebe ("E · Cumprimentar",
+"Acender", "Subir no Mogu", "Reverência"). Ideias que ficaram de fora desta rodada: sons do lugar (riacho, mar, trabalho dos aldeões) e toques de impacto
 (respingos, poeira, tremor de câmera).
 
 ## 4. Próximos passos

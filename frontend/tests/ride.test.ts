@@ -181,7 +181,7 @@ describe('resgate e montaria', () => {
     }
   });
 
-  it('com o Mogu nadando ao lado, interagir faz ela subir nas costas dele', () => {
+  it('com o Mogu nadando ao lado, ela pode subir nas costas dele', () => {
     // Ela no raso, ele um pouco mais para dentro, onde já nada
     let wade = lakeEast(1.3);
     for (let k = 1.3; k > 0.4; k -= 0.01) {
@@ -202,11 +202,10 @@ describe('resgate e montaria', () => {
     step(0.4);
     expect(mogu.swimming).toBe(true);
     expect(ride.canMount()).toBe(true);
-    sim.press('interact');
+    // Quem decide que o Interagir é para subir é o jogo (ui/interaction.ts, no main)
+    expect(ride.mount()).toBe(true);
     step(0.1);
     expect(ride.state).toBe('boarding');
-    // A tecla foi usada para subir: não sobra para chamar o Mogu nem para outra coisa
-    expect(sim.pressed.has('interact')).toBe(false);
     step(rideConfig.boardTime + 0.3);
     expect(ride.state).toBe('riding');
     expect(mogu.dish).toBeGreaterThan(0.95); // subir por vontade não gasta o prato
