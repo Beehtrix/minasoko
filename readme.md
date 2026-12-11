@@ -49,7 +49,6 @@ Cenas (também no seletor "Cena" do painel de debug, tecla `` ` ``):
 | http://localhost:5173/?notitle&map=iwane | abre direto num mapa: `minasoko` (água), `iwane` (terra) ou `homura` (fogo). No jogo, passa-se de um para outro pelos portões (torii) na borda |
 | http://localhost:5173/?scene=test | fase de movimento |
 | http://localhost:5173/?scene=viewer&model=nagi | visualizador de modelos: o modelo gira num pedestal, com a luz do jogo (`model=tree-pine`, `tree-cedar`, `tree-maple` e `tree-bamboo` mostram as árvores; `rock-boulder`, `rock-field`, `rock-shore`, `rock-pebbles` e `grass`, as pedras e a grama; `bird-crow`, `bird-heron`, `bird-sparrow` e `bird-kite`, os pássaros, de asas abertas; `animal-deer`, `animal-fox`, `animal-tanuki` e `animal-boar`, os animais; `mogu`, o Mogu; `kawauso`, `kurozumi-soldier`, `funayurei` e `nure-onna`, os inimigos; `villager-man` e `villager-woman`, os aldeões). Construções (`model=house-minka`, `storehouse-kura`, `watchtower`, `gate-wall`, `shrine-hall`, `pagoda`) ficam paradas, com a colisão ligada: dá para subir nelas |
-| http://localhost:5173/?scene=art | cena da direção de arte antiga (toon); sai quando os modelos novos forem aprovados |
 
 ### Qualidade gráfica
 
@@ -106,8 +105,7 @@ enemies/   inimigos no mundo: enemy-kinds.ts (tabela), enemy-plan.ts (quem fica 
 villagers/ aldeões: villager-kinds.ts (os dois modelos), villager-acts.ts (o gesto de cada trabalho), villager-plan.ts (postos e rotas de cada mapa), villager-props.ts (vassoura, enxada, fardo, balde), villagers.ts (trabalho e descanso, rotas, cumprimento à Nagi)
 render/    retro-material.ts (estilo PS2: luz difusa + textura), retro-water.ts, retro-sky.ts, glsl-perlin.ts,
            wind.ts (vento no vertex shader), architecture-materials.ts (texturas divididas pelas construções),
-           distant-backdrop.ts (colinas e monte nevado no horizonte);
-           material toon, contorno, céu e água antigos
+           distant-backdrop.ts (colinas e monte nevado no horizonte)
 world/     world-level.ts (recorte de mundo), terrain-shape.ts (relevo por Perlin noise), terrain.ts (grade +
            colisão), terrain-mesh.ts (malha e texturas), forest.ts (onde nascem as árvores, instâncias e
            colisores), ground-cover.ts (trilhas e bosques), buildings.ts (carrega as construções) e building-collision.ts (um colisor

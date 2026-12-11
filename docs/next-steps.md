@@ -38,10 +38,11 @@ visualizador (`?scene=viewer&model=<modelo>`).
 
 ## 2. Pendências técnicas e de limpeza
 
-- **Código da direção toon antiga:** a cena `?scene=art` (`world/art-test-level.ts`) e o material
-  toon, contorno, céu e água antigos em `frontend/src/render/` saem quando os substitutos forem
-  aprovados.
 - **Pontes** estão prontas mas ainda sem lugar no mapa.
+- **Testes no Windows:** os que leem `.glb` montam o caminho com `new URL(...).pathname`, que no
+  Windows vira `C:\C:\...` e falha (`tests/support/glb.ts`, `nagi-model.test.ts`,
+  `forest.test.ts`; usar `fileURLToPath`). Os testes longos de animais e caminhos estouram o limite
+  de 5 s quando rodam todos juntos.
 - **Backend sem autenticação** (`backend/src/routes/saves.ts`): não expor publicamente antes disso.
 - **Save do jogo:** hoje só as configurações vão para o localStorage; o progresso ainda não é salvo.
 - **Assets temporários** (Kenney, Quaternius, Mixamo) da tabela de stack: conferir quais ainda

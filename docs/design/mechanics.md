@@ -133,10 +133,9 @@ Perlin), não senos:
 | Câmera | Tremor com Perlin em impactos e na onda gigante do final. |
 | IA | Pequenas variações de patrulha, pausas e olhares; o Mogu olhando em volta. |
 | Cenário | Fundo lamacento, bancos de areia, distribuição de juncos e manchas de maré. |
-| Contorno de pincel | Trocar o *value noise* atual por Perlin, para um traço mais orgânico. |
 
 **Técnico:** um módulo `core/noise.ts` (Perlin 2D/3D e fBm, com semente) e o equivalente GLSL em
-`render/glsl-noise.ts`.
+`render/glsl-perlin.ts`.
 
 ## Roadmap
 
