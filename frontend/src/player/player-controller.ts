@@ -42,6 +42,11 @@ export class PlayerController {
   attackIndex = 0;
   /** Quantas coisas os golpes já acertaram (para efeitos e testes). */
   attackHits = 0;
+  /**
+   * Quanto de água tem acima de um ponto (m). Com ela, a Nagi anda mais devagar no raso
+   * (`playerConfig.wadeSlow`). Sem ela (fase de teste), a água não existe.
+   */
+  waterDepthAt: ((x: number, y: number, z: number) => number) | null = null;
 
   private readonly cc: RAPIER.KinematicCharacterController;
   private readonly prevPos = new THREE.Vector3();
@@ -178,13 +183,8 @@ export class PlayerController {
     if (input.consume('crouch') && this.grounded) this.setCrouch(!this.crouching);
     if (this.crouching && input.sprint) this.setCrouch(false);
 
-    const speed = this.crouching
-      ? cfg.crouchSpeed
-      : input.sprint
-        ? cfg.runSpeed
-        : input.walk
-          ? cfg.walkSpeed
-          : cfg.jogSpeed;
+    const speed =
+      (this.crouching ? cfg.crouchSpeed : input.sprint ? cfg.runSpeed : input.walk ? cfg.walkSpeed : cfg.jogSpeed) * this.wadeFactor();
 
     // Velocidade horizontal: vai até o alvo como vetor (a diagonal não acelera mais que a reta).
     // Arrancar, soltar e inverter têm taxas diferentes: é daí que vem a sensação de peso.
@@ -636,6 +636,15 @@ export class PlayerController {
   /** Posição dos pés no último passo de física. */
   get feet(): THREE.Vector3 {
     return this.currPos;
+  }
+
+  /** Na água rasa ela anda mais devagar: de 1 (canela) até `wadeSlow` (com a água no peito). */
+  private wadeFactor(): number {
+    if (!this.waterDepthAt || !this.grounded) return 1;
+    const f = this.currPos;
+    const depth = this.waterDepthAt(f.x, f.y, f.z);
+    const t = THREE.MathUtils.clamp((depth - cfg.wadeFrom) / (cfg.wadeDepth - cfg.wadeFrom), 0, 1);
+    return 1 + (cfg.wadeSlow - 1) * t * t * (3 - 2 * t);
   }
 
   /** Vira a Nagi de uma vez para `yaw` (rad), sem girar até lá. */

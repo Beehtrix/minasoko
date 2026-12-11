@@ -26,6 +26,9 @@ import { MOGU_SPOT, TitleScene } from './title/title-scene';
 import { MOGU_MODEL_URL, MOGU_SKELETON, Mogu, moguConfig } from './companion/mogu';
 import { BondDirector, type BondCue } from './companion/bond-director';
 import { Ride } from './companion/ride';
+import { CommandMarker, pickTarget, type CommandTarget } from './companion/mogu-command';
+import { WaterJets } from './render/water-jet';
+import { lanternConfig, lightCircles, nearestLantern } from './world/lanterns';
 import { MoguVoice } from './companion/mogu-voice';
 import { Subtitle } from './ui/subtitle';
 import { BootScreen } from './ui/boot-screen';
@@ -114,12 +117,14 @@ async function main(): Promise<void> {
   scene.add(player.object);
   const cam = new CameraRig(camera, physics, player.body);
   const waterGuard = new DeepWaterGuard(level, player);
+  // Na água rasa ela anda mais devagar
+  player.waterDepthAt = (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0;
   // O Mogu acompanha a Nagi pelo mundo aberto; sem o modelo, o jogo segue sem ele
   const mogu =
     level instanceof WorldLevel
       ? await assets
           .loadGLTF(MOGU_MODEL_URL)
-          .then((gltf) => new Mogu(physics, { waterDepth: (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0 }, level.spawn, gltf, player.collider))
+          .then((gltf) => new Mogu(physics, { waterDepth: (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0, lights: () => lightCircles(mapOf()?.lanterns ?? []) }, level.spawn, gltf, player.collider))
           .catch((err) => (console.warn('O Mogu não carregou', err), null))
       : null;
   if (mogu) scene.add(mogu.object);
@@ -176,6 +181,47 @@ async function main(): Promise<void> {
   let gates = mapOf() ? new GateWatch(mapOf()!.def) : null;
 
   const hud = new Hud(uiRoot);
+
+  // Comando contextual: o losango marca o que o Mogu faria; o jato d'água sai da boca dele
+  const marker = new CommandMarker();
+  const jets = new WaterJets();
+  scene.add(marker.object, jets.object);
+  const aim = new THREE.Vector3();
+  /** O alvo do comando agora: à frente da câmera, a partir da Nagi (só no mundo aberto, com ele em cena). */
+  const commandTarget = (): CommandTarget | null => {
+    const world = mapOf();
+    if (!world || !mogu?.object.visible) return null;
+    return pickTarget(player.feet, { x: -Math.sin(cam.yaw), z: -Math.cos(cam.yaw) }, {
+      lanterns: world.lanterns,
+      groundAt: (x, z) => world.terrain.heightAt(x, z),
+      waterDepth: (x, y, z) => world.waterDepthAt(x, y, z),
+    });
+  };
+  /** O jogador deu o comando: o Mogu responde com a ação certa, ou com um gesto se não dá. */
+  const command = (): void => {
+    if (!mogu) return;
+    const target = commandTarget();
+    const reply = (act: 'tilt' | 'coverHead' | 'nod', sound: 'curious' | 'dry' | 'ack'): void => {
+      if (act !== 'nod' || !mogu.ridden) mogu.play(act);
+      moguVoice.play(sound, 0.9);
+    };
+    if (!target) return reply('tilt', 'curious');
+    if (target.kind === 'water') {
+      mogu.orderRefill(target.point);
+      return reply('nod', 'ack');
+    }
+    const answer = mogu.orderJet(target.point);
+    if (answer === 'dry') reply('coverHead', 'dry');
+    else if (answer === 'far') reply('tilt', 'curious');
+    else moguVoice.play('ack', 0.9);
+  };
+  /** O jato chegou: apaga a lanterna acesa que estiver ali. */
+  const douse = (at: THREE.Vector3): void => {
+    const lantern = nearestLantern(mapOf()?.lanterns ?? [], at.x, at.z, 0.8, (l) => l.lit);
+    if (!lantern) return;
+    lantern.lit = false;
+    sounds.hiss();
+  };
 
   // O vínculo entre os dois: o diretor decide as deixas; aqui elas viram legenda, gesto e som
   const bond = new BondDirector();
@@ -498,7 +544,7 @@ async function main(): Promise<void> {
         player.teleport(next.spawn);
       }
       waterGuard.setLevel({ spawn: player.feet.clone(), waterDepthAt: (x, y, z) => next.waterDepthAt(x, y, z) });
-      mogu?.setWorld({ waterDepth: (x, y, z) => next.waterDepthAt(x, y, z) });
+      mogu?.setWorld({ waterDepth: (x, y, z) => next.waterDepthAt(x, y, z), lights: () => lightCircles(next.lanterns) });
       ride?.setWorld({ waterDepth: (x, y, z) => next.waterDepthAt(x, y, z) });
       moguBeside();
       gates = new GateWatch(def);
@@ -639,8 +685,25 @@ async function main(): Promise<void> {
       const moguOn = mogu?.object.visible;
       // Montada, o input vai para o Mogu (e subir nas costas dele vem antes do "chamar")
       if (moguOn) ride?.preStep(dt, input, cam.yaw);
+      // Perto de uma lanterna apagada, interagir a acende de novo (antes do "chamar" e da reverência)
+      const world = mapOf();
+      if (world && game.playing && player.state === 'move' && player.grounded) {
+        const dark = nearestLantern(world.lanterns, player.feet.x, player.feet.z, lanternConfig.kindleReach, (l) => !l.lit);
+        if (dark && input.consume('interact')) {
+          dark.lit = true;
+          sounds.kindle();
+        }
+      }
+      if (game.playing && moguOn && input.consume('command')) command();
       player.fixedUpdate(dt, input, cam.yaw);
-      if (moguOn) mogu!.fixedUpdate(dt, player.feet, player.facing);
+      if (moguOn) {
+        mogu!.fixedUpdate(dt, player.feet, player.facing);
+        // Os jatos que saíram da boca dele neste passo
+        for (const shot of mogu!.takeShots()) {
+          jets.fire(mogu!.mouth(aim), shot, () => douse(shot));
+          sounds.jet();
+        }
+      }
       ride?.seat(dt);
       physics.step(dt);
       player.postPhysics();
@@ -702,6 +765,8 @@ async function main(): Promise<void> {
           menu.setTouring(title.touring);
         }
         level.update(frameDt, time, camera, player.feet);
+        jets.update(frameDt);
+        marker.update(game.playing ? commandTarget() : null, time);
         sounds.update(frameDt);
         music.update();
         storyMusic.update();
@@ -736,7 +801,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, player, cam, assets, audio, nagi, animator, mogu, ride, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, player, cam, assets, audio, nagi, animator, mogu, ride, jets, command, commandTarget, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

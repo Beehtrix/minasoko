@@ -23,6 +23,7 @@ import { Terrain } from './terrain';
 import { createTerrainMesh, loadTerrainTextures, type TerrainTextures } from './terrain-mesh';
 import { yardOf } from './site-leveling';
 import { fromSite, type Site, type SitePiece } from './village-layout';
+import { LanternFlames, siteLanterns, type Lantern } from './lanterns';
 import { loadBuilding, placeBuilding, type BuildingModel } from './buildings';
 import { DistantBackdrop } from '../render/distant-backdrop';
 
@@ -186,6 +187,9 @@ export class WorldLevel implements Level {
   readonly animals: Animals;
   readonly enemies: Enemies;
   readonly villagers: Villagers;
+  /** As lanternas com fogo (as de pedra dos terrenos): acesas, apagadas pelo jato do Mogu, reacesas pela Nagi. */
+  readonly lanterns: Lantern[];
+  private readonly flames: LanternFlames;
   private readonly sky: RetroSky;
   private readonly sun: THREE.DirectionalLight;
   private readonly ambient: THREE.HemisphereLight;
@@ -298,6 +302,10 @@ export class WorldLevel implements Level {
     }
     this.colliders = physics.collidersSince(mark);
 
+    this.lanterns = siteLanterns(def.sites, def.siteHeight);
+    this.flames = new LanternFlames(this.lanterns);
+    this.root.add(this.flames.object);
+
     this.birds = new Birds(birds, {
       terrain: this.terrain,
       waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z),
@@ -373,6 +381,7 @@ export class WorldLevel implements Level {
    */
   dispose(): void {
     this.root.removeFromParent();
+    this.flames.dispose();
     this.physics.remove(this.colliders);
     this.colliders.length = 0;
     disposeObject(this.root);
@@ -404,6 +413,7 @@ export class WorldLevel implements Level {
     this.animals.update(frameDt, time, player ?? null, this.eye);
     this.enemies.update(frameDt, time, this.eye);
     this.villagers.update(frameDt, time, player ?? null, this.eye);
+    this.flames.update(frameDt, time);
   }
 
   /** Opção "Grama" das configurações. */

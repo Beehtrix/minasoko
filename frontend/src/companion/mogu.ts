@@ -5,7 +5,7 @@ import { poseBiped, restBipedPose, type BipedStyle } from '../characters/biped-p
 import { createFigure, modelUrl, referenceFigure, type Figure, type FigureSkeleton } from '../characters/figure';
 import skeletonData from '../data/mogu-skeleton.json';
 import type { MoguAct } from './bond-director';
-import { BOW_SPILL_AT, FACING_ACTS, GESTURE_TIME, restGesture, sampleGesture } from './mogu-gestures';
+import { BOW_SPILL_AT, FACING_ACTS, GESTURE_TIME, JET_FIRE_AT, restGesture, sampleGesture } from './mogu-gestures';
 
 export const MOGU_SKELETON = skeletonData as FigureSkeleton;
 export const MOGU_MODEL_URL = modelUrl('mogu');
@@ -48,6 +48,12 @@ export const moguConfig = {
   rideSprint: 4.4,
   /** Montado, ele só vai onde a água tem pelo menos isto (m): nos riachos rasos ela desce. */
   rideMinDepth: 0.9,
+  /** Jato d'água: quanto do prato gasta e de que distância (m) ele atira; desiste da ordem depois de `orderTime` s. */
+  jetCost: 0.3,
+  jetReach: 3.2,
+  orderTime: 12,
+  /** Seguindo a Nagi, ele contorna os círculos de luz das lanternas acesas, com esta folga (m). */
+  lightMargin: 1.5,
   /** Montado ele boia mais alto (dos pés até a linha d'água, m): o casco fica fora d'água para ela sentar. */
   rideFloat: 0.5,
 };
@@ -63,13 +69,18 @@ const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const qx = new THREE.Quaternion();
 const qz = new THREE.Quaternion();
 
-/** follow: atrás da Nagi · refill: foi buscar água para o prato */
-export type MoguGoal = 'follow' | 'refill';
+/** follow: atrás da Nagi · refill: foi buscar água para o prato · jet: foi apagar algo com o jato */
+export type MoguGoal = 'follow' | 'refill' | 'jet';
+
+/** Como uma ordem foi recebida: ok · dry (prato sem água para isso) · far (montado, longe demais). */
+export type OrderReply = 'ok' | 'dry' | 'far';
 
 /** O que o Mogu sabe do mundo. */
 export interface MoguWorld {
   /** Quanto de água tem acima do ponto (m). */
   waterDepth: (x: number, y: number, z: number) => number;
+  /** Os círculos de luz (lanternas acesas) que ele evita ao andar. */
+  lights?: () => readonly { x: number; z: number; radius: number }[];
 }
 
 function angleDiff(from: number, to: number): number {
@@ -129,6 +140,11 @@ export class Mogu {
   private readonly rideWish = new THREE.Vector3();
   private rideSprint = false;
   private readonly nextPos = new THREE.Vector3();
+  /** Para onde a ordem de jato aponta, e há quanto tempo (s) ele está nela. */
+  private readonly jetTarget = new THREE.Vector3();
+  private orderClock = 0;
+  /** Jatos que saíram da boca neste passo (o alvo de cada um), para quem desenha e apaga. */
+  private readonly shots: THREE.Vector3[] = [];
 
   /** `gltf`: o modelo; sem ele (nos testes) só o esqueleto. `nagi`: o colisor dela, que ele atravessa. */
   constructor(
@@ -245,6 +261,49 @@ export class Mogu {
     this.acting = null;
   }
 
+  /**
+   * Ordem do jogador (comando contextual): apagar com o jato o que está em `target`. Ele vai até
+   * perto, vira para o alvo e atira; a pé ou montado (montado, só se já estiver perto). Gasta
+   * `jetCost` do prato, que precisa ter isso.
+   */
+  orderJet(target: { x: number; y: number; z: number }): OrderReply {
+    if (this.dish < cfg.jetCost) return 'dry';
+    this.jetTarget.set(target.x, target.y, target.z);
+    if (this.ridden) {
+      const p = this.currPos;
+      if (Math.hypot(target.x - p.x, target.z - p.z) > cfg.jetReach + 1.5) return 'far';
+      this.play('jet', this.jetTarget);
+      return 'ok';
+    }
+    this.goal = 'jet';
+    this.orderClock = 0;
+    this.called = 0;
+    this.acting = null;
+    return 'ok';
+  }
+
+  /** Ordem do jogador: ir encher o prato na água em `point` (o chão debaixo dela). */
+  orderRefill(point: { x: number; y: number; z: number }): OrderReply {
+    if (!this.ridden) {
+      this.water.set(point.x, point.y, point.z);
+      this.goal = 'refill';
+      this.acting = null;
+    }
+    return 'ok';
+  }
+
+  /** Os jatos que saíram desde a última chamada (o alvo de cada um); a lista é esvaziada. */
+  takeShots(): THREE.Vector3[] {
+    return this.shots.splice(0);
+  }
+
+  /** De onde a água sai: a boca, um palmo à frente da cabeça. */
+  mouth(out: THREE.Vector3): THREE.Vector3 {
+    const p = this.currPos;
+    const up = this.swimming ? 0.62 : 0.74;
+    return out.set(p.x + Math.sin(this.facing) * 0.22, p.y + up, p.z + Math.cos(this.facing) * 0.22);
+  }
+
   /** Onde os pés vão estar depois deste passo de física (com o movimento já decidido). */
   get nextFeet(): THREE.Vector3 {
     const t = this.body.nextTranslation();
@@ -266,9 +325,22 @@ export class Mogu {
       const before = this.actTime;
       this.actTime += dt;
       if (this.acting === 'bow' && before < BOW_SPILL_AT && this.actTime >= BOW_SPILL_AT && this.speed < 0.3 && !this.swimming) this.spill(cfg.bowSpill);
-      if (this.actTime >= GESTURE_TIME[this.acting]) this.acting = null;
+      if (this.acting === 'jet' && before < JET_FIRE_AT && this.actTime >= JET_FIRE_AT && this.dish >= cfg.jetCost - 1e-6) {
+        this.spill(cfg.jetCost);
+        this.shots.push(this.jetTarget.clone());
+      }
+      if (this.actTime >= GESTURE_TIME[this.acting]) {
+        // Terminou o jato da ordem: volta para junto dela
+        if (this.acting === 'jet' && this.goal === 'jet') this.goal = 'follow';
+        this.acting = null;
+      }
     }
     this.called = Math.max(0, this.called - dt);
+    // Uma ordem que não deu para cumprir (alvo inalcançável) é largada
+    if (this.goal === 'jet' && (this.orderClock += dt) > cfg.orderTime) {
+      this.goal = 'follow';
+      if (this.acting === 'jet') this.acting = null;
+    }
 
     // Para onde, e a que passo: montado manda o jogador; senão, ele segue a Nagi
     let heading: number;
@@ -411,6 +483,7 @@ export class Mogu {
 
   /** Seguindo a Nagi (ou indo encher o prato): para onde virar e a que velocidade. */
   private followIntent(p: THREE.Vector3, nagi: THREE.Vector3, wet: boolean): [number, number] {
+    if (this.goal === 'jet') return this.jetIntent(p);
     const goal = this.goal === 'refill' ? this.water : nagi;
     this.target.set(goal.x - p.x, 0, goal.z - p.z);
     const dist = this.target.length();
@@ -430,7 +503,68 @@ export class Mogu {
       // Prato seco: fraco. Na água ele é ele mesmo de novo.
       if (!wet && this.dish < 0.05) wanted *= cfg.drySlow;
     }
-    return [dist > 0.05 ? Math.atan2(this.target.x, this.target.z) : this.facing, wanted];
+    let heading = dist > 0.05 ? Math.atan2(this.target.x, this.target.z) : this.facing;
+    // A luz das lanternas: contorna os círculos acesos (de lado, para o lado em que ela está); dentro
+    // de um, sai dele. Com ela parada dentro da luz, ele espera na borda.
+    const away = this.lightPush(p);
+    if (away) {
+      if (wanted > 0) {
+        const gx = Math.sin(heading);
+        const gz = Math.cos(heading);
+        let tx = -away.z;
+        let tz = away.x;
+        if (tx * gx + tz * gz < 0) [tx, tz] = [-tx, -tz];
+        if (this.inLight(goal)) wanted = 0;
+        else heading = Math.atan2(gx + (away.x + tx) * 1.2, gz + (away.z + tz) * 1.2);
+      } else if (away.inside) {
+        wanted = cfg.walkSpeed;
+        heading = Math.atan2(away.x, away.z);
+      }
+    }
+    return [heading, wanted];
+  }
+
+  /**
+   * O empurrão dos círculos de luz perto dele: direção para fora (somada, mais forte quanto mais
+   * dentro) e se ele já está dentro de algum. Null longe de toda luz.
+   */
+  private lightPush(p: THREE.Vector3): { x: number; z: number; inside: boolean } | null {
+    const lights = this.world.lights?.();
+    if (!lights?.length) return null;
+    let x = 0;
+    let z = 0;
+    let inside = false;
+    for (const l of lights) {
+      const dx = p.x - l.x;
+      const dz = p.z - l.z;
+      const d = Math.hypot(dx, dz);
+      const edge = l.radius + cfg.lightMargin;
+      if (d >= edge || d < 1e-4) continue;
+      const k = (edge - d) / cfg.lightMargin;
+      x += (dx / d) * k;
+      z += (dz / d) * k;
+      if (d < l.radius) inside = true;
+    }
+    return x || z ? { x, z, inside } : null;
+  }
+
+  /** O ponto está dentro de algum círculo de luz? */
+  private inLight(at: { x: number; z: number }): boolean {
+    return (this.world.lights?.() ?? []).some((l) => Math.hypot(at.x - l.x, at.z - l.z) < l.radius);
+  }
+
+  /** Ordem de jato: vai até `jetReach` do alvo, para de frente para ele e atira. */
+  private jetIntent(p: THREE.Vector3): [number, number] {
+    const t = this.jetTarget;
+    this.target.set(t.x - p.x, 0, t.z - p.z);
+    const dist = this.target.length();
+    const heading = dist > 0.05 ? Math.atan2(this.target.x, this.target.z) : this.facing;
+    if (dist <= cfg.jetReach + 0.3) {
+      // Chegou: o gesto vira o corpo para o alvo e solta o jato no meio dele
+      if (this.acting !== 'jet') this.play('jet', t);
+      return [heading, 0];
+    }
+    return [heading, this.swimming ? cfg.swimSpeed : dist > 6 ? cfg.runSpeed : cfg.walkSpeed * 1.4];
   }
 
   /**
@@ -457,6 +591,7 @@ export class Mogu {
 
   /** Prato quase seco e água por perto: vai encher, e volta quando encheu. */
   private chooseGoal(dt: number, nagi: THREE.Vector3, away: number): void {
+    if (this.goal === 'jet') return;
     if (this.goal === 'refill') {
       // Encheu, ou ela foi embora: volta para junto dela
       if (this.dish >= 0.999 || away > cfg.reach + 8) {

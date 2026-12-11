@@ -63,6 +63,25 @@ mergulha e a traz à tona. Se não, ela volta à última borda segura e perde vi
 - Subir por vontade: Interagir com ele nadando a até 2,2 m, ela na margem ou no raso (sem gastar
   o prato). Tem prioridade sobre a reverência e o chamado.
 
+**Comando, jato e luz, como estão no jogo** (`companion/mogu-command.ts`, `world/lanterns.ts`):
+- Tecla própria, **Comando do Mogu** (F; RT no controle). O alvo é o que está à frente da câmera, a
+  até 14 m da Nagi, num cone de 40° para cada lado; um losango cor de caqui flutua em cima dele.
+  Lanterna acesa vem primeiro; senão, a primeira água com 0,5 m ou mais na linha da câmera.
+- Lanterna acesa: ele vai até 3,2 m dela, enche o peito e solta o **jato d'água** pela boca (gasta
+  30% do prato); a lanterna apaga com um chiado. Montado, ele atira de onde está, se já estiver
+  perto. Com menos de 30% no prato ele cobre a cabeça e não atira. Água: ele vai encher o prato.
+  Sem alvo: inclina a cabeça, sem entender.
+- As lanternas de pedra (tōrō) começam acesas: papel das janelinhas claro, halo quente e a chama
+  dentro. Perto de uma apagada (1,9 m), Interagir faz a Nagi acendê-la de novo.
+- O Mogu **evita a luz**: seguindo a Nagi, ele contorna os círculos de 2,5 m das lanternas acesas
+  (com folga de 1,5 m) e sai de dentro deles; com ela parada na luz, ele espera na borda.
+- Na **água rasa** a Nagi anda mais devagar: a partir de 0,25 m, até a metade da velocidade com a
+  água no peito (1,1 m).
+- Ficam para depois: o jato empurrando inimigos para a água (combate, fase 5), a reverência
+  despejando água em mecanismos (roda d'água, balança, recipiente de sino: fase 4 e dungeon) e as
+  lanternas de papel penduradas, que esperam o modelo (`tools/blender/build-paper-lantern.py`, para
+  gerar no Mac) e já entram no mesmo sistema (`paper-lantern`, chama a 1,62 m).
+
 **Reverência**
 - **Fraqueza:** os Kawauso se curvam para o Mogu, ele se curva de volta e derrama a água. A Nagi
   pode interromper atacando o Kawauso durante a reverência (janela curta).

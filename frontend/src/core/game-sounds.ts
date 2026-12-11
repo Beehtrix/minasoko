@@ -111,6 +111,30 @@ export class GameSounds {
     this.burst(t, 0.4, { type: 'bandpass', from: 900, to: 1500 * vary, q: 1.2, volume: 0.05, attack: 0.08 });
   }
 
+  /** O jato d'água do Mogu: um esguicho que sobe de tom e se espalha. */
+  jet(): void {
+    if (this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + 0.005;
+    this.burst(t, 0.5, { type: 'bandpass', from: 700, to: 2400, q: 1.1, volume: 0.32, attack: 0.04 });
+    this.burst(t + 0.1, 0.45, { type: 'highpass', from: 2500, to: 1800, volume: 0.12, attack: 0.06 });
+  }
+
+  /** Água na chama: um chiado de vapor que cai devagar. */
+  hiss(): void {
+    if (this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + 0.005;
+    this.burst(t, 0.9, { type: 'highpass', from: 4200, to: 1500, volume: 0.22, attack: 0.01 });
+    this.thump(t, 160, 70, 0.08, 0.06);
+  }
+
+  /** A Nagi acende a lanterna: o fósforo riscado e o fogo que pega. */
+  kindle(): void {
+    if (this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + 0.005;
+    this.burst(t, 0.12, { type: 'bandpass', from: 2600, to: 1400, q: 2, volume: 0.14, attack: 0.01 });
+    this.burst(t + 0.1, 0.5, { type: 'lowpass', from: 500, to: 1300, volume: 0.18, attack: 0.15 });
+  }
+
   /** Tinido leve do aço ao erguer a lâmina: dois tons agudos que somem devagar. */
   ring(): void {
     if (this.ctx.state !== 'running') return;
