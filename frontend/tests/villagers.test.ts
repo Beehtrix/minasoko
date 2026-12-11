@@ -19,13 +19,22 @@ describe.each(VILLAGER_KIND_IDS)('%s.glb', (id) => {
   const glb = glbExists(path) ? readGlb(path) : null;
   const bones = kind.skeleton.bones;
 
-  it.skipIf(!glb)('cabe no orçamento de NPC: 1.500 a 2.500 triângulos, um material, textura de 256 px, sem animação', () => {
+  // O modelo detalhado (roupa em camadas, normal map) tem orçamento maior; o antigo fica no de NPC
+  const detailed = kind.budget[1] > 2500;
+
+  it.skipIf(!glb)('cabe no orçamento do modelo, com um material e sem animação', () => {
     expect(triangleCount(glb!, id)).toBeGreaterThanOrEqual(kind.budget[0]);
     expect(triangleCount(glb!, id)).toBeLessThanOrEqual(kind.budget[1]);
-    expect(glb!.bytes).toBeLessThan(260 * 1024);
+    expect(glb!.bytes).toBeLessThan((detailed ? 500 : 260) * 1024);
     expect(glb!.json.materials).toHaveLength(1);
-    expect(glb!.json.images).toHaveLength(1);
+    expect(glb!.json.images).toHaveLength(detailed ? 2 : 1);
     expect(glb!.json.animations ?? []).toHaveLength(0);
+  });
+
+  it.skipIf(!glb || !detailed)('leva o normal map e as tangentes que ele usa', () => {
+    const primitive = glb!.json.meshes[0].primitives[0];
+    expect(primitive.attributes.TANGENT).toBeDefined();
+    expect(glb!.json.materials[primitive.material].normalTexture).toBeDefined();
   });
 
   it.skipIf(!glb)('tem os ossos do .json, nas mesmas posições, com descanso sem rotação', () => {

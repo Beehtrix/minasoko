@@ -19,9 +19,10 @@ import os
 
 import numpy as np
 
-from . import character, export
+from . import bake, character, detailed, export, preview, rig
 from .mesh import MeshBuilder, ring, ring_vs
-from .textures import Canvas, band, fbm2, mix, perlin2, smoothstep, srgb
+from .surface import Surface, tube
+from .textures import Canvas, band, fbm2, fold_field, mix, perlin2, smoothstep, srgb, weave
 
 ROOT = character.ROOT
 TEX = 256
@@ -510,3 +511,555 @@ class Villager:
                 'grip': round(GRIP * k, 3), 'shoulder': round(self.ax * k, 3),
             },
         )
+
+
+# =====================================================================================================
+# Versão detalhada: cada peça é uma superfície paramétrica (lib/surface.py), com o relevo grande na
+# malha e o fino num normal map, e a roupa em camadas (kosode, faixa, sandália, faixa da testa).
+# Por enquanto só o homem; a mulher continua na classe de cima até ser refeita.
+# =====================================================================================================
+DTEX = 512
+DAO = 256   # a oclusão é suave: metade da resolução basta
+
+
+def cell(x0, y0, x1, y1):
+    return (x0 / 16, y0 / 16, x1 / 16, y1 / 16)
+
+
+DRECT = {
+    'torso': cell(0, 8, 8, 16),
+    'head': cell(8, 8, 16, 16),
+    'leg': cell(0, 0, 3, 8),
+    'sleeve': cell(3, 0, 6, 8),
+    'forearm': cell(6, 4, 8, 8),
+    'hand': cell(6, 0, 8, 4),
+    'foot': cell(8, 4, 11, 8),
+    'sole': cell(11, 4, 13, 8),
+    'bun': cell(13, 4, 16, 8),
+    'obi': cell(8, 2, 16, 4),
+    'band': cell(8, 0, 12, 2),
+    'thumb': cell(12, 0, 13, 2),
+    'tie': cell(13, 0, 14, 2),
+    'bandtie': cell(14, 0, 15, 2),
+    'cord': cell(15, 0, 16, 2),
+}
+UP = (0, 1, 0)
+EYE_U = 0.064
+LAP_TOP = 1.285     # onde as duas abas da gola se cruzam
+HEAD_ROWS = [1.415, 1.450, 1.462, 1.474, 1.482, 1.490, 1.499, 1.509, 1.519, 1.531, 1.543, 1.552, 1.562, 1.573,
+             1.588, 1.610, 1.632, 1.658, 1.680]
+RELAXED = {'upperArm_L': (0, 0, 9), 'upperArm_R': (0, 0, -9)}
+# Oclusão assada com braços e pernas um pouco abertos, para o corpo não sombrear os membros
+OPEN = {'upperArm_L': (0, 0, 36), 'upperArm_R': (0, 0, -36), 'thigh_L': (0, 0, 7), 'thigh_R': (0, 0, -7)}
+TEST_POSES = [
+    character.walk_pose(),
+    # sentado no banco, mãos nos joelhos
+    {'thigh_L': (-85, 0, 6), 'shin_L': (88, 0, 0), 'thigh_R': (-85, 0, -6), 'shin_R': (88, 0, 0),
+     'upperArm_L': (-40, 0, 6), 'upperArm_R': (-40, 0, -6), 'forearm_L': (-35, 0, 0), 'forearm_R': (-35, 0, 0)},
+    # curvado na enxada
+    {'spine': (28, 0, 0), 'chest': (14, 0, 0), 'thigh_L': (-30, 0, 0), 'shin_L': (30, 0, 0), 'thigh_R': (12, 0, 0),
+     'upperArm_L': (-70, 0, 0), 'upperArm_R': (-50, 0, 0), 'forearm_L': (-30, 0, 0), 'forearm_R': (-60, 0, 0)},
+]
+
+
+def gauss(x, sigma):
+    return np.exp(-(x / sigma) ** 2)
+
+
+def face_dense(t):
+    """Mais colunas na frente do rosto do que na nuca."""
+    return t - 0.30 * np.sin(2 * np.pi * (t - 0.5)) / (2 * np.pi)
+
+
+def tint(base, U, along, seed, girth=0.5, amount=0.08):
+    """Cor de base com manchas largas de desgaste, sem emenda em u."""
+    cycles = max(2, round(girth / 0.12))
+    n = fbm2(U * cycles, along * 8, 3, (cycles, None), seed)
+    return base[None, None, :] * (1 + amount * n)[..., None]
+
+
+class DetailedVillager(Villager):
+    """Mesmos parâmetros de `Villager`; gera o modelo com roupa em camadas, normal map e oclusão."""
+
+    def __init__(self, name, **kw):
+        super().__init__(name, **kw)
+        if self.woman:
+            raise NotImplementedError('a aldeã detalhada ainda não foi feita: use Villager')
+
+    # ---------- anéis ----------
+    def tube(self, points, radii, w, flat=None, ref=(0, 0, 1)):
+        k = self.k
+        if flat is not None:
+            flat = [f * k for f in flat] if isinstance(flat, (list, tuple)) else flat * k
+        return tube([tuple(c * k for c in p) for p in points], [r * k for r in radii], w, flat=flat, ref=ref)
+
+    def around_torso(self, y, grow, w):
+        """Um anel em volta do tronco na altura y (referência), `grow` metros para fora."""
+        k = self.k
+        ys = [t['c'].y / k for t in self.TORSO]
+        val = lambda f: float(np.interp(y, ys, [f(t) / k for t in self.TORSO]))  # noqa: E731
+        back = val(lambda t: t['rz'] if t['rz_back'] is None else t['rz_back'])
+        return self.ring((0, y, val(lambda t: t['c'].z)), val(lambda t: t['rx']) + grow, val(lambda t: t['rz']) + grow, w, rz_back=back + grow)
+
+    def _rings(self):
+        super()._rings()
+        r, ax, lm = self.ring, self.ax, self.lm
+        for ring_ in self.HEAD:
+            ring_['mod'] = None      # o nariz agora é relevo
+        # o alto do crânio mais redondo (antes afinava num cone, escondido pela pintura)
+        self.HEAD[-2] = r((0, 1.660, HZ), 0.064, 0.074, {'head': 1}, rz_back=0.082)
+        self.HEAD[-1] = r((0, 1.682, HZ), 0.034, 0.040, {'head': 1}, rz_back=0.044)
+        # ombro caído: a manga nasce mais para dentro e desce em rampa
+        self.ARM[0] = r((ax - 0.050, 1.410, 0), 0.012, 0.016, {'chest': 0.7, 'upperArm_L': 0.3})
+        self.ARM[1] = r((ax - 0.034, 1.402, 0), 0.030, 0.038, {'chest': 0.5, 'upperArm_L': 0.5})
+        self.ARM[2] = r((ax - 0.016, 1.384, 0), 0.043, 0.051, {'chest': 0.3, 'upperArm_L': 0.7})
+        self.ARM[3] = r((ax - 0.004, 1.350, 0), 0.050, 0.057, {'chest': 0.1, 'upperArm_L': 0.9})
+        self.SLEEVE = self.ARM[:7]
+        self.FOREARM = [r((ax, 1.205, 0), 0.040 * lm, 0.044 * lm, {'upperArm_L': 1})] + self.ARM[7:]
+
+        w = {'hips': 0.5, 'spine': 0.5}
+        self.OBI = [self.around_torso(y, 0.007, w) for y in (OBI_BOTTOM - 0.004, 1.022, OBI_TOP[False] + 0.004)]
+        z0 = 0.124
+        self.OBI_KNOT = self.tube([(-0.030, 1.020, z0 - 0.004), (0, 1.022, z0 + 0.010), (0.030, 1.020, z0 - 0.004)],
+                                  [0.013, 0.021, 0.013], w, flat=[0.008, 0.013, 0.008])
+        hang = {'hips': 1}
+        self.OBI_TAILS = [
+            self.tube([(-0.008, 1.014, z0 + 0.008), (-0.022, 0.972, z0 + 0.016), (-0.030, 0.925, z0 + 0.016)], [0.012, 0.015, 0.016], hang, flat=0.0035),
+            self.tube([(0.010, 1.014, z0 + 0.009), (0.020, 0.980, z0 + 0.018), (0.024, 0.950, z0 + 0.018)], [0.012, 0.014, 0.015], hang, flat=0.0035),
+        ]
+
+        hw = {'head': 1}
+        self.BAND = [
+            r((0, 1.597, HZ), 0.0875, 0.1025, hw, rz_back=0.1100),
+            r((0, 1.611, HZ), 0.0880, 0.1025, hw, rz_back=0.1100),
+            r((0, 1.625, HZ), 0.0860, 0.1000, hw, rz_back=0.1075),
+        ]
+        zb = HZ - 0.112
+        self.BAND_KNOT = self.tube([(-0.018, 1.611, zb + 0.002), (0, 1.610, zb - 0.010), (0.018, 1.611, zb + 0.002)],
+                                   [0.010, 0.016, 0.010], hw, flat=[0.008, 0.012, 0.008], ref=(0, 0, -1))
+        self.BAND_TAILS = [
+            self.tube([(-0.006, 1.606, zb - 0.010), (-0.018, 1.570, zb - 0.014), (-0.026, 1.530, zb - 0.010)], [0.009, 0.012, 0.013], hw, flat=0.003, ref=(0, 0, -1)),
+            self.tube([(0.008, 1.606, zb - 0.011), (0.016, 1.578, zb - 0.016), (0.019, 1.550, zb - 0.014)], [0.009, 0.011, 0.012], hw, flat=0.003, ref=(0, 0, -1)),
+        ]
+
+        # Punho fechado, com o polegar por cima dos dedos
+        hd = {'hand_L': 1}
+        self.THUMB = self.tube([(ax - 0.003, 0.850, 0.024), (ax - 0.009, 0.828, 0.044), (ax - 0.016, 0.803, 0.050), (ax - 0.022, 0.784, 0.042)],
+                               [0.0135, 0.0120, 0.0105, 0.0070], hd, ref=(1, 0, 0))
+
+        # Pé descalço na sandália de palha
+        fw = {'foot_L': 1}
+        fr = lambda y, z, rx, top, bottom: r((LX, y, z), rx, top, fw, rz_back=bottom, f_axis=UP)  # noqa: E731
+        self.FOOT = [
+            fr(0.040, -0.064, 0.016, 0.020, 0.020), fr(0.048, -0.048, 0.030, 0.040, 0.034), fr(0.050, -0.016, 0.036, 0.054, 0.037),
+            fr(0.044, 0.030, 0.040, 0.041, 0.031), fr(0.038, 0.080, 0.045, 0.030, 0.025), fr(0.032, 0.125, 0.048, 0.024, 0.019),
+            fr(0.027, 0.160, 0.044, 0.019, 0.014), fr(0.024, 0.182, 0.030, 0.013, 0.011),
+        ]
+        sr = lambda z, rx: r((LX, 0.0065, z), rx, 0.0065, fw, f_axis=UP, power=0.4)  # noqa: E731
+        self.SOLE = [sr(-0.070, 0.022), sr(-0.058, 0.034), sr(-0.020, 0.040), sr(0.040, 0.045), sr(0.120, 0.053), sr(0.168, 0.049),
+                     sr(0.190, 0.034), sr(0.198, 0.018)]
+        post = (LX - 0.012, 0.045, 0.150)   # a tira passa entre o dedão e o segundo dedo
+        self.STRAPS = [
+            self.tube([post, (LX + 0.012, 0.066, 0.112), (LX + 0.037, 0.062, 0.070), (LX + 0.047, 0.030, 0.030), (LX + 0.046, 0.010, 0.016)],
+                      [0.0050, 0.0055, 0.0055, 0.0055, 0.0050], fw, ref=UP),
+            self.tube([post, (LX - 0.027, 0.064, 0.112), (LX - 0.039, 0.062, 0.070), (LX - 0.043, 0.030, 0.030), (LX - 0.041, 0.010, 0.016)],
+                      [0.0050, 0.0055, 0.0055, 0.0055, 0.0050], fw, ref=UP),
+        ]
+
+    # ---------- relevo ----------
+    def cloth_micro(self, seed, amount=1.0, girth=0.5):
+        """Relevo fino de tecido: vincos miúdos sem direção dominante e o grão. `girth` = volta da peça (m)."""
+        k = self.k
+        cycles = max(3, round(girth / 0.045))
+
+        def fn(U, V, P):
+            y = P[..., 1] / k
+            fine = fold_field(U, y, cycles, 22, seed) * 0.0006 + fold_field(U, y, cycles * 2, 50, seed + 5) * 0.0003
+            return k * amount * (fine + weave(U, y, cycles * 10, 420, seed + 9) * 0.00020)
+        return fn
+
+    def collar(self, U, y):
+        """Gola cruzada. Devolve (pele, borda, por_cima): o V aberto no pescoço, a tira da gola e a aba de cima."""
+        du = np.abs(U - 0.5)
+        open_w = 0.078 * smoothstep(LAP_TOP, 1.432, y)
+        skin = (du < open_w) & (y > LAP_TOP)
+        edge = band(du, open_w + 0.011, 0.012, 0.003) * (y > LAP_TOP)
+        obi_top = OBI_TOP[False]
+        lap_u = np.where(y > obi_top, 0.5 - 0.085 * (LAP_TOP - y) / (LAP_TOP - obi_top), 0.415 - 0.02 * (obi_top - y) / 0.25)
+        low = (y <= LAP_TOP + 0.005)
+        lap = band(U, lap_u - 0.011, 0.012, 0.003) * low * (y > obi_top - 0.01)
+        nape = smoothstep(1.424, 1.430, y) * (du >= open_w)
+        over = smoothstep(-0.004, 0.004, U - lap_u) * (1 - smoothstep(0.03, 0.10, U - lap_u)) * low
+        return skin, np.maximum(np.maximum(edge, lap), nape), over
+
+    def patch(self, U, y):
+        px, py = (U - 0.665) / 0.050, (y - 0.90) / 0.045
+        inside = (np.abs(px) < 1) & (np.abs(py) < 1)
+        stitch = inside & ((np.abs(px) > 0.82) | (np.abs(py) > 0.82)) & (np.mod((px + py) * 6, 1.0) < 0.5)
+        return inside, stitch
+
+    def torso_disp(self, U, V, P):
+        k, s = self.k, self.seed
+        y = P[..., 1] / k
+        obi_top = OBI_TOP[False]
+        h = 0.0060 * gauss(y - (obi_top + 0.040), 0.030) * (0.6 + 0.4 * fold_field(U, y, 5, 6, s + 1))      # pano solto sobre a faixa
+        h = h + 0.0050 * fold_field(U, y, 6, 5, s + 2) * (1 - smoothstep(0.86, OBI_BOTTOM, y))               # pregas da barra
+        side = np.maximum(gauss(np.abs(U - 0.5) - 0.25, 0.06), 0)
+        h = h + 0.0040 * fold_field(U, y, 4, 22, s + 3, 0.6) * side * gauss(y - 1.30, 0.07)                   # axilas
+        h = h + 0.0025 * fold_field(U, y, 5, 14, s + 4, 0.4) * gauss(y - 1.17, 0.08)                          # tronco
+        return k * h
+
+    def torso_micro(self, U, V, P):
+        k, s = self.k, self.seed
+        y = P[..., 1] / k
+        skin, edge, over = self.collar(U, y)
+        inside, stitch = self.patch(U, y)
+        h = self.cloth_micro(s + 5, girth=0.9)(U, V, P) / k
+        h = h + 0.0022 * edge + 0.0014 * over + 0.0009 * inside + 0.0006 * stitch
+        return k * np.where(skin, -0.0020, h)
+
+    def hair_mask(self, U, y):
+        du = np.abs(U - 0.5)
+        nape = 1.478 + 0.03 * smoothstep(0.36, 0.30, du)
+        hairline = 1.624 - 0.030 * smoothstep(0.08, 0.22, du)
+        m = smoothstep(0.280, 0.310, du) * smoothstep(nape, nape + 0.016, y)
+        m = np.maximum(m, smoothstep(0.200, 0.230, du) * smoothstep(1.556, 1.576, y))
+        return np.maximum(m, smoothstep(hairline - 0.008, hairline + 0.006, y))
+
+    def head_disp(self, U, V, P):
+        k = self.k
+        y = P[..., 1] / k
+        du = U - 0.5
+        a = np.abs(du)
+        h = 0.0185 * gauss(du, 0.032) * np.exp(-((y - 1.514) / np.where(y > 1.514, 0.030, 0.009)) ** 2)      # nariz
+        h = h + 0.0060 * gauss(du, 0.017) * band(y, 1.548, 0.014, 0.012)                                      # ponte do nariz
+        h = h + 0.0050 * gauss(y - 1.571, 0.007) * (1 - smoothstep(0.10, 0.14, a))                            # arcada
+        h = h + 0.0032 * gauss(du, 0.050) * gauss(y - 1.487, 0.0075)                                          # boca
+        h = h + 0.0045 * gauss(du, 0.055) * gauss(y - 1.457, 0.012)                                           # queixo
+        h = h - 0.0020 * gauss(du, 0.040) * gauss(y - 1.473, 0.005)                                           # sulco sob o lábio
+        for s in (-1, 1):
+            d = du - s * EYE_U
+            h = h - 0.0085 * gauss(d, 0.036) * gauss(y - 1.555, 0.012)                                        # órbita
+            h = h + 0.0032 * gauss(d, 0.024) * gauss(y - EYE_Y, 0.0055)                                       # globo
+            h = h + 0.0045 * gauss(du - s * 0.105, 0.045) * gauss(y - 1.528, 0.015)                           # maçã do rosto
+            h = h - 0.0035 * gauss(du - s * 0.125, 0.050) * gauss(y - 1.492, 0.018)                           # face encovada
+            h = h + 0.0130 * gauss(du - s * 0.255, 0.024) * gauss(y - 1.535, 0.024)                           # orelha
+            h = h - 0.0050 * gauss(du - s * 0.250, 0.010) * gauss(y - 1.537, 0.012)                           # a concha
+        h = h + 0.0022 * self.hair_mask(U, y)
+        return k * h
+
+    def head_micro(self, U, V, P):
+        k, s0 = self.k, self.seed
+        y = P[..., 1] / k
+        du = U - 0.5
+        a = np.abs(du)
+        hair = self.hair_mask(U, y)
+        h = 0.00028 * np.sin(U * 2 * np.pi * 64 + 14 * y + 2 * perlin2(U * 8, y * 30, (8, None), s0 + 31)) * hair   # fios
+        skin = 1 - hair
+        h = h - 0.0012 * band(y, 1.4880 + 0.03 * a, 0.0022, 0.0018) * (1 - smoothstep(0.046, 0.056, a)) * skin        # a linha da boca
+        h = h - 0.0010 * gauss(a - 0.020, 0.008) * gauss(y - 1.509, 0.0035)                                           # narinas
+        h = h - 0.0006 * gauss(a - 0.045, 0.008) * band(y, 1.500, 0.012, 0.010)                                       # vinco do nariz à boca
+        for s in (-1, 1):
+            d = (du - s * EYE_U) / 0.027
+            lid = (y - EYE_Y) / 0.0066 - 0.9 + 0.5 * d ** 2
+            h = h - 0.0008 * band(lid, 0.0, 0.22, 0.15) * (np.abs(d) < 1.15)                                          # pálpebra de cima
+            h = h - 0.0004 * band((y - EYE_Y) / 0.0066 + 1.2 - 0.3 * d ** 2, 0.0, 0.2, 0.15) * (np.abs(d) < 1.0)      # olheira
+        return k * h
+
+    def leg_disp(self, U, V, P):
+        k, s = self.k, self.seed
+        y = P[..., 1] / k
+        h = 0.0035 * fold_field(U, y, 3, 30, s + 41, 0.5) * gauss(y - 0.49, 0.06)                             # joelho
+        h = h + 0.0030 * fold_field(U, y, 4, 12, s + 42, 0.4) * smoothstep(0.55, 0.80, y)                     # coxa
+        h = h + 0.0030 * fold_field(U, y, 3, 26, s + 43, 0.3) * gauss(y - 0.20, 0.06)                         # pano juntando no tornozelo
+        return k * h * smoothstep(ANKLE, ANKLE + 0.02, y)
+
+    def leg_micro(self, U, V, P):
+        k = self.k
+        y = P[..., 1] / k
+        cloth = smoothstep(ANKLE - 0.002, ANKLE + 0.002, y)
+        h = self.cloth_micro(self.seed + 44, girth=0.4)(U, V, P) / k * cloth + 0.0016 * cloth
+        return k * (h + 0.0014 * band(y, ANKLE + 0.010, 0.006, 0.003))                                        # a amarra da barra
+
+    def sleeve_disp(self, U, V, P):
+        k, s = self.k, self.seed
+        y = P[..., 1] / k
+        h = 0.0032 * fold_field(U, y, 3, 9, s + 51, 0.9) * (1 - smoothstep(1.22, 1.36, y))                   # pano caído até a boca
+        h = h + 0.0020 * fold_field(U, y, 3, 14, s + 52, 0.9) * gauss(y - 1.36, 0.04)                         # ombro
+        return k * h
+
+    def hand_micro(self, U, V, P):
+        k = self.k
+        z = P[..., 2] / k
+        grooves = np.maximum.reduce([band(z, zz, 0.0022, 0.0020) for zz in (-0.012, 0.008, 0.028)])           # entre os dedos fechados
+        knuckles = band(V, 0.62, 0.05, 0.04)
+        return k * (-0.0012 * grooves * smoothstep(0.38, 0.55, V) + 0.0006 * knuckles)
+
+    def toe_gaps(self, P):
+        k = self.k
+        x, z = P[..., 0] / k - LX, P[..., 2] / k
+        return np.maximum.reduce([band(x, xx, 0.0016, 0.0016) for xx in (-0.012, 0.006, 0.020, 0.032)]) * smoothstep(0.138, 0.150, z)
+
+    def foot_disp(self, U, V, P):
+        k = self.k
+        x, z = P[..., 0] / k - LX, P[..., 2] / k
+        return -k * 0.0080 * gauss(x + 0.012, 0.0045) * smoothstep(0.130, 0.160, z)                          # o dedão separado
+
+    def foot_micro(self, U, V, P):
+        k = self.k
+        z = P[..., 2] / k
+        return k * (-0.0012 * self.toe_gaps(P) + 0.0005 * band(z, 0.150, 0.004, 0.004))
+
+    def sole_micro(self, U, V, P):
+        return self.k * (0.0012 * np.sin(P[..., 2] / self.k * 520) + 0.0005 * perlin2(U * 30, V * 60, (30, None), self.seed + 72))
+
+    def rope_micro(self, U, V, P):
+        return self.k * 0.0010 * np.sin((U * 3 + V * 26) * 2 * np.pi)
+
+    def band_micro(self, U, V, P):
+        return self.k * (0.0012 * np.sin((U * 36 + V * 1.2) * 2 * np.pi) + 0.0003 * perlin2(U * 60, V * 6, (60, None), self.seed + 25))   # pano torcido
+
+    def obi_micro(self, U, V, P):
+        y = P[..., 1] / self.k
+        return self.k * 0.0010 * np.sin((y - OBI_BOTTOM) / 0.022 * 2 * np.pi) + self.cloth_micro(self.seed + 6, 0.6, girth=0.9)(U, V, P)
+
+    def bun_micro(self, U, V, P):
+        return self.k * (0.0008 * np.sin(U * 2 * np.pi * 14 + 5 * V) + 0.0016 * band(V, 0.16, 0.07, 0.03))
+
+    # ---------- pintura ----------
+    def cloth(self, base, U, y, seed, girth=0.5):
+        col = tint(base, U, y, seed, girth, 0.10)
+        fade = fbm2(U * max(2, round(girth / 0.2)), y * 3, 2, (max(2, round(girth / 0.2)), None), seed + 2)
+        return col * (1 + 0.07 * fade)[..., None]
+
+    def skin(self, U, along, seed, girth=0.2):
+        return tint(self.c['skin'], U, along, seed, girth, 0.05)
+
+    def dpaint_torso(self, U, V, P):
+        c, s, k = self.c, self.seed, self.k
+        y = P[..., 1] / k
+        du = np.abs(U - 0.5)
+        col = self.cloth(c['kosode'], U, y, s + 1, 0.9)
+        col = col * (1 - 0.03 * band(np.mod(U * 40, 1.0), 0.5, 0.16, 0.10))[..., None]                      # listras finas, quase apagadas
+        col = col * (1 - 0.10 * smoothstep(0.30, 0.48, du))[..., None]
+        inside, stitch = self.patch(U, y)
+        col = np.where(inside[..., None], self.cloth(c['patch'], U, y, s + 2, 0.9), col)
+        col = np.where(stitch[..., None], flat(c['thread'], U), col)
+        skin_mask, edge, over = self.collar(U, y)
+        skin = self.skin(U, y, s + 3, 0.9) * 0.93
+        skin = mix(skin, c['skin_dark'], (1 - smoothstep(1.30, 1.40, y)) * 0.35 + smoothstep(1.425, 1.444, y) * 0.35)
+        col = np.where(skin_mask[..., None], skin, col)
+        col = mix(col, self.cloth(c['collar'], U, y, s + 4, 0.9), edge)
+        hem = HEM[False]
+        return col * (1 - 0.25 * band(y, hem + 0.022, 0.004, 0.003))[..., None]                              # bainha
+
+    def dpaint_head(self, U, V, P):
+        c, s, k = self.c, self.seed, self.k
+        y = P[..., 1] / k
+        du = np.abs(U - 0.5)
+        side = np.sign(U - 0.5)
+        dark = c['skin_dark']
+        skin = self.skin(U, y, s + 21, 0.55)
+        skin = mix(skin, dark, smoothstep(0.15, 0.30, du) * 0.22)
+        skin = mix(skin, dark, (1 - smoothstep(1.440, 1.462, y)) * 0.35)
+        stubble = (1 - smoothstep(0.10, 0.20, du)) * (1 - smoothstep(1.490, 1.508, y)) * smoothstep(1.445, 1.458, y)
+        skin = mix(skin, srgb('#5d5148'), stubble * 0.30)
+        skin = mix(skin, c['lip'], gauss(du - 0.105, 0.035) * gauss(y - 1.522, 0.014) * 0.16)                # sol nas maçãs
+        skin = mix(skin, dark, gauss(du - 0.125, 0.045) * gauss(y - 1.492, 0.018) * 0.30)                    # face encovada
+        skin = mix(skin, dark, gauss(du - 0.064, 0.040) * gauss(y - 1.556, 0.011) * 0.30)                    # órbitas
+        skin = mix(skin, dark, gauss(du - 0.030, 0.010) * band(y, 1.526, 0.016, 0.010) * 0.30)               # lados do nariz
+        ear = gauss(du - 0.255, 0.024) * gauss(y - 1.535, 0.024)
+        skin = mix(skin, dark, gauss(du - 0.250, 0.010) * gauss(y - 1.537, 0.012) * 0.6 + smoothstep(0.2, 0.5, ear) * 0.12)
+        nostril = gauss(du - 0.020, 0.008) * gauss(y - 1.509, 0.0032)
+        skin = mix(skin, srgb('#2a1710'), smoothstep(0.4, 0.8, nostril) * 0.85)
+        mouth_y = 1.4880 + 0.03 * du
+        skin = mix(skin, c['lip'], band(y, 1.4840, 0.0050, 0.003) * (1 - smoothstep(0.030, 0.044, du)) * 0.5)
+        skin = mix(skin, srgb('#3b1f17'), band(y, mouth_y, 0.0022, 0.0016) * (1 - smoothstep(0.046, 0.056, du)) * 0.9)
+
+        for sgn in (-1, 1):
+            cu = 0.5 + sgn * EYE_U
+            eu = (U - cu) / 0.0270
+            ey = (y - EYE_Y) / 0.0080 - 0.14 * eu * sgn
+            e = eu ** 2 + ey ** 2
+            inside = e < 1.0
+            white = shade(srgb('#d2cabb'), 1 - 0.35 * np.clip(e, 0, 1))
+            skin = mix(skin, white, 1 - smoothstep(0.85, 1.0, e))
+            iris = ((U - cu) / 0.0125) ** 2 + ((y - EYE_Y) / 0.0072) ** 2
+            skin = mix(skin, srgb('#2c1a10'), (1 - smoothstep(0.7, 1.0, iris)) * inside)
+            skin = mix(skin, srgb('#080504'), (1 - smoothstep(0.2, 0.4, iris)) * inside)
+            glint = ((U - cu + 0.004) / 0.0032) ** 2 + ((y - EYE_Y - 0.0030) / 0.0017) ** 2
+            skin = mix(skin, srgb('#ffffff'), (1 - smoothstep(0.6, 1.0, glint)) * 0.7 * inside)
+            lid = (1 - smoothstep(1.0, 1.9, e)) * smoothstep(0.6, 1.0, e) * (ey > -0.25)
+            skin = mix(skin, srgb('#1a100c'), lid)
+            brow_y = EYE_Y + 0.0170 - 0.05 * (du - 0.06) ** 2 * 10
+            brow = band(y, brow_y + 0.002, 0.0032, 0.0018) * smoothstep(0.016, 0.026, du) * (1 - smoothstep(0.098, 0.114, du))
+            skin = mix(skin, srgb('#17100c'), brow * (side == sgn))
+
+        strands = np.sin(U * 2 * np.pi * 64 + 14 * y + 2 * perlin2(U * 8, y * 30, (8, None), s + 31))
+        hair = shade(c['hair'], 1.0 + 0.35 * strands + 0.4 * smoothstep(1.60, 1.68, y))
+        col = mix(skin, hair, self.hair_mask(U, y))
+        return col * (1 - 0.30 * band(y, 1.590, 0.008, 0.006))[..., None]                                    # sombra da faixa
+
+    def dpaint_leg(self, U, V, P):
+        c, s, k = self.c, self.seed, self.k
+        y = P[..., 1] / k
+        ankle = self.skin(U, y, s + 47) * 0.92
+        col = self.cloth(c['legs'], U, y, s + 41, 0.4)
+        col = col * (1 - 0.30 * band(y, ANKLE + 0.010, 0.006, 0.004))[..., None]                             # barra amarrada
+        return mix(ankle, col, smoothstep(ANKLE - 0.002, ANKLE + 0.002, y))
+
+    def dpaint_sleeve(self, U, V, P):
+        c, s, k = self.c, self.seed, self.k
+        y = P[..., 1] / k
+        col = self.cloth(c['kosode'], U, y, s + 51, 0.35)
+        return col * (1 - 0.25 * band(y, SLEEVE_END + 0.014, 0.004, 0.003))[..., None]                       # bainha
+
+    def dpaint_forearm(self, U, V, P):
+        s, k = self.seed, self.k
+        y = P[..., 1] / k
+        skin = self.skin(U, y, s + 55)
+        return mix(skin, self.c['skin_dark'], smoothstep(0.30, 0.50, np.abs(U - 0.5)) * 0.25)
+
+    def dpaint_hand(self, U, V, P):
+        z = P[..., 2] / self.k
+        skin = self.skin(U, V * 0.1, self.seed + 61, 0.16)
+        grooves = np.maximum.reduce([band(z, zz, 0.0022, 0.0020) for zz in (-0.012, 0.008, 0.028)])
+        skin = mix(skin, self.c['skin_dark'], grooves * smoothstep(0.38, 0.55, V) * 0.7)
+        return mix(skin, self.c['skin_dark'], smoothstep(0.85, 1.0, V) * 0.3)
+
+    def dpaint_thumb(self, U, V, P):
+        skin = self.skin(U, V * 0.07, self.seed + 62, 0.07)
+        nail = smoothstep(0.78, 0.84, V) * (1 - smoothstep(0.12, 0.2, np.abs(U - 0.5)))
+        return mix(skin, self.c['skin'] * 1.12, nail * 0.6)
+
+    def dpaint_foot(self, U, V, P):
+        s = self.seed
+        z = P[..., 2] / self.k
+        skin = self.skin(U, z, s + 71, 0.2) * 0.94
+        skin = mix(skin, self.c['skin_dark'], self.toe_gaps(P) * 0.8)
+        skin = mix(skin, self.c['skin_dark'], smoothstep(0.30, 0.42, np.abs(U - 0.5)) * 0.45)                 # a sola, suja
+        return skin
+
+    def dpaint_sole(self, U, V, P):
+        z = P[..., 2] / self.k
+        return shade(self.c['straw'], 0.80 + 0.12 * np.sin(z * 520) + 0.10 * perlin2(U * 30, V * 30, (30, None), self.seed + 72))
+
+    def dpaint_cord(self, U, V, P):
+        return shade(self.c['straw'], 0.66 + 0.18 * np.sin((U * 3 + V * 26) * 2 * np.pi))
+
+    def dpaint_obi(self, U, V, P):
+        y = P[..., 1] / self.k
+        col = self.cloth(self.c['obi'], U, y, self.seed + 5, 0.9)
+        return col * (1 - 0.16 * band(np.mod((y - OBI_BOTTOM) / 0.022, 1.0), 0.5, 0.08, 0.08))[..., None]
+
+    def dpaint_tie(self, U, V, P):
+        return self.cloth(self.c['obi'], U, V * 0.1, self.seed + 7, 0.1)
+
+    def dpaint_band(self, U, V, P):
+        col = self.cloth(self.c['headcloth'], U, V * 0.03, self.seed + 25, 0.6)
+        return col * (0.88 + 0.16 * np.sin((U * 36 + V * 1.2) * 2 * np.pi))[..., None]
+
+    def dpaint_bandtie(self, U, V, P):
+        return self.cloth(self.c['headcloth'], U, V * 0.08, self.seed + 26, 0.1)
+
+    def dpaint_bun(self, U, V, P):
+        strands = np.sin(U * 2 * np.pi * 14 + 5 * V)
+        hair = shade(self.c['hair'], 1.0 + 0.4 * strands)
+        return mix(hair, self.c['headcloth'], band(V, 0.16, 0.07, 0.03))   # o cordão que prende o nó
+
+    # ---------- montagem ----------
+    def surfaces(self):
+        k, s = self.k, self.seed
+        R = DRECT
+        head = Surface(self.HEAD, R['head'], 24, 1, disp=self.head_disp, micro=self.head_micro, u_warp=face_dense, cap_end=0.008 * k)
+        head.v_rows = np.array([head.v_at(y * k) for y in HEAD_ROWS])
+        tie = lambda rings, rows, seed: Surface(rings, R['tie'], 6, rows, micro=self.cloth_micro(seed, 0.6, girth=0.1), cap_start=True, cap_end=True)  # noqa: E731
+        btie = lambda rings, rows: Surface(rings, R['bandtie'], 6, rows, cap_start=True, cap_end=True)  # noqa: E731
+        center = [
+            Surface(self.TORSO, R['torso'], 20, 14, disp=self.torso_disp, micro=self.torso_micro, lip_start=(0.010 * k, 0.012 * k)),
+            Surface(self.OBI, R['obi'], 22, 2, micro=self.obi_micro, lip_start=(0.007 * k, 0.003 * k), lip_end=(0.007 * k, 0.003 * k)),
+            tie(self.OBI_KNOT, 3, s + 8), tie(self.OBI_TAILS[0], 3, s + 9), tie(self.OBI_TAILS[1], 2, s + 10),
+            head,
+            Surface(self.BAND, R['band'], 18, 2, micro=self.band_micro, lip_start=(0.004 * k, 0.002 * k), lip_end=(0.004 * k, 0.002 * k)),
+            btie(self.BAND_KNOT, 3), btie(self.BAND_TAILS[0], 3), btie(self.BAND_TAILS[1], 2),
+            Surface(self.BUN, R['bun'], 8, 5, micro=self.bun_micro, cap_start=True, cap_end=True),
+        ]
+        limbs = [
+            Surface(self.LEG, R['leg'], 10, 11, disp=self.leg_disp, micro=self.leg_micro),
+            Surface(self.FOOT, R['foot'], 10, 8, disp=self.foot_disp, micro=self.foot_micro, cap_start=True, cap_end=True),
+            Surface(self.SOLE, R['sole'], 8, 5, micro=self.sole_micro, cap_start=True, cap_end=True),
+            Surface(self.STRAPS[0], R['cord'], 4, 4, micro=self.rope_micro, cap_start=True, cap_end=True),
+            Surface(self.STRAPS[1], R['cord'], 4, 4, micro=self.rope_micro, cap_start=True, cap_end=True),
+            Surface(self.SLEEVE, R['sleeve'], 12, 8, disp=self.sleeve_disp, micro=self.cloth_micro(s + 53, girth=0.35), cap_start=True,
+                    lip_end=(0.010 * k, 0.018 * k)),
+            Surface(self.FOREARM, R['forearm'], 8, 7),
+            Surface(self.HAND, R['hand'], 10, 6, micro=self.hand_micro, cap_end=True),
+            Surface(self.THUMB, R['thumb'], 6, 4, cap_start=True, cap_end=0.004 * k),
+        ]
+        return center, limbs
+
+    def painters(self):
+        return {
+            'torso': self.dpaint_torso, 'head': self.dpaint_head, 'leg': self.dpaint_leg, 'sleeve': self.dpaint_sleeve,
+            'forearm': self.dpaint_forearm, 'hand': self.dpaint_hand, 'thumb': self.dpaint_thumb, 'foot': self.dpaint_foot,
+            'sole': self.dpaint_sole, 'cord': self.dpaint_cord, 'obi': self.dpaint_obi, 'tie': self.dpaint_tie,
+            'band': self.dpaint_band, 'bandtie': self.dpaint_bandtie, 'bun': self.dpaint_bun,
+        }
+
+    def finish(self, clay=False):
+        import bpy
+
+        k, name = self.k, self.name
+        tag = name.upper().replace('-', '_')
+        bpy.context.preferences.filepaths.save_version = 0  # sem .blend1
+        export.reset_scene()
+        center, limbs = self.surfaces()
+        owners = detailed.first_of_each_rect(center + limbs)
+        builder, left_faces = detailed.build_mesh(center, limbs)
+        textures = os.path.join(ROOT, 'assets-src', 'textures')
+        normal = detailed.bake_normals(owners, DTEX, f'{name}-normal', os.path.join(textures, f'{name}-normal.png'))
+
+        work = preview.flat_material(f'{name}-clay', (0.42, 0.42, 0.44))
+        bake.add_normal_map(work, normal)
+        mesh_obj = builder.to_object(name, work)
+        bones = self.bones()
+        arm_obj = rig.build_armature(f'{name}-rig', bones)
+        rig.bind(mesh_obj, arm_obj)
+        preview.setup_scene(height=1.8)
+        detailed.use_cycles()
+        scene = bpy.context.scene
+        top = max(v.y for v in builder.verts)
+        low = min(v.y for v in builder.verts)
+        closeups = [('face', 1.55 * k, 0.40), ('torso', 1.15 * k, 0.62), ('hands', 0.86 * k, 0.50), ('feet', 0.16 * k, 0.50)]
+        stats = f'triangulos={builder.triangles} vertices={len(builder.verts)} altura={top:.3f} base={low:.3f}'
+
+        if clay:
+            detailed.render_sheets(arm_obj, f'{name}-clay', closeups, RELAXED, TEST_POSES)
+            print(f'{tag}_CLAY_OK {stats} normal={DTEX}px')
+            return
+
+        detailed.set_pose(arm_obj, OPEN)
+        ao = bake.bake_ao(mesh_obj, DAO, skip_faces=set(left_faces) | builder.skip_bake)
+        detailed.set_pose(arm_obj, {})
+        scene.cycles.samples = 24
+        color = detailed.paint_color(owners, DRECT, self.painters(), DTEX, self.c['kosode'])
+        color.multiply(ao, 0.85)
+        image = color.to_image(name, os.path.join(textures, f'{name}.png'))
+        material = preview.make_material(name, image)
+        bake.add_normal_map(material, normal)
+        mesh_obj.data.materials.clear()
+        mesh_obj.data.materials.append(material)
+        bpy.data.materials.remove(work)
+
+        measures = {
+            'height': round(top, 3), 'body': round(BODY * k, 3), 'eyes': round(EYE_Y * k, 3),
+            'grip': round(GRIP * k, 3), 'shoulder': round(self.ax * k, 3),
+        }
+        export.write_json(
+            os.path.join(ROOT, 'frontend', 'src', 'data', f'{name}-skeleton.json'),
+            {'generatedBy': f'tools/blender/build-{name}.py', 'measures': measures, 'bones': rig.local_positions(bones)},
+        )
+        export.save_blend(os.path.join(ROOT, 'assets-src', f'{name}.blend'))
+        size = export.export_glb(os.path.join(ROOT, 'frontend', 'public', 'assets', 'models', f'{name}.glb'), [arm_obj, mesh_obj], tangents=True, webp=88)
+        detailed.render_sheets(arm_obj, name, closeups, RELAXED, TEST_POSES)
+        print(f'{tag}_OK {stats} glb={size / 1024:.0f} KB textura={DTEX}px')
