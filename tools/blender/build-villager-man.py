@@ -7,10 +7,13 @@ de palha. Faixa de pano torcido na testa (hachimaki) e o cabelo preso num nó at
 
 As mãos são punhos vazios: a ferramenta (vassoura, enxada, fardo) é posta pelo jogo.
 
+Versão detalhada: roupa em camadas modeladas, normal map e oclusão assada (lib/villager.py).
+
 Rodar:  blender -b -P tools/blender/build-villager-man.py
-Gera:   assets-src/villager-man.blend, assets-src/textures/villager-man.png,
-        docs/previews/villager-man.png, frontend/public/assets/models/villager-man.glb,
+Gera:   assets-src/villager-man.blend, assets-src/textures/villager-man.png e villager-man-normal.png,
+        docs/previews/villager-man*.png, frontend/public/assets/models/villager-man.glb,
         frontend/src/data/villager-man-skeleton.json
+Só a forma, em cinza:  blender -b -P tools/blender/build-villager-man.py -- --clay
 """
 import os
 import sys
@@ -18,9 +21,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from lib.textures import srgb  # noqa: E402
-from lib.villager import Villager  # noqa: E402
+from lib.villager import DetailedVillager  # noqa: E402
 
-Villager(
+DetailedVillager(
     'villager-man', scale=0.982, shoulders=1.0, hips=1.0, limbs=1.0, woman=False, seed=100,
     colors={
         'kosode': srgb('#4b5c6e'),
@@ -36,4 +39,4 @@ Villager(
         'hair': srgb('#16120f'),
         'straw': srgb('#a38c58'),
     },
-).finish()
+).finish(clay='--clay' in sys.argv)
