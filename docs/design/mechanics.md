@@ -83,6 +83,20 @@ gesto ela se vira para o alvo. Regras:
 | Empurrando o comando contra uma parede, quase parada | a mão do lado da parede encosta nela (de frente, a direita) |
 | Batendo numa parede acima de 4 m/s | um tranco leve no tronco, sem dano |
 
+**Toques de impacto** (`render/foot-fx.ts`; saem dos mesmos eventos dos sons dos passos):
+
+| Gatilho | Efeito |
+|---|---|
+| Pouso no seco | anel de poeira em volta dos pés, maior com a força do pouso |
+| Correndo forte | um pouco de poeira a cada passo |
+| Rolando, derrapando, empurrando o chão ao inverter | rastro de poeira atrás dos pés (na água, de gotas) |
+| Passo na água, entrar na água | respingo no pé do passo e, no raso, um anel |
+| Pouso na água | respingo grande e anel |
+| Parada ou andando no raso | ondinhas saindo das pernas, mais seguidas andando |
+
+A poeira tem uma cor só (terra clara), em qualquer chão. Na qualidade gráfica baixa sai metade das
+partículas.
+
 Com "reduzir movimento" ligado no sistema, a câmera não treme e a queda é mais curta. A sonda da
 beira (`player/edge-sense.ts`) desce um raio no chão à frente dos pés: ponte e deque contam como
 chão.

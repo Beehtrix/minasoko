@@ -12,6 +12,8 @@ export interface GraphicsProfile {
   viewDistance: number;
   /** Multiplica a distância até onde animais e aves são desenhados. */
   wildlifeRange: number;
+  /** Multiplica quantas partículas os efeitos soltam (poeira, respingos). */
+  effects: number;
 }
 
 interface LevelSpec extends Omit<GraphicsProfile, 'resolution'> {
@@ -21,9 +23,9 @@ interface LevelSpec extends Omit<GraphicsProfile, 'resolution'> {
 
 /** A tabela dos níveis: o único lugar onde se decide o que cada um liga. */
 export const QUALITY_SPECS: Record<QualityLevel, LevelSpec> = {
-  low: { resolution: 0.5, shadows: 'off', treeShadows: false, grass: 'low', viewDistance: 0.7, wildlifeRange: 0.6 },
-  medium: { resolution: 0.75, shadows: 'low', treeShadows: false, grass: 'low', viewDistance: 0.85, wildlifeRange: 0.8 },
-  high: { resolution: 1, shadows: 'high', treeShadows: true, grass: 'high', viewDistance: 1, wildlifeRange: 1 },
+  low: { resolution: 0.5, shadows: 'off', treeShadows: false, grass: 'low', viewDistance: 0.7, wildlifeRange: 0.6, effects: 0.5 },
+  medium: { resolution: 0.75, shadows: 'low', treeShadows: false, grass: 'low', viewDistance: 0.85, wildlifeRange: 0.8, effects: 0.8 },
+  high: { resolution: 1, shadows: 'high', treeShadows: true, grass: 'high', viewDistance: 1, wildlifeRange: 1, effects: 1 },
 };
 
 const MIN_RESOLUTION = 0.25;
@@ -47,6 +49,7 @@ export function resolveGraphics(g: Readonly<Settings['graphics']>, scale = 1, de
       grass: g.grass,
       viewDistance: g.viewDistance,
       wildlifeRange: g.viewDistance,
+      effects: g.resolution <= 0.5 ? 0.5 : 1,
     };
   }
   const auto = g.quality === 'auto';
