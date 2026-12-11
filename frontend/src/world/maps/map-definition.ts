@@ -11,6 +11,7 @@ import type { GrassScatterOptions } from '../grass';
 import type { RockScatterOptions } from '../rocks';
 import type { GroundLook } from '../terrain-mesh';
 import type { HeightFn } from '../terrain';
+import type { Path } from '../paths';
 import type { Stream } from '../stream';
 import type { Site } from '../village-layout';
 
@@ -91,6 +92,8 @@ export interface MapDefinition {
    * ruído (ground-cover.ts).
    */
   trailAt?: (x: number, z: number) => number;
+  /** Os traçados por trás de `trailAt`, quando há: o mapa do menu desenha as trilhas com eles. */
+  paths?: readonly Path[];
   /** A Nagi nasce no ponto mais plano perto daqui. */
   spawnNear: { x: number; z: number };
   /** Clareiras a mais (além do nascimento e dos terrenos), onde não nasce árvore. */

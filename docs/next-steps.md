@@ -66,6 +66,12 @@ largado, passos), o sino do templo a cada um ou dois minutos e o crepitar das la
 Ficaram de fora os sons dos bichos e da mata (pássaros, cigarras, bambuzal) e os toques de impacto
 (respingos, poeira, tremor de câmera).
 
+O **mapa ganhou zoom**: três níveis (região, bairro, perto), abrindo centrado na Nagi. Q/E, LB/RB ou
+a roda do mouse trocam o nível; setas, analógico ou arrastar movem. As trilhas de Minasoko viraram
+linha tracejada, nítida em qualquer zoom, e o papel ampliado é pintado mais fino, aos pedaços, no
+tempo livre. Ainda faltam, nesta ordem: as construções e os nomes dos lugares, os portões para as
+outras regiões, o marcador do jogador e o objetivo da história.
+
 ## 4. Próximos passos
 
 Em ordem, cada um termina com algo jogável.

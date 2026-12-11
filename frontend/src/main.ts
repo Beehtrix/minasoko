@@ -516,13 +516,18 @@ async function main(): Promise<void> {
         if (!mapData && level instanceof WorldLevel) {
           const world = level;
           const { terrain } = world;
-          mapData = buildMapData({
-            size: terrain.size,
-            heightAt: (x, z) => terrain.heightAt(x, z),
-            waterAt: (x, z) => world.waterDepthAt(x, terrain.heightAt(x, z), z) > 0.05,
-            trailAt: world.def.trailAt ?? trailAt,
-            groveAt,
-          });
+          mapData = buildMapData(
+            {
+              size: terrain.size,
+              heightAt: (x, z) => terrain.heightAt(x, z),
+              waterAt: (x, z) => world.waterDepthAt(x, terrain.heightAt(x, z), z) > 0.05,
+              trailAt: world.def.trailAt ?? trailAt,
+              groveAt,
+              paths: world.def.paths,
+            },
+            // ~1 amostra por metro: de perto, a margem não sai em degraus
+            256,
+          );
         }
         return mapData;
       },

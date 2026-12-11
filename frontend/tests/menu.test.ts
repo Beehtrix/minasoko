@@ -3,6 +3,7 @@ import { GameState } from '../src/core/game-state';
 import { SettingsStore, createDefaults, sanitize, type SettingsStorage } from '../src/core/settings';
 import { BIND_ACTIONS, DEFAULT_BINDINGS, canBind, labelFor, rebind, validBindings } from '../src/data/bindings';
 import { FocusList, PadNavigator, ScreenStack, keyCommand, type PadSnapshot } from '../src/ui/menu-nav';
+import { MapView, lerpWindow, toMap, toView } from '../src/ui/map-view';
 import { MapCell, buildMapData, cellAt, worldToMap, type MapSource } from '../src/world/map-data';
 
 describe('estado do jogo', () => {
@@ -285,5 +286,50 @@ describe('dados do mapa', () => {
     expect(worldToMap(200, 0, 0)).toEqual({ u: 0.5, v: 0.5 });
     expect(worldToMap(200, 100, -100)).toEqual({ u: 1, v: 0 }); // nordeste = canto de cima à direita
     expect(worldToMap(200, -500, 500)).toEqual({ u: 0, v: 1 }); // fora do mundo: preso na borda
+  });
+});
+
+describe('janela do mapa', () => {
+  it('no primeiro nível mostra o mapa inteiro, e as setas não mexem', () => {
+    const view = new MapView();
+    view.focus(0.9, 0.1);
+    expect(view.window).toEqual({ left: 0, top: 0, size: 1 });
+    expect(view.step(1, 0)).toBe(false);
+  });
+
+  it('não deixa a janela sair do mapa', () => {
+    const view = new MapView([1, 4]);
+    view.zoomBy(1);
+    view.focus(0.99, 0.01);
+    expect(view.window.left).toBeCloseTo(0.75, 9);
+    expect(view.window.top).toBeCloseTo(0, 9);
+    expect(view.step(1, -1)).toBe(false); // já no canto nordeste
+    expect(view.step(-1, 0)).toBe(true);
+  });
+
+  it('o zoom mantém parado o ponto sob o cursor', () => {
+    const view = new MapView([1, 2, 4]);
+    view.focus(0.5, 0.5);
+    const anchor = { x: 0.3, y: 0.6 };
+    const before = toMap(view.window, anchor.x, anchor.y);
+    expect(view.zoomBy(1, anchor)).toBe(true);
+    const after = toMap(view.window, anchor.x, anchor.y);
+    expect(after.u).toBeCloseTo(before.u, 9);
+    expect(after.v).toBeCloseTo(before.v, 9);
+    // e no meio do deslize também
+    const mid = toMap(lerpWindow({ left: 0, top: 0, size: 1 }, view.window, 0.4), anchor.x, anchor.y);
+    expect(mid.u).toBeCloseTo(before.u, 9);
+    expect(view.zoomBy(1)).toBe(true);
+    expect(view.zoomBy(1)).toBe(false); // já no último nível
+  });
+
+  it('moldura e mapa vão e voltam', () => {
+    const win = { left: 0.2, top: 0.35, size: 0.4 };
+    const p = toView(win, 0.3, 0.5);
+    expect(p.x).toBeCloseTo(0.25, 9);
+    expect(p.y).toBeCloseTo(0.375, 9);
+    const back = toMap(win, p.x, p.y);
+    expect(back.u).toBeCloseTo(0.3, 9);
+    expect(back.v).toBeCloseTo(0.5, 9);
   });
 });
