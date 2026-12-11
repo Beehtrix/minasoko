@@ -61,6 +61,14 @@ export class HealthStrokes {
     this.root.classList.toggle('low', look.low);
   }
 
+  /** Um ponto de retorno novo (lanterna): as pinceladas brilham e acendem um instante. */
+  rest(): void {
+    this.since = 0;
+    this.root.classList.remove('rest');
+    void this.root.offsetWidth;
+    this.root.classList.add('rest');
+  }
+
   setVisible(on: boolean): void {
     this.root.hidden = !on;
   }

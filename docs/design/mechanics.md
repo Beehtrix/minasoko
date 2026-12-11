@@ -153,10 +153,15 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
   - Discretas com a vida cheia; acesas quando mudam ou com a Nagi ferida; pulsam com 1 pincelada
     ou menos.
   - A vida vai no save.
-- **Morte:** a tela escurece e a Nagi volta com a vida cheia e 2 s de invencibilidade, **sem perder
-  itens**. Hoje ela volta ao ponto de partida do mapa; com os checkpoints, voltará à última lanterna.
-- **Checkpoints:** lanternas de pedra (*tōrō*). Acender uma (ou passar perto de uma acesa) salva o
-  ponto de retorno.
+- **Morte:** a tela escurece e a Nagi volta à última lanterna (em outro mapa, se for o caso) com a
+  vida cheia e 2 s de invencibilidade, **sem perder itens**. Sem lanterna nenhuma, volta à partida
+  do mapa.
+- **Checkpoints** (`player/checkpoint.ts`): lanternas de pedra (*tōrō*).
+  - Acender uma lanterna, ou passar a até 3 m de uma de pedra acesa, faz dela o ponto de retorno.
+  - O lugar guardado é onde a Nagi pisava (seco), não a lanterna.
+  - As pinceladas brilham em dourado, e o ponto vai no save.
+- **O que custa vida hoje:** voltar sozinha da água funda, sem o Mogu (2 pontos), e cair no vazio
+  (2 pontos, voltando ao último lugar seco).
 - **Inventário estilo Minecraft:**
   - uma barra de 9 atalhos (teclas 1–9, roda do mouse, d-pad ←/→; **R** ou LT usa o item
     escolhido);

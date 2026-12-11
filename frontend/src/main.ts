@@ -58,6 +58,7 @@ import { ScrollCutscene } from './story/scroll-cutscene';
 import { groveAt, trailAt } from './world/ground-cover';
 import { PHYSICS_STEP, cameraConfig, healthConfig, playerConfig } from './data/config';
 import { Health } from './player/health';
+import { CheckpointTracker } from './player/checkpoint';
 import { HealthStrokes } from './ui/health-strokes';
 
 /** Segundos entre um salvamento automático e outro, durante o jogo. */
@@ -134,6 +135,8 @@ async function main(): Promise<void> {
   const waterGuard = new DeepWaterGuard(level, player);
   /** A vida da Nagi (pinceladas na tela; vai no save). */
   const health = new Health();
+  /** Aonde ela volta se a vida acabar: a última lanterna de pedra acesa (vai no save). */
+  const checkpoints = new CheckpointTracker();
   // Na água rasa ela anda mais devagar
   player.waterDepthAt = (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0;
   // O Mogu acompanha a Nagi pelo mundo aberto; sem o modelo, o jogo segue sem ele
@@ -324,6 +327,7 @@ async function main(): Promise<void> {
           run: () => {
             dark!.lit = true;
             sounds.kindle();
+            if (checkpoints.kindled(world.def.id, dark!, waterGuard.safe, player.facing)) healthStrokes.rest();
           },
         };
       case 'greet':
@@ -496,7 +500,7 @@ async function main(): Promise<void> {
     const world = mapOf();
     if (!world || !canSave() || swapping) return;
     const safe = waterGuard.safe;
-    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}) });
+    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}) });
   };
   let saveClock = 0;
   // O mapa é amostrado do terreno na primeira vez que o jogador abre; só o mundo aberto tem
@@ -512,6 +516,7 @@ async function main(): Promise<void> {
         saves.clear();
         pin = null;
         health.fill();
+        checkpoints.reset();
         objectives.reset();
         announceGoal = true;
         // Jogo novo: o tutorial começa do zero (as dicas só existem nele; continuar não mostra nenhuma)
@@ -818,8 +823,9 @@ async function main(): Promise<void> {
       if (hadPointer && !input.pointerLocked) pause();
     }
   };
-  // A vida acabou: a tela escurece e a Nagi volta ao ponto de partida do mapa, com a vida cheia e um
-  // instante de invencibilidade. Os itens ficam como estavam. (O retorno às lanternas vem depois.)
+  // A vida acabou: a tela escurece e a Nagi volta à última lanterna (ou, sem nenhuma, à partida do
+  // mapa), em outro mapa se for o caso, com a vida cheia e um instante de invencibilidade. Os itens
+  // ficam como estavam.
   const respawn = async (): Promise<void> => {
     if (!game.set('travel')) {
       health.fill();
@@ -829,9 +835,20 @@ async function main(): Promise<void> {
     try {
       await veil.cover();
       ride?.reset();
+      const back = checkpoints.current;
+      if (back && back.map !== mapOf()?.def.id && MAPS[back.map]) await loadMap(back.map);
       const world = mapOf();
-      player.teleport(level.spawn);
-      if (world) waterGuard.setLevel({ spawn: level.spawn, waterDepthAt: (x, y, z) => world.waterDepthAt(x, y, z) });
+      if (back && world && back.map === world.def.id) {
+        const at = new THREE.Vector3(back.x, Math.max(back.y, world.terrain.heightAt(back.x, back.z) + 0.05), back.z);
+        player.teleport(at);
+        player.face(back.facing);
+        cam.yaw = back.facing + Math.PI;
+        cam.pitch = 0.22;
+        waterGuard.setLevel({ spawn: at, waterDepthAt: (x, y, z) => world.waterDepthAt(x, y, z) });
+      } else {
+        player.teleport(level.spawn);
+        if (world) waterGuard.setLevel({ spawn: level.spawn, waterDepthAt: (x, y, z) => world.waterDepthAt(x, y, z) });
+      }
       moguBeside();
       await wait(reducedMotion ? 200 : 600);
     } finally {
@@ -880,6 +897,7 @@ async function main(): Promise<void> {
       moguBeside();
       if (mogu) mogu.dish = save.dish;
       health.restore(save.health ?? health.max);
+      checkpoints.restore(save.checkpoint ?? null);
       pin = save.pin ?? null;
       objectives.restore(save.objective);
       announceGoal = true;
@@ -973,10 +991,17 @@ async function main(): Promise<void> {
       player.postPhysics();
       if (moguOn) mogu!.postPhysics();
       const water = waterGuard.fixedUpdate();
+      // Sem o Mogu para buscá-la, voltar sozinha da água funda custa vida
+      if (game.playing && water === 'returned') health.damage(healthConfig.drownCost, 'drown');
       followSeat();
       if (tutorial && game.playing && settings.value.audio.hints) updateTips(dt);
-      // Chegou aonde a história mandava: entra o rumo seguinte
       const world = mapOf();
+      // Perto de uma lanterna de pedra acesa: ela vira o ponto de retorno
+      if (game.playing && world && player.grounded && water === 'safe' && checkpoints.update(world.def.id, world.lanterns, player.feet, waterGuard.safe, player.facing)) {
+        healthStrokes.rest();
+        saveNow();
+      }
+      // Chegou aonde a história mandava: entra o rumo seguinte
       if (game.playing && world && objectives.update(world.def.id, player.feet.x, player.feet.z)) {
         if (objectives.current) waypoint.announce();
         menuSounds.play('confirm');
@@ -988,9 +1013,11 @@ async function main(): Promise<void> {
         saveNow();
       }
       level.sync();
+      // Caiu no vazio: volta ao último lugar seco, e isso custa vida
       if (player.object.position.y < -30) {
         ride?.reset();
-        player.teleport(level.spawn);
+        player.teleport(waterGuard.safe);
+        if (game.playing) health.damage(healthConfig.voidCost, 'fall');
       }
       // Atravessou um portão: viaja para o mapa do outro lado
       if (game.playing) {

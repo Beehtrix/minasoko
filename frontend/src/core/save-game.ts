@@ -1,3 +1,4 @@
+import { sanitizeCheckpoint, type Checkpoint } from '../player/checkpoint';
 import type { SettingsStorage } from './settings';
 
 /** O marcador que o jogador pôs no mapa: um só, em qualquer mapa. */
@@ -9,7 +10,8 @@ export interface MapPin {
 
 /**
  * O progresso salvo: em que mapa a Nagi está, onde e para onde olha, quanta vida ela tem e quanto
- * d'água o Mogu leva no prato. Itens, chaves e o ponto de retorno entram aqui quando existirem.
+ * d'água o Mogu leva no prato, e a lanterna aonde ela volta se a vida acabar. Itens e chaves entram
+ * aqui quando existirem.
  */
 export interface SaveGame {
   /** Id do mapa (world/maps). */
@@ -23,6 +25,8 @@ export interface SaveGame {
   dish: number;
   /** Vida da Nagi, em pontos (player/health.ts); sem isto, cheia. */
   health?: number;
+  /** Onde ela volta se a vida acabar (a última lanterna); sem isto, a partida do mapa. */
+  checkpoint?: Checkpoint;
   /** Quando foi salvo (ms desde 1970). */
   savedAt: number;
   /** O marcador do mapa, se houver. */
@@ -45,6 +49,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean): S
   const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
   if (![r.x, r.y, r.z].every((v) => num(v) && Math.abs(v) < MAX_COORD)) return null;
   const pin = sanitizePin(r.pin, knownMap);
+  const checkpoint = sanitizeCheckpoint(r.checkpoint, knownMap);
   return {
     map: r.map,
     x: r.x as number,
@@ -56,6 +61,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean): S
     ...(num(r.health) && r.health >= 1 ? { health: Math.min(MAX_HEALTH, Math.round(r.health)) } : {}),
     savedAt: num(r.savedAt) ? r.savedAt : 0,
     ...(pin ? { pin } : {}),
+    ...(checkpoint ? { checkpoint } : {}),
     ...(typeof r.objective === 'string' && r.objective.length <= 64 ? { objective: r.objective } : {}),
   };
 }
