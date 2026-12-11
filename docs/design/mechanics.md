@@ -190,8 +190,22 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
 ### Lista de itens
 
 ✅ = já no jogo (`data/items.ts`, com o uso em `inventory/item-use.ts`). Os outros entram na fase
-indicada. Ainda não há coleta no chão: por enquanto, os itens vêm dos aldeões (abaixo) e do painel
-de debug (pasta "Itens").
+indicada. Os itens vêm do chão e dos aldeões (abaixo) e, em desenvolvimento, do painel de debug
+(pasta "Itens").
+
+**Itens no chão** (`world/pickups.ts`; os de cada mapa em `pickups` da definição, ex.
+`maps/minasoko-pickups.ts`):
+- Cada item aparece como uma plaquinha de papel com o kanji dele, flutuando com um brilho quente.
+- Passar por cima pega (a até 1 m), como no Minecraft, com "+1 Pepino" acima da barra e um som.
+- Mochila cheia: o item fica no chão e aparece "Mochila cheia" (sem repetir a cada passo). Se couber
+  só parte, o resto fica.
+- Pego, cada ponto volta depois de um tempo (relógio de verdade: o pepino cresce mesmo com o jogo
+  fechado) ou nunca mais. O que foi pego vai no save.
+- Em Minasoko:
+  - a merenda ao lado de onde a Nagi dormiu: 1 onigiri, o primeiro item do jogo, que não volta;
+  - 2 pepinos na horta da casa da estrada, que voltam em 5 min;
+  - 1 onigiri no banco da casa de chá e outro na frente do armazém, que voltam em 10 min.
+- No painel de debug: largar um onigiri perto e trazer de volta todos os itens do chão.
 
 **Presentes dos aldeões:** cumprimentar (Interagir) quem tem o que dar faz o aldeão se curvar
 oferecendo, e o item vai para o inventário, com "+2 Pepino" acima da barra e o agradecimento da Nagi.
@@ -249,7 +263,8 @@ oferecendo, e o item vai para o inventário, com "+2 Pepino" acima da barra e o 
 
 **Fora dos espaços:** moedas (*mon*), num contador à parte.
 
-Ideias a decidir: coleta de itens no chão, peixe assado dos pescadores (a aldeã da rede), atalho na barra para um item-chave ativo (o gancho), dano de queda acima de cerca de 6 m e a
+Ideias a decidir: largar itens da mochila no chão (tecla Q do Minecraft), peixe assado dos
+pescadores (a aldeã da rede), atalho na barra para um item-chave ativo (o gancho), dano de queda acima de cerca de 6 m e a
 lanterna como descanso (acender cura 1 pincelada).
 
 ## Mapa, marcador e rumo

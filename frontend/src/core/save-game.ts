@@ -1,5 +1,6 @@
 import { sanitizeInventory, type Catalog, type InventoryData } from '../inventory/inventory';
 import { sanitizeCheckpoint, type Checkpoint } from '../player/checkpoint';
+import { sanitizePickups } from '../world/pickups';
 import type { SettingsStorage } from './settings';
 
 /** O marcador que o jogador pôs no mapa: um só, em qualquer mapa. */
@@ -29,6 +30,8 @@ export interface SaveGame {
   checkpoint?: Checkpoint;
   /** O inventário (barra, mochila e itens-chave); sem isto, vazio. */
   inventory?: InventoryData;
+  /** Itens do chão já pegos: até quando (ms) cada um fica fora, ou -1 (para sempre). */
+  pickups?: Record<string, number>;
   /** Quando foi salvo (ms desde 1970). */
   savedAt: number;
   /** O marcador do mapa, se houver. */
@@ -53,6 +56,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, ca
   const pin = sanitizePin(r.pin, knownMap);
   const checkpoint = sanitizeCheckpoint(r.checkpoint, knownMap);
   const inventory = sanitizeInventory(r.inventory, catalog);
+  const pickups = sanitizePickups(r.pickups);
   return {
     map: r.map,
     x: r.x as number,
@@ -66,6 +70,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, ca
     ...(pin ? { pin } : {}),
     ...(checkpoint ? { checkpoint } : {}),
     ...(inventory ? { inventory } : {}),
+    ...(pickups ? { pickups } : {}),
     ...(typeof r.objective === 'string' && r.objective.length <= 64 ? { objective: r.objective } : {}),
   };
 }
