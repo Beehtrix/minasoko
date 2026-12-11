@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { Physics } from '../../src/core/physics';
 import { addCollisionSolids, splitCollision } from '../../src/world/building-collision';
 
@@ -10,11 +11,11 @@ export interface Glb {
 }
 
 export function modelPath(name: string): string {
-  return new URL(`../../public/assets/models/${name}.glb`, import.meta.url).pathname;
+  return fileURLToPath(new URL(`../../public/assets/models/${name}.glb`, import.meta.url));
 }
 
 export function fixturePath(name: string): string {
-  return new URL(`../fixtures/${name}.glb`, import.meta.url).pathname;
+  return fileURLToPath(new URL(`../fixtures/${name}.glb`, import.meta.url));
 }
 
 export function glbExists(path: string): boolean {
