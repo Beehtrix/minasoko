@@ -172,6 +172,9 @@ mão na boca, "desce daí", "não, não").
 | Corvos pousados a até 8 m do varal | quem cuida dele abana os braços e eles levantam voo |
 | Um cervo a até 14 m | quem vê fica olhando; um aponta |
 | Quem carrega o fardo, andando | ajeita o fardo no ombro de vez em quando |
+| O Mogu fazendo graça a até 10 m (boiando de costas, esguichando, sentado, bocejando, se sacudindo, imitando a Nagi) | quem vê ri de mão na boca |
+| Quem desconfia do Mogu, a cada encontro | recua cada vez menos; no 3º encontro acena com a cabeça; do 5º em diante se curva como os outros, e o Mogu se curva de volta (a conta vale enquanto o jogo está aberto) |
+| O Mogu passa de prato cheio a até 6 m do poço | a aldeã do poço acena |
 
 ## NPCs da Vila das Palafitas
 

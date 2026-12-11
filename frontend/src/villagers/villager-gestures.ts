@@ -24,6 +24,7 @@ import { lean } from './villager-acts';
  *   yawn     boceja, braços para cima
  *   shoo     espanta os corvos: os dois braços abanando para a frente
  *   hitch    ajeita o fardo no ombro (um tranco dos ombros)
+ *   chuckle  ri de mão na boca, os ombros sacudindo (o Mogu fazendo graça)
  */
 export type VillagerGesture =
   | 'bowDeep'
@@ -45,7 +46,8 @@ export type VillagerGesture =
   | 'drink'
   | 'yawn'
   | 'shoo'
-  | 'hitch';
+  | 'hitch'
+  | 'chuckle';
 
 /** Duração (s) de cada gesto. */
 export const VILLAGER_GESTURE_TIME: Record<VillagerGesture, number> = {
@@ -69,6 +71,7 @@ export const VILLAGER_GESTURE_TIME: Record<VillagerGesture, number> = {
   yawn: 2.4,
   shoo: 2.2,
   hitch: 1.2,
+  chuckle: 2.4,
 };
 
 /** As pausas do trabalho (quem trabalha parado as sorteia no descanso). */
@@ -78,7 +81,7 @@ export const BREAK_GESTURES: readonly VillagerGesture[] = ['wipe', 'stretchBack'
 export const SHOO_AT = 0.7;
 
 /** Gestos em que ele vira o corpo para quem (ou o quê) o gesto se dirige. */
-export const FACING_GESTURES: ReadonlySet<VillagerGesture> = new Set<VillagerGesture>(['bowDeep', 'wave', 'point', 'chat', 'pour', 'kindle', 'clap', 'gasp', 'callDown', 'warn', 'shoo']);
+export const FACING_GESTURES: ReadonlySet<VillagerGesture> = new Set<VillagerGesture>(['bowDeep', 'wave', 'point', 'chat', 'pour', 'kindle', 'clap', 'gasp', 'callDown', 'warn', 'shoo', 'chuckle']);
 
 /** Instante (s) em que a água sai do balde, e em que a lanterna pega fogo. */
 export const POUR_AT = 1.3;
@@ -295,6 +298,18 @@ export function poseGesture(g: VillagerGesture, t: number, figure: Figure, out: 
       lean(b.spine, w, -4 - 6 * jolt);
       out.headPitch = 6 * jolt * w;
       out.bow = 0.08 * jolt * w;
+      break;
+    }
+    case 'chuckle': {
+      // A mão na boca, os ombros sacudindo de riso
+      const w = envelope(t, total, 0.3, 0.6);
+      const laugh = Math.abs(Math.sin(t * Math.PI * 4)) * smooth((t - 0.3) / 0.2) * smooth((total - 0.5 - t) / 0.3);
+      lean(b.upperArm_R, w, -38, 0, 22);
+      lean(b.forearm_R, w, -132);
+      lean(b.spine, w, 4 + 5 * laugh);
+      out.headPitch = (6 + 6 * laugh) * w;
+      out.headRoll = 4 * w;
+      out.toTarget = w;
       break;
     }
     case 'kindle': {

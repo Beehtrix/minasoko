@@ -109,7 +109,18 @@ export const villageConfig = {
   deerWait: 60,
   /** Quem carrega o fardo ajeita o ombro de vez em quando. */
   hitchWait: [35, 70] as [number, number],
+  /** O Mogu fazendo graça a até isto (m): quem vê ri de mão na boca. */
+  funnyReach: 10,
+  funnyWait: 40,
+  /** Quem desconfia do Mogu: depois de tantos encontros acena; depois de tantos, se curva. */
+  trustNod: 3,
+  trustBow: 5,
+  /** A aldeã do poço acena quando ele passa de prato cheio, a até isto (m). */
+  wellWave: 6,
 };
+
+/** Os gestos do Mogu que fazem graça para a vila. */
+const FUNNY_ACTS: ReadonlySet<string> = new Set(['floatBack', 'spout', 'sit', 'yawn', 'snap', 'shake', 'stretch', 'tapFoot']);
 const cfg = villageConfig;
 /** Os gestos à toa, que qualquer reação interrompe. */
 const LIGHT_GESTURES: ReadonlySet<VillagerGesture> = new Set<VillagerGesture>([...BREAK_GESTURES, 'hitch']);
@@ -130,7 +141,14 @@ export interface VillageSense {
   /** Os corvos pousados e os cervos calmos do mapa, para quem trabalha reagir. */
   crows?: readonly THREE.Vector3[];
   deer?: readonly THREE.Vector3[];
-  mogu: { feet: THREE.Vector3; dish: number; swimming: boolean; visible: boolean } | null;
+  mogu: {
+    feet: THREE.Vector3;
+    dish: number;
+    swimming: boolean;
+    visible: boolean;
+    /** O gesto que ele está fazendo (boiar de costas, esguichar, sentar...), se algum. */
+    act?: string | null;
+  } | null;
   lanterns: readonly Lantern[];
 }
 
@@ -170,6 +188,8 @@ export class VillageDirector {
   private readonly gifts = new Map<number, number>();
   /** Lanternas que alguém já vai reacender. */
   private readonly pending = new Set<Lantern>();
+  /** Quantas vezes quem desconfia do Mogu já o encontrou (vai se acostumando). */
+  private readonly trust = new Map<number, number>();
   /** A última pausa de cada um (para não repetir). */
   private readonly lastBreak = new Map<number, VillagerGesture>();
   /** Quem deu o último presente, o quê e quando (relógio do diretor). */
@@ -362,6 +382,17 @@ export class VillageDirector {
     if (this.busy(v)) return;
     const d = Math.hypot(v.position.x - mogu.feet.x, v.position.z - mogu.feet.z);
     const at = mogu.feet.clone();
+    // Ele fazendo graça (boiando de costas, esguichando, sentado...): quem vê ri de mão na boca
+    if (mogu.act && FUNNY_ACTS.has(mogu.act) && d < cfg.funnyReach && this.sees(v, mogu.feet) && this.ready(`funny:${v.index}`, cfg.funnyWait)) {
+      v.watch(at, 4);
+      this.after(0.4 + 0.6 * this.random(), () => !this.busy(v) && v.play('chuckle', at));
+      return;
+    }
+    // A aldeã do poço: ele passa de prato cheio, ela acena
+    if (v.job === 'draw-water' && !mogu.swimming && mogu.dish > 0.9 && d < cfg.wellWave && this.ready(`wellWave:${v.index}`, 60)) {
+      v.play('wave', at);
+      return;
+    }
     // A aldeã do poço: prato baixo e ele perto, ela verte o balde para ele
     if (v.job === 'draw-water' && !mogu.swimming && mogu.dish < cfg.wellDish && d < cfg.wellReach && this.ready(`well:${v.index}`, 60)) {
       v.play('pour', at);
@@ -379,9 +410,19 @@ export class VillageDirector {
       if (!mogu.swimming) this.after(0.8, () => this.cues.push({ kind: 'moguBow', at: v.position.clone() }));
       if (this.random() < 0.5) this.after(2.8, () => this.line('moguBow', MOGU_BOW_LINES));
     } else {
-      v.play('startle', at, mogu.feet);
-      v.watch(at, 5);
-      if (this.random() < 0.35) this.after(0.9, () => this.line('moguWary', MOGU_WARY_LINES));
+      // Quem desconfia vai se acostumando: recua cada vez menos, depois acena, depois se curva
+      const met = (this.trust.get(v.index) ?? 0) + 1;
+      this.trust.set(v.index, met);
+      if (met >= cfg.trustBow) {
+        v.play('bowDeep', at);
+        if (!mogu.swimming) this.after(0.8, () => this.cues.push({ kind: 'moguBow', at: v.position.clone() }));
+      } else if (met >= cfg.trustNod) {
+        v.play('nod', at);
+      } else {
+        v.play('startle', at, mogu.feet, 1 - (met - 1) / cfg.trustNod);
+        v.watch(at, 5);
+        if (this.random() < 0.35) this.after(0.9, () => this.line('moguWary', MOGU_WARY_LINES));
+      }
     }
   }
 

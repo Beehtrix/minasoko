@@ -185,6 +185,43 @@ describe('o Mogu', () => {
     expect(v.doing).toBe('startle');
   });
 
+  it('quem desconfia vai se acostumando: recua menos a cada encontro, depois acena, depois se curva', () => {
+    const v = villagers.villagers.find((x) => x.temperament === 'wary' && x.job !== 'draw-water' && !['stroll', 'carry'].includes(x.job))!;
+    const saved = { wait: villageConfig.moguWait, gap: villageConfig.moguGap };
+    Object.assign(villageConfig, { moguWait: 1, moguGap: 0 });
+    const replies: string[] = [];
+    const backs: number[] = [];
+    for (let i = 0; i < villageConfig.trustBow; i++) {
+      sense.mogu = { feet: before(v, 2.5), dish: 1, swimming: false, visible: true };
+      let back = 0;
+      run(0.1);
+      replies.push(v.doing ?? '');
+      run(0.6, () => (back = Math.max(back, v.object.position.distanceTo(v.position))));
+      backs.push(back);
+      sense.mogu = null;
+      run(VILLAGER_GESTURE_TIME.bowDeep + 1.5);
+    }
+    Object.assign(villageConfig, { moguWait: saved.wait, moguGap: saved.gap });
+    expect(replies.slice(0, villageConfig.trustNod - 1)).toEqual(Array(villageConfig.trustNod - 1).fill('startle'));
+    expect(backs[1]).toBeLessThan(backs[0]);
+    expect(replies[villageConfig.trustNod - 1]).toBe('nod');
+    expect(replies[villageConfig.trustBow - 1]).toBe('bowDeep');
+  });
+
+  it('o Mogu fazendo graça (boiando de costas, esguichando, sentado): quem vê ri de mão na boca', () => {
+    const v = of('mend-net');
+    sense.mogu = { feet: before(v, 6), dish: 1, swimming: true, visible: true, act: 'floatBack' };
+    run(1.2);
+    expect(v.doing).toBe('chuckle');
+  });
+
+  it('a aldeã do poço acena quando ele passa de prato cheio', () => {
+    const v = of('draw-water');
+    sense.mogu = { feet: before(v, 4), dish: 1, swimming: false, visible: true };
+    run(0.1);
+    expect(v.doing).toBe('wave');
+  });
+
   it('com o prato baixo perto do poço, a aldeã verte o balde para ele', () => {
     const v = of('draw-water');
     sense.mogu = { feet: before(v, 2), dish: 0.3, swimming: false, visible: true };
