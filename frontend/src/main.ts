@@ -178,9 +178,14 @@ async function main(): Promise<void> {
   const followSeat = (): void => {
     if (!ride || ride.mounted === seated) return;
     seated = ride.mounted;
-    if (seated) animator.sitDown();
-    else {
+    // Subindo por vontade, ele solta o "entendi" (no resgate quem responde é a cena do vínculo);
+    // descendo, também
+    if (seated) {
+      animator.sitDown();
+      if (!rescuedRide) moguVoice.play('ack', 0.8);
+    } else {
       animator.leaveSeat();
+      moguVoice.play('ack', 0.6);
       if (rescuedRide) shakeIn = 0.35;
       rescuedRide = false;
     }
@@ -249,6 +254,7 @@ async function main(): Promise<void> {
   /** O que ela fez neste passo, para o Mogu reagir (o vínculo lê e a lista esvazia). */
   const nagiEvents: NagiEvent[] = [];
   let lastSweeps = 0;
+  let bowWave = 0;
   /** Ela hesita diante da água funda / se equilibra na beira, neste passo. */
   let edgeNow = { wary: false, teeter: false };
   const sounds = new GameSounds(audio.context, audio.channelInput('sfx'));
@@ -1304,6 +1310,22 @@ async function main(): Promise<void> {
         }
       }
       ride?.seat(dt);
+      // Montada: ela se segura nas curvas dele; ele correndo levanta uma onda na frente
+      if (mogu && ride?.mounted) {
+        const lean = THREE.MathUtils.clamp(mogu.turnRate / 1.4, -1, 1);
+        animator.hold('rideLeanL', Math.max(0, lean));
+        animator.hold('rideLeanR', Math.max(0, -lean));
+        const fast = Math.hypot(mogu.velocity.x, mogu.velocity.z) > 3.6 && mogu.swimming;
+        if (fast && (bowWave += dt) > 0.16) {
+          bowWave = 0;
+          const f = mogu.feet;
+          const surface = f.y + Math.max(0, level.waterDepthAt?.(f.x, f.y, f.z) ?? 0);
+          footFx.splashAt(f.x + Math.sin(mogu.facing) * 0.6, surface, f.z + Math.cos(mogu.facing) * 0.6, 0.22);
+        }
+      } else {
+        animator.hold('rideLeanL', 0);
+        animator.hold('rideLeanR', 0);
+      }
       physics.step(dt);
       player.postPhysics();
       if (moguOn) mogu!.postPhysics();

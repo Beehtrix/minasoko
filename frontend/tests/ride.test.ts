@@ -204,6 +204,8 @@ describe('resgate e montaria', () => {
     expect(ride.canMount()).toBe(true);
     // Quem decide que o Interagir é para subir é o jogo (ui/interaction.ts, no main)
     expect(ride.mount()).toBe(true);
+    // Ela sobe: ele afunda um pouco com o peso
+    expect(mogu.act).toBe('carry');
     step(0.1);
     expect(ride.state).toBe('boarding');
     step(rideConfig.boardTime + 0.3);
@@ -211,9 +213,37 @@ describe('resgate e montaria', () => {
     expect(mogu.dish).toBeGreaterThan(0.95); // subir por vontade não gasta o prato
     // Pular perto do seco também desce
     sim.press('jump');
-    step(0.5);
+    step(0.1);
     expect(ride.state).toBe('off');
+    // Ela desce: ele acena com a cabeça
+    expect(mogu.act).toBe('nod');
+    step(0.4);
     expect(sim.player.state).toBe('move');
+  });
+
+  it('montada: ele olha para trás de vez em quando e, nas curvas, vira (ela se segura)', () => {
+    const deep = lakeEast(0.55);
+    setup(lakeEast(1.3), lakeEast(0.8));
+    step(0.4);
+    sim.player.teleport(deep.clone().setY(deep.y + 0.05));
+    step(rideConfig.rescueTime + 0.5);
+    expect(ride.state).toBe('riding');
+    // A cabeça dele em relação ao corpo: olhando por cima do ombro, passa de 30° (deitado nadando)
+    let lookedBack = 0;
+    let turning = 0;
+    const center = new THREE.Vector3(LAKE.x, 0, LAKE.z);
+    let angle = 0;
+    step(14, () => {
+      // Em círculo pelo meio do lago
+      angle += PHYSICS_STEP * 0.9;
+      steerTo(center.x + Math.cos(angle) * 8, center.z + Math.sin(angle) * 8);
+      const head = new THREE.Vector3(0, 0, 1).applyQuaternion(mogu.figure.bones.head.getWorldQuaternion(new THREE.Quaternion()));
+      const body = new THREE.Vector3(Math.sin(mogu.facing), 0, Math.cos(mogu.facing));
+      lookedBack = Math.max(lookedBack, Math.acos(THREE.MathUtils.clamp((head.x * body.x + head.z * body.z) / (Math.hypot(head.x, head.z) || 1), -1, 1)));
+      turning = Math.max(turning, Math.abs(mogu.turnRate));
+    });
+    expect(THREE.MathUtils.radToDeg(lookedBack)).toBeGreaterThan(30);
+    expect(turning).toBeGreaterThan(0.3);
   });
 
   it('subir e descer não fazem a pose da Nagi estalar', () => {

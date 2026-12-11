@@ -50,7 +50,8 @@ export type MoguAct =
   | 'stretch'
   | 'tapFoot'
   | 'fan'
-  | 'beckon';
+  | 'beckon'
+  | 'carry';
 /** Sons do Mogu, um por situação (companion/mogu-voice.ts). */
 export type MoguCall = 'danger' | 'happy' | 'dry' | 'worry' | 'ack' | 'curious' | 'clack' | 'found';
 /** Gestos da Nagi em pé (player/nagi-animator.ts). */

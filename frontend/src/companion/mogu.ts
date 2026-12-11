@@ -190,6 +190,11 @@ export class Mogu {
   private dodgeLeft = 0;
   /** Achou água com o prato secando: espera isto (s) antes de ir (cobre a cabeça, aponta para lá). */
   private refillDelay = 0;
+  /** Montado: de tempos em tempos ele olha para trás, para ela. Quando é o próximo (s) e para que lado. */
+  private lookBackClock = 7;
+  private lookBackSide = 1;
+  /** Montado, quanto ele está virando (rad/s), suavizado: ela se segura nas curvas. */
+  turnRate = 0;
   private dodgeHeading = 0;
 
   /** `gltf`: o modelo; sem ele (nos testes) só o esqueleto. `nagi`: o colisor dela, que ele atravessa. */
@@ -338,6 +343,7 @@ export class Mogu {
 
   /** A Nagi subiu nas costas dele: larga o que fazia e passa a ir para onde o jogador manda. */
   mount(): void {
+    this.lookBackClock = 4 + Math.random() * 3;
     this.ridden = true;
     this.goal = 'follow';
     this.acting = null;
@@ -516,6 +522,7 @@ export class Mogu {
       this.detourTime -= dt;
       heading += this.detour;
     }
+    const facingBefore = this.facing;
     if (this.speed > 0.05) {
       const turn = angleDiff(this.facing, heading);
       this.prevFacing = this.facing;
@@ -531,6 +538,7 @@ export class Mogu {
       const turn = angleDiff(this.facing, Math.atan2(to.x - p.x, to.z - p.z));
       if (Math.abs(turn) > (facing ? 6 : 70) * DEG) this.facing += THREE.MathUtils.clamp(turn, -(facing ? 5 : 2.5) * dt, (facing ? 5 : 2.5) * dt);
     }
+    this.turnRate += (angleDiff(facingBefore, this.facing) / dt - this.turnRate) * (1 - Math.exp(-dt * 6));
     this.velocity.x = Math.sin(this.facing) * this.speed;
     this.velocity.z = Math.cos(this.facing) * this.speed;
     // Pulo para trás: por um instante ele recua para longe dela, sem virar o corpo
@@ -596,10 +604,23 @@ export class Mogu {
     this.breath += frameDt * 1.6 * this.wearyLevel;
     pose.time = time + this.breath;
 
-    // A cabeça acompanha a Nagi
-    const to = angleDiff(o.rotation.y, Math.atan2(nagi.x - o.position.x, nagi.z - o.position.z));
-    const near = Math.hypot(nagi.x - o.position.x, nagi.z - o.position.z) < 12;
-    this.lookYaw += ((near ? THREE.MathUtils.clamp(to / DEG, -65, 65) : 0) - this.lookYaw) * (1 - Math.exp(-frameDt * 5));
+    // A cabeça acompanha a Nagi; montado, ela está nas costas dele: ele olha para a frente e, de
+    // tempos em tempos, por cima do ombro, para ela
+    let lookTo: number;
+    if (this.ridden) {
+      this.lookBackClock -= frameDt;
+      if (this.lookBackClock < -1.2) {
+        this.lookBackClock = 6 + Math.random() * 4;
+        this.lookBackSide = Math.random() < 0.5 ? -1 : 1;
+      }
+      lookTo = this.lookBackClock < 0 ? 70 * this.lookBackSide : 0;
+    } else {
+      const to = angleDiff(o.rotation.y, Math.atan2(nagi.x - o.position.x, nagi.z - o.position.z));
+      const near = Math.hypot(nagi.x - o.position.x, nagi.z - o.position.z) < 12;
+      lookTo = near ? THREE.MathUtils.clamp(to / DEG, -65, 65) : 0;
+    }
+    this.lookYaw += (lookTo - this.lookYaw) * (1 - Math.exp(-frameDt * 5));
+    const near = !this.ridden && Math.hypot(nagi.x - o.position.x, nagi.z - o.position.z) < 12;
     // O gesto: some com ele andando ou nadando, para não brigar com as pernas e as braçadas
     let g = this.acting ? sampleGesture(this.acting, this.actTime, this.gesture) : sampleGesture('nod', -1, this.gesture);
     if (this.prevAct) {
