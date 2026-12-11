@@ -112,3 +112,24 @@ class Canvas:
         img.file_format = 'PNG'
         img.save()
         return img
+
+
+# ---------- relevo de tecido (alturas, para deslocar malha e gerar normal map) ----------
+def fold_field(U, along, cycles_u, freq, seed=0, skew=0.0):
+    """
+    Campo de dobras de tecido, de -1 a 1, sem emenda em u: cristas arredondadas e vales mais fundos.
+      along     distância ao longo da peça, em metros
+      cycles_u  quantas dobras cabem numa volta (inteiro); muitas = dobras ao comprido
+      freq      dobras por metro ao longo da peça; muitas = dobras atravessadas (tecido amontoado)
+      skew      inclina as dobras (voltas por metro)
+    """
+    x = (U + skew * along) * cycles_u
+    y = along * freq
+    soft = perlin2(x, y, (cycles_u, None), seed)
+    crease = 0.5 - np.abs(perlin2(x + 3.7, y * 1.3 + 1.9, (cycles_u, None), seed + 31))
+    return np.clip(0.75 * soft + 0.9 * crease, -1.0, 1.0)
+
+
+def weave(U, along, cycles_u, freq, seed=0):
+    """Grão fino do tecido, de -1 a 1."""
+    return perlin2(U * cycles_u, along * freq, (cycles_u, None), seed)
