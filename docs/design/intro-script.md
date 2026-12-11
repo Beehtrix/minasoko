@@ -1,6 +1,6 @@
 # Roteiro da abertura
 
-> Status: **proposta, aguardando aprovação.** Depende de [provinces.md](provinces.md).
+> Status: aprovado (2026-12-11). Depende de [provinces.md](provinces.md).
 
 ## Quando aparece
 
