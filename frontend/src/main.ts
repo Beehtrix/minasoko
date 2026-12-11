@@ -21,6 +21,7 @@ import { NagiModel } from './player/nagi-model';
 import { NagiAnimator } from './player/nagi-animator';
 import { STAND_GESTURES, type StandGesture } from './player/nagi-clips';
 import { EdgeSense, edgeConfig, edgeReaction } from './player/edge-sense';
+import { FootFx } from './render/foot-fx';
 import { chooseLook } from './player/look-target';
 import { IdleDirector } from './player/nagi-idle';
 import { DeepWaterGuard } from './player/deep-water-guard';
@@ -317,7 +318,9 @@ async function main(): Promise<void> {
   // Comando contextual: o losango marca o que o Mogu faria; o jato d'água sai da boca dele
   const marker = new CommandMarker();
   const jets = new WaterJets();
-  scene.add(marker.object, jets.object);
+  // Poeira, respingos e ondinhas nos pés dela (render/foot-fx.ts)
+  const footFx = new FootFx();
+  scene.add(marker.object, jets.object, footFx.root);
   const aim = new THREE.Vector3();
   /** O alvo do comando agora: à frente da câmera, a partir da Nagi (só no mundo aberto, com ele em cena). */
   const commandTarget = (): CommandTarget | null => {
@@ -646,6 +649,7 @@ async function main(): Promise<void> {
       level.setTreeShadows(g.treeShadows);
       level.setWildlifeRange(g.wildlifeRange);
     }
+    footFx.amount = g.effects;
     if (!s.graphics.showFps) hud.setFps(null);
     cam.invertY = s.camera.invertY;
     audio.setVolumes(s.audio.master, s.audio.music, s.audio.sfx);
@@ -988,6 +992,7 @@ async function main(): Promise<void> {
       gates = new GateWatch(def);
       village = new VillageDirector(next.villagers);
       pickupView.clear();
+      footFx.clear();
       pickups = makePickups();
       soundTracker.reset();
       bond.reset();
@@ -1332,8 +1337,17 @@ async function main(): Promise<void> {
       }
       // Sons da Nagi: o rastreador acompanha sempre, mas só se ouve durante o jogo
       const feet = player.feet;
-      const heard = soundTracker.update(dt, player, level.waterDepthAt?.(feet.x, feet.y, feet.z) ?? 0);
-      if (game.playing) for (const event of heard) sounds.play(event);
+      const wetness = level.waterDepthAt?.(feet.x, feet.y, feet.z) ?? 0;
+      const heard = soundTracker.update(dt, player, wetness);
+      // Os mesmos passos levantam poeira e água; derrapando ou rolando, um rastro
+      const footing = { feet, facing: player.facing, vx: player.velocity.x, vz: player.velocity.z, water: Math.max(0, wetness) };
+      if (game.playing) {
+        for (const event of heard) {
+          sounds.play(event);
+          footFx.play(event, footing);
+        }
+        footFx.step(dt, footing, player.grounded ? Math.max(animator.stopping.skid, animator.stopping.pushOff, player.state === 'roll' ? 1 : 0) : 0);
+      }
       // A Nagi e o Mogu um com o outro: só durante o jogo, com ele em cena
       if (game.playing && moguOn) {
         const cues = bond.update(dt, {
@@ -1383,6 +1397,7 @@ async function main(): Promise<void> {
         // No acampamento da tela de início e na abertura, os itens do chão ficam escondidos
         pickupView.update(frameDt, time, game.mode === 'title' || game.mode === 'story' ? [] : (pickups?.visible(Date.now()) ?? []), nagi.bones.hand_R.getWorldPosition(handAt));
         jets.update(frameDt);
+        footFx.update(frameDt, camera, renderer.domElement.height);
         listen(frameDt);
         tipBox.update(frameDt);
         const choice = game.playing && acting.length === 0 ? interactionNow() : null;
