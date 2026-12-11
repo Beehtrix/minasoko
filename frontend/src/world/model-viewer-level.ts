@@ -81,6 +81,11 @@ export class ModelViewerLevel implements Level {
         model.traverse((o) => {
           if ((o as THREE.SkinnedMesh).isSkinnedMesh) o.frustumCulled = false;
         });
+        // As carpas vêm em três pelagens no mesmo arquivo, todas na origem: lado a lado, um palmo acima
+        // do pedestal (o meio do corpo é a origem)
+        if (modelName === 'carp') {
+          model.children.forEach((fish, i) => fish.position.set((i - (model.children.length - 1) / 2) * 0.8, 0.1, 0));
+        }
         this.turntable.add(model);
       })
       .catch((err) => console.error(`Modelo "${modelName}" não carregou`, err));

@@ -30,6 +30,7 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
 | Inimigos e NPCs | 1.500 a 2.500 | 256 px |
 | Animais | 300 a 1.200 | 128 px |
 | Pássaros | 100 a 300 | 64 a 128 px |
+| Peixes | 100 a 250 | 1 atlas de 128 px para todas as pelagens |
 | Árvores | 200 a 600 | 128 a 256 px |
 | Pedras | rochedo até 200, pedra até 120, pedrinhas até 60 | 64 a 128 px |
 | Grama | 4 a 12 por tufo, até 24 no capim alto | 1 atlas de 128 px para tudo |
@@ -127,8 +128,9 @@ Luz e hora do dia:
 | Nure-onna (Afogada) | aprovada em 2026-12-11 | `nure-onna.png`, `world-nure-onna.png` |
 | Aldeão (lavrador) | aprovada em 2026-12-11 | `villager-man.png`, `world-villagers.png` |
 | Aldeã | aprovada em 2026-12-11 | `villager-woman.png`, `world-villagers.png` |
+| Carpas do lago (selvagem *magoi*, *kohaku* e *yamabuki*) | aguardando aprovação | `carp.png` |
 
-Próximo: as carpas do lago, num lote próprio. Os inimigos por enquanto só fazem ronda e guarda; visão, suspeita e combate entram com as mecânicas de furtividade.
+As carpas do lago estão no modelo, aguardando aprovação; depois da aprovação elas entram no lago. Os inimigos por enquanto só fazem ronda e guarda; visão, suspeita e combate entram com as mecânicas de furtividade.
 
 ### Terreno e água (como é feito)
 
