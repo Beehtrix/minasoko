@@ -163,8 +163,11 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
 - **O que custa vida hoje:** voltar sozinha da água funda, sem o Mogu (2 pontos), e cair no vazio
   (2 pontos, voltando ao último lugar seco).
 - **Inventário estilo Minecraft:**
-  - uma barra de 9 atalhos (teclas 1–9, roda do mouse, d-pad ←/→; **R** ou LT usa o item
-    escolhido);
+  - uma barra de 9 atalhos no centro de baixo (`ui/hotbar.ts`): teclas 1–9 (trocáveis em
+    Configurações), roda do mouse ou d-pad ←/→ escolhem; **R** ou LT usa o item escolhido. Cada
+    espaço mostra a tecla, o item (um kanji, até ter arte) e quantos há; o escolhido tem a moldura
+    vermelha, e o nome do item aparece acima ao trocar. Item sem uso, ou que não serve agora (cura
+    com a vida cheia), faz o espaço dar um tranco e não se gasta;
   - uma mochila 3×9 (tecla **I**), com pilhas;
   - os itens-chave ficam numa aba à parte e não ocupam espaço.
   - Técnico: o catálogo fica em `data/items.ts`, o inventário em `inventory/inventory.ts` (36

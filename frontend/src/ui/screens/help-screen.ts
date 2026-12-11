@@ -18,6 +18,8 @@ const ROWS: { label: string; actions: BindAction[] }[] = [
   { label: actionLabels.lockOn, actions: ['lockOn'] },
   { label: actionLabels.interact, actions: ['interact'] },
   { label: actionLabels.command, actions: ['command'] },
+  { label: 'Barra de atalhos', actions: ['hotbar1', 'hotbar9'] },
+  { label: actionLabels.useItem, actions: ['useItem'] },
   { label: actionLabels.map, actions: ['map'] },
   { label: actionLabels.pause, actions: ['pause'] },
 ];
@@ -45,6 +47,8 @@ export class HelpScreen implements MenuScreen {
       // A pausa também tem o Esc, que não muda
       if (row.actions[0] === 'pause') keys.push('Esc');
       if (row.actions[0] === 'attack') keys.push('Clique');
+      // A barra: as teclas da primeira e da última, e a roda do mouse
+      if (row.actions[0] === 'hotbar1') keys.splice(0, keys.length, `${keys[0]}–${keys[1]}`, 'Roda');
       addRow(row.label, keys, padLabels[row.actions[0]]);
     }
     addRow(t.camera, [t.cameraKeyboard], t.cameraPad);

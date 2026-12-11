@@ -11,7 +11,7 @@
 | 2. Personagem | ✅ aprovada em 2026-12-11 (Nagi com 11 animações em código e lenço com vento) |
 | Troca de assets (retrô realista) | tudo aprovado até 2026-12-11; falta o último item, as carpas do lago |
 | 3. Água e Mogu | ✅ pronta: água com ondas, raso (mais lento) e fundo, Mogu seguindo e evitando a luz, prato d'água, microinterações, resgate, montaria, comando contextual, jato d'água e lanternas de pedra acesas |
-| Vida e inventário (adiantados das fases 5 e 8) | em andamento: 1. vida ✅ · 2. morte e checkpoint ✅ · 3. modelo de inventário ✅ · 4. barra de atalhos · 5. tela de inventário |
+| Vida e inventário (adiantados das fases 5 e 8) | em andamento: 1. vida ✅ · 2. morte e checkpoint ✅ · 3. modelo de inventário ✅ · 4. barra de atalhos ✅ · 5. tela de inventário |
 | 4 a 8 | não começadas |
 
 Além de Minasoko, Iwane e Homura existem como mapas-rascunho, ligados pelos portões (torii).
@@ -90,7 +90,7 @@ A estrutura de vida e de itens entra antes da fase 4, em cinco partes, cada uma 
    queda no vazio e no resgate falho, ponto de retorno no save.
 3. ✅ **Modelo de inventário:** catálogo de itens vazio (mais um item de teste só em desenvolvimento),
    36 espaços com pilhas, itens-chave à parte, uso de itens por registro, inventário no save.
-4. **Barra de atalhos:** 9 espaços no centro de baixo, teclas 1–9, roda do mouse, d-pad, usar (R/LT).
+4. ✅ **Barra de atalhos:** 9 espaços no centro de baixo, teclas 1–9, roda do mouse, d-pad, usar (R/LT).
 5. **Tela de inventário:** mochila 3×9 e aba de itens-chave (tecla I e menu de pausa), com mouse,
    teclado e controle.
 

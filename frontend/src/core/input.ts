@@ -6,10 +6,28 @@
 import type { BindAction, Bindings } from '../data/bindings';
 import type { SettingsStore } from './settings';
 
-export type Action = 'jump' | 'attack' | 'roll' | 'lockOn' | 'interact' | 'command' | 'crouch' | 'pause' | 'map' | 'debug';
+/** Um espaço da barra de atalhos, pela tecla (1 a 9). */
+export type HotbarAction = `hotbar${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
+const HOTBAR_ACTIONS: readonly HotbarAction[] = ['hotbar1', 'hotbar2', 'hotbar3', 'hotbar4', 'hotbar5', 'hotbar6', 'hotbar7', 'hotbar8', 'hotbar9'];
+
+export type Action =
+  | 'jump'
+  | 'attack'
+  | 'roll'
+  | 'lockOn'
+  | 'interact'
+  | 'command'
+  | 'crouch'
+  | 'pause'
+  | 'map'
+  | 'debug'
+  | 'useItem'
+  | 'hotbarPrev'
+  | 'hotbarNext'
+  | HotbarAction;
 
 /** Ações de toque; as outras da tabela de comandos (mover, correr, andar) valem enquanto seguradas. */
-const TAP_ACTIONS: ReadonlySet<string> = new Set<Action>(['jump', 'attack', 'roll', 'lockOn', 'interact', 'command', 'crouch', 'pause', 'map', 'debug']);
+const TAP_ACTIONS: ReadonlySet<string> = new Set<Action>(['jump', 'attack', 'roll', 'lockOn', 'interact', 'command', 'crouch', 'pause', 'map', 'debug', 'useItem', ...HOTBAR_ACTIONS]);
 
 // Layout padrão (Xbox): 0=A 1=B 2=X 3=Y 4=LB 5=RB 8=Back 9=Start
 const PAD_ACTIONS: Partial<Record<number, Action>> = {
@@ -18,10 +36,13 @@ const PAD_ACTIONS: Partial<Record<number, Action>> = {
   1: 'roll',
   4: 'lockOn',
   3: 'interact',
+  6: 'useItem', // gatilho esquerdo
   7: 'command', // gatilho direito
   11: 'crouch', // analógico direito pressionado
   8: 'map',
   9: 'pause',
+  14: 'hotbarPrev', // d-pad esquerda
+  15: 'hotbarNext', // d-pad direita
 };
 
 const MOUSE_LOOK = 0.0025; // radianos por pixel, antes da sensibilidade
@@ -39,6 +60,8 @@ export class Input {
   usingGamepad = false;
 
   private keys = new Set<string>();
+  /** Passos da roda do mouse desde o último consumeWheel() (para baixo é positivo). */
+  private wheel = 0;
   private buffered = new Map<Action, number>();
   private padPrev: boolean[] = [];
   private time = 0;
@@ -75,6 +98,11 @@ export class Input {
       if (e.button === 2) this.press('lockOn');
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // A roda anda na barra de atalhos (com o mouse preso no jogo; no mapa ela é do zoom)
+    window.addEventListener('wheel', (e) => {
+      if (!this.enabled || !this.pointerLocked || e.deltaY === 0) return;
+      this.wheel += Math.sign(e.deltaY);
+    });
     window.addEventListener('mousemove', (e) => {
       if (!this.enabled || !this.pointerLocked) return;
       const k = MOUSE_LOOK * this.settings.value.camera.mouseSensitivity;
@@ -93,6 +121,7 @@ export class Input {
     this.enabled = enabled;
     this.keys.clear();
     this.buffered.clear();
+    this.wheel = 0;
     this.look.x = 0;
     this.look.y = 0;
     this.move.x = 0;
@@ -181,6 +210,22 @@ export class Input {
     if (t === undefined) return false;
     this.buffered.delete(action);
     return this.time - t <= BUFFER_TIME;
+  }
+
+  /** O espaço da barra (0 a 8) cuja tecla foi apertada há pouco, ou null. */
+  consumeHotbar(): number | null {
+    let picked: number | null = null;
+    HOTBAR_ACTIONS.forEach((a, i) => {
+      if (this.consume(a)) picked = i;
+    });
+    return picked;
+  }
+
+  /** Quantos espaços andar na barra: roda do mouse e d-pad (positivo = para a direita). */
+  consumeCycle(): number {
+    const steps = this.wheel + (this.consume('hotbarNext') ? 1 : 0) - (this.consume('hotbarPrev') ? 1 : 0);
+    this.wheel = 0;
+    return steps;
   }
 
   consumeLook(): { x: number; y: number } {

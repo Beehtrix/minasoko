@@ -59,8 +59,9 @@ import { groveAt, trailAt } from './world/ground-cover';
 import { PHYSICS_STEP, cameraConfig, healthConfig, playerConfig } from './data/config';
 import { Health } from './player/health';
 import { CheckpointTracker } from './player/checkpoint';
-import { Inventory } from './inventory/inventory';
-import { registerDevUses } from './inventory/item-use';
+import { HOTBAR_SLOTS, Inventory } from './inventory/inventory';
+import { registerDevUses, useSelected } from './inventory/item-use';
+import { Hotbar } from './ui/hotbar';
 import { DEV_ITEMS, registerItems } from './data/items';
 import { HealthStrokes } from './ui/health-strokes';
 
@@ -397,6 +398,8 @@ async function main(): Promise<void> {
   // O prato do Mogu no canto da tela, e o aviso do botão de interagir em cima de quem recebe
   const dishMeter = new DishMeter(uiRoot);
   const healthStrokes = new HealthStrokes(uiRoot);
+  const hotbar = new Hotbar(uiRoot, inventory);
+  const HOTBAR_KEYS = ['hotbar1', 'hotbar2', 'hotbar3', 'hotbar4', 'hotbar5', 'hotbar6', 'hotbar7', 'hotbar8', 'hotbar9'] as const;
   const waypoint = new Waypoint(uiRoot);
   const prompt = new InteractPrompt(uiRoot);
   /** As teclas de uma dica: as do jogador no teclado, ou os botões do controle. */
@@ -623,6 +626,7 @@ async function main(): Promise<void> {
     tipBox.setVisible(playing);
     dishMeter.setVisible(playing);
     healthStrokes.setVisible(playing);
+    hotbar.setVisible(playing);
     waypoint.setVisible(playing);
     prompt.setVisible(playing);
     const onTitle = game.mode === 'title';
@@ -996,7 +1000,19 @@ async function main(): Promise<void> {
         command();
         tips.done('command');
       }
-      if (game.playing) health.update(dt);
+      if (game.playing) {
+        health.update(dt);
+        // A barra de atalhos: teclas 1–9, roda do mouse e d-pad escolhem; Usar usa o escolhido
+        const slot = input.consumeHotbar();
+        if (slot !== null) inventory.select(slot);
+        const steps = input.consumeCycle();
+        for (let i = 0; i < Math.min(Math.abs(steps), HOTBAR_SLOTS); i++) inventory.cycle(Math.sign(steps));
+        if (input.consume('useItem')) {
+          const result = useSelected({ health, inventory });
+          if (result === 'used') menuSounds.play('confirm');
+          else if (result !== 'empty') hotbar.refuse();
+        }
+      }
       player.fixedUpdate(dt, input, cam.yaw);
       if (moguOn) {
         mogu!.fixedUpdate(dt, player.feet, player.facing);
@@ -1099,6 +1115,7 @@ async function main(): Promise<void> {
         prompt.update(choice?.at ?? null, keyFor('interact'), choice ? INTERACTION_LABELS[choice.kind] : '', camera);
         dishMeter.update(frameDt, game.playing && mogu?.object.visible ? mogu.dish : null);
         healthStrokes.update(frameDt, game.playing ? health.current : null, health.max);
+        hotbar.update(frameDt, game.playing, input.usingGamepad ? [] : HOTBAR_KEYS.map((a) => labelFor(settings.value.bindings[a])));
         const world = mapOf();
         const goal = objectives.current;
         const goalAt = world ? objectiveTarget(world.def, goal, (id) => MAPS[id]) : null;
@@ -1150,7 +1167,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, player, health, inventory, checkpoints, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, inventory, checkpoints, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

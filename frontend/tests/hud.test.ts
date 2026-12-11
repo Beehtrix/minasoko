@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { moguConfig } from '../src/companion/mogu';
 import { dishLook, dishMeterConfig } from '../src/ui/dish-meter';
+import { hotbarView } from '../src/ui/hotbar';
+import { Inventory } from '../src/inventory/inventory';
+import type { ItemDef } from '../src/data/items';
 import { INTERACTION_LABELS, chooseInteraction } from '../src/ui/interaction';
 import { bearing, pinTarget } from '../src/ui/waypoint';
 import { gateSiteOf } from '../src/world/gates';
@@ -55,5 +58,23 @@ describe('faixa de rumo', () => {
     expect(pinTarget(minasoko, { map: 'iwane', x: 0, z: 0 }, name)).toEqual({ x: north.x, z: north.z, via: 'Iwane' });
     // Homura não tem portão direto a partir de Minasoko
     expect(pinTarget(minasoko, { map: 'homura', x: 0, z: 0 }, name)).toBeNull();
+  });
+});
+
+describe('barra de atalhos', () => {
+  const stone: ItemDef = { id: 'stone', name: 'Pedra', kind: 'material', maxStack: 16, icon: '石', description: '' };
+  const charm: ItemDef = { id: 'charm', name: 'Amuleto', kind: 'tool', maxStack: 1, icon: '守', description: '' };
+  const catalog = (id: string): ItemDef | undefined => ({ stone, charm })[id];
+
+  it('9 espaços: ícone, número só com mais de um, e o escolhido marcado', () => {
+    const inv = new Inventory(catalog);
+    inv.add('stone', 5);
+    inv.add('charm', 1);
+    inv.select(1);
+    const view = hotbarView(inv, catalog);
+    expect(view).toHaveLength(9);
+    expect(view[0]).toEqual({ icon: '石', count: '5', name: 'Pedra', selected: false });
+    expect(view[1]).toEqual({ icon: '守', count: '', name: 'Amuleto', selected: true });
+    expect(view[2]).toEqual({ icon: '', count: '', name: '', selected: false });
   });
 });
