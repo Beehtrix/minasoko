@@ -12,6 +12,9 @@ export type PlayerState = 'move' | 'roll' | 'attack' | 'hang' | 'climb' | 'ride'
 const QUERY_FLAGS = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS | RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC;
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
 const UP = new THREE.Vector3(0, 1, 0);
+/** Virar sozinha para o alvo de um gesto: constante de tempo (s) e giro máximo (rad/s). */
+const TURN_TOWARD_TIME = 0.16;
+const TURN_TOWARD_SPEED = 7;
 
 /**
  * Controlador de personagem cinemático (Rapier KinematicCharacterController):
@@ -71,6 +74,8 @@ export class PlayerController {
   private readonly crouchHalf = cfg.crouchHeight / 2 - cfg.radius;
   private halfHeight = this.standHalf;
   private readonly wish = new THREE.Vector3();
+  /** Para onde ela se vira sozinha, parada (o alvo de um gesto); null = nada. */
+  private turnGoal: number | null = null;
 
   // Borda atual
   private readonly ledgePoint = new THREE.Vector3(); // ponto na quina (topo da parede)
@@ -150,6 +155,7 @@ export class PlayerController {
     this.grabCooldown = Math.max(0, this.grabCooldown - dt);
     this.rollCooldown = Math.max(0, this.rollCooldown - dt);
 
+    if (this.state !== 'move') this.turnGoal = null;
     // Montada, quem a leva é o Mogu: o Ride põe o corpo no assento a cada passo (ride())
     if (this.state === 'ride') return;
     if (this.state === 'roll') this.updateRoll(dt);
@@ -262,6 +268,13 @@ export class PlayerController {
       const diff = angleDiff(this.facing, Math.atan2(this.wish.x, this.wish.z));
       const maxStep = cfg.maxTurnSpeed * dt;
       this.facing += THREE.MathUtils.clamp(diff * (1 - Math.exp(-dt / turnTime)), -maxStep, maxStep);
+      this.turnGoal = null;
+    } else if (this.turnGoal !== null && this.grounded) {
+      // Parada, virando para o alvo de um gesto: mais devagar que o giro do controle, sem pressa
+      const diff = angleDiff(this.facing, this.turnGoal);
+      const maxStep = TURN_TOWARD_SPEED * dt;
+      this.facing += THREE.MathUtils.clamp(diff * (1 - Math.exp(-dt / TURN_TOWARD_TIME)), -maxStep, maxStep);
+      if (Math.abs(diff) < 0.01) this.turnGoal = null;
     }
 
     // Tentar agarrar uma borda: no ar, sem subir rápido, empurrando contra a parede
@@ -647,8 +660,17 @@ export class PlayerController {
     return 1 + (cfg.wadeSlow - 1) * t * t * (3 - 2 * t);
   }
 
+  /**
+   * Vira a Nagi para `yaw` (rad) aos poucos, parada: para quem ela vai fazer um gesto (a lanterna,
+   * o aldeão, o Mogu). Qualquer comando de andar cancela.
+   */
+  turnToward(yaw: number): void {
+    this.turnGoal = yaw;
+  }
+
   /** Vira a Nagi de uma vez para `yaw` (rad), sem girar até lá. */
   face(yaw: number): void {
+    this.turnGoal = null;
     this.facing = yaw;
     this.prevFacing = yaw;
     this.visualFacing = yaw;
@@ -674,6 +696,7 @@ export class PlayerController {
 
   teleport(p: THREE.Vector3): void {
     if (this.crouching) this.setCrouch(false);
+    this.turnGoal = null;
     this.state = 'move';
     this.body.setTranslation({ x: p.x, y: p.y + this.halfHeight + cfg.radius, z: p.z }, true);
     this.velocity.set(0, 0, 0);

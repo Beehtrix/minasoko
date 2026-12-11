@@ -19,6 +19,7 @@ import { WorldLevel } from './world/world-level';
 import type { Level } from './world/level';
 import { NagiModel } from './player/nagi-model';
 import { NagiAnimator } from './player/nagi-animator';
+import { STAND_GESTURES, type StandGesture } from './player/nagi-clips';
 import { DeepWaterGuard } from './player/deep-water-guard';
 import { PlayerSoundTracker } from './player/player-sound-events';
 import { Hud } from './ui/hud';
@@ -60,7 +61,7 @@ import { PHYSICS_STEP, cameraConfig, healthConfig, playerConfig } from './data/c
 import { Health } from './player/health';
 import { CheckpointTracker } from './player/checkpoint';
 import { HOTBAR_SLOTS, Inventory } from './inventory/inventory';
-import { itemUseConfig, registerGameUses, useSelected, type MoguFeeding } from './inventory/item-use';
+import { itemUseConfig, registerGameUses, useSelected, type MoguFeeding, type PendingUse } from './inventory/item-use';
 import { Hotbar } from './ui/hotbar';
 import { PickupField, PickupLedger, PickupView, pickupConfig, placePickups } from './world/pickups';
 import { DEV_ITEMS, GAME_ITEMS, itemDef, registerItems } from './data/items';
@@ -181,6 +182,34 @@ async function main(): Promise<void> {
     mogu.place(scratch.set(x, y, z), player.facing);
   };
   moguBeside();
+  /**
+   * Gestos de ação esperando a deixa (o instante do efeito). O efeito de cada um roda quando o
+   * animador avisa; um gesto interrompido avisa na hora, então nenhum efeito se perde.
+   */
+  const acting: { gesture: StandGesture; effect: () => void }[] = [];
+  /** Vira a Nagi para `target` (parada, aos poucos). */
+  const faceTarget = (target: { x: number; z: number }): void => {
+    const f = player.feet;
+    if (Math.hypot(target.x - f.x, target.z - f.z) > 0.2) player.turnToward(Math.atan2(target.x - f.x, target.z - f.z));
+  };
+  /**
+   * A Nagi faz `gesture` (virada para `target`, com `held` na mão) e `effect` acontece na deixa do
+   * gesto. Andando, montada ou no ar não há gesto: o efeito é na hora.
+   */
+  const nagiAct = (gesture: StandGesture, target: { x: number; z: number } | null, effect: () => void, held: string | null = null): void => {
+    if (target) faceTarget(target);
+    nagi.setHeld(held);
+    if (player.state === 'move' && player.grounded && animator.playGesture(gesture) > 0) acting.push({ gesture, effect });
+    else effect();
+  };
+  /** Roda os efeitos cujas deixas chegaram; com `all`, todos os que esperam (o jogo saiu da partida). */
+  const settleActs = (all = false): void => {
+    for (const cue of animator.takeCues()) {
+      const i = acting.findIndex((a) => a.gesture === cue);
+      if (i >= 0) acting.splice(i, 1)[0].effect();
+    }
+    if (all) for (const a of acting.splice(0)) a.effect();
+  };
   const sounds = new GameSounds(audio.context, audio.channelInput('sfx'));
   // Os sons do lugar: água, trabalho na vila, o sino e as lanternas (core/ambience.ts)
   const ambience = new Ambience(audio.context, audio.channelInput('sfx'));
@@ -308,6 +337,8 @@ async function main(): Promise<void> {
     return new PickupField(world.def.id, placed, pickupLedger);
   };
   let pickups = makePickups();
+  /** Dá para largar algo aqui (há um campo de itens neste mapa). */
+  const canDrop = (): boolean => !!pickups && !!mapOf();
   /** Põe um item no chão, à frente da Nagi (fora do alcance de pegar de volta na hora). */
   const dropAhead = (item: string, count: number): boolean => {
     const world = mapOf();
@@ -360,17 +391,20 @@ async function main(): Promise<void> {
         return {
           kind,
           at: new THREE.Vector3(dark!.x, dark!.ground + 2.4, dark!.z),
-          run: () => {
-            dark!.lit = true;
-            sounds.kindle();
-            if (checkpoints.kindled(world.def.id, dark!, waterGuard.safe, player.facing)) healthStrokes.rest();
-          },
+          run: () =>
+            nagiAct('kindle', dark!, () => {
+              if (dark!.lit) return;
+              dark!.lit = true;
+              sounds.kindle();
+              if (checkpoints.kindled(world.def.id, dark!, waterGuard.safe, player.facing)) healthStrokes.rest();
+            }),
         };
       case 'greet':
         return {
           kind,
           at: new THREE.Vector3(neighbor!.position.x, neighbor!.position.y + 2.1, neighbor!.position.z),
           run: () => {
+            faceTarget(neighbor!.position);
             for (const cue of village!.greet(neighbor!, health.current < health.max)) playVillage(cue);
           },
         };
@@ -403,17 +437,25 @@ async function main(): Promise<void> {
         moguVoice.play('happy', 0.9);
         return;
       case 'gift': {
-        // O aldeão deu um item: vai para o inventário (o que não couber fica com ele)
-        const def = itemDef(cue.item);
-        const got = cue.count - inventory.add(cue.item, cue.count);
-        if (got === 0 || !def) {
-          subtitle.show(pickLine(FULL_LINES));
-          return;
-        }
-        hotbar.notify(`+${got} ${def.name}`);
-        menuSounds.play('confirm');
-        subtitle.show(pickLine(GIFT_LINES[cue.item] ?? ['Obrigada.']));
-        attention = 3.5;
+        // O aldeão deu um item: ela recebe com as duas mãos e ele vai para o inventário (o que não
+        // couber fica com ele)
+        nagiAct(
+          'receive',
+          cue.at,
+          () => {
+            const def = itemDef(cue.item);
+            const got = cue.count - inventory.add(cue.item, cue.count);
+            if (got === 0 || !def) {
+              subtitle.show(pickLine(FULL_LINES));
+              return;
+            }
+            hotbar.notify(`+${got} ${def.name}`);
+            menuSounds.play('confirm');
+            subtitle.show(pickLine(GIFT_LINES[cue.item] ?? ['Obrigada.']));
+            attention = 3.5;
+          },
+          cue.item,
+        );
         return;
       }
       case 'kindled': {
@@ -447,6 +489,7 @@ async function main(): Promise<void> {
   const keyFor = (action: BindAction): string => (input.usingGamepad ? padLabels[action] : labelFor(settings.value.bindings[action]));
   const tipKeys = (id: TipId): string[] => [...new Set(TIPS[id].keys.map(keyFor))];
   const moguEyes = new THREE.Vector3();
+  const handAt = new THREE.Vector3();
   /** Segundos em que a Nagi não tira os olhos do Mogu (algo acabou de acontecer entre os dois). */
   let attention = 0;
   const playCue = (cue: BondCue): void => {
@@ -454,6 +497,7 @@ async function main(): Promise<void> {
     attention = 3.5;
     if (cue.kind === 'line') return subtitle.show(cue.text);
     if (cue.kind === 'nagi') {
+      if (cue.act === 'bow') faceTarget(mogu.feet);
       animator.playGesture(cue.act);
       if (cue.act === 'call') {
         moguVoice.nagiWhistle();
@@ -811,6 +855,11 @@ async function main(): Promise<void> {
   gh.add({ fill: () => health.fill() }, 'fill').name('Encher');
   gh.add({ kill: () => health.kill('debug') }, 'kill').name('Morrer');
   gh.add(healthConfig, 'iframes', 0, 3, 0.1).name('Invencibilidade (s)');
+  // Os gestos e camadas da Nagi, para revisar sem montar a situação
+  const gn = debug.gui.addFolder('Nagi');
+  const heldFor: Partial<Record<StandGesture, string>> = { pickup: 'onigiri', eat: 'onigiri', offer: 'cucumber', receive: 'onigiri', drop: 'cucumber' };
+  for (const name of STAND_GESTURES) gn.add({ [name]: () => nagiAct(name, null, () => {}, heldFor[name] ?? null) }, name).name(`Gesto: ${name}`);
+  gn.add({ reach: () => animator.pulse('reach') }, 'reach').name('Camada: reach');
   if (import.meta.env.DEV) {
     const gi = debug.gui.addFolder('Itens');
     gi.add({ stone: () => inventory.add('dev-stone', 16) }, 'stone').name('Pedra de teste ×16');
@@ -1063,7 +1112,9 @@ async function main(): Promise<void> {
       // O botão de interagir: subir no Mogu, acender, cumprimentar (ui/interaction.ts); a reverência
       // e, sem nada disso por perto, o chamado ficam para o vínculo com o Mogu, mais abaixo
       let bondInteract = false;
-      if (game.playing && player.state !== 'ride' && input.consume('interact')) {
+      // Os efeitos dos gestos cuja deixa chegou; fora da partida, os que esperam acontecem já
+      settleActs(!game.playing);
+      if (game.playing && player.state !== 'ride' && input.consume('interact') && !acting.length) {
         const choice = interactionNow();
         if (!choice || choice.kind === 'bow') bondInteract = true;
         else choice.run();
@@ -1081,6 +1132,11 @@ async function main(): Promise<void> {
           if (e.kind === 'taken') {
             hotbar.notify(`+${e.got} ${itemDef(e.pickup.item)?.name ?? e.pickup.item}`);
             menuSounds.play('confirm');
+            // O item voa até a mão: parada, ela se abaixa e pega; andando, só o braço desce
+            pickupView.collect(e.pickup.key);
+            const slow = player.state === 'move' && player.grounded && Math.hypot(player.velocity.x, player.velocity.z) < 0.6;
+            if (acting.length === 0 && slow) nagiAct('pickup', null, () => {}, e.pickup.item);
+            else animator.pulse('reach');
           } else hotbar.notify(text.inventory.full);
         }
         // A barra de atalhos: teclas 1–9, roda do mouse e d-pad escolhem; Usar usa o escolhido
@@ -1089,12 +1145,22 @@ async function main(): Promise<void> {
         const steps = input.consumeCycle();
         for (let i = 0; i < Math.min(Math.abs(steps), HOTBAR_SLOTS); i++) inventory.cycle(Math.sign(steps));
         // Largar: um do espaço escolhido (com Shift, a pilha toda), à frente dela
+        // Sai da mochila na hora; cai no chão quando a mão solta (o gesto de largar)
         const drop = input.consumeDrop();
-        if (drop && inventory.dropFromSlot(inventory.selected, drop === 'all', (s) => dropAhead(s.id, s.count))) menuSounds.play('adjust');
-        if (input.consume('useItem')) {
-          const result = useSelected({ health, inventory, mogu: moguToFeed() });
-          if (result === 'used') menuSounds.play('confirm');
-          else if (result !== 'empty') hotbar.refuse();
+        if (drop && inventory.dropFromSlot(inventory.selected, drop === 'all', (s) => canDrop() && (nagiAct('drop', null, () => dropAhead(s.id, s.count), s.id), true))) menuSounds.play('adjust');
+        // Usar: a recusa é na hora; o efeito (e o som) vêm com o gesto. Um uso por vez
+        if (input.consume('useItem') && !acting.some((a) => a.gesture === 'eat' || a.gesture === 'offer')) {
+          const feeding = moguToFeed();
+          const perform = (use: PendingUse): void => {
+            const toMogu = use.gesture === 'offer' && mogu ? mogu.feet : null;
+            const run = () => {
+              if (use.run()) menuSounds.play('confirm');
+            };
+            if (use.gesture) nagiAct(use.gesture, toMogu, run, use.item);
+            else run();
+          };
+          const result = useSelected({ health, inventory, mogu: feeding }, perform);
+          if (result !== 'used' && result !== 'empty') hotbar.refuse();
         }
       }
       player.fixedUpdate(dt, input, cam.yaw);
@@ -1193,11 +1259,11 @@ async function main(): Promise<void> {
         }
         level.update(frameDt, time, camera, player.feet);
         // No acampamento da tela de início e na abertura, os itens do chão ficam escondidos
-        pickupView.update(frameDt, time, game.mode === 'title' || game.mode === 'story' ? [] : (pickups?.visible(Date.now()) ?? []));
+        pickupView.update(frameDt, time, game.mode === 'title' || game.mode === 'story' ? [] : (pickups?.visible(Date.now()) ?? []), nagi.bones.hand_R.getWorldPosition(handAt));
         jets.update(frameDt);
         listen(frameDt);
         tipBox.update(frameDt);
-        const choice = game.playing ? interactionNow() : null;
+        const choice = game.playing && acting.length === 0 ? interactionNow() : null;
         prompt.update(choice?.at ?? null, keyFor('interact'), choice ? INTERACTION_LABELS[choice.kind] : '', camera);
         dishMeter.update(frameDt, game.playing && mogu?.object.visible ? mogu.dish : null);
         healthStrokes.update(frameDt, game.playing ? health.current : null, health.max);

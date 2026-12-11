@@ -24,8 +24,28 @@ export const itemUseConfig = {
   moguReach: 4,
 };
 
-/** Usa o item; devolve se foi usado de fato (um consumível só se gasta se for). */
-export type ItemUse = (ctx: ItemUseContext) => boolean;
+/** O gesto da Nagi ao usar um item (player/nagi-clips.ts): comer, ou dar ao Mogu. */
+export type ItemGesture = 'eat' | 'offer';
+
+/**
+ * O que um item faz ao ser usado. `can` decide na hora do botão (a recusa é imediata); `apply` é o
+ * efeito, que acontece no instante certo do gesto (`gesture`), um pouco depois.
+ */
+export interface ItemUse {
+  can(ctx: ItemUseContext): boolean;
+  apply(ctx: ItemUseContext): void;
+  gesture?: ItemGesture;
+}
+
+/**
+ * Um uso já aceito, esperando o gesto. `run` aplica o efeito e gasta o item (se ainda fizer
+ * sentido: a vida pode ter enchido, o item pode ter sido largado no meio); devolve se aplicou.
+ */
+export interface PendingUse {
+  readonly item: string;
+  readonly gesture: ItemGesture | null;
+  run(): boolean;
+}
 
 /** O resultado de apertar "Usar": nada na mão, item sem uso, não deu agora, ou usou. */
 export type UseResult = 'empty' | 'inert' | 'refused' | 'used';
@@ -37,30 +57,44 @@ export function registerUse(id: string, use: ItemUse): void {
   USES.set(id, use);
 }
 
-/** Usa o item escolhido na barra. Consumível usado gasta um. */
-export function useSelected(ctx: ItemUseContext): UseResult {
+/**
+ * Usa o item escolhido na barra. Aceito, o uso vai para `perform`, que toca o gesto e chama `run` na
+ * deixa; sem `perform`, o efeito é na hora. Consumível usado gasta um.
+ */
+export function useSelected(ctx: ItemUseContext, perform: (use: PendingUse) => void = (u) => void u.run()): UseResult {
   const def = ctx.inventory.selectedItem;
   if (!def) return 'empty';
   const use = USES.get(def.id);
   if (!use) return 'inert';
-  if (!use(ctx)) return 'refused';
-  if (def.kind === 'consumable') ctx.inventory.consumeSelected(1);
+  if (!use.can(ctx)) return 'refused';
+  perform({
+    item: def.id,
+    gesture: use.gesture ?? null,
+    run: () => {
+      if (!ctx.inventory.has(def.id) || !use.can(ctx)) return false;
+      use.apply(ctx);
+      if (def.kind === 'consumable') ctx.inventory.remove(def.id, 1);
+      return true;
+    },
+  });
   return 'used';
 }
 
 /** O que os itens do jogo (data/items.ts, GAME_ITEMS) fazem. */
 export function registerGameUses(): void {
   // Onigiri: cura; com a vida cheia não se gasta
-  registerUse('onigiri', ({ health }) => {
-    if (health.dead || health.current >= health.max) return false;
-    health.heal(itemUseConfig.onigiriHeal);
-    return true;
+  registerUse('onigiri', {
+    gesture: 'eat',
+    can: ({ health }) => !health.dead && health.current < health.max,
+    apply: ({ health }) => health.heal(itemUseConfig.onigiriHeal),
   });
   // Pepino: para o Mogu, se ele estiver perto (mesmo de prato cheio, ele fica feliz)
-  registerUse('cucumber', ({ mogu }) => {
-    if (!mogu) return false;
-    mogu.dish = Math.min(1, mogu.dish + itemUseConfig.cucumberDish);
-    mogu.cheer();
-    return true;
+  registerUse('cucumber', {
+    gesture: 'offer',
+    can: ({ mogu }) => !!mogu,
+    apply: ({ mogu }) => {
+      mogu!.dish = Math.min(1, mogu!.dish + itemUseConfig.cucumberDish);
+      mogu!.cheer();
+    },
   });
 }
