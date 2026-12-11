@@ -146,6 +146,7 @@ export const text = {
     tabs: { bag: 'Mochila', keys: 'Itens-chave' },
     kinds: { tool: 'Ferramenta', consumable: 'Consumível', material: 'Material', key: 'Item-chave' },
     inHand: 'na mão',
+    full: 'Mochila cheia',
     emptySlot: 'Vazio',
     emptyBag: 'Nada na mochila ainda.',
     emptyBagNote: 'O que a Nagi encontrar pelo caminho vem para cá. Os 9 espaços de baixo são a barra de atalhos (teclas 1 a 9).',

@@ -13,6 +13,7 @@ import type { GroundLook } from '../terrain-mesh';
 import type { HeightFn } from '../terrain';
 import type { MapPlace } from '../map-marks';
 import type { Path } from '../paths';
+import type { PickupDef } from '../pickups';
 import type { Stream } from '../stream';
 import type { Site } from '../village-layout';
 
@@ -125,6 +126,8 @@ export interface MapDefinition {
   enemies?: Pick<EnemyWorld, 'counts' | 'salt' | 'avoid'>;
   /** Os aldeões e o que cada um faz (sem isto, o mapa não tem gente). */
   villagers?: VillagerPostDef[];
+  /** Itens no chão, pegos ao passar por cima (world/pickups.ts). */
+  pickups?: PickupDef[];
   backdrop?: Omit<DistantBackdropOptions, 'haze' | 'sunDir'>;
   score?: Score;
   /** Força do som do vento (0 a 1). */

@@ -62,6 +62,7 @@ import { CheckpointTracker } from './player/checkpoint';
 import { HOTBAR_SLOTS, Inventory } from './inventory/inventory';
 import { itemUseConfig, registerGameUses, useSelected, type MoguFeeding } from './inventory/item-use';
 import { Hotbar } from './ui/hotbar';
+import { PickupField, PickupLedger, PickupView, placePickups } from './world/pickups';
 import { DEV_ITEMS, GAME_ITEMS, itemDef, registerItems } from './data/items';
 import { HealthStrokes } from './ui/health-strokes';
 
@@ -296,6 +297,17 @@ async function main(): Promise<void> {
 
   // A vila: os aldeões reagem à Nagi, ao Mogu, às lanternas e uns aos outros (um diretor por mapa)
   let village: VillageDirector | null = mapOf() ? new VillageDirector(mapOf()!.villagers) : null;
+  // Itens no chão: quais já foram pegos (de todos os mapas, vai no save) e os do mapa atual
+  const pickupLedger = new PickupLedger();
+  const pickupView = new PickupView((id) => itemDef(id)?.icon ?? '?');
+  scene.add(pickupView.root);
+  const makePickups = (): PickupField | null => {
+    const world = mapOf();
+    if (!world) return null;
+    const placed = placePickups(world.def.id, world.def.pickups ?? [], world.def.sites, (x, z) => world.terrain.heightAt(x, z));
+    return new PickupField(world.def.id, placed, pickupLedger);
+  };
+  let pickups = makePickups();
   /** As dicas: o que está à volta da Nagi agora, e a que entrou (se alguma) vai para a tela. */
   const updateTips = (dt: number): void => {
     const feet = player.feet;
@@ -545,7 +557,7 @@ async function main(): Promise<void> {
     const world = mapOf();
     if (!world || !canSave() || swapping) return;
     const safe = waterGuard.safe;
-    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize() });
+    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize() });
   };
   let saveClock = 0;
   // O mapa é amostrado do terreno na primeira vez que o jogador abre; só o mundo aberto tem
@@ -563,6 +575,7 @@ async function main(): Promise<void> {
         health.fill();
         checkpoints.reset();
         inventory.clear();
+        pickupLedger.clear();
         objectives.reset();
         announceGoal = true;
         // Jogo novo: o tutorial começa do zero (as dicas só existem nele; continuar não mostra nenhuma)
@@ -791,6 +804,18 @@ async function main(): Promise<void> {
     gi.add({ charm: () => inventory.add('dev-charm', 1) }, 'charm').name('Amuleto de teste');
     gi.add({ key: () => inventory.add('dev-key', 1) }, 'key').name('Chave de teste');
     gi.add({ clear: () => inventory.clear() }, 'clear').name('Esvaziar');
+    gi.add(
+      {
+        drop: () => {
+          const f = player.feet;
+          const x = f.x + Math.sin(player.facing) * 1.6;
+          const z = f.z + Math.cos(player.facing) * 1.6;
+          pickups?.drop('onigiri', 1, { x, y: mapOf()?.terrain.heightAt(x, z) ?? f.y, z });
+        },
+      },
+      'drop',
+    ).name('Largar onigiri aqui perto');
+    gi.add({ reset: () => pickupLedger.clear() }, 'reset').name('Itens do chão de volta');
   }
   // Troca de cena: recarrega a página com ?scene=...
   const SCENES: Record<string, string> = {
@@ -837,6 +862,8 @@ async function main(): Promise<void> {
       moguBeside();
       gates = new GateWatch(def);
       village = new VillageDirector(next.villagers);
+      pickupView.clear();
+      pickups = makePickups();
       soundTracker.reset();
       bond.reset();
       subtitle.clear();
@@ -958,6 +985,7 @@ async function main(): Promise<void> {
       health.restore(save.health ?? health.max);
       checkpoints.restore(save.checkpoint ?? null);
       inventory.load(save.inventory ?? null);
+      pickupLedger.restore(save.pickups ?? null);
       pin = save.pin ?? null;
       objectives.restore(save.objective);
       announceGoal = true;
@@ -1038,6 +1066,13 @@ async function main(): Promise<void> {
       }
       if (game.playing) {
         health.update(dt);
+        // Itens no chão: passar por cima pega (o que não couber fica lá)
+        for (const e of pickups?.update(dt, player.feet, Date.now(), (item, count) => inventory.add(item, count)) ?? []) {
+          if (e.kind === 'taken') {
+            hotbar.notify(`+${e.got} ${itemDef(e.pickup.item)?.name ?? e.pickup.item}`);
+            menuSounds.play('confirm');
+          } else hotbar.notify(text.inventory.full);
+        }
         // A barra de atalhos: teclas 1–9, roda do mouse e d-pad escolhem; Usar usa o escolhido
         const slot = input.consumeHotbar();
         if (slot !== null) inventory.select(slot);
@@ -1144,6 +1179,8 @@ async function main(): Promise<void> {
           for (const cue of cues) playVillage(cue);
         }
         level.update(frameDt, time, camera, player.feet);
+        // No acampamento da tela de início e na abertura, os itens do chão ficam escondidos
+        pickupView.update(frameDt, time, game.mode === 'title' || game.mode === 'story' ? [] : (pickups?.visible(Date.now()) ?? []));
         jets.update(frameDt);
         listen(frameDt);
         tipBox.update(frameDt);
@@ -1204,7 +1241,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, inventory, checkpoints, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, inventory, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

@@ -1,0 +1,312 @@
+import * as THREE from 'three';
+import { palette } from '../data/palette';
+import { fromSite, type Site } from './village-layout';
+
+/**
+ * Itens no chão: pegos ao passar por cima, como no Minecraft. Cada um fica num ponto do mapa
+ * (dentro de um terreno ou no mundo) e, pego, volta depois de um tempo (o pepino da horta torna a
+ * crescer) ou nunca mais (a merenda do acampamento). Sem modelo próprio, o item aparece como uma
+ * plaquinha de papel com o kanji dele, flutuando e girando devagar, com um brilho quente.
+ */
+
+/** Um ponto do mapa: dentro de um terreno (x para a direita de quem olha a fachada, z para a frente) ou, sem `site`, no mundo. */
+export interface PickupSpot {
+  site?: string;
+  x: number;
+  z: number;
+}
+
+export interface PickupDef {
+  /** Único no mapa: é a chave do save. */
+  id: string;
+  item: string;
+  count: number;
+  at: PickupSpot;
+  /** Segundos até voltar depois de pego; sem isto, não volta. */
+  respawn?: number;
+}
+
+/** Um item no chão, já com o lugar no mundo. */
+export interface Pickup {
+  /** `mapa/id`: único entre todos os mapas. */
+  key: string;
+  item: string;
+  count: number;
+  x: number;
+  y: number;
+  z: number;
+  respawn: number | null;
+  /** Largado no jogo (debug, e um dia o jogador): não volta e não vai no save. */
+  dropped?: boolean;
+}
+
+export const pickupConfig = {
+  /** A até isto (m, no plano) dos pés da Nagi, ela pega. */
+  reach: 1,
+  /** E com até isto (m) de diferença de altura. */
+  reachUp: 1.6,
+  /** Mochila cheia: o aviso não se repete antes disto (s). */
+  fullWait: 4,
+  /** Altura da plaquinha acima do chão (m) e o quanto ela sobe e desce. */
+  hover: 0.7,
+  bob: 0.08,
+  size: 0.62,
+};
+const cfg = pickupConfig;
+
+/** Põe os itens de um mapa no mundo. Ponto num terreno que não existe fica de fora. */
+export function placePickups(map: string, defs: readonly PickupDef[], sites: readonly Site[], groundAt: (x: number, z: number) => number): Pickup[] {
+  const out: Pickup[] = [];
+  for (const def of defs) {
+    let at: { x: number; z: number } | null = { x: def.at.x, z: def.at.z };
+    if (def.at.site) {
+      const site = sites.find((s) => s.name === def.at.site);
+      at = site ? fromSite(site, def.at.x, def.at.z) : null;
+    }
+    if (!at) continue;
+    out.push({ key: `${map}/${def.id}`, item: def.item, count: def.count, x: at.x, y: groundAt(at.x, at.z), z: at.z, respawn: def.respawn ?? null });
+  }
+  return out;
+}
+
+/** O que aconteceu num passo: pegou (quanto) ou não coube. */
+export type PickupEvent = { kind: 'taken'; pickup: Pickup; got: number } | { kind: 'full'; pickup: Pickup };
+
+/** Pego para sempre (no save). */
+const FOREVER = -1;
+
+/**
+ * Os itens pegos, de todos os mapas: até quando (ms, relógio de verdade) cada um fica fora, ou
+ * FOREVER. O tempo corre mesmo com o jogo fechado: o pepino cresce enquanto ninguém olha.
+ */
+export class PickupLedger {
+  private readonly taken = new Map<string, number>();
+
+  isTaken(key: string, now: number): boolean {
+    const until = this.taken.get(key);
+    if (until === undefined) return false;
+    if (until === FOREVER || until > now) return true;
+    this.taken.delete(key);
+    return false;
+  }
+
+  take(p: Pickup, now: number): void {
+    if (p.dropped) return;
+    this.taken.set(p.key, p.respawn === null ? FOREVER : now + p.respawn * 1000);
+  }
+
+  serialize(): Record<string, number> {
+    return Object.fromEntries(this.taken);
+  }
+
+  restore(data: Record<string, number> | null): void {
+    this.taken.clear();
+    for (const [k, v] of Object.entries(data ?? {})) this.taken.set(k, v);
+  }
+
+  clear(): void {
+    this.taken.clear();
+  }
+}
+
+/** Lê os itens pegos vindos do save; entrada estragada some. */
+export function sanitizePickups(raw: unknown): Record<string, number> | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (k.length > 96 || typeof v !== 'number' || !Number.isFinite(v) || (v !== FOREVER && v < 0)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Os itens no chão de um mapa: quais estão à vista e quem a Nagi pega a cada passo. `take` guarda
+ * no inventário e devolve quanto sobrou (o que não coube fica no chão).
+ */
+export class PickupField {
+  private readonly dropped: Pickup[] = [];
+  private drops = 0;
+  private fullUntil = -Infinity;
+  private clock = 0;
+  /** Quantos vêm em cada ponto (o que fica no chão depois de pegar só parte muda `count`). */
+  private readonly full: Map<string, number>;
+
+  constructor(
+    readonly map: string,
+    private readonly placed: readonly Pickup[],
+    private readonly ledger: PickupLedger,
+  ) {
+    this.full = new Map(placed.map((p) => [p.key, p.count]));
+  }
+
+  /** Os itens à vista agora. */
+  visible(now: number): Pickup[] {
+    return [...this.placed.filter((p) => !this.ledger.isTaken(p.key, now)), ...this.dropped];
+  }
+
+  /** A cada passo, com a Nagi no jogo: pega o que estiver ao alcance dos pés. */
+  update(dt: number, feet: { x: number; y: number; z: number }, now: number, take: (item: string, count: number) => number): PickupEvent[] {
+    this.clock += dt;
+    const events: PickupEvent[] = [];
+    for (const p of this.visible(now)) {
+      if (Math.hypot(p.x - feet.x, p.z - feet.z) > cfg.reach || Math.abs(p.y - feet.y) > cfg.reachUp) continue;
+      const left = take(p.item, p.count);
+      const got = p.count - left;
+      if (got === 0) {
+        if (this.clock >= this.fullUntil) {
+          this.fullUntil = this.clock + cfg.fullWait;
+          events.push({ kind: 'full', pickup: p });
+        }
+        continue;
+      }
+      if (left > 0) {
+        // Coube só parte: o resto continua no chão
+        p.count = left;
+      } else if (p.dropped) {
+        this.dropped.splice(this.dropped.indexOf(p), 1);
+      } else {
+        this.ledger.take(p, now);
+        // Quando voltar, volta inteiro
+        p.count = this.full.get(p.key) ?? p.count;
+      }
+      events.push({ kind: 'taken', pickup: p, got });
+    }
+    return events;
+  }
+
+  /** Larga um item no chão (o debug, e um dia o jogador). */
+  drop(item: string, count: number, at: { x: number; y: number; z: number }): Pickup {
+    const p: Pickup = { key: `${this.map}/drop-${this.drops++}`, item, count, x: at.x, y: at.y, z: at.z, respawn: null, dropped: true };
+    this.dropped.push(p);
+    return p;
+  }
+}
+
+/**
+ * O desenho dos itens no chão: uma plaquinha de papel com o kanji, sempre virada para a câmera,
+ * subindo e descendo devagar, com um halo quente por trás. Pegar faz ela crescer e sumir.
+ */
+export class PickupView {
+  readonly root = new THREE.Group();
+  private readonly sprites = new Map<string, THREE.Sprite>();
+  private readonly popping: { sprite: THREE.Sprite; t: number }[] = [];
+  private readonly textures = new Map<string, THREE.Texture>();
+  private readonly halo: THREE.Texture;
+
+  constructor(private readonly iconOf: (item: string) => string) {
+    this.root.name = 'pickups';
+    this.halo = haloTexture();
+  }
+
+  /** Todo quadro: acompanha o que está à vista no campo. */
+  update(frameDt: number, time: number, visible: readonly Pickup[]): void {
+    const seen = new Set<string>();
+    for (const p of visible) {
+      seen.add(p.key);
+      let sprite = this.sprites.get(p.key);
+      if (!sprite) {
+        sprite = this.make(p);
+        this.sprites.set(p.key, sprite);
+        this.root.add(sprite);
+      }
+      const phase = (p.x * 0.37 + p.z * 0.61) % (Math.PI * 2);
+      sprite.position.set(p.x, p.y + cfg.hover + Math.sin(time * 2.2 + phase) * cfg.bob, p.z);
+    }
+    for (const [key, sprite] of this.sprites) {
+      if (seen.has(key)) continue;
+      this.sprites.delete(key);
+      this.popping.push({ sprite, t: 0 });
+    }
+    for (let i = this.popping.length - 1; i >= 0; i--) {
+      const pop = this.popping[i];
+      pop.t += frameDt;
+      const k = Math.min(1, pop.t / 0.25);
+      pop.sprite.scale.setScalar(cfg.size * (1 + k * 0.8));
+      pop.sprite.position.y += frameDt * 1.5;
+      for (const child of [pop.sprite, ...pop.sprite.children]) ((child as THREE.Sprite).material as THREE.SpriteMaterial).opacity = 1 - k;
+      if (k >= 1) {
+        pop.sprite.removeFromParent();
+        this.disposeSprite(pop.sprite);
+        this.popping.splice(i, 1);
+      }
+    }
+  }
+
+  /** Troca de mapa: tudo some sem animação. */
+  clear(): void {
+    for (const sprite of [...this.sprites.values(), ...this.popping.map((p) => p.sprite)]) {
+      sprite.removeFromParent();
+      this.disposeSprite(sprite);
+    }
+    this.sprites.clear();
+    this.popping.length = 0;
+  }
+
+  dispose(): void {
+    this.clear();
+    for (const t of this.textures.values()) t.dispose();
+    this.textures.clear();
+    this.halo.dispose();
+    this.root.removeFromParent();
+  }
+
+  private make(p: Pickup): THREE.Sprite {
+    const icon = this.iconOf(p.item);
+    let texture = this.textures.get(icon);
+    if (!texture) {
+      texture = tokenTexture(icon);
+      this.textures.set(icon, texture);
+    }
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, fog: true }));
+    sprite.scale.setScalar(cfg.size);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.halo, color: palette.lanternLight, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.85 }));
+    glow.scale.setScalar(2.6);
+    glow.renderOrder = -1;
+    sprite.add(glow);
+    return sprite;
+  }
+
+  private disposeSprite(sprite: THREE.Sprite): void {
+    for (const child of [sprite, ...sprite.children]) ((child as THREE.Sprite).material as THREE.SpriteMaterial).dispose();
+  }
+}
+
+/** A plaquinha: um círculo de papel com borda de tinta e o kanji a pincel. */
+function tokenTexture(icon: string): THREE.Texture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d')!;
+  g.beginPath();
+  g.arc(size / 2, size / 2, size / 2 - 6, 0, Math.PI * 2);
+  g.fillStyle = palette.shoji;
+  g.fill();
+  g.lineWidth = 6;
+  g.strokeStyle = palette.ink;
+  g.stroke();
+  g.fillStyle = palette.ink;
+  g.font = `${Math.round(size * 0.56)}px "Yuji Syuku", "Hiragino Mincho ProN", "Yu Mincho", serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(icon, size / 2, size / 2 + 4);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function haloTexture(): THREE.Texture {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d')!;
+  const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(0.4, 'rgba(255,255,255,0.25)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}

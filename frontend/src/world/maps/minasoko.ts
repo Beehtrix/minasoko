@@ -6,6 +6,7 @@ import { CAMP, FORT, SITES, VILLAGE_CENTER } from '../village-layout';
 import { PATHS, villageTrailAt } from '../village-paths';
 import type { MapDefinition, Mood, WaterBody } from './map-definition';
 import { MINASOKO_VILLAGERS } from './minasoko-villagers';
+import { MINASOKO_PICKUPS } from './minasoko-pickups';
 
 const FOG_COLOR = '#b7c6cf';
 
@@ -149,4 +150,5 @@ export const MINASOKO: MapDefinition = {
   // O lago é a casa do Mogu e o fundo da tela de início: os Afogados ficam no mar
   enemies: { avoid: [{ x: LAKE.x, z: LAKE.z, radius: LAKE.radius + 14 }] },
   villagers: MINASOKO_VILLAGERS,
+  pickups: MINASOKO_PICKUPS,
 };
