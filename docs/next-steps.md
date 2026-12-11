@@ -53,7 +53,10 @@ Feito em 2026-12-11, com o que existe hoje (sem modelo novo):
   de lanternas e uma aldeã passa por ali com o balde.
 
 Também saiu da tela a linha de estado ("no chão · 0,0 m/s"): ela e o painel de debug agora só
-aparecem com a tecla `` ` ``. Ideias que ficaram de fora desta rodada: indicador do prato do Mogu, sons do lugar (riacho, mar, trabalho dos aldeões) e toques de impacto
+aparecem com a tecla `` ` ``. Depois entraram o **prato do Mogu na tela** (uma tigelinha no canto
+de baixo, com o risco dos 30% do jato; discreta cheia e parada, acesa quando muda, pulsando abaixo
+do risco) e o **aviso do botão de interagir** em cima de quem recebe ("E · Cumprimentar",
+"Acender", "Subir no Mogu", "Reverência"). Ideias que ficaram de fora desta rodada: sons do lugar (riacho, mar, trabalho dos aldeões) e toques de impacto
 (respingos, poeira, tremor de câmera).
 
 ## 4. Próximos passos

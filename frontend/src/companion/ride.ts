@@ -119,15 +119,17 @@ export class Ride implements Rescuer {
 
   // ---------- passo de física ----------
 
-  /** Antes de tudo no passo: lê o input (subir, guiar, descer). */
+  /** Ela sobe nas costas dele por vontade própria (Interagir; quem decide é o jogo). Devolve se subiu. */
+  mount(): boolean {
+    if (!this.canMount()) return false;
+    this.hold.copy(this.player.feet);
+    this.board(cfg.boardTime);
+    return true;
+  }
+
+  /** Antes de tudo no passo: lê o input (guiar, descer). */
   preStep(dt: number, input: RideInput, cameraYaw: number): void {
-    if (this.state === 'off') {
-      if (this.canMount() && input.consume('interact')) {
-        this.hold.copy(this.player.feet);
-        this.board(cfg.boardTime);
-      }
-      return;
-    }
+    if (this.state === 'off') return;
     const jump = input.consume('jump');
     for (const action of IGNORED_WHILE_RIDING) input.consume(action);
     if (this.state === 'boarding') {

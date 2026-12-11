@@ -31,7 +31,10 @@ import { WaterJets } from './render/water-jet';
 import { lanternConfig, lightCircles, nearestLantern } from './world/lanterns';
 import { VillageDirector, type VillageCue } from './villagers/village-director';
 import { TIPS, TipBox, Tips, type TipId } from './ui/tips';
-import { labelFor } from './data/bindings';
+import { INTERACTION_LABELS, InteractPrompt, chooseInteraction, type InteractionKind } from './ui/interaction';
+import { DishMeter } from './ui/dish-meter';
+import { bondConfig } from './companion/bond-director';
+import { labelFor, type BindAction } from './data/bindings';
 import { padLabels } from './ui/strings';
 import { MoguVoice } from './companion/mogu-voice';
 import { Subtitle } from './ui/subtitle';
@@ -238,18 +241,55 @@ async function main(): Promise<void> {
     if (tipPlay.walked > 3) tips.done('move');
     if (input.sprint && Math.hypot(player.velocity.x, player.velocity.z) > 5) tips.done('run');
     if (player.jumpCount > 0) tips.done('jump');
-    const world = mapOf();
     const moguAway = mogu?.object.visible ? Math.hypot(mogu.feet.x - feet.x, mogu.feet.z - feet.z) : 0;
     const id = tips.update(dt, {
       walked: tipPlay.walked,
       played: tipPlay.played,
-      villagerNear: !!world?.villagers.villagers.some((v) => v.object.visible && Math.hypot(v.position.x - feet.x, v.position.z - feet.z) < 4),
       moguFar: moguAway > 12,
       lanternAhead: commandTarget()?.kind === 'lantern',
-      darkLanternNear: !!world && !!nearestLantern(world.lanterns, feet.x, feet.z, lanternConfig.kindleReach + 0.6, (l) => !l.lit),
-      canMount: !!ride?.canMount(),
     });
     if (id) tipBox.show(tipKeys(id), TIPS[id].text);
+  };
+  /**
+   * O que o botão de interagir faz agora (ui/interaction.ts), com o alvo e o ponto acima dele, onde
+   * o aviso aparece. Null: o botão chama o Mogu (ou, montada, nada).
+   */
+  const interactionNow = (): { kind: InteractionKind; at: THREE.Vector3; run: () => void } | null => {
+    const world = mapOf();
+    if (!world || !game.playing || player.state !== 'move') return null;
+    const feet = player.feet;
+    const moguHere = !!mogu?.object.visible && !mogu.ridden;
+    const dark = player.grounded ? nearestLantern(world.lanterns, feet.x, feet.z, lanternConfig.kindleReach, (l) => !l.lit) : null;
+    // Com um aldeão ao alcance, o botão é dele (mesmo com o Mogu colado nela, como quase sempre está)
+    const neighbor = player.grounded ? village?.greetable(feet, null) ?? null : null;
+    const moguNear = moguHere && !mogu!.swimming && Math.hypot(mogu!.feet.x - feet.x, mogu!.feet.z - feet.z) <= bondConfig.bowRange;
+    const kind = chooseInteraction({ mount: !!ride?.canMount(), kindle: !!dark, greet: !!neighbor, bow: moguNear });
+    switch (kind) {
+      case 'mount':
+        return { kind, at: new THREE.Vector3(mogu!.feet.x, mogu!.feet.y + 1.2, mogu!.feet.z), run: () => void ride!.mount() };
+      case 'kindle':
+        return {
+          kind,
+          at: new THREE.Vector3(dark!.x, dark!.ground + 2.4, dark!.z),
+          run: () => {
+            dark!.lit = true;
+            sounds.kindle();
+          },
+        };
+      case 'greet':
+        return {
+          kind,
+          at: new THREE.Vector3(neighbor!.position.x, neighbor!.position.y + 2.1, neighbor!.position.z),
+          run: () => {
+            for (const cue of village!.greet(neighbor!)) playVillage(cue);
+          },
+        };
+      case 'bow':
+        // A reverência é do vínculo (bond-director): o botão segue para ele
+        return { kind, at: new THREE.Vector3(mogu!.feet.x, mogu!.feet.y + 1.3, mogu!.feet.z), run: () => {} };
+      default:
+        return null;
+    }
   };
   const playVillage = (cue: VillageCue): void => {
     switch (cue.kind) {
@@ -288,9 +328,13 @@ async function main(): Promise<void> {
   const tips = new Tips(browserStorage());
   const tipBox = new TipBox(uiRoot);
   const tipPlay = { walked: 0, played: 0 };
+  // O prato do Mogu no canto da tela, e o aviso do botão de interagir em cima de quem recebe
+  const dishMeter = new DishMeter(uiRoot);
+  const prompt = new InteractPrompt(uiRoot);
   /** As teclas de uma dica: as do jogador no teclado, ou os botões do controle. */
-  const tipKeys = (id: TipId): string[] =>
-    input.usingGamepad ? [...new Set(TIPS[id].keys.map((a) => padLabels[a]))] : TIPS[id].keys.map((a) => labelFor(settings.value.bindings[a]));
+  /** A tecla do jogador para uma ação (ou o botão do controle, jogando no controle). */
+  const keyFor = (action: BindAction): string => (input.usingGamepad ? padLabels[action] : labelFor(settings.value.bindings[action]));
+  const tipKeys = (id: TipId): string[] => [...new Set(TIPS[id].keys.map(keyFor))];
   const moguEyes = new THREE.Vector3();
   /** Segundos em que a Nagi não tira os olhos do Mogu (algo acabou de acontecer entre os dois). */
   let attention = 0;
@@ -465,6 +509,8 @@ async function main(): Promise<void> {
     hud.setVisible(playing);
     subtitle.setVisible(playing);
     tipBox.setVisible(playing);
+    dishMeter.setVisible(playing);
+    prompt.setVisible(playing);
     const onTitle = game.mode === 'title';
     // O vento de fundo sopra durante o jogo e, mais fraco, no acampamento da tela de início
     sounds.setWind(playing || (onTitle && !!title), onTitle ? 0.15 : (mapOf()?.def.wind ?? 0.5));
@@ -755,24 +801,16 @@ async function main(): Promise<void> {
       }
       // No acampamento o Mogu do jogo espera fora de cena
       const moguOn = mogu?.object.visible;
-      // Montada, o input vai para o Mogu (e subir nas costas dele vem antes do "chamar")
-      if (moguOn) ride?.preStep(dt, input, cam.yaw);
-      // Perto de uma lanterna apagada, interagir a acende de novo (antes do "chamar" e da reverência)
-      const world = mapOf();
-      if (world && game.playing && player.state === 'move' && player.grounded) {
-        const dark = nearestLantern(world.lanterns, player.feet.x, player.feet.z, lanternConfig.kindleReach, (l) => !l.lit);
-        if (dark && input.consume('interact')) {
-          dark.lit = true;
-          sounds.kindle();
-          tips.done('kindle');
-        }
-        // Perto de um aldeão (e mais perto dele que do Mogu), interagir o cumprimenta
-        const neighbor = village?.greetable(player.feet, mogu?.object.visible ? mogu.feet : null);
-        if (neighbor && input.consume('interact')) {
-          for (const cue of village!.greet(neighbor)) playVillage(cue);
-          tips.done('greet');
-        }
+      // O botão de interagir: subir no Mogu, acender, cumprimentar (ui/interaction.ts); a reverência
+      // e, sem nada disso por perto, o chamado ficam para o vínculo com o Mogu, mais abaixo
+      let bondInteract = false;
+      if (game.playing && player.state !== 'ride' && input.consume('interact')) {
+        const choice = interactionNow();
+        if (!choice || choice.kind === 'bow') bondInteract = true;
+        else choice.run();
       }
+      // Montada, o input vai para o Mogu
+      if (moguOn) ride?.preStep(dt, input, cam.yaw);
       if (game.playing && moguOn && input.consume('command')) {
         command();
         tips.done('command');
@@ -792,7 +830,6 @@ async function main(): Promise<void> {
       if (moguOn) mogu!.postPhysics();
       const water = waterGuard.fixedUpdate();
       followSeat();
-      if (ride?.mounted) tips.done('mount');
       if (game.playing && settings.value.audio.hints) updateTips(dt);
       // Salva sozinho de tempos em tempos, enquanto se joga
       if (game.playing && (saveClock += dt) >= AUTOSAVE_EVERY) {
@@ -821,7 +858,7 @@ async function main(): Promise<void> {
           threat: nearestThreat(),
           rescued: water === 'returned',
           carried: water === 'rescued',
-          interact: input.consume('interact'),
+          interact: bondInteract,
         });
         for (const cue of cues) playCue(cue);
       }
@@ -859,6 +896,9 @@ async function main(): Promise<void> {
         level.update(frameDt, time, camera, player.feet);
         jets.update(frameDt);
         tipBox.update(frameDt);
+        const choice = game.playing ? interactionNow() : null;
+        prompt.update(choice?.at ?? null, keyFor('interact'), choice ? INTERACTION_LABELS[choice.kind] : '', camera);
+        dishMeter.update(frameDt, game.playing && mogu?.object.visible ? mogu.dish : null);
         marker.update(game.playing ? commandTarget() : null, time);
         sounds.update(frameDt);
         music.update();

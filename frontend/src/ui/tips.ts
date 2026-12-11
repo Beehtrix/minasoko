@@ -6,18 +6,16 @@ import type { BindAction } from '../data/bindings';
  * As dicas dos primeiros minutos: cada uma aparece uma vez só (neste navegador), quando faz
  * sentido, e some sozinha. Uma por vez, com um respiro entre elas.
  */
-export type TipId = 'move' | 'run' | 'jump' | 'greet' | 'call' | 'command' | 'kindle' | 'mount' | 'map';
+/** (Cumprimentar, acender e subir no Mogu têm o aviso em cima do alvo: ui/interaction.ts.) */
+export type TipId = 'move' | 'run' | 'jump' | 'call' | 'command' | 'map';
 
 /** O que cada dica ensina: as teclas (do jogador) e o que acontece. */
 export const TIPS: Record<TipId, { keys: BindAction[]; text: string }> = {
   move: { keys: ['moveForward', 'moveLeft', 'moveBack', 'moveRight'], text: 'andar · o mouse vira a câmera' },
   run: { keys: ['sprint'], text: 'correr' },
   jump: { keys: ['jump'], text: 'pular · de novo no ar, um mortal' },
-  greet: { keys: ['interact'], text: 'cumprimentar' },
   call: { keys: ['interact'], text: 'chamar o Mogu' },
   command: { keys: ['command'], text: 'o Mogu apaga a lanterna com um jato d’água' },
-  kindle: { keys: ['interact'], text: 'acender a lanterna' },
-  mount: { keys: ['interact'], text: 'subir nas costas do Mogu' },
   map: { keys: ['map'], text: 'abrir o mapa' },
 };
 
@@ -27,11 +25,8 @@ export interface TipContext {
   walked: number;
   /** Segundos de jogo. */
   played: number;
-  villagerNear: boolean;
   moguFar: boolean;
   lanternAhead: boolean;
-  darkLanternNear: boolean;
-  canMount: boolean;
 }
 
 export const tipConfig = {
@@ -44,9 +39,6 @@ const STORAGE_KEY = 'minasoko.tips.v1';
 
 /** Qual dica vale agora, na ordem em que se aprende: a primeira cuja condição bate. */
 const WHEN: [TipId, (c: TipContext) => boolean][] = [
-  ['mount', (c) => c.canMount],
-  ['kindle', (c) => c.darkLanternNear],
-  ['greet', (c) => c.villagerNear],
   ['command', (c) => c.lanternAhead],
   ['move', (c) => c.played > 1.5],
   ['run', (c) => c.walked > 12],

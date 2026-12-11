@@ -115,6 +115,8 @@ export const text = {
       'A Nagi não nada. Na água funda o Mogu vem buscá-la, se estiver perto e com água no prato; senão, ela volta à margem.',
       'Nas costas do Mogu, os comandos de movimento guiam os dois. Empurre contra a margem ou pule perto do seco para descer.',
       'Com o Mogu nadando ao lado, interagir faz a Nagi subir nas costas dele.',
+      'Perto de alguém ou de algo com que dá para interagir, um aviso aparece em cima, com a tecla: cumprimentar, acender, subir no Mogu, reverência.',
+      'A tigelinha no canto de baixo é o prato do Mogu; o risco marca o mínimo para o jato.',
       'Comando do Mogu: mire com a câmera. Numa lanterna acesa (o losango aparece em cima), ele vai até perto e apaga com um jato d\'água; na água, ele vai encher o prato.',
       'O jato gasta 30% do prato: sem água, o Mogu cobre a cabeça e não atira.',
       'Perto de uma lanterna apagada, interagir faz a Nagi acendê-la de novo.',
