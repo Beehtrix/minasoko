@@ -52,8 +52,8 @@ Feito em 2026-12-11, com o que existe hoje (sem modelo novo):
   Configurações → Áudio → "Dicas na tela". Saindo do acampamento, a ponte arqueada ganhou um par
   de lanternas e uma aldeã passa por ali com o balde.
 
-Ideias que ficaram de fora desta rodada: tirar da tela a linha de estado ("no chão · 0,0 m/s"),
-indicador do prato do Mogu, sons do lugar (riacho, mar, trabalho dos aldeões) e toques de impacto
+Também saiu da tela a linha de estado ("no chão · 0,0 m/s"): ela e o painel de debug agora só
+aparecem com a tecla `` ` ``. Ideias que ficaram de fora desta rodada: indicador do prato do Mogu, sons do lugar (riacho, mar, trabalho dos aldeões) e toques de impacto
 (respingos, poeira, tremor de câmera).
 
 ## 4. Próximos passos
