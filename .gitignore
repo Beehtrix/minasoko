@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+.env.*
+# gerado no postinstall
+frontend/public/basis/
+# saves do backend em dev
+backend/data/
+# gerados pelo Python e pelo Blender
+__pycache__/
+*.blend1
