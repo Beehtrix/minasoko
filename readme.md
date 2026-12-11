@@ -4,7 +4,7 @@ Jogo de ação e aventura 3D em terceira pessoa para navegador, com ninjas num J
 fictício: uma província de montanhas, florestas, lagos e litoral, com as terras baixas afundadas
 por uma enchente. Visual retrô realista, como num jogo de ninja da era PS2.
 
-![Minasoko vista do alto: o vale com o lago, a vila, o santuário, o castelo e a praia](docs/previews/world-main-map.png)
+![A tela de início: a Nagi sentada junto da fogueira, à beira do lago, ao entardecer](docs/previews/title-screen.png)
 
 Design: [mundo](docs/design/world-setting.md) · [personagens](docs/design/characters.md) · [direção de arte](docs/design/art-direction.md) · [mecânicas](docs/design/mechanics.md) · [pendências e próximos passos](docs/next-steps.md)
 
@@ -13,7 +13,7 @@ conteúdo (comentários, docs, textos do jogo) em pt-BR. Classes e identificador
 
 ```
 minasoko/
-  docs/       documentos de design (mundo, personagens, arte, mecânicas), pendências e 4 prévias
+  docs/       documentos de design (mundo, personagens, arte, mecânicas), pendências e 5 prévias
   tools/      scripts do Blender que geram os modelos
   assets-src/ arquivos .blend e texturas gerados (para abrir e conferir no Blender)
   frontend/   o jogo (TypeScript + Vite + Three.js + Rapier): roda sozinho, build estático
@@ -154,10 +154,11 @@ Orçamentos de triângulos e textura: [direção de arte](docs/design/art-direct
 ### Prévias no repositório
 
 As prévias de aprovação são geradas de novo pelos scripts e ficam fora do git (`.gitignore`), para o
-repositório não pesar. Só quatro ficam versionadas, como referência do mundo e dos personagens:
+repositório não pesar. Só cinco ficam versionadas, como referência do mundo e dos personagens:
 
 | Arquivo | O que mostra |
 |---|---|
+| [`title-screen.png`](docs/previews/title-screen.png) | a tela de início: a Nagi junto da fogueira, à beira do lago, com o menu (a imagem do topo) |
 | [`world-main-map.png`](docs/previews/world-main-map.png) | Minasoko vista do alto: vale entre colinas, lago, vila por bairros, santuário, castelo e praia |
 | [`world-map.png`](docs/previews/world-map.png) | planta do mapa principal: relevo, caminhos de terra batida e o terreno de cada construção (frente em vermelho) |
 | [`title-tour.png`](docs/previews/title-tour.png) | os quadros do passeio de câmera da tela de início (lago, vila, santuário e vista aérea) |
