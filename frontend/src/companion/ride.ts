@@ -201,6 +201,8 @@ export class Ride implements Rescuer {
     this.push = 0;
     this.strandedTime = 0;
     this.mogu.mount();
+    // Ela sobe: ele afunda um pouco com o peso
+    this.mogu.play('carry');
   }
 
   /** Ele encalhou e não há seco à frente: ela desce ali mesmo, ao lado dele. */
@@ -213,5 +215,7 @@ export class Ride implements Rescuer {
     this.reset();
     this.player.teleport(at);
     this.player.face(facing);
+    // Ela desceu: ele vira para ela e acena com a cabeça
+    this.mogu.play('nod');
   }
 }

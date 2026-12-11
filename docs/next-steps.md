@@ -102,6 +102,14 @@ o giro (1, 2 e pausa), o corte subindo (rolando), as rasteiras (agachada), dois 
 mergulho. Os golpes ainda só empurram caixas: dano, inimigos que reagem e trava de mira continuam
 na fase 5.
 
+Depois, as **microinterações do Mogu** ([cenas em mecânicas](design/mechanics.md#microinterações-com-a-nagi),
+[vocabulário em personagens](design/characters.md)): vida própria (senta esperando, prova o prato,
+pega mosquito, boceja, boia de costas e esguicha, se sacode ao sair da água, cabisbaixo com o prato
+seco), reações à Nagi (aflito no golpe, tapa os olhos na queda, imita os gestos dela, abana, pula para
+trás do giro, oferece as costas quando ela hesita na água funda, puxa a manga na beira), dicas (aponta
+itens que ela não viu, lanternas apagadas e a água quando o prato seca) e a montaria (afunda com o
+peso, olha para trás, ela se segura nas curvas, onda na frente).
+
 ## 4. Vida e inventário
 
 A estrutura de vida e de itens entra antes da fase 4, em cinco partes, cada uma num PR

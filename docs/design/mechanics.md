@@ -146,6 +146,10 @@ mergulha e a traz à tona. Se não, ela volta à última borda segura e perde vi
   ao lado dele.
 - Subir por vontade: Interagir com ele nadando a até 2,2 m, ela na margem ou no raso (sem gastar
   o prato). Tem prioridade sobre a reverência e o chamado.
+- Microinterações na montaria: quando ela sobe, ele afunda um pouco com o peso (e, subindo por
+  vontade, solta o "entendi"); quando ela desce, vira para ela e acena com a cabeça. Nadando com ela,
+  a cada 6 a 10 s ele olha por cima do ombro por um instante; nas curvas ela se segura no casco (o
+  tronco inclina para dentro, a mão de fora agarra); correndo, a frente dele levanta uma ondinha.
 
 **Comando, jato e luz, como estão no jogo** (`companion/mogu-command.ts`, `world/lanterns.ts`):
 - Tecla própria, **Comando do Mogu** (F; RT no controle). O alvo é o que está à frente da câmera, a

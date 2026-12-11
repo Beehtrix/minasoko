@@ -115,10 +115,10 @@ export const STAND_CUES: Record<StandGesture, { at?: number; hold?: [number, num
  * recuo do golpe. Mantidas (`hold`, com peso que sobe e desce): `wary`, a cautela diante da água
  * funda; `teeter`, o equilíbrio na beira de uma queda.
  */
-export const NAGI_OVERLAYS = ['reach', 'hurt', 'wary', 'teeter', 'pant', 'turnStepL', 'turnStepR', 'wade', 'wallTouchL', 'wallTouchR'] as const;
+export const NAGI_OVERLAYS = ['reach', 'hurt', 'wary', 'teeter', 'pant', 'turnStepL', 'turnStepR', 'wade', 'wallTouchL', 'wallTouchR', 'rideLeanL', 'rideLeanR'] as const;
 export type NagiOverlay = (typeof NAGI_OVERLAYS)[number];
 /** As camadas mantidas: em ciclo, com o peso dado pelo jogo. As outras tocam uma vez. `pant`: ofegante. */
-export const HELD_OVERLAYS: ReadonlySet<NagiOverlay> = new Set<NagiOverlay>(['wary', 'teeter', 'pant', 'wade', 'wallTouchL', 'wallTouchR']);
+export const HELD_OVERLAYS: ReadonlySet<NagiOverlay> = new Set<NagiOverlay>(['wary', 'teeter', 'pant', 'wade', 'wallTouchL', 'wallTouchR', 'rideLeanL', 'rideLeanR']);
 
 /**
  * O que acontece dentro de cada gesto, em segundos do clipe: quando a lâmina e a pedra de amolar
@@ -1931,6 +1931,19 @@ const wallLean = with_(idleA, {
 });
 const wallLeanB = with_(wallLean, { spine: [7, 0, 0], head: [-2, 12, 0] });
 
+// Montada, numa curva para a esquerda dela: o tronco inclina para dentro (esquerda) e a mão direita,
+// a de fora, desce e agarra o casco
+const rideLean = with_(idleA, {
+  spine: [6, 0, 10],
+  chest: [2, 0, 6],
+  head: [-4, 0, -6],
+  upperArm_R: [-10, 0, -30],
+  forearm_R: [-30, 0, 0],
+  hand_R: [20, 0, 0],
+  upperArm_L: [-6, 0, 16],
+});
+const rideLeanB = with_(rideLean, { spine: [7, 0, 11], head: [-5, 0, -7] });
+
 // Passinho ao girar parada: o pé de dentro da curva sobe e pousa adiante
 const stepLiftL = with_(idleA, { thigh_L: [-26, 0, 8], shin_L: [44, 0, 0], foot_L: [-8, 0, 0] });
 const LEG_L: readonly NagiBone[] = ['thigh_L', 'shin_L', 'foot_L'];
@@ -2386,6 +2399,8 @@ export function createNagiOverlays(): Record<NagiOverlay, THREE.AnimationClip> {
     wade: held('wade', 1.6, [wadeA, wadeB]),
     wallTouchL: held('wallTouchL', 3, [wallLean, wallLeanB]),
     wallTouchR: held('wallTouchR', 3, [mirror(wallLean), mirror(wallLeanB)]),
+    rideLeanL: held('rideLeanL', 2, [rideLean, rideLeanB]),
+    rideLeanR: held('rideLeanR', 2, [mirror(rideLean), mirror(rideLeanB)]),
     turnStepL: additive(
       makeClip(
         'turnStepL',

@@ -538,6 +538,30 @@ describe('animação da Nagi', () => {
     expect(worst.hips, `pior salto do quadril em "${worst.hipsGroup}"`).toBeLessThan(MAX_HIPS_M_PER_FRAME);
   });
 
+  it('montada, segura-se nas curvas para um lado e para o outro, sem estalar', () => {
+    const animator = sim.animator!;
+    sim.placeAt(-5, 4);
+    sim.step(0.5);
+    animator.sitDown();
+    sim.step(0.6);
+    resetTracking();
+    Object.assign(worst, { deg: 0, hips: 0 });
+    sim.onStep = trackPops;
+    animator.hold('rideLeanL', 1);
+    sim.step(1);
+    expect(animator.holding('rideLeanL')).toBe(1);
+    animator.hold('rideLeanL', 0);
+    animator.hold('rideLeanR', 1);
+    sim.step(1);
+    animator.hold('rideLeanR', 0);
+    sim.step(1);
+    expect(animator.holding('rideLeanR')).toBe(0);
+    animator.leaveSeat();
+    sim.step(0.8);
+    sim.onStep = null;
+    expect(worst.deg, `pior giro: ${worst.bone} em "${worst.group}"`).toBeLessThan(MAX_DEG_PER_FRAME);
+  });
+
   it('pendurada: as mãos ficam na quina do muro', () => {
     sim.placeAt(-15.5, -4.5); // muro de 2,4 m, face em x = -17
     sim.move(-1, 0);

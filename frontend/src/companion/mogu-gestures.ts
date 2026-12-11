@@ -75,12 +75,13 @@ export const GESTURE_TIME: Record<MoguAct, number> = {
   tapFoot: 1.8,
   fan: 2.6,
   beckon: 2.6,
+  carry: 1.1,
 };
 
 /** Os gestos que ele faz na água; os outros são de terra. */
 export const WATER_ACTS: ReadonlySet<MoguAct> = new Set<MoguAct>(['floatBack', 'spout']);
 /** Os gestos que valem também nadando (os braços por cima da braçada); os outros somem na água. */
-export const SWIM_ACTS: ReadonlySet<MoguAct> = new Set<MoguAct>(['floatBack', 'spout', 'beckon']);
+export const SWIM_ACTS: ReadonlySet<MoguAct> = new Set<MoguAct>(['floatBack', 'spout', 'beckon', 'carry', 'nod']);
 
 /** Instante (s) do bote no mosquito (o estalo do bico). */
 export const SNAP_AT = 0.72;
@@ -346,6 +347,15 @@ export function sampleGesture(act: MoguAct, t: number, out: GestureFrame): Gestu
       out.foreL = -60 * w;
       out.headPitch = -8 * w;
       out.headRoll = 8 * w;
+      break;
+    }
+    case 'carry': {
+      // Ela subiu: afunda um pouco com o peso e firma os braços
+      const w = envelope(t, total, 0.15, 0.6);
+      out.hop = -0.06 * w;
+      out.armL = [-20 * w, 30 * w];
+      out.armR = [-20 * w, -30 * w];
+      out.headPitch = 8 * w;
       break;
     }
     case 'peek': {
