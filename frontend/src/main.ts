@@ -29,6 +29,10 @@ import { Ride } from './companion/ride';
 import { CommandMarker, pickTarget, type CommandTarget } from './companion/mogu-command';
 import { WaterJets } from './render/water-jet';
 import { lanternConfig, lightCircles, nearestLantern } from './world/lanterns';
+import { VillageDirector, type VillageCue } from './villagers/village-director';
+import { TIPS, TipBox, Tips, type TipId } from './ui/tips';
+import { labelFor } from './data/bindings';
+import { padLabels } from './ui/strings';
 import { MoguVoice } from './companion/mogu-voice';
 import { Subtitle } from './ui/subtitle';
 import { BootScreen } from './ui/boot-screen';
@@ -215,18 +219,78 @@ async function main(): Promise<void> {
     else if (answer === 'far') reply('tilt', 'curious');
     else moguVoice.play('ack', 0.9);
   };
-  /** O jato chegou: apaga a lanterna acesa que estiver ali. */
+  /** O jato chegou: apaga a lanterna acesa que estiver ali (e quem estiver perto vê). */
   const douse = (at: THREE.Vector3): void => {
     const lantern = nearestLantern(mapOf()?.lanterns ?? [], at.x, at.z, 0.8, (l) => l.lit);
     if (!lantern) return;
     lantern.lit = false;
     sounds.hiss();
+    village?.lanternDoused(lantern);
+  };
+
+  // A vila: os aldeões reagem à Nagi, ao Mogu, às lanternas e uns aos outros (um diretor por mapa)
+  let village: VillageDirector | null = mapOf() ? new VillageDirector(mapOf()!.villagers) : null;
+  /** As dicas: o que está à volta da Nagi agora, e a que entrou (se alguma) vai para a tela. */
+  const updateTips = (dt: number): void => {
+    const feet = player.feet;
+    if (player.grounded && player.state === 'move') tipPlay.walked += Math.hypot(player.velocity.x, player.velocity.z) * dt;
+    tipPlay.played += dt;
+    if (tipPlay.walked > 3) tips.done('move');
+    if (input.sprint && Math.hypot(player.velocity.x, player.velocity.z) > 5) tips.done('run');
+    if (player.jumpCount > 0) tips.done('jump');
+    const world = mapOf();
+    const moguAway = mogu?.object.visible ? Math.hypot(mogu.feet.x - feet.x, mogu.feet.z - feet.z) : 0;
+    const id = tips.update(dt, {
+      walked: tipPlay.walked,
+      played: tipPlay.played,
+      villagerNear: !!world?.villagers.villagers.some((v) => v.object.visible && Math.hypot(v.position.x - feet.x, v.position.z - feet.z) < 4),
+      moguFar: moguAway > 12,
+      lanternAhead: commandTarget()?.kind === 'lantern',
+      darkLanternNear: !!world && !!nearestLantern(world.lanterns, feet.x, feet.z, lanternConfig.kindleReach + 0.6, (l) => !l.lit),
+      canMount: !!ride?.canMount(),
+    });
+    if (id) tipBox.show(tipKeys(id), TIPS[id].text);
+  };
+  const playVillage = (cue: VillageCue): void => {
+    switch (cue.kind) {
+      case 'line':
+        subtitle.show(cue.text);
+        attention = 3.5;
+        return;
+      case 'nagiBow':
+        animator.playGesture('bow');
+        return;
+      case 'moguBow':
+        if (!mogu || mogu.ridden) return;
+        mogu.play('bow', cue.at);
+        moguVoice.play('ack', 0.8);
+        return;
+      case 'moguWater':
+        if (!mogu) return;
+        mogu.dish = 1;
+        mogu.play('hop', cue.at);
+        moguVoice.play('happy', 0.9);
+        return;
+      case 'kindled': {
+        // O fósforo só se ouve de perto
+        const d = Math.hypot(cue.lantern.x - player.feet.x, cue.lantern.z - player.feet.z);
+        if (d < 15) sounds.kindle();
+        return;
+      }
+    }
   };
 
   // O vínculo entre os dois: o diretor decide as deixas; aqui elas viram legenda, gesto e som
   const bond = new BondDirector();
   const moguVoice = new MoguVoice(audio.context, audio.channelInput('sfx'));
   const subtitle = new Subtitle(uiRoot);
+  // Dicas dos primeiros minutos: cada uma uma vez só, quando faz sentido
+  const tips = new Tips(browserStorage());
+  const tipBox = new TipBox(uiRoot);
+  const tipPlay = { walked: 0, played: 0 };
+  /** As teclas de uma dica: as do jogador no teclado, ou os botões do controle. */
+  const tipKeys = (id: TipId): string[] =>
+    input.usingGamepad ? [...new Set(TIPS[id].keys.map((a) => padLabels[a]))] : TIPS[id].keys.map((a) => labelFor(settings.value.bindings[a]));
   const moguEyes = new THREE.Vector3();
   /** Segundos em que a Nagi não tira os olhos do Mogu (algo acabou de acontecer entre os dois). */
   let attention = 0;
@@ -236,7 +300,10 @@ async function main(): Promise<void> {
     if (cue.kind === 'line') return subtitle.show(cue.text);
     if (cue.kind === 'nagi') {
       animator.playGesture(cue.act);
-      if (cue.act === 'call') moguVoice.nagiWhistle();
+      if (cue.act === 'call') {
+        moguVoice.nagiWhistle();
+        tips.done('call');
+      }
       return;
     }
     if (cue.act) mogu.play(cue.act, cue.target);
@@ -397,6 +464,7 @@ async function main(): Promise<void> {
     input.setEnabled(playing);
     hud.setVisible(playing);
     subtitle.setVisible(playing);
+    tipBox.setVisible(playing);
     const onTitle = game.mode === 'title';
     // O vento de fundo sopra durante o jogo e, mais fraco, no acampamento da tela de início
     sounds.setWind(playing || (onTitle && !!title), onTitle ? 0.15 : (mapOf()?.def.wind ?? 0.5));
@@ -548,6 +616,7 @@ async function main(): Promise<void> {
       ride?.setWorld({ waterDepth: (x, y, z) => next.waterDepthAt(x, y, z) });
       moguBeside();
       gates = new GateWatch(def);
+      village = new VillageDirector(next.villagers);
       soundTracker.reset();
       bond.reset();
       subtitle.clear();
@@ -692,9 +761,19 @@ async function main(): Promise<void> {
         if (dark && input.consume('interact')) {
           dark.lit = true;
           sounds.kindle();
+          tips.done('kindle');
+        }
+        // Perto de um aldeão (e mais perto dele que do Mogu), interagir o cumprimenta
+        const neighbor = village?.greetable(player.feet, mogu?.object.visible ? mogu.feet : null);
+        if (neighbor && input.consume('interact')) {
+          for (const cue of village!.greet(neighbor)) playVillage(cue);
+          tips.done('greet');
         }
       }
-      if (game.playing && moguOn && input.consume('command')) command();
+      if (game.playing && moguOn && input.consume('command')) {
+        command();
+        tips.done('command');
+      }
       player.fixedUpdate(dt, input, cam.yaw);
       if (moguOn) {
         mogu!.fixedUpdate(dt, player.feet, player.facing);
@@ -710,6 +789,8 @@ async function main(): Promise<void> {
       if (moguOn) mogu!.postPhysics();
       const water = waterGuard.fixedUpdate();
       followSeat();
+      if (ride?.mounted) tips.done('mount');
+      if (game.playing && settings.value.audio.hints) updateTips(dt);
       // Salva sozinho de tempos em tempos, enquanto se joga
       if (game.playing && (saveClock += dt) >= AUTOSAVE_EVERY) {
         saveClock = 0;
@@ -764,8 +845,17 @@ async function main(): Promise<void> {
           title.update(frameDt, time, (menu.visible && !menu.atRoot) || game.mode === 'story');
           menu.setTouring(title.touring);
         }
+        if (game.playing && village) {
+          const cues = village.update(frameDt, {
+            nagi: { feet: player.feet, speed: Math.hypot(player.velocity.x, player.velocity.z), state: player.state },
+            mogu: mogu ? { feet: mogu.feet, dish: mogu.dish, swimming: mogu.swimming, visible: mogu.object.visible } : null,
+            lanterns: mapOf()?.lanterns ?? [],
+          });
+          for (const cue of cues) playVillage(cue);
+        }
         level.update(frameDt, time, camera, player.feet);
         jets.update(frameDt);
+        tipBox.update(frameDt);
         marker.update(game.playing ? commandTarget() : null, time);
         sounds.update(frameDt);
         music.update();
@@ -788,7 +878,10 @@ async function main(): Promise<void> {
     (frameDt) => {
       input.poll(frameDt);
       if (game.playing) {
-        if (input.consume('map')) openMap = true;
+        if (input.consume('map')) {
+          openMap = true;
+          tips.done('map');
+        }
         if (openMap || input.consume('pause')) pause();
         const look = input.consumeLook();
         cam.addLook(look.x, look.y);
@@ -801,7 +894,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, player, cam, assets, audio, nagi, animator, mogu, ride, jets, command, commandTarget, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, player, cam, assets, audio, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

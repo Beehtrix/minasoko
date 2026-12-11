@@ -222,7 +222,8 @@ export const SITES: Site[] = [
     halfZ: 4.6,
     blend: 5,
     spans: true,
-    pieces: [{ model: 'bridge', piece: 'bridge-arched' }],
+    // Um par de lanternas na cabeceira do lado do acampamento: as primeiras que se vê ao sair dele
+    pieces: [{ model: 'bridge', piece: 'bridge-arched' }, ...lanternPair(1.75, 4.9)],
   },
   {
     name: 'pinguela',

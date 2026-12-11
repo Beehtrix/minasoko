@@ -110,7 +110,7 @@ player/    player-controller.ts (Rapier), camera-rig.ts (colisão por shape cast
 characters/ o que os personagens além da Nagi têm em comum: carregar o modelo e a pose de quem anda em duas pernas, calculada em código
 companion/ Mogu, o kappa: segue a Nagi, nada, e o prato d'água seca em terra e enche na água; os gestos e a voz dele, o diretor das microinterações com a Nagi (bond-director), a montaria (ride.ts: resgate na água funda e a Nagi nas costas dele) e o comando contextual (mogu-command.ts: o alvo à frente da câmera e o losango)
 enemies/   inimigos no mundo: enemy-kinds.ts (tabela), enemy-plan.ts (quem fica onde em cada mapa, rondas traçadas com A*), enemies.ts (ronda, sentinela, deriva sobre a água, serpente na margem); visão e ataque ficam para a fase 6
-villagers/ aldeões: villager-kinds.ts (os dois modelos), villager-acts.ts (o gesto de cada trabalho), villager-plan.ts (postos e rotas de cada mapa), villager-props.ts (vassoura, enxada, fardo, balde), villagers.ts (trabalho e descanso, rotas, cumprimento à Nagi)
+villagers/ aldeões: villager-kinds.ts (os dois modelos), villager-acts.ts (o gesto de cada trabalho), villager-plan.ts (postos e rotas de cada mapa), villager-props.ts (vassoura, enxada, fardo, balde), villagers.ts (trabalho e descanso, rotas, cumprimento à Nagi, gestos e tarefas fora do posto), villager-gestures.ts (os gestos com que eles respondem) e village-director.ts (a vila viva: reações à Nagi, ao Mogu, às lanternas e uns aos outros)
 render/    retro-material.ts (estilo PS2: luz difusa + textura), retro-water.ts, retro-sky.ts, glsl-perlin.ts,
            wind.ts (vento no vertex shader), architecture-materials.ts (texturas divididas pelas construções),
            distant-backdrop.ts (colinas e monte nevado no horizonte), flame-material.ts (a chama da fogueira e das
@@ -123,7 +123,7 @@ world/     world-level.ts (recorte de mundo), terrain-shape.ts (relevo por Perli
            apagadas, o fogo delas e os círculos de luz), stream.ts (riacho em degraus:
            canal, poços e foz) e village-stream.ts (o riacho do oeste), test-level.ts (fase de teste),
            model-viewer-level.ts (visualizador), level-loader.ts (lê nomes do .glb)
-ui/        HUD, menus, legenda das falas
+ui/        HUD, menus, legenda das falas, tips.ts (as dicas dos primeiros minutos, uma vez cada)
 data/      config ajustável, nagi-skeleton.json (gerado pelo Blender), itens, inimigos e fases
 ```
 

@@ -112,7 +112,7 @@ com uma reverência curta.
 - **Aldeã**: kosode castanho arregaçado até o joelho, avental, mangas presas por um cordão, perneiras
   e lenço índigo no cabelo.
 
-O que cada um faz (dez pessoas, em `frontend/src/world/maps/minasoko-villagers.ts`):
+O que cada um faz (onze pessoas, em `frontend/src/world/maps/minasoko-villagers.ts`):
 
 | Onde | Quem | O que faz |
 | --- | --- | --- |
@@ -122,14 +122,32 @@ O que cada um faz (dez pessoas, em `frontend/src/world/maps/minasoko-villagers.t
 | Armazém e praça | lavrador | leva fardos de arroz do armazém até a carroça, um por vez, no ombro |
 | Rua da vila | aldeã | anda entre a rua e a trilha da casa do norte, com o balde na mão |
 | Casa da estrada | lavrador | capina ao lado do monte de feno |
+| Volta do lago | aldeã | vai do caminho do oeste até a ponte arqueada e volta, com o balde (a primeira gente que se vê saindo do acampamento) |
 | Pescadores | lavrador | remenda a rede no varal |
 | Casa de chá | lavrador | descansa sentado no banco da frente |
 | Hospedaria | aldeã | varre a frente da casa |
 | Rua do pouso | lavrador | anda de uma ponta à outra, com paradas |
 
 Quem trabalha parado alterna trabalho e descanso; a ferramenta fica em pé, apoiada no chão, enquanto
-descansa. Iwane e Homura ainda não têm aldeões. Conversa, tecla de interagir e o papel deles na
-furtividade (testemunhas) ficam para depois.
+descansa. Iwane e Homura ainda não têm aldeões. O papel deles na furtividade (testemunhas) fica
+para a fase 6.
+
+### A vila viva (`frontend/src/villagers/village-director.ts`)
+
+Eles continuam sem falar: respondem com gestos (reverência funda, aceno de cabeça, mão erguida,
+apontar, susto, encolher-se, conversar, enxugar a testa, verter o balde, acender a lanterna).
+
+| Quando | O que acontece |
+| --- | --- |
+| A Nagi interage com um aldeão (a até 2,6 m, mais perto dele que do Mogu) | ela se curva e diz uma fala ligada ao trabalho dele ("A rede ainda aguenta?"); ele responde com reverência, aceno ou adeus |
+| Ela passa correndo ou rolando a menos de 3,2 m | ele se assusta e recua um passo; às vezes ela pede "Perdão!" |
+| Ela golpeia a menos de 3,5 m | ele se encolhe, mãos sobre a cabeça |
+| O Mogu chega a menos de 4,5 m | quem respeita o kappa (6 em 10) se curva, e ele se curva de volta e derrama o prato; quem desconfia recua e fica de olho. No máximo um a cada 25 s, cada um a cada 90 s |
+| O Mogu passa com o prato abaixo de 60% perto do poço | a aldeã do poço verte o balde e o prato enche; a Nagi agradece |
+| Uma lanterna apaga (o jato do Mogu) | quem viu (até 14 m) olha, um aponta; de 25 a 40 s depois, o aldeão livre mais perto vai até lá, acende e volta ao posto (se a Nagi não acender antes) |
+| Dois se cruzam | acenam com a cabeça um para o outro |
+| Quem passeia para perto de quem trabalha | conversam um pouco, gesticulando |
+| Quem varre, capina ou tira água descansa | às vezes enxuga a testa |
 
 ## NPCs da Vila das Palafitas
 

@@ -7,14 +7,38 @@ import { cellRandom } from '../core/random';
 import type { EnemyGround } from '../enemies/enemy-plan';
 import { ACTS, poseAct, type ActInfo, type ActPose } from './villager-acts';
 import { VILLAGER_KINDS, VILLAGER_KIND_IDS, VILLAGER_TINTS, villagerModelUrl, type VillagerKind, type VillagerKindId } from './villager-kinds';
-import { planVillagers, villagerGround, type VillagerPost, type VillagerWorld } from './villager-plan';
+import { FACING_GESTURES, VILLAGER_GESTURE_TIME, poseGesture, type GestureEffect, type VillagerGesture } from './villager-gestures';
+import { planVillagers, villagerGround, type RoutePoint, type VillagerPost, type VillagerPostDef, type VillagerWorld } from './villager-plan';
 import { createVillagerProp } from './villager-props';
 
 /** Os .glb que carregaram (sem o modelo, o aldeão existe do mesmo jeito, só não é desenhado). */
 export type VillagerModels = Partial<Record<VillagerKindId, GLTF>>;
 
-/** work: trabalhando · rest: parado no posto · walk: andando · pause: parado num ponto da rota · greet: cumprimentando a Nagi */
-export type VillagerState = 'work' | 'rest' | 'walk' | 'pause' | 'greet';
+/**
+ * work: trabalhando · rest: parado no posto · walk: andando · pause: parado num ponto da rota ·
+ * greet: cumprimentando a Nagi · gesture: num gesto (village-director.ts) · errand: saiu do posto
+ * para uma tarefa (reacender uma lanterna) e volta
+ */
+export type VillagerState = 'work' | 'rest' | 'walk' | 'pause' | 'greet' | 'gesture' | 'errand';
+
+/** Diante do Mogu: reverent se curva para o kappa (guardião do rio); wary recua e fica de olho. */
+export type Temperament = 'reverent' | 'wary';
+
+/** Uma tarefa fora do posto: ir até um ponto, fazer um gesto lá e voltar. */
+interface Errand {
+  to: RoutePoint[];
+  back: RoutePoint[];
+  leg: 'go' | 'act' | 'back';
+  next: number;
+  gesture: VillagerGesture;
+  target: THREE.Vector3;
+  /** Chamado no meio do gesto, no ponto de chegada (a lanterna acende). */
+  onAct: () => void;
+  actAt: number;
+  acted: boolean;
+  /** Para onde ele olhava no posto, para voltar do mesmo jeito. */
+  facing: number;
+}
 
 const noise = new Perlin(5163);
 const TAU = Math.PI * 2;
@@ -83,6 +107,8 @@ export class Villager {
   carrying = false;
   /** Para onde a cabeça está virada (graus; positivo = para a esquerda dele). */
   glance = 0;
+  /** Como ele trata o Mogu (sorteado, sempre o mesmo para o mesmo aldeão). */
+  readonly temperament: Temperament;
 
   private readonly pose = restBipedPose();
   private readonly act: ActPose;
@@ -102,6 +128,18 @@ export class Villager {
   private cooldown = 0;
   private pitch = 0;
   private stoop = 0;
+  /** O gesto em andamento, há quanto tempo (s) e para onde (null = para a Nagi, se ela estiver perto). */
+  private gesture: VillagerGesture | null = null;
+  private gestureTime = 0;
+  private readonly gestureTarget = new THREE.Vector3();
+  private gestureAimed = false;
+  private readonly effect: GestureEffect = { bow: 0, headPitch: 0, headRoll: 0, toTarget: 0, back: 0 };
+  /** Para onde o recuo empurra (direção no chão, para longe de quem assustou). */
+  private readonly backDir = new THREE.Vector3();
+  /** Algo para ficar olhando (o Mogu, uma lanterna) e por quanto tempo (s). */
+  private readonly watchPoint = new THREE.Vector3();
+  private watchTime = 0;
+  private errand: Errand | null = null;
 
   constructor(
     readonly post: VillagerPost,
@@ -159,6 +197,7 @@ export class Villager {
       this.swap = true;
     }
     this.next = post.route.length > 1 ? 1 : 0;
+    this.temperament = this.random() < 0.6 ? 'reverent' : 'wary';
     this.update(0, 0, null);
   }
 
@@ -169,6 +208,57 @@ export class Villager {
 
   private span([min, max]: [number, number]): number {
     return min + (max - min) * this.random();
+  }
+
+  /** O trabalho dele (o que o mapa diz que ele faz). */
+  get job(): VillagerPostDef['act'] {
+    return this.post.def.act;
+  }
+
+  /** O gesto em andamento, se algum. */
+  get doing(): VillagerGesture | null {
+    return this.gesture;
+  }
+
+  /** Num gesto ou numa tarefa fora do posto: não dá para pedir outra coisa agora. */
+  get occupied(): boolean {
+    return this.gesture !== null || this.errand !== null;
+  }
+
+  /**
+   * Começa um gesto (o anterior é largado). `target`: para quem (ou o quê) ele se vira; sem ele, para
+   * a Nagi. `from`: de quem ele recua num susto.
+   */
+  play(gesture: VillagerGesture, target: { x: number; y: number; z: number } | null = null, from: { x: number; z: number } | null = null): void {
+    this.gesture = gesture;
+    this.gestureTime = 0;
+    this.gestureAimed = target !== null;
+    if (target) this.gestureTarget.set(target.x, target.y, target.z);
+    if (from) {
+      this.backDir.set(this.position.x - from.x, 0, this.position.z - from.z);
+      if (this.backDir.lengthSq() < 1e-6) this.backDir.set(-Math.sin(this.facing), 0, -Math.cos(this.facing));
+      this.backDir.normalize();
+    } else {
+      this.backDir.set(-Math.sin(this.facing), 0, -Math.cos(this.facing));
+    }
+    // Quem cumprimenta por conta própria espera: o gesto já é a resposta
+    this.greet = 0;
+    this.cooldown = Math.max(this.cooldown, VILLAGER_GESTURE_TIME[gesture] + 4);
+  }
+
+  /** Fica olhando para `point` por `seconds` (o Mogu passando, uma lanterna que apagou). */
+  watch(point: { x: number; y: number; z: number }, seconds: number): void {
+    this.watchPoint.set(point.x, point.y, point.z);
+    this.watchTime = seconds;
+  }
+
+  /**
+   * Sai do posto pelo caminho `to` (já com as esquinas), faz `gesture` de frente para `target` e
+   * chama `onAct` no meio dele; depois volta por `back` e retoma o que fazia.
+   */
+  sendOnErrand(to: RoutePoint[], back: RoutePoint[], target: THREE.Vector3, gesture: VillagerGesture, actAt: number, onAct: () => void): void {
+    this.errand = { to, back, leg: 'go', next: 0, gesture, target: target.clone(), onAct, actAt, acted: false, facing: this.facing };
+    this.gesture = null;
   }
 
   /** `player`: os pés da Nagi, ou `null` se ela não está no mapa. */
@@ -184,21 +274,47 @@ export class Villager {
       bearing = angleDiff(this.facing, Math.atan2(player.x - position.x, player.z - position.z));
     }
     this.cooldown -= dt;
+    this.watchTime = Math.max(0, this.watchTime - dt);
+    if (this.gesture) {
+      this.gestureTime += dt;
+      if (this.gestureTime >= VILLAGER_GESTURE_TIME[this.gesture]) this.gesture = null;
+    }
     if (this.greet > 0) this.greet -= dt;
-    else if (near < GREET_NEAR && this.cooldown <= 0 && Math.abs(bearing) < 1.7) {
+    else if (near < GREET_NEAR && this.cooldown <= 0 && Math.abs(bearing) < 1.7 && !this.occupied) {
       this.greet = GREET;
       this.cooldown = 22 + 14 * this.random();
     }
     const greeting = this.greet > 0;
 
-    if (walker) this.walk(dt, greeting);
-    else this.labor(dt, greeting || near < GREET_NEAR);
+    if (this.errand) this.runErrand(dt);
+    else if (walker) this.walk(dt, greeting || this.gesture !== null);
+    else this.labor(dt, greeting || near < GREET_NEAR || this.gesture !== null);
+    if (this.gesture && !this.errand) this.state = 'gesture';
+    // Num gesto dirigido a alguém, parado, ele vira o corpo para quem é
+    if (this.gesture && FACING_GESTURES.has(this.gesture) && this.speed < 0.2) {
+      const tx = this.gestureAimed ? this.gestureTarget.x : player?.x;
+      const tz = this.gestureAimed ? this.gestureTarget.z : player?.z;
+      if (tx !== undefined && tz !== undefined) {
+        const turn = angleDiff(this.facing, Math.atan2(tx - position.x, tz - position.z));
+        this.facing += THREE.MathUtils.clamp(turn * ease(5, dt), -4 * dt, 4 * dt);
+      }
+    }
 
-    // Cabeça: segue a Nagi se ela está perto e à vista; senão, parado, olha em volta devagar
-    const aware = near < NOTICE && Math.abs(bearing) < 2.1;
+    // Cabeça: o alvo do gesto, ou o que ele está olhando, ou a Nagi se ela está perto e à vista; senão,
+    // parado, olha em volta devagar
+    let aware = near < NOTICE && Math.abs(bearing) < 2.1;
+    let look = bearing;
+    const focus = this.gesture && this.gestureAimed ? this.gestureTarget : this.watchTime > 0 ? this.watchPoint : null;
+    if (focus) {
+      const b = angleDiff(this.facing, Math.atan2(focus.x - position.x, focus.z - position.z));
+      if (Math.abs(b) < 2.1) {
+        look = b;
+        aware = true;
+      }
+    }
     const idle = this.state !== 'walk' && act.work < 0.5;
     const sweep = noise.noise2(time * 0.2 + this.seed * 3.1, this.seed) * 2.2;
-    const wanted = aware ? THREE.MathUtils.clamp(bearing / DEG, -75, 75) : idle ? THREE.MathUtils.clamp(sweep, -1, 1) * info.glance : 0;
+    const wanted = aware ? THREE.MathUtils.clamp(look / DEG, -75, 75) : idle ? THREE.MathUtils.clamp(sweep, -1, 1) * info.glance : 0;
     this.glance += (wanted - this.glance) * ease(aware ? 4 : 2.2, dt);
     this.pitch += ((aware ? 0 : info.pitch * act.work) - this.pitch) * ease(3, dt);
 
@@ -210,13 +326,20 @@ export class Villager {
     pose.time = time + this.seed;
     pose.headYaw = this.glance;
     pose.headPitch = this.pitch;
-    pose.bow = Math.max(g * free, this.stoop);
     pose.move += (Math.min(1, this.speed / kind.speed || 0) - pose.move) * ease(6, dt);
     pose.phase = (pose.phase + (this.speed * dt * TAU) / (kind.style.stride * this.size)) % TAU;
+    // O gesto: os braços vão direto nos ossos (depois do trabalho); reverência e cabeça somam aqui
+    const fx = this.effect;
+    if (this.gesture) poseGesture(this.gesture, this.gestureTime, this.figure, fx);
+    else Object.assign(fx, { bow: 0, headPitch: 0, headRoll: 0, toTarget: 0, back: 0 });
+    pose.bow = Math.max(g * free, this.stoop, fx.bow);
+    pose.headPitch += fx.headPitch;
     poseBiped(this.figure, kind.style, pose);
     poseAct(this.post.def.act, this.figure, act);
+    if (this.gesture) poseGesture(this.gesture, this.gestureTime, this.figure, fx);
+    if (fx.headRoll) this.figure.bones.head.rotateZ(fx.headRoll * DEG);
 
-    this.object.position.copy(position);
+    this.object.position.copy(position).addScaledVector(this.backDir, fx.back);
     this.object.rotation.y = this.facing;
     if (this.bale) this.bale.visible = this.carrying;
     if (this.tool) this.holdTool();
@@ -234,6 +357,53 @@ export class Villager {
     act.time += dt * act.work;
     this.state = this.greet > 0 ? 'greet' : act.work > 0.5 ? 'work' : 'rest';
     this.speed = 0;
+    position.y = this.ground.heightAt(position.x, position.z);
+  }
+
+  /** A tarefa fora do posto: vai, faz o gesto lá e volta. */
+  private runErrand(dt: number): void {
+    const e = this.errand!;
+    const { kind, position } = this;
+    this.state = 'errand';
+    this.act.work += (0 - this.act.work) * ease(3, dt);
+    let wanted = 0;
+    if (e.leg === 'act') {
+      this.speed = 0;
+      if (!e.acted && this.gestureTime >= e.actAt) {
+        e.acted = true;
+        e.onAct();
+      }
+      if (!this.gesture) {
+        e.leg = 'back';
+        e.next = 0;
+      }
+    } else {
+      const path = e.leg === 'go' ? e.to : e.back;
+      const to = path[Math.min(e.next, path.length - 1)];
+      const dx = to.x - position.x;
+      const dz = to.z - position.z;
+      const turn = angleDiff(this.facing, Math.atan2(dx, dz));
+      this.facing += THREE.MathUtils.clamp(turn * ease(6, dt), -3 * dt, 3 * dt);
+      wanted = kind.speed * 1.15 * THREE.MathUtils.clamp(1.3 - Math.abs(turn) / 0.9, 0.12, 1);
+      if (Math.hypot(dx, dz) < 0.35) {
+        e.next++;
+        if (e.next >= path.length) {
+          if (e.leg === 'go') {
+            e.leg = 'act';
+            wanted = 0;
+            this.play(e.gesture, e.target);
+          } else {
+            // De volta ao posto: retoma o trabalho de frente para onde estava
+            this.errand = null;
+            if (!this.info.walks) this.facing = e.facing;
+            wanted = 0;
+          }
+        }
+      }
+    }
+    this.speed += (wanted - this.speed) * ease(5, dt);
+    position.x += Math.sin(this.facing) * this.speed * dt;
+    position.z += Math.cos(this.facing) * this.speed * dt;
     position.y = this.ground.heightAt(position.x, position.z);
   }
 

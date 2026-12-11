@@ -53,7 +53,7 @@ const target = new THREE.Quaternion();
  * Leva um osso até a rotação (x, y, z) em graus, na medida `w` (0 = fica como a pose comum deixou).
  * Mesma ordem e mesmas convenções de characters/biped-pose.ts.
  */
-function lean(bone: THREE.Object3D, w: number, x: number, y = 0, z = 0): void {
+export function lean(bone: THREE.Object3D, w: number, x: number, y = 0, z = 0): void {
   if (w <= 0) return;
   target.setFromAxisAngle(Z, z * DEG).multiply(qa.setFromAxisAngle(Y, y * DEG)).multiply(qb.setFromAxisAngle(X, x * DEG));
   bone.quaternion.slerp(target, Math.min(1, w));

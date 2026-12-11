@@ -86,6 +86,7 @@ export const text = {
     music: 'Música',
     sfx: 'Efeitos',
     subtitles: 'Legendas das falas',
+    hints: 'Dicas na tela',
     bindingsNote: 'Só o teclado pode ser trocado. As setas também movem a Nagi.',
     restore: 'Restaurar padrão',
     yes: 'Sim',
