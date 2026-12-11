@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { noise } from '../core/noise';
 import { playerConfig as cfg } from '../data/config';
 import {
+  HELD_OVERLAYS,
   NAGI_OVERLAYS,
   SEATED_CUES,
   SEATED_GESTURES,
@@ -131,6 +132,13 @@ export class NagiAnimator {
   /** Camadas aditivas (por cima de qualquer pose) e quais estão tocando uma vez. */
   private readonly overlays: Record<NagiOverlay, THREE.AnimationAction>;
   private readonly pulsing = new Set<NagiOverlay>();
+  /** Camadas mantidas: o peso pedido pelo jogo e o peso atual (que vai até ele aos poucos). */
+  private readonly heldTarget: Partial<Record<NagiOverlay, number>> = {};
+  private readonly heldLevel: Partial<Record<NagiOverlay, number>> = {};
+  /** Caída (a vida acabou): caindo, ajoelhada ou levantando; cobre tudo enquanto dura. */
+  private down: 'none' | 'falling' | 'kneeling' | 'rising' = 'none';
+  private downWeight = 0;
+  private downRise = 0;
   /** Quem ela olha (o Mogu), se alguém; `attentive`: sem desviar o olhar. */
   private readonly lookTarget = new THREE.Vector3();
   private looking = false;
@@ -149,7 +157,7 @@ export class NagiAnimator {
       a.play();
       this.actions[name] = a;
     }
-    for (const once of ['land', 'landRun', 'jumpStart', 'standUp', ...SEATED_GESTURES, ...STAND_GESTURES] as const) {
+    for (const once of ['land', 'landRun', 'jumpStart', 'standUp', 'collapse', 'kneelRise', ...SEATED_GESTURES, ...STAND_GESTURES] as const) {
       this.actions[once].setLoop(THREE.LoopOnce, 1);
       this.actions[once].clampWhenFinished = true;
     }
@@ -167,8 +175,10 @@ export class NagiAnimator {
     this.overlays = {} as Record<NagiOverlay, THREE.AnimationAction>;
     for (const name of NAGI_OVERLAYS) {
       const a = this.mixer.clipAction(overlayClips[name]);
-      a.setLoop(THREE.LoopOnce, 1);
-      a.clampWhenFinished = true;
+      if (!HELD_OVERLAYS.has(name)) {
+        a.setLoop(THREE.LoopOnce, 1);
+        a.clampWhenFinished = true;
+      }
       a.setEffectiveWeight(0);
       a.play();
       this.overlays[name] = a;
@@ -270,6 +280,48 @@ export class NagiAnimator {
     this.pulsing.add(name);
   }
 
+  /** Quanto (0 a 1) de uma camada mantida (`wary`, `teeter`) ela deve mostrar; o peso vai aos poucos. */
+  hold(name: NagiOverlay, weight: number): void {
+    this.heldTarget[name] = THREE.MathUtils.clamp(weight, 0, 1);
+  }
+
+  /** Quanto da camada mantida está aparecendo agora (0 a 1). */
+  holding(name: NagiOverlay): number {
+    return smoothstep(0, 1, this.heldLevel[name] ?? 0);
+  }
+
+  /** A vida acabou: ela cambaleia e cai de joelhos. Devolve quanto (s) leva até estar no chão. */
+  collapse(): number {
+    this.down = 'falling';
+    this.downRise = 0;
+    this.actions.collapse.reset();
+    this.actions.kneelRise.setEffectiveWeight(0);
+    return this.actions.collapse.getClip().duration;
+  }
+
+  /** Já de joelhos, sem transição (ao reaparecer diante da lanterna). */
+  kneel(): void {
+    this.down = 'kneeling';
+    this.downWeight = 1;
+    this.downRise = 0;
+    const clip = this.actions.collapse;
+    clip.reset();
+    clip.time = clip.getClip().duration;
+  }
+
+  /** Levanta dos joelhos. Andar no meio encurta o levantar. Devolve a duração (s), ou 0. */
+  rise(): number {
+    if (this.down === 'none' || this.down === 'rising') return 0;
+    this.down = 'rising';
+    this.actions.kneelRise.reset();
+    return this.actions.kneelRise.getClip().duration;
+  }
+
+  /** Caída ou levantando. */
+  get fallen(): boolean {
+    return this.down !== 'none';
+  }
+
   private cueStand(): void {
     if (this.stand && !this.standCued) this.cues.push(this.stand);
     this.standCued = true;
@@ -295,7 +347,18 @@ export class NagiAnimator {
     if (this.seat === 'none') this.seatWeight = Math.max(0, this.seatWeight - dt / 0.3);
     else if (this.seat === 'sitting') this.seatWeight = Math.min(1, this.seatWeight + dt / 0.35);
     const seatW = smoothstep(0, 1, this.seatWeight);
-    this.bodyScale = 1 - seatW;
+    // Caída: entra depressa; levantando, o clipe de levantar toma o lugar do de cair e, no fim
+    // (que é a pose parada), a camada some. Sair andando encurta.
+    if (this.down === 'rising') {
+      this.downRise = Math.min(1, this.downRise + dt / 0.15);
+      const rise = this.actions.kneelRise;
+      if (rise.time >= rise.getClip().duration - 0.02 || this.animSpeed > STAND_BREAK) this.down = 'none';
+    }
+    this.downWeight = this.down === 'none' ? Math.max(0, this.downWeight - dt / 0.25) : Math.min(1, this.downWeight + dt / 0.18);
+    const downW = smoothstep(0, 1, this.downWeight);
+    this.actions.collapse.setEffectiveWeight(downW * (1 - this.downRise));
+    this.actions.kneelRise.setEffectiveWeight(downW * this.downRise);
+    this.bodyScale = (1 - seatW) * (1 - downW);
     // Gesto: entra e sai com um fade curto sobre a pose de sentar; levantar passa por cima dele
     let gestureW = 0;
     for (const name of SEATED_GESTURES) if (name !== this.gesture) this.actions[name].setEffectiveWeight(0);
@@ -304,7 +367,7 @@ export class NagiAnimator {
       const ending = action.time >= action.getClip().duration - GESTURE_FADE || this.seat !== 'sitting';
       this.gestureBlend = THREE.MathUtils.clamp(this.gestureBlend + (ending ? -dt : dt) / GESTURE_FADE, 0, 1);
       gestureW = seatW * (1 - this.riseBlend) * smoothstep(0, 1, this.gestureBlend);
-      action.setEffectiveWeight(gestureW);
+      action.setEffectiveWeight(gestureW * (1 - downW));
       const cues = SEATED_CUES[this.gesture];
       const within = (span?: [number, number]): boolean => !!span && action.time >= span[0] && action.time <= span[1] && this.seat === 'sitting';
       this.seatedBlade = within(cues.blade);
@@ -314,8 +377,8 @@ export class NagiAnimator {
       this.seatedBlade = false;
       this.model.whetstone.visible = false;
     }
-    this.actions.sit.setEffectiveWeight(seatW * (1 - this.riseBlend) - gestureW);
-    this.actions.standUp.setEffectiveWeight(seatW * this.riseBlend);
+    this.actions.sit.setEffectiveWeight((seatW * (1 - this.riseBlend) - gestureW) * (1 - downW));
+    this.actions.standUp.setEffectiveWeight(seatW * this.riseBlend * (1 - downW));
     // Montada ela vai sentada: a velocidade é a do Mogu, não de passada nenhuma
     const rawSpeed = p.state === 'ride' ? 0 : Math.hypot(p.velocity.x, p.velocity.z);
     const k = 1 - Math.exp(-16 * dt);
@@ -396,8 +459,16 @@ export class NagiAnimator {
     this.model.held.visible = holding;
     // Camadas aditivas tocadas uma vez: o clipe começa e termina sem soma nenhuma, então o peso
     // pode ser 1 o tempo todo e cair para 0 no fim sem estalo
+    // Camadas mantidas: o peso vai até o pedido em ~0,35 s; caída, nenhuma
     for (const name of NAGI_OVERLAYS) {
       const action = this.overlays[name];
+      if (HELD_OVERLAYS.has(name)) {
+        const want = this.down === 'none' ? (this.heldTarget[name] ?? 0) : 0;
+        const level = this.heldLevel[name] ?? 0;
+        this.heldLevel[name] = want > level ? Math.min(want, level + dt / 0.35) : Math.max(want, level - dt / 0.35);
+        action.setEffectiveWeight(this.holding(name));
+        continue;
+      }
       if (this.pulsing.has(name) && action.time >= action.getClip().duration) this.pulsing.delete(name);
       action.setEffectiveWeight(this.pulsing.has(name) ? 1 : 0);
     }
@@ -502,7 +573,8 @@ export class NagiAnimator {
     const inView = Math.abs(yaw) < 1.75;
     const glance = this.attentive || noise.noise1(t * 0.13 + 40) > -0.1;
     const calm = this.groupWeight.ground * (1 - smoothstep(3, 6, speed)) + this.groupWeight.crouch;
-    const wanted = this.looking && inView && glance && !this.stand ? calm : 0;
+    // Com medo da água, a cabeça fica na água (a camada de cautela já a baixa)
+    const wanted = this.looking && inView && glance && !this.stand ? calm * (1 - this.holding('wary')) : 0;
     this.lookWeight += (wanted - this.lookWeight) * (1 - Math.exp(-(wanted > this.lookWeight ? 4 : 3) * dt));
     if (this.looking && inView) {
       const k = 1 - Math.exp(-8 * dt);

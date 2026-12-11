@@ -20,6 +20,7 @@ import type { Level } from './world/level';
 import { NagiModel } from './player/nagi-model';
 import { NagiAnimator } from './player/nagi-animator';
 import { STAND_GESTURES, type StandGesture } from './player/nagi-clips';
+import { EdgeSense, edgeConfig, edgeReaction } from './player/edge-sense';
 import { DeepWaterGuard } from './player/deep-water-guard';
 import { PlayerSoundTracker } from './player/player-sound-events';
 import { Hud } from './ui/hud';
@@ -69,6 +70,9 @@ import { HealthStrokes } from './ui/health-strokes';
 
 /** Segundos entre um salvamento automático e outro, durante o jogo. */
 const AUTOSAVE_EVERY = 15;
+/** O impacto do golpe: a pose parada por este tempo (s), e o clarão some neste. */
+const HIT_STOP = 0.06;
+const FLASH_TIME = 0.28;
 
 const STATE_LABEL: Record<string, string | undefined> = { hang: 'pendurada', climb: 'subindo', roll: 'rolando', attack: 'atacando', ride: 'no Mogu' };
 
@@ -169,7 +173,11 @@ async function main(): Promise<void> {
     if (!ride || ride.mounted === seated) return;
     seated = ride.mounted;
     if (seated) animator.sitDown();
-    else animator.leaveSeat();
+    else {
+      animator.leaveSeat();
+      if (rescuedRide) shakeIn = 0.35;
+      rescuedRide = false;
+    }
   };
   const scratch = new THREE.Vector3();
   /** Põe o Mogu ao lado da Nagi (na chegada a um mapa, por exemplo). */
@@ -210,6 +218,23 @@ async function main(): Promise<void> {
     }
     if (all) for (const a of acting.splice(0)) a.effect();
   };
+  // Reações: o golpe (recuo, um instante parado, clarão e tranco na câmera), sacudir a água ao sair
+  // dela, e a beira da água funda ou de uma queda à frente dos pés
+  /** Segundos em que a animação fica parada (o impacto) e quanto do clarão ainda resta. */
+  let hitStop = 0;
+  let flash = 0;
+  health.onChange((_hp, delta, source) => {
+    if (delta >= 0 || source === null) return;
+    animator.pulse('hurt');
+    hitStop = HIT_STOP;
+    flash = 1;
+    cam.shake(Math.min(1, 0.4 + 0.15 * -delta));
+  });
+  /** Daqui a quanto (s) ela sacode a água; < 0, nada marcado. */
+  let shakeIn = -1;
+  /** Ela está nas costas do Mogu porque ele a tirou da água funda (ao descer, sacode a água). */
+  let rescuedRide = false;
+  const edgeSense = new EdgeSense(physics, player.body);
   const sounds = new GameSounds(audio.context, audio.channelInput('sfx'));
   // Os sons do lugar: água, trabalho na vila, o sino e as lanternas (core/ambience.ts)
   const ambience = new Ambience(audio.context, audio.channelInput('sfx'));
@@ -252,6 +277,7 @@ async function main(): Promise<void> {
     }
   };
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  cam.reducedMotion = reducedMotion;
   // Tela de início: a cena do acampamento só existe no mapa inicial do mundo aberto
   const createTitle = async (): Promise<TitleScene | null> =>
     level instanceof WorldLevel && level.def.id === HOME_MAP
@@ -860,6 +886,16 @@ async function main(): Promise<void> {
   const heldFor: Partial<Record<StandGesture, string>> = { pickup: 'onigiri', eat: 'onigiri', offer: 'cucumber', receive: 'onigiri', drop: 'cucumber' };
   for (const name of STAND_GESTURES) gn.add({ [name]: () => nagiAct(name, null, () => {}, heldFor[name] ?? null) }, name).name(`Gesto: ${name}`);
   gn.add({ reach: () => animator.pulse('reach') }, 'reach').name('Camada: reach');
+  gn.add({ hurt: () => animator.pulse('hurt') }, 'hurt').name('Camada: hurt');
+  gn.add(
+    {
+      down: () => {
+        animator.collapse();
+        setTimeout(() => animator.rise(), 2500);
+      },
+    },
+    'down',
+  ).name('Cair de joelhos e levantar');
   if (import.meta.env.DEV) {
     const gi = debug.gui.addFolder('Itens');
     gi.add({ stone: () => inventory.add('dev-stone', 16) }, 'stone').name('Pedra de teste ×16');
@@ -978,6 +1014,9 @@ async function main(): Promise<void> {
     }
     const hadPointer = input.pointerLocked;
     try {
+      // Ela cai de joelhos antes de a tela escurecer
+      const fall = player.state === 'move' && player.grounded && !ride?.mounted ? animator.collapse() : 0;
+      if (fall > 0) await wait(reducedMotion ? 300 : fall * 750);
       await veil.cover();
       ride?.reset();
       const back = checkpoints.current;
@@ -995,8 +1034,11 @@ async function main(): Promise<void> {
         if (world) waterGuard.setLevel({ spawn: level.spawn, waterDepthAt: (x, y, z) => world.waterDepthAt(x, y, z) });
       }
       moguBeside();
+      // Volta ajoelhada diante da lanterna e se levanta quando a tela clareia
+      animator.kneel();
       await wait(reducedMotion ? 200 : 600);
     } finally {
+      animator.rise();
       health.fill();
       health.protect(healthConfig.respawnGrace);
       game.set('playing');
@@ -1177,9 +1219,30 @@ async function main(): Promise<void> {
       player.postPhysics();
       if (moguOn) mogu!.postPhysics();
       const water = waterGuard.fixedUpdate();
+      if (water === 'returned') shakeIn = 0.3;
+      if (water === 'rescued') rescuedRide = true;
       // Sem o Mogu para buscá-la, voltar sozinha da água funda custa vida
       if (game.playing && water === 'returned') health.damage(healthConfig.drownCost, 'drown');
       followSeat();
+      // Saiu da água funda: tosse e sacode a água (se estiver parada; andando, segue em frente)
+      if (shakeIn >= 0 && (shakeIn -= dt) < 0 && game.playing) animator.playGesture('shakeOff');
+      // A beira da água funda (ela não nada) ou de uma queda, logo à frente dos pés
+      {
+        const f = player.feet;
+        const depthAt = (x: number, y: number, z: number): number => level.waterDepthAt?.(x, y, z) ?? 0;
+        const edge = game.playing
+          ? edgeReaction({
+              state: player.state,
+              grounded: player.grounded,
+              speed: Math.hypot(player.velocity.x, player.velocity.z),
+              depth: depthAt(f.x, f.y, f.z),
+              near: edgeSense.probe(f, player.facing, edgeConfig.near, depthAt),
+              far: edgeSense.probe(f, player.facing, edgeConfig.far, depthAt),
+            })
+          : { wary: false, teeter: false };
+        animator.hold('wary', edge.wary ? 1 : 0);
+        animator.hold('teeter', edge.teeter ? 1 : 0);
+      }
       if (tutorial && game.playing && settings.value.audio.hints) updateTips(dt);
       const world = mapOf();
       // Perto de uma lanterna de pedra acesa: ela vira o ponto de retorno
@@ -1231,7 +1294,11 @@ async function main(): Promise<void> {
       if (game.mode !== 'paused') {
         time += frameDt;
         player.render(alpha);
-        animator.update(frameDt, player);
+        // O impacto: a pose para um instante; o clarão apaga
+        animator.update(hitStop > 0 ? 0 : frameDt, player);
+        hitStop = Math.max(0, hitStop - frameDt);
+        flash = Math.max(0, flash - frameDt / FLASH_TIME);
+        nagi.setFlash(flash * flash);
         nagi.scarf.update(frameDt, time);
         if (mogu?.object.visible) {
           mogu.render(alpha, frameDt, time, player.object.position);

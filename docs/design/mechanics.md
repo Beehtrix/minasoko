@@ -46,6 +46,20 @@ gesto ela se vira para o alvo. Regras:
 | Largar (G) | joga o item de leve, rente ao chão, à frente (1,15 s) | 0,5 s: o item cai no chão |
 | Cumprimentar um aldeão, reverência ao Mogu | vira para ele e se curva | — |
 
+**Reações** (o corpo responde ao mundo):
+
+| Gatilho | Reação |
+|---|---|
+| Ela leva um golpe (qualquer dano) | o tronco recua e os braços se fecham (uma camada por cima do que ela estiver fazendo), a pose para por 0,06 s, a roupa acende num clarão vermelho e a câmera dá um tranco curto |
+| A vida acaba | cambaleia e cai de joelhos; a tela escurece depois. Volta ajoelhada diante da lanterna e se levanta quando a tela clareia (andar encurta o levantar) |
+| Volta sozinha da água funda, ou desce do Mogu depois de um resgate | tosse, sacode os braços e torce a ponta do lenço (2,7 s; andando, não) |
+| Parada ou devagar, com água funda logo à frente (de 0,55 a 1,1 m) | cautela: o peso vai para trás, a cabeça olha a água em vez do Mogu, os braços se recolhem |
+| Parada com uma queda de mais de 2 m logo à frente | equilíbrio: os braços abrem e giram, o tronco vai e volta |
+
+Com "reduzir movimento" ligado no sistema, a câmera não treme e a queda é mais curta. A sonda da
+beira (`player/edge-sense.ts`) desce um raio no chão à frente dos pés: ponte e deque contam como
+chão.
+
 Os gestos são poses-chave em código (`player/nagi-clips.ts`, com as deixas em `STAND_CUES`); os pés
 ficam plantados, e os quadris descem e recuam sozinhos conforme as pernas dobram. No painel de
 debug (tecla `` ` ``), a pasta "Nagi" toca cada um.
