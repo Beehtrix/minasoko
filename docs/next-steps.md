@@ -79,6 +79,11 @@ se houver um direto. Por fim, o **rumo da história**: três objetivos (vila, sa
 se cumprem ao chegar perto, no mapa e na faixa, salvos no jogo. Regras em
 [mecânicas](design/mechanics.md#mapa-marcador-e-rumo).
 
+Depois, a **Nagi ganhou corpo nas ações** ([regras em mecânicas](design/mechanics.md#gestos-e-reações-da-nagi)):
+gestos de acender lanterna, pegar do chão (parada, ou só o braço andando), comer o onigiri, dar o
+pepino ao Mogu, receber presente e largar item, com o efeito no instante certo do gesto e ela
+virada para o alvo.
+
 ## 4. Vida e inventário
 
 A estrutura de vida e de itens entra antes da fase 4, em cinco partes, cada uma num PR

@@ -25,6 +25,31 @@
   para a zona alagada.
 - **Montada no Mogu:** na água funda, a Nagi sobe nas costas dele e o jogador guia os dois.
 
+### Gestos e reações da Nagi
+
+O que ela faz passa pelo corpo dela. Cada gesto tem uma **deixa**, o instante em que o efeito
+acontece: a chama acende quando a mão risca, a vida volta quando ela leva o onigiri à boca. Antes do
+gesto ela se vira para o alvo. Regras:
+- **Nunca perder a ação:** sair andando no meio desfaz o gesto (com fade) e o efeito acontece na hora.
+- **Em movimento, montada ou no ar não há gesto de corpo inteiro:** o efeito é imediato. Pegar do
+  chão é a exceção: andando, só o braço desce (uma camada somada à passada).
+- Um gesto de ação por vez: até a deixa dele, Interagir e Usar esperam (largar não).
+
+| Gatilho | Gesto | Deixa (efeito) |
+|---|---|---|
+| Interagir numa lanterna apagada | tira a pederneira da bolsa, ergue as mãos à janelinha, risca duas vezes e protege a chama (2,2 s) | 1,05 s: acende (e vira ponto de retorno) |
+| Passar por um item no chão, parada ou quase | cócoras, a mão ao chão, guarda na bolsa (1 s) | o item voa até a mão |
+| Passar por um item no chão, andando ou correndo | o tronco curva e o braço desce, sem parar | idem |
+| Usar onigiri | tira da bolsa, vira o rosto, afasta a máscara, mastiga (2,6 s) | 1,1 s: cura |
+| Usar pepino com o Mogu perto | desce à altura dele e estende o pepino (2,1 s) | 1 s: o prato enche e ele pula |
+| Um aldeão dá um presente | recebe com as duas mãos, numa leve reverência, e guarda (1,8 s) | 0,62 s: entra no inventário |
+| Largar (G) | joga o item de leve, rente ao chão, à frente (1,15 s) | 0,5 s: o item cai no chão |
+| Cumprimentar um aldeão, reverência ao Mogu | vira para ele e se curva | — |
+
+Os gestos são poses-chave em código (`player/nagi-clips.ts`, com as deixas em `STAND_CUES`); os pés
+ficam plantados, e os quadris descem e recuam sozinhos conforme as pernas dobram. No painel de
+debug (tecla `` ` ``), a pasta "Nagi" toca cada um.
+
 ## Mogu
 
 **Controle: IA + comandos**

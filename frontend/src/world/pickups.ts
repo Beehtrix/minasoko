@@ -216,14 +216,21 @@ export class PickupField {
   }
 }
 
+/** Quanto tempo (s) o item pego leva voando até a mão dela. */
+const FLY_TIME = 0.3;
+
 /**
  * O desenho dos itens no chão: uma plaquinha de papel com o kanji, sempre virada para a câmera,
- * subindo e descendo devagar, com um halo quente por trás. Pegar faz ela crescer e sumir.
+ * subindo e descendo devagar, com um halo quente por trás. O que some à toa (largado há tempo
+ * demais) cresce e esmaece; o que a Nagi pega (`collect`) voa num arco curto até a mão dela.
  */
 export class PickupView {
   readonly root = new THREE.Group();
   private readonly sprites = new Map<string, THREE.Sprite>();
   private readonly popping: { sprite: THREE.Sprite; t: number }[] = [];
+  private readonly flying: { sprite: THREE.Sprite; t: number; from: THREE.Vector3 }[] = [];
+  /** Os itens pegos neste passo: ao sumir do campo, voam para a mão. */
+  private readonly collected = new Set<string>();
   private readonly textures = new Map<string, THREE.Texture>();
   private readonly halo: THREE.Texture;
 
@@ -232,8 +239,13 @@ export class PickupView {
     this.halo = haloTexture();
   }
 
-  /** Todo quadro: acompanha o que está à vista no campo. */
-  update(frameDt: number, time: number, visible: readonly Pickup[]): void {
+  /** A Nagi pegou este item: quando ele sumir do campo, vai voando para a mão dela. */
+  collect(key: string): void {
+    this.collected.add(key);
+  }
+
+  /** Todo quadro: acompanha o que está à vista no campo. `hand`: onde está a mão dela (no mundo). */
+  update(frameDt: number, time: number, visible: readonly Pickup[], hand: THREE.Vector3 | null = null): void {
     const seen = new Set<string>();
     for (const p of visible) {
       seen.add(p.key);
@@ -249,7 +261,25 @@ export class PickupView {
     for (const [key, sprite] of this.sprites) {
       if (seen.has(key)) continue;
       this.sprites.delete(key);
-      this.popping.push({ sprite, t: 0 });
+      if (this.collected.delete(key) && hand) this.flying.push({ sprite, t: 0, from: sprite.position.clone() });
+      else this.popping.push({ sprite, t: 0 });
+    }
+    this.collected.clear();
+    for (let i = this.flying.length - 1; i >= 0; i--) {
+      const fly = this.flying[i];
+      fly.t += frameDt;
+      const k = Math.min(1, fly.t / FLY_TIME);
+      const eased = k * k * (3 - 2 * k);
+      // Sem a mão (mudou de mapa no meio), termina onde estava
+      if (hand) fly.sprite.position.lerpVectors(fly.from, hand, eased);
+      fly.sprite.position.y += Math.sin(Math.PI * k) * 0.25;
+      fly.sprite.scale.setScalar(cfg.size * (1 - 0.75 * eased));
+      for (const child of [fly.sprite, ...fly.sprite.children]) ((child as THREE.Sprite).material as THREE.SpriteMaterial).opacity = 1 - k * k;
+      if (k >= 1) {
+        fly.sprite.removeFromParent();
+        this.disposeSprite(fly.sprite);
+        this.flying.splice(i, 1);
+      }
     }
     for (let i = this.popping.length - 1; i >= 0; i--) {
       const pop = this.popping[i];
@@ -268,12 +298,14 @@ export class PickupView {
 
   /** Troca de mapa: tudo some sem animação. */
   clear(): void {
-    for (const sprite of [...this.sprites.values(), ...this.popping.map((p) => p.sprite)]) {
+    for (const sprite of [...this.sprites.values(), ...this.popping.map((p) => p.sprite), ...this.flying.map((f) => f.sprite)]) {
       sprite.removeFromParent();
       this.disposeSprite(sprite);
     }
     this.sprites.clear();
     this.popping.length = 0;
+    this.flying.length = 0;
+    this.collected.clear();
   }
 
   dispose(): void {

@@ -1,7 +1,20 @@
 import * as THREE from 'three';
 import { noise } from '../core/noise';
 import { playerConfig as cfg } from '../data/config';
-import { SEATED_CUES, SEATED_GESTURES, STAND_GESTURES, createNagiClips, strideOf, type NagiClipName, type SeatedGesture, type StandGesture } from './nagi-clips';
+import {
+  NAGI_OVERLAYS,
+  SEATED_CUES,
+  SEATED_GESTURES,
+  STAND_CUES,
+  STAND_GESTURES,
+  createNagiClips,
+  createNagiOverlays,
+  strideOf,
+  type NagiClipName,
+  type NagiOverlay,
+  type SeatedGesture,
+  type StandGesture,
+} from './nagi-clips';
 import type { NagiModel } from './nagi-model';
 import type { PlayerState } from './player-controller';
 
@@ -108,9 +121,16 @@ export class NagiAnimator {
   private bodyScale = 1;
   /** A lâmina está na mão por causa de um gesto sentada. */
   private seatedBlade = false;
-  /** Gesto em pé (reverência, chamado) e quanto dele já entrou. */
+  /** Gesto em pé (reverência, chamado, acender...) e quanto dele já entrou. */
   private stand: StandGesture | null = null;
   private standBlend = 0;
+  /** A deixa do gesto em pé já saiu (ou ele não tem). */
+  private standCued = true;
+  /** Deixas que saíram e ainda não foram lidas (`takeCues`). */
+  private readonly cues: StandGesture[] = [];
+  /** Camadas aditivas (por cima de qualquer pose) e quais estão tocando uma vez. */
+  private readonly overlays: Record<NagiOverlay, THREE.AnimationAction>;
+  private readonly pulsing = new Set<NagiOverlay>();
   /** Quem ela olha (o Mogu), se alguém; `attentive`: sem desviar o olhar. */
   private readonly lookTarget = new THREE.Vector3();
   private looking = false;
@@ -143,6 +163,16 @@ export class NagiAnimator {
     this.actions.climb.timeScale = 0; // tempo controlado pelo progresso da subida
     this.actions.roll.timeScale = 0; // idem, pelo progresso do rolamento
     for (const name of ATTACK_CLIPS) this.actions[name].timeScale = 0; // idem, pelo progresso do golpe
+    const overlayClips = createNagiOverlays();
+    this.overlays = {} as Record<NagiOverlay, THREE.AnimationAction>;
+    for (const name of NAGI_OVERLAYS) {
+      const a = this.mixer.clipAction(overlayClips[name]);
+      a.setLoop(THREE.LoopOnce, 1);
+      a.clampWhenFinished = true;
+      a.setEffectiveWeight(0);
+      a.play();
+      this.overlays[name] = a;
+    }
     this.actions.idle.setEffectiveWeight(1);
     this.mixer.update(0);
   }
@@ -212,8 +242,11 @@ export class NagiAnimator {
   playGesture(name: StandGesture): number {
     if (this.seat !== 'none' || this.group !== 'ground' || this.animSpeed > STAND_BREAK) return 0;
     if (this.stand && this.stand !== name) this.actions[this.stand].setEffectiveWeight(0);
+    // Um gesto que entra por cima de outro não engole a deixa dele
+    this.cueStand();
     this.stand = name;
     this.standBlend = 0;
+    this.standCued = STAND_CUES[name].at === undefined;
     this.actions[name].reset();
     return this.actions[name].getClip().duration;
   }
@@ -221,6 +254,25 @@ export class NagiAnimator {
   /** O gesto em pé em andamento, se houver. */
   get standGesture(): StandGesture | null {
     return this.stand;
+  }
+
+  /**
+   * As deixas que saíram desde a última leitura: o instante do efeito de cada gesto (STAND_CUES).
+   * Um gesto interrompido antes da hora solta a deixa ao ser interrompido: a ação nunca se perde.
+   */
+  takeCues(): StandGesture[] {
+    return this.cues.splice(0);
+  }
+
+  /** Toca uma camada aditiva uma vez, por cima do que estiver tocando (pegar um item andando). */
+  pulse(name: NagiOverlay): void {
+    this.overlays[name].reset();
+    this.pulsing.add(name);
+  }
+
+  private cueStand(): void {
+    if (this.stand && !this.standCued) this.cues.push(this.stand);
+    this.standCued = true;
   }
 
   /**
@@ -328,13 +380,26 @@ export class NagiAnimator {
     const moveW = 1 - idleW;
     // Gesto em pé: toma o lugar da pose de chão enquanto dura, com fade na entrada e na saída
     let standW = 0;
+    let holding = false;
     if (this.stand) {
       const action = this.actions[this.stand];
-      const ending = action.time >= action.getClip().duration - STAND_FADE || target !== 'ground' || speed > STAND_BREAK || this.seat !== 'none';
+      const cue = STAND_CUES[this.stand];
+      const interrupted = target !== 'ground' || speed > STAND_BREAK || this.seat !== 'none';
+      const ending = action.time >= action.getClip().duration - STAND_FADE || interrupted;
+      if (interrupted || (cue.at !== undefined && action.time >= cue.at)) this.cueStand();
+      holding = !interrupted && !!cue.hold && action.time >= cue.hold[0] && action.time <= cue.hold[1];
       this.standBlend = THREE.MathUtils.clamp(this.standBlend + (ending ? -dt : dt) / STAND_FADE, 0, 1);
       standW = smoothstep(0, 1, this.standBlend);
       this.setWeight(this.stand, ground * standW);
       if (ending && this.standBlend <= 0) this.stand = null;
+    }
+    this.model.held.visible = holding;
+    // Camadas aditivas tocadas uma vez: o clipe começa e termina sem soma nenhuma, então o peso
+    // pode ser 1 o tempo todo e cair para 0 no fim sem estalo
+    for (const name of NAGI_OVERLAYS) {
+      const action = this.overlays[name];
+      if (this.pulsing.has(name) && action.time >= action.getClip().duration) this.pulsing.delete(name);
+      action.setEffectiveWeight(this.pulsing.has(name) ? 1 : 0);
     }
     const posture = ground * (1 - standW);
     this.setWeight('idle', posture * idleW);

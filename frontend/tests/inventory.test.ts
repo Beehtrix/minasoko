@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ItemDef } from '../src/data/items';
 import { HOTBAR_SLOTS, Inventory, TOTAL_SLOTS, sanitizeInventory } from '../src/inventory/inventory';
-import { registerUse, useSelected } from '../src/inventory/item-use';
+import { registerUse, useSelected, type PendingUse } from '../src/inventory/item-use';
 import { Health } from '../src/player/health';
 
 const DEFS: Record<string, ItemDef> = {
@@ -218,11 +218,7 @@ describe('inventário no save', () => {
 });
 
 describe('usar itens', () => {
-  registerUse('rice', ({ health }) => {
-    if (health.current >= health.max) return false;
-    health.heal(2);
-    return true;
-  });
+  registerUse('rice', { gesture: 'eat', can: ({ health }) => health.current < health.max, apply: ({ health }) => health.heal(2) });
 
   it('consumível usado cura e gasta um; com a vida cheia, não gasta', () => {
     const inventory = inv();
@@ -234,6 +230,36 @@ describe('usar itens', () => {
     health.fill();
     expect(useSelected({ health, inventory })).toBe('refused');
     expect(inventory.count('rice')).toBe(1);
+  });
+
+  it('o efeito espera o gesto: recusa na hora, cura e gasto só na deixa', () => {
+    const inventory = inv();
+    const health = new Health(10, 5);
+    inventory.add('rice', 2);
+    const waiting: PendingUse[] = [];
+    expect(useSelected({ health, inventory }, (u) => waiting.push(u))).toBe('used');
+    expect(waiting.map((u) => [u.item, u.gesture])).toEqual([['rice', 'eat']]);
+    expect(health.current).toBe(5);
+    expect(inventory.count('rice')).toBe(2);
+    expect(waiting[0].run()).toBe(true);
+    expect(health.current).toBe(7);
+    expect(inventory.count('rice')).toBe(1);
+    // A vida encheu enquanto ela levava à boca: não come, não gasta
+    expect(useSelected({ health, inventory }, (u) => waiting.push(u))).toBe('used');
+    health.fill();
+    expect(waiting[1].run()).toBe(false);
+    expect(inventory.count('rice')).toBe(1);
+    // Largou o último no meio do gesto: nada acontece
+    health.restore(4);
+    useSelected({ health, inventory }, (u) => waiting.push(u));
+    inventory.remove('rice', 1);
+    expect(waiting[2].run()).toBe(false);
+    expect(health.current).toBe(4);
+    // Com a vida cheia, recusa já no botão
+    inventory.add('rice', 1);
+    health.fill();
+    expect(useSelected({ health, inventory }, (u) => waiting.push(u))).toBe('refused');
+    expect(waiting).toHaveLength(3);
   });
 
   it('sem nada na mão, ou item sem uso, nada acontece', () => {

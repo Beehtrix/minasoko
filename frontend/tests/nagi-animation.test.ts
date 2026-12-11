@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { STAND_CUES, STAND_GESTURES } from '../src/player/nagi-clips';
 import { ANKLE_HEIGHT, NAGI_BONES, type NagiBone } from '../src/player/nagi-model';
 import type { AnimGroup } from '../src/player/nagi-animator';
 import { PlayerSim } from './support/player-sim';
@@ -203,6 +204,93 @@ describe('animação da Nagi', () => {
     sim.onStep = null;
     expect(worst.deg, `pior giro: ${worst.bone} em "${worst.group}"`).toBeLessThan(MAX_DEG_PER_FRAME);
     expect(worst.hips).toBeLessThan(MAX_HIPS_M_PER_FRAME);
+  });
+
+  it('gestos de ação: sem estalar, pés plantados e a deixa no tempo certo', () => {
+    const animator = sim.animator!;
+    const nagi = sim.nagi!;
+    for (const name of STAND_GESTURES) {
+      sim.placeAt(-5, 4);
+      sim.step(1);
+      resetTracking();
+      Object.assign(worst, { deg: 0, hips: 0 });
+      animator.takeCues();
+      // Os pés, no espaço dela (o corpo não anda durante o gesto)
+      const local = (bone: NagiBone) => nagi.object.worldToLocal(worldPos(bone));
+      const feet0 = [local('foot_L'), local('foot_R')];
+      let slide = 0;
+      let cueAt = -1;
+      let elapsed = 0;
+      sim.onStep = () => {
+        trackPops();
+        elapsed += 1 / 60;
+        [local('foot_L'), local('foot_R')].forEach((f, i) => (slide = Math.max(slide, f.distanceTo(feet0[i]))));
+        if (animator.takeCues().includes(name)) cueAt = elapsed;
+      };
+      const duration = animator.playGesture(name);
+      expect(duration, name).toBeGreaterThan(0.8);
+      sim.step(duration + 0.3);
+      sim.onStep = null;
+      expect(animator.standGesture, name).toBeNull();
+      expect(worst.deg, `${name}: pior giro em ${worst.bone}`).toBeLessThan(MAX_DEG_PER_FRAME);
+      expect(worst.hips, name).toBeLessThan(MAX_HIPS_M_PER_FRAME);
+      expect(slide, `${name}: o pé saiu do lugar`).toBeLessThan(0.05);
+      const at = STAND_CUES[name].at;
+      if (at === undefined) expect(cueAt, name).toBe(-1);
+      else expect(Math.abs(cueAt - at), `${name}: deixa em ${cueAt.toFixed(2)} s`).toBeLessThan(0.05);
+    }
+  });
+
+  it('gesto interrompido solta a deixa na hora, uma vez só', () => {
+    const animator = sim.animator!;
+    sim.placeAt(-5, 4);
+    sim.step(1);
+    animator.takeCues();
+    expect(animator.playGesture('eat')).toBeGreaterThan(1);
+    sim.step(0.3);
+    expect(animator.takeCues()).toEqual([]);
+    sim.move(1, 0);
+    sim.step(0.5);
+    expect(animator.takeCues()).toEqual(['eat']);
+    sim.step(1);
+    expect(animator.takeCues()).toEqual([]);
+    sim.move(0, 0);
+    sim.step(1);
+    // Um gesto por cima de outro também solta a deixa do primeiro
+    animator.playGesture('kindle');
+    sim.step(0.2);
+    animator.playGesture('drop');
+    expect(animator.takeCues()).toEqual(['kindle']);
+    sim.step(1.5);
+    expect(animator.takeCues()).toEqual(['drop']);
+  });
+
+  it('pegar andando: o braço desce e volta, sem estalar', () => {
+    const animator = sim.animator!;
+    sim.placeAt(-5, 4);
+    sim.move(1, 0);
+    sim.step(1);
+    resetTracking();
+    Object.assign(worst, { deg: 0, hips: 0 });
+    sim.onStep = trackPops;
+    const handY = () => worldPos('hand_R').y - sim.player.feet.y;
+    let before = 0;
+    for (let i = 0; i < 60; i++) {
+      sim.step(1 / 60);
+      before = Math.min(before === 0 ? Infinity : before, handY());
+    }
+    animator.pulse('reach');
+    let low = Infinity;
+    for (let i = 0; i < 30; i++) {
+      sim.step(1 / 60);
+      low = Math.min(low, handY());
+    }
+    expect(low).toBeLessThan(before - 0.12);
+    sim.step(1);
+    sim.move(0, 0);
+    sim.step(0.5);
+    sim.onStep = null;
+    expect(worst.deg, `pior giro: ${worst.bone}`).toBeLessThan(MAX_DEG_PER_FRAME);
   });
 
   it('pendurada: as mãos ficam na quina do muro', () => {
