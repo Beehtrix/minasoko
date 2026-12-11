@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Physics } from '../src/core/physics';
-import { GIFT_LINES, GREET_LINES, VILLAGER_GIFTS, VillageDirector, villageConfig, type VillageCue, type VillageSense } from '../src/villagers/village-director';
+import { GIFT_LINES, GREET_LINES, VILLAGER_GIFTS, VillageDirector, villageConfig, type VillageCue, type VillageEvent, type VillageSense } from '../src/villagers/village-director';
 import { VILLAGER_GESTURE_TIME } from '../src/villagers/villager-gestures';
 import { Villagers, type Villager, type VillagerAct } from '../src/villagers';
 import { siteLanterns, type Lantern } from '../src/world/lanterns';
@@ -97,6 +97,72 @@ describe('o que a Nagi faz', () => {
     sense.nagi = { feet: before(v, 2), speed: 0, state: 'attack' };
     run(0.1);
     expect(v.doing).toBe('cower');
+  });
+});
+
+describe('o que a Nagi faz de novo', () => {
+  /** Um acontecimento dela num quadro só. */
+  const happen = (e: VillageEvent): void => {
+    sense.nagi.events = [e];
+    run(STEP);
+    sense.nagi.events = [];
+  };
+
+  it('treinando perto: quem vê fica olhando, e alguns aplaudem o golpe final', () => {
+    const v = of('hoe');
+    sense.nagi = { feet: before(v, 6), speed: 0, state: 'attack', events: [] };
+    let claps = 0;
+    for (let i = 0; i < 6; i++) {
+      happen({ kind: 'strike', finisher: true, around: false });
+      run(1.5, () => v.doing === 'clap' && claps++);
+      run(villageConfig.clapWait);
+    }
+    expect(claps).toBeGreaterThan(0);
+  });
+
+  it('o giro dela assusta de mais longe que um golpe comum', () => {
+    const v = of('mend-net');
+    sense.nagi = { feet: before(v, villageConfig.bigScare - 0.5), speed: 0, state: 'move', events: [] };
+    happen({ kind: 'strike', finisher: true, around: true });
+    run(0.1);
+    expect(v.doing).toBe('startle');
+  });
+
+  it('ela leva um golpe perto: mão na boca; caindo, todos em volta, na hora', () => {
+    const v = of('sweep');
+    sense.nagi = { feet: before(v, 5), speed: 0, state: 'move', events: [] };
+    happen({ kind: 'hurt' });
+    run(0.6);
+    expect(v.doing).toBe('gasp');
+    run(VILLAGER_GESTURE_TIME.gasp + 1);
+    director.nagiDown(sense.nagi.feet);
+    run(0.05);
+    expect(v.doing).toBe('gasp');
+  });
+
+  it('num telhado: olham para cima e abanam "desce daí"; na beira da água funda, "não, não"', () => {
+    const v = of('tend-rack');
+    sense.nagi = { feet: before(v, 6), speed: 0, state: 'move', aloft: 3, events: [] };
+    run(0.2);
+    expect(v.doing).toBe('callDown');
+    run(VILLAGER_GESTURE_TIME.callDown + 1);
+    sense.nagi = { feet: before(v, 6), speed: 0, state: 'move', aloft: 0, wary: true, events: [] };
+    run(0.2);
+    expect(v.doing).toBe('warn');
+  });
+
+  it('comendo o onigiri que ele deu: ele acena contente', () => {
+    const v = of('sit');
+    sense.nagi = { feet: before(v, 1.5), speed: 0, state: 'move', events: [] };
+    cues = [];
+    director.greet(v, true);
+    run(3);
+    expect(cues.some((c) => c.kind === 'gift' && c.item === 'onigiri')).toBe(true);
+    sense.nagi.feet = before(v, 4);
+    run(VILLAGER_GESTURE_TIME.bowDeep);
+    happen({ kind: 'eat', item: 'onigiri' });
+    run(1);
+    expect(v.doing).toBe('wave');
   });
 });
 

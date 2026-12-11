@@ -35,7 +35,7 @@ import { Ride } from './companion/ride';
 import { CommandMarker, pickTarget, type CommandTarget } from './companion/mogu-command';
 import { WaterJets } from './render/water-jet';
 import { lanternConfig, lightCircles, nearestLantern } from './world/lanterns';
-import { FULL_LINES, GIFT_LINES, VillageDirector, type VillageCue } from './villagers/village-director';
+import { FULL_LINES, GIFT_LINES, VillageDirector, type VillageCue, type VillageEvent } from './villagers/village-director';
 import { TIPS, TipBox, Tips, type TipId } from './ui/tips';
 import { INTERACTION_LABELS, InteractPrompt, chooseInteraction, type InteractionKind } from './ui/interaction';
 import { DishMeter } from './ui/dish-meter';
@@ -234,12 +234,16 @@ async function main(): Promise<void> {
   /** Segundos em que a animação fica parada (o impacto) e quanto do clarão ainda resta. */
   let hitStop = 0;
   let flash = 0;
-  /** Os acertos dos golpes dela até o passo anterior. */
+  /** Os acertos dos golpes dela até o passo anterior, e quantos golpes ela já começou. */
   let lastHits = 0;
+  let lastAttacks = 0;
+  /** O que ela fez desde o último quadro, para a vila reagir (esvazia a cada quadro). */
+  const villageEvents: VillageEvent[] = [];
   health.onChange((_hp, delta, source) => {
     if (delta >= 0 || source === null) return;
     animator.pulse('hurt');
     nagiEvents.push('hurt');
+    villageEvents.push({ kind: 'hurt' });
     hitStop = HIT_STOP;
     flash = 1;
     cam.shake(Math.min(1, 0.4 + 0.15 * -delta));
@@ -1082,6 +1086,8 @@ async function main(): Promise<void> {
     try {
       // Ela cai de joelhos antes de a tela escurecer
       const fall = player.state === 'move' && player.grounded && !ride?.mounted ? animator.collapse() : 0;
+      // Quem está perto leva a mão à boca
+      village?.nagiDown(player.feet);
       // O Mogu perto vê: tapa os olhos, aflito
       if (mogu?.object.visible && !mogu.ridden && mogu.feet.distanceTo(player.feet) < 14) {
         mogu.play('coverEyes');
@@ -1271,7 +1277,10 @@ async function main(): Promise<void> {
               if (use.run()) menuSounds.play('confirm');
             };
             if (use.gesture) nagiAct(use.gesture, toMogu, run, use.item);
-            if (use.gesture === 'eat') nagiEvents.push('eat');
+            if (use.gesture === 'eat') {
+              nagiEvents.push('eat');
+              villageEvents.push({ kind: 'eat', item: use.item });
+            }
             else run();
           };
           const result = useSelected({ health, inventory, mogu: feeding }, perform);
@@ -1280,6 +1289,11 @@ async function main(): Promise<void> {
       }
       player.fixedUpdate(dt, input, cam.yaw);
       // O golpe acertou: a pose para um instante e a câmera dá um tranco (maior no finalizador)
+      // Cada golpe que começa: a vila vê (e aplaude o final, ou se assusta com o giro e o mergulho)
+      if (player.attackCount !== lastAttacks) {
+        lastAttacks = player.attackCount;
+        if (player.state === 'attack') villageEvents.push({ kind: 'strike', finisher: !!player.attack.finisher, around: !!player.attack.around });
+      }
       if (player.attackHits !== lastHits) {
         const heavy = !!player.attack.finisher;
         hitStop = Math.max(hitStop, heavy ? STRIKE_STOP * 1.6 : STRIKE_STOP);
@@ -1487,13 +1501,25 @@ async function main(): Promise<void> {
           menu.setTouring(title.touring);
         }
         if (game.playing && village) {
+          const f = player.feet;
+          const world = mapOf();
+          const floor = world ? world.terrain.heightAt(f.x, f.z) : f.y;
+          const surface = floor + Math.max(0, world?.waterDepthAt(f.x, floor, f.z) ?? 0);
           const cues = village.update(frameDt, {
-            nagi: { feet: player.feet, speed: Math.hypot(player.velocity.x, player.velocity.z), state: player.state },
+            nagi: {
+              feet: f,
+              speed: Math.hypot(player.velocity.x, player.velocity.z),
+              state: player.state,
+              aloft: player.grounded && player.state === 'move' ? f.y - surface : 0,
+              wary: edgeNow.wary,
+              events: villageEvents,
+            },
             mogu: mogu ? { feet: mogu.feet, dish: mogu.dish, swimming: mogu.swimming, visible: mogu.object.visible } : null,
             lanterns: mapOf()?.lanterns ?? [],
           });
           for (const cue of cues) playVillage(cue);
         }
+        villageEvents.length = 0;
         level.update(frameDt, time, camera, player.feet);
         // No acampamento da tela de início e na abertura, os itens do chão ficam escondidos
         pickupView.update(frameDt, time, game.mode === 'title' || game.mode === 'story' ? [] : (pickups?.visible(Date.now()) ?? []), nagi.bones.hand_R.getWorldPosition(handAt));

@@ -9,6 +9,7 @@ import { MINASOKO } from '../src/world/maps/minasoko';
 import { fromSite } from '../src/world/village-layout';
 import { buildWorldGround, groundObstacles, waterDepth } from '../src/world/world-level';
 import { ACTS, VILLAGER_ACTS, VILLAGER_KINDS, VILLAGER_KIND_IDS, Villagers, hoeLift, type Villager, type VillagerAct, type VillagerWorld } from '../src/villagers';
+import { VILLAGER_GESTURE_TIME, type VillagerGesture } from '../src/villagers/villager-gestures';
 import { bounds, glbExists, modelPath, readGlb, triangleCount } from './support/glb';
 
 // Modelos dos aldeões (tools/blender/build-villager-*.py)
@@ -225,6 +226,28 @@ describe('aldeões de Minasoko', () => {
       expect(toolTip.get(v)!.low).toBeLessThan(0.15);
     }
     for (const v of villagers.villagers.filter((x) => x.tool)) expect(toolTip.get(v)!.low).toBeGreaterThan(-0.12);
+  });
+
+  it('todo gesto entra, termina e sai sem estalo de pose', () => {
+    const [v] = of('mend-net');
+    const target = v.position.clone().add(new THREE.Vector3(Math.sin(v.facing) * 3, 1.4, Math.cos(v.facing) * 3));
+    const last = new Map<THREE.Object3D, THREE.Quaternion>();
+    let worst = 0;
+    let at = '';
+    for (const g of Object.keys(VILLAGER_GESTURE_TIME) as VillagerGesture[]) {
+      v.play(g, target);
+      for (let i = 0; i < (VILLAGER_GESTURE_TIME[g] + 0.6) * 60; i++) {
+        time += 1 / 60;
+        v.update(1 / 60, time, null);
+        for (const bone of Object.values(v.figure.bones)) {
+          const before = last.get(bone);
+          if (before && before.angleTo(bone.quaternion) > worst) [worst, at] = [before.angleTo(bone.quaternion), `${g} ${bone.name}`];
+          last.set(bone, (before ?? new THREE.Quaternion()).copy(bone.quaternion));
+        }
+      }
+      expect(v.doing, g).toBeNull();
+    }
+    expect(THREE.MathUtils.radToDeg(worst), at).toBeLessThan(25);
   });
 
   it('notam a Nagi: param o serviço, acompanham com a cabeça e cumprimentam; longe, seguem a vida', () => {

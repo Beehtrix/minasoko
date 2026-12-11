@@ -146,7 +146,8 @@ para a fase 6.
 ### A vila viva (`frontend/src/villagers/village-director.ts`)
 
 Eles continuam sem falar: respondem com gestos (reverência funda, aceno de cabeça, mão erguida,
-apontar, susto, encolher-se, conversar, enxugar a testa, verter o balde, acender a lanterna).
+apontar, susto, encolher-se, conversar, enxugar a testa, verter o balde, acender a lanterna, aplaudir,
+mão na boca, "desce daí", "não, não").
 
 | Quando | O que acontece |
 | --- | --- |
@@ -160,6 +161,12 @@ apontar, susto, encolher-se, conversar, enxugar a testa, verter o balde, acender
 | Dois se cruzam | acenam com a cabeça um para o outro |
 | Quem passeia para perto de quem trabalha | conversam um pouco, gesticulando |
 | Quem varre, capina ou tira água descansa | às vezes enxuga a testa |
+| A Nagi treina o combo de 3 a 12 m, de frente para eles | ficam olhando; no golpe final, alguns aplaudem |
+| O giro ou o mergulho dela a menos de 5,5 m | se assustam e recuam |
+| Ela leva um golpe a até 10 m | mão na boca, e ficam olhando; quando a vida dela acaba, todos em volta, na hora |
+| Ela num telhado (mais de 1,5 m acima do chão) a até 12 m | olham para cima e abanam "desce daí" |
+| Ela hesita na beira da água funda, a até 10 m | fazem "não, não" com as duas mãos |
+| Ela come o onigiri que alguém deu, perto dele | quem deu acena contente |
 
 ## NPCs da Vila das Palafitas
 
