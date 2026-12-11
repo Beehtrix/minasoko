@@ -39,6 +39,9 @@ export type NagiClipName =
   | 'standUp'
   | 'collapse'
   | 'kneelRise'
+  | 'brake'
+  | 'skid'
+  | 'pushOff'
   | SeatedGesture
   | StandGesture;
 
@@ -101,7 +104,7 @@ export const STAND_CUES: Record<StandGesture, { at?: number; hold?: [number, num
  * recuo do golpe. Mantidas (`hold`, com peso que sobe e desce): `wary`, a cautela diante da água
  * funda; `teeter`, o equilíbrio na beira de uma queda.
  */
-export const NAGI_OVERLAYS = ['reach', 'hurt', 'wary', 'teeter', 'pant'] as const;
+export const NAGI_OVERLAYS = ['reach', 'hurt', 'wary', 'teeter', 'pant', 'turnStepL', 'turnStepR'] as const;
 export type NagiOverlay = (typeof NAGI_OVERLAYS)[number];
 /** As camadas mantidas: em ciclo, com o peso dado pelo jogo. As outras tocam uma vez. `pant`: ofegante. */
 export const HELD_OVERLAYS: ReadonlySet<NagiOverlay> = new Set<NagiOverlay>(['wary', 'teeter', 'pant']);
@@ -368,11 +371,11 @@ function cycle(
   name: NagiClipName,
   duration: number,
   poses: Pose[],
-  opts: { phases?: number[]; ground?: boolean } = {},
+  opts: { phases?: number[]; ground?: boolean; plant?: boolean } = {},
 ): THREE.AnimationClip {
   const keys: [number, Pose][] = poses.map((p, i) => [(opts.phases?.[i] ?? i / poses.length) * duration, p]);
   keys.push([duration, poses[0]]);
-  return makeClip(name, keys, { loop: true, ground: opts.ground });
+  return makeClip(name, keys, { loop: true, ground: opts.ground, plant: opts.plant });
 }
 
 /** Meio ciclo de passada (perna esquerda apoiando) mais o seu espelho. `phases`: frações do meio ciclo. */
@@ -1604,6 +1607,60 @@ const kneesA = with_(idleA, {
 });
 const kneesB = with_(kneesA, { spine: [43, 0, 0], chest: [14, 0, 0], head: [-8, 0, 0] });
 
+// ---- freadas (no chão, no lugar da passada; os pés deslizam de propósito) ----
+// Freada do trote: o pé esquerdo à frente, de calcanhar, joelhos cedendo, tronco para trás
+const brakePose: Pose = {
+  spine: [-10, 0, 0],
+  chest: [-4, 0, 0],
+  head: [8, 0, 0],
+  thigh_L: [-38, 0, 6],
+  shin_L: [18, 0, 0],
+  foot_L: [28, 0, 0],
+  thigh_R: [14, 0, -6],
+  shin_R: [46, 0, 0],
+  foot_R: [-40, 0, 0],
+  upperArm_L: [-30, 0, 24],
+  forearm_L: [-40, 0, 0],
+  upperArm_R: [10, 0, -28],
+  forearm_R: [-30, 0, 0],
+};
+const brakePoseB = with_(brakePose, { spine: [-12, 0, 0], head: [10, 0, 0] });
+// Derrapagem da corrida: mais baixa, o corpo de lado, o pé da frente deslizando, braços abertos
+const skidPose: Pose = {
+  hips: [0, -24, 0],
+  spine: [-12, 14, 0],
+  chest: [-4, 8, 0],
+  head: [4, 2, 0],
+  thigh_L: [-52, 0, 12],
+  shin_L: [40, 0, 0],
+  foot_L: [18, 0, 0],
+  thigh_R: [20, 0, -12],
+  shin_R: [80, 0, 0],
+  foot_R: [-70, 0, 0],
+  upperArm_L: [-70, 0, 30],
+  forearm_L: [-20, 0, 0],
+  upperArm_R: [30, 0, -45],
+  forearm_R: [-24, 0, 0],
+};
+const skidPoseB = with_(skidPose, { spine: [-14, 16, 0], upperArm_L: [-66, 0, 34] });
+// Invertendo: o corpo já virou e ainda escorrega para trás; inclinada para a frente, empurra o chão
+const pushPose: Pose = {
+  spine: [30, 0, 0],
+  chest: [10, 0, 0],
+  head: [-16, 0, 0],
+  thigh_L: [-60, 0, 8],
+  shin_L: [70, 0, 0],
+  foot_L: [-10, 0, 0],
+  thigh_R: [10, 0, -8],
+  shin_R: [60, 0, 0],
+  foot_R: [-50, 0, 0],
+  upperArm_L: [30, 0, 15],
+  forearm_L: [-60, 0, 0],
+  upperArm_R: [-40, 0, -15],
+  forearm_R: [-70, 0, 0],
+};
+const pushPoseB = with_(pushPose, { spine: [32, 0, 0], head: [-18, 0, 0] });
+
 // ---- camadas aditivas (a diferença para idleA é o que se soma) ----
 /** Os ossos de uma camada aditiva: tronco, cabeça e braços (as pernas são da passada). */
 const UPPER_BODY: readonly NagiBone[] = ['spine', 'chest', 'neck', 'head', 'upperArm_L', 'forearm_L', 'hand_L', 'upperArm_R', 'forearm_R', 'hand_R'];
@@ -1646,6 +1703,10 @@ const teeterB = with_(teeterA, { spine: [-8, 0, 0], chest: [-4, 0, 0], head: [6,
 // Ofegante: o peito sobe e desce depressa, a cabeça um pouco baixa
 const pantIn = with_(idleA, { spine: [1, 0, 0], chest: [-6, 0, 0], head: [2, 0, 0], upperArm_L: [2, 0, 11], upperArm_R: [2, 0, -11] });
 const pantOut = with_(idleA, { spine: [6, 0, 0], chest: [5, 0, 0], head: [9, 0, 0] });
+// Passinho ao girar parada: o pé de dentro da curva sobe e pousa adiante
+const stepLiftL = with_(idleA, { thigh_L: [-26, 0, 8], shin_L: [44, 0, 0], foot_L: [-8, 0, 0] });
+const LEG_L: readonly NagiBone[] = ['thigh_L', 'shin_L', 'foot_L'];
+const LEG_R: readonly NagiBone[] = ['thigh_R', 'shin_R', 'foot_R'];
 const reachDown = with_(idleA, {
   spine: [34, 0, 0],
   chest: [12, 0, 0],
@@ -1793,6 +1854,10 @@ export function createNagiClips(): Record<NagiClipName, THREE.AnimationClip> {
       ],
       { plant: true },
     ),
+    // Freadas: duas chaves só para a pose não ficar morta; o tempo corre devagar
+    brake: cycle('brake', 0.8, [brakePose, brakePoseB], { plant: true }),
+    skid: cycle('skid', 0.6, [skidPose, skidPoseB], { plant: true }),
+    pushOff: cycle('pushOff', 0.6, [pushPose, pushPoseB], { plant: true }),
     collapse: makeClip(
       'collapse',
       [
@@ -2032,6 +2097,28 @@ export function createNagiOverlays(): Record<NagiOverlay, THREE.AnimationClip> {
     wary: held('wary', 3, [waryA, waryB]),
     teeter: held('teeter', 1.2, [teeterA, teeterB]),
     pant: held('pant', 0.7, [pantIn, pantOut]),
+    turnStepL: additive(
+      makeClip(
+        'turnStepL',
+        [
+          [0, idleA],
+          [0.13, stepLiftL],
+          [0.32, idleA],
+        ],
+        { bones: LEG_L },
+      ),
+    ),
+    turnStepR: additive(
+      makeClip(
+        'turnStepR',
+        [
+          [0, idleA],
+          [0.13, mirror(stepLiftL)],
+          [0.32, idleA],
+        ],
+        { bones: LEG_R },
+      ),
+    ),
     reach: additive(
       makeClip(
         'reach',

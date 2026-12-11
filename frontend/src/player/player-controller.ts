@@ -33,6 +33,8 @@ export class PlayerController {
   crouchBlend = 0;
   /** Para onde o personagem está virado (yaw, radianos). */
   facing = 0;
+  /** Para onde o comando aponta (yaw, rad); null sem comando. Só leitura: a animação antecipa a curva. */
+  heading: number | null = null;
   /** Velocidade lateral ao andar pendurada (m/s, com sinal). */
   shimmyVelocity = 0;
   /** Velocidade de queda (m/s, positiva) no último toque no chão. */
@@ -150,6 +152,7 @@ export class PlayerController {
       -input.move.x * sin - input.move.y * cos,
     );
     if (this.wish.lengthSq() > 1) this.wish.normalize();
+    this.heading = this.wish.lengthSq() > 0.01 ? Math.atan2(this.wish.x, this.wish.z) : null;
     this.prevFacing = this.facing;
     this.shimmyVelocity = 0;
     this.grabCooldown = Math.max(0, this.grabCooldown - dt);

@@ -360,6 +360,80 @@ describe('animação da Nagi', () => {
     expect(worst.deg, `pior giro: ${worst.bone} em "${worst.group}"`).toBeLessThan(MAX_DEG_PER_FRAME);
   });
 
+  it('freadas: trote para com o pé à frente, corrida derrapa, inverter empurra; sem estalar', () => {
+    const animator = sim.animator!;
+    const peak = { brake: 0, skid: 0, pushOff: 0 };
+    const watch = () => {
+      trackPops();
+      for (const k of ['brake', 'skid', 'pushOff'] as const) peak[k] = Math.max(peak[k], animator.stopping[k]);
+    };
+    const reset = () => Object.assign(peak, { brake: 0, skid: 0, pushOff: 0 });
+    sim.placeAt(-20, -25);
+    sim.step(1);
+    resetTracking();
+    Object.assign(worst, { deg: 0, hips: 0 });
+    sim.onStep = watch;
+    // Trotando e soltando: freada de passo
+    sim.move(1, 0);
+    sim.step(1.2);
+    reset();
+    sim.move(0, 0);
+    sim.step(1);
+    expect(peak.brake).toBeGreaterThan(0.3);
+    expect(peak.skid).toBe(0);
+    // Correndo e soltando: derrapagem
+    sim.move(1, 0);
+    sim.input.sprint = true;
+    sim.step(1.2);
+    reset();
+    sim.move(0, 0);
+    sim.step(1);
+    expect(peak.skid).toBeGreaterThan(0.5);
+    // Correndo e invertendo: o corpo vira e ela empurra o chão para a nova direção
+    sim.move(-1, 0);
+    sim.step(1.2);
+    reset();
+    sim.move(1, 0);
+    sim.step(1);
+    expect(peak.pushOff + peak.skid).toBeGreaterThan(0.3);
+    sim.input.sprint = false;
+    sim.move(0, 0);
+    sim.step(1);
+    for (const k of ['brake', 'skid', 'pushOff'] as const) expect(animator.stopping[k]).toBe(0);
+    for (const foot of ['foot_L', 'foot_R'] as const) expect(Math.abs(worldPos(foot).y - ANKLE_HEIGHT)).toBeLessThan(0.04);
+    sim.onStep = null;
+    expect(worst.deg, `pior giro: ${worst.bone} em "${worst.group}"`).toBeLessThan(MAX_DEG_PER_FRAME);
+    expect(worst.hips).toBeLessThan(MAX_HIPS_M_PER_FRAME);
+  });
+
+  it('girar parada dá passinhos, e a cabeça vira antes do corpo', () => {
+    const animator = sim.animator!;
+    sim.placeAt(-5, 4);
+    sim.step(1);
+    resetTracking();
+    Object.assign(worst, { deg: 0, hips: 0 });
+    sim.onStep = trackPops;
+    // Vira 180° parada (o giro dos gestos): pelo menos três passinhos
+    const before = animator.turnSteps;
+    sim.player.turnToward(sim.player.facing + Math.PI * 0.999);
+    sim.step(1.2);
+    expect(animator.turnSteps - before).toBeGreaterThanOrEqual(3);
+    // Comando para o lado: a cabeça já está virada para lá enquanto o corpo ainda gira
+    const facing = sim.player.facing;
+    sim.move(1, 0);
+    sim.step(1 / 60);
+    sim.step(1 / 60);
+    const lead = sim.nagi!.headLook.rotation.y;
+    expect(Math.abs(lead)).toBeGreaterThan(0.05);
+    expect(sim.player.heading).not.toBeNull();
+    sim.move(0, 0);
+    sim.step(0.6);
+    expect(sim.player.heading).toBeNull();
+    expect(facing).not.toBe(sim.player.facing);
+    sim.onStep = null;
+    expect(worst.deg, `pior giro: ${worst.bone} em "${worst.group}"`).toBeLessThan(MAX_DEG_PER_FRAME);
+  });
+
   it('pendurada: as mãos ficam na quina do muro', () => {
     sim.placeAt(-15.5, -4.5); // muro de 2,4 m, face em x = -17
     sim.move(-1, 0);

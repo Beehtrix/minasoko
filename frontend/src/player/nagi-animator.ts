@@ -37,6 +37,8 @@ export interface AnimationInput {
   readonly attackIndex: number;
   readonly attackProgress: number;
   readonly flipProgress: number;
+  /** Para onde o comando aponta (yaw); null sem comando. A cabeça antecipa a curva por ele. */
+  readonly heading?: number | null;
 }
 
 export type AnimGroup = 'ground' | 'crouch' | 'air' | 'land' | 'roll' | 'attack' | 'hang' | 'climb';
@@ -90,6 +92,10 @@ export class NagiAnimator {
   group: AnimGroup = 'ground';
   /** Pesos finais dos grupos (com easing, somando 1). */
   readonly groupWeight: Record<AnimGroup, number> = { ground: 1, crouch: 0, air: 0, land: 0, roll: 0, attack: 0, hang: 0, climb: 0 };
+  /** Quanto de cada freada está na pose agora (0 a 1): a poeira da derrapagem lê daqui. */
+  readonly stopping = { brake: 0, skid: 0, pushOff: 0 };
+  /** Passinhos dados ao girar parada (conta sempre; para efeitos e testes). */
+  turnSteps = 0;
   /** Fôlego gasto (0 a 1): sobe correndo e pulando, volta parada. Ofegante a partir de ~1/3. */
   breath = 0;
   /** Metros percorridos por ciclo (dois passos) em cada passada, medidos nos clipes. */
@@ -115,6 +121,17 @@ export class NagiAnimator {
   private bank = 0;
   private pitch = 0;
   private forwardSpeed = 0;
+  /** Freadas: quanto de cada pose está entrando (rampa linear, antes do easing). */
+  private brakeRamp = 0;
+  private skidRamp = 0;
+  private pushRamp = 0;
+  private brakeKind: 'brake' | 'skid' | null = null;
+  /** A cabeça adiantada na curva (rad) e o giro parada acumulado desde o último passinho. */
+  private leadYaw = 0;
+  private turnAccum = 0;
+  private turnFacing: number | null = null;
+  private turnIdle = 0;
+  private turnFoot: 'L' | 'R' = 'L';
   private prevFacing: number | null = null;
   private time = 0;
   /** Sentada no chão (tela de início): cobre a máquina de estados enquanto dura. */
@@ -432,6 +449,27 @@ export class NagiAnimator {
     this.breath = THREE.MathUtils.clamp(this.breath + (sprinting ? dt / BREATH_FILL : -dt / rest), 0, 1);
     this.hold('pant', smoothstep(0.35, 0.9, this.breath) * (1 - smoothstep(2.5, 5, speed)));
 
+    // ---- passinho ao girar parada: um passo a cada tanto de giro, o pé de dentro da curva primeiro ----
+    const pivoting = target === 'ground' && p.state === 'move' && this.seat === 'none' && this.down === 'none' && speed < 0.8;
+    if (!pivoting || this.turnFacing === null) {
+      this.turnAccum = 0;
+      this.turnFacing = p.visualFacing;
+    } else {
+      const turned = angleDiff(this.turnFacing, p.visualFacing);
+      this.turnFacing = p.visualFacing;
+      this.turnIdle = Math.abs(turned) < 1e-3 ? this.turnIdle + dt : 0;
+      if (this.turnIdle > 0.4) this.turnAccum = 0;
+      // Giro no sentido de +yaw é para a esquerda dela (de +z para +x, o lado do _L)
+      if (this.turnAccum === 0 && turned !== 0) this.turnFoot = turned > 0 ? 'L' : 'R';
+      this.turnAccum += Math.abs(turned);
+      if (this.turnAccum >= cfg.turnStepAngle * (Math.PI / 180)) {
+        this.turnAccum -= cfg.turnStepAngle * (Math.PI / 180);
+        this.pulse(this.turnFoot === 'L' ? 'turnStepL' : 'turnStepR');
+        this.turnSteps++;
+        this.turnFoot = this.turnFoot === 'L' ? 'R' : 'L';
+      }
+    }
+
     // ---- pesos dos grupos: cada um entra e sai no seu tempo, com easing; a soma é sempre 1 ----
     let sum = 0;
     for (const g of GROUPS) {
@@ -487,7 +525,35 @@ export class NagiAnimator {
       if (this.pulsing.has(name) && action.time >= action.getClip().duration) this.pulsing.delete(name);
       action.setEffectiveWeight(this.pulsing.has(name) ? 1 : 0);
     }
-    const posture = ground * (1 - standW);
+    // Freada: soltou o comando, ou ele aponta contra o movimento. Do trote, um pé à frente; da
+    // corrida, derrapagem; invertendo, com o corpo já virado e ainda escorregando para trás, o
+    // empurrão para a nova direção. Só pose: o movimento é o de sempre
+    const fwd = p.velocity.x * Math.sin(p.visualFacing) + p.velocity.z * Math.cos(p.visualFacing);
+    const moving = Math.hypot(p.velocity.x, p.velocity.z);
+    const against =
+      p.heading === null || p.heading === undefined ? true : Math.sin(p.heading) * p.velocity.x + Math.cos(p.heading) * p.velocity.z < -0.3 * moving;
+    const braking = target === 'ground' && p.state === 'move' && p.grounded && against && this.stand === null;
+    // Qual freada é decide-se no começo (a derrapagem não vira passo de freada ao perder velocidade)
+    const forward = braking && fwd > cfg.brakeFrom;
+    if (!forward) this.brakeKind = null;
+    else if (this.brakeKind === null) this.brakeKind = fwd > cfg.skidFrom ? 'skid' : 'brake';
+    const wantPush = braking && fwd < -cfg.brakeFrom ? 1 : 0;
+    const wantSkid = this.brakeKind === 'skid' ? 1 : 0;
+    const wantBrake = this.brakeKind === 'brake' ? 1 : 0;
+    const ramp = (r: number, want: number): number => (want > r ? Math.min(want, r + dt / 0.14) : Math.max(want, r - dt / 0.22));
+    this.brakeRamp = ramp(this.brakeRamp, wantBrake);
+    this.skidRamp = ramp(this.skidRamp, wantSkid);
+    this.pushRamp = ramp(this.pushRamp, wantPush);
+    const brakeW = smoothstep(0, 1, this.brakeRamp);
+    const skidW = smoothstep(0, 1, this.skidRamp);
+    const pushW = smoothstep(0, 1, this.pushRamp);
+    Object.assign(this.stopping, { brake: brakeW, skid: skidW, pushOff: pushW });
+    const stopW = Math.min(1, brakeW + skidW + pushW);
+    const stopSum = brakeW + skidW + pushW || 1;
+    this.setWeight('brake', ground * stopW * (brakeW / stopSum));
+    this.setWeight('skid', ground * stopW * (skidW / stopSum));
+    this.setWeight('pushOff', ground * stopW * (pushW / stopSum));
+    const posture = ground * (1 - standW) * (1 - stopW);
     this.setWeight('idle', posture * idleW);
     this.setWeight('walk', posture * moveW * (1 - jogT));
     this.setWeight('jog', posture * moveW * jogT * (1 - runT));
@@ -599,9 +665,14 @@ export class NagiAnimator {
     }
     const w = smoothstep(0, 1, this.lookWeight);
     const wander = idleLook * (1 - 0.75 * w);
+    // A cabeça antecipa a curva: vira para onde o comando aponta antes do corpo chegar lá
+    const leadMax = 50 * (Math.PI / 180);
+    const leadTarget =
+      p.heading === null || p.heading === undefined ? 0 : THREE.MathUtils.clamp(angleDiff(p.visualFacing, p.heading) * cfg.headLead, -leadMax, leadMax) * onFoot;
+    this.leadYaw += (leadTarget - this.leadYaw) * (1 - Math.exp(-14 * dt));
     this.model.headLook.rotation.set(
       noise.noise1(t * 0.25 + 11) * 0.12 * wander + this.lookPitch * w,
-      noise.noise1(t * 0.18) * 0.45 * wander + this.lookYaw * w,
+      noise.noise1(t * 0.18) * 0.45 * wander + this.lookYaw * w + this.leadYaw * (1 - 0.6 * w),
       noise.noise1(t * 0.2 + 5) * 0.05 * wander,
     );
   }
