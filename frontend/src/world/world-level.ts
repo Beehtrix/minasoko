@@ -24,6 +24,7 @@ import { createTerrainMesh, loadTerrainTextures, type TerrainTextures } from './
 import { yardOf } from './site-leveling';
 import { fromSite, type Site, type SitePiece } from './village-layout';
 import { LanternFlames, siteLanterns, type Lantern } from './lanterns';
+import { bellsOf, cascadesOf, shoreline, type SoundMap } from './soundscape';
 import { loadBuilding, placeBuilding, type BuildingModel } from './buildings';
 import { DistantBackdrop } from '../render/distant-backdrop';
 
@@ -190,6 +191,8 @@ export class WorldLevel implements Level {
   /** As lanternas com fogo (as de pedra dos terrenos): acesas, apagadas pelo jato do Mogu, reacesas pela Nagi. */
   readonly lanterns: Lantern[];
   private readonly flames: LanternFlames;
+  /** Onde ficam as fontes dos sons do lugar (core/ambience.ts). */
+  readonly sounds: SoundMap;
   private readonly sky: RetroSky;
   private readonly sun: THREE.DirectionalLight;
   private readonly ambient: THREE.HemisphereLight;
@@ -303,6 +306,16 @@ export class WorldLevel implements Level {
     this.colliders = physics.collidersSince(mark);
 
     this.lanterns = siteLanterns(def.sites, def.siteHeight);
+    const streams = def.streams ?? [];
+    const shoreOf = (pick: (w: WaterBody) => boolean): { x: number; z: number }[] =>
+      def.waters.flatMap((w, i) => (pick(w) ? shoreline(this.terrain, ground.waterMasks[i]) : []));
+    this.sounds = {
+      streams,
+      cascades: cascadesOf(streams),
+      seaShore: shoreOf((w) => !!w.open),
+      lakeShore: shoreOf((w) => !!w.muddy),
+      bells: bellsOf(def.sites),
+    };
     this.flames = new LanternFlames(this.lanterns);
     this.root.add(this.flames.object);
 

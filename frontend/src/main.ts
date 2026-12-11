@@ -33,6 +33,9 @@ import { VillageDirector, type VillageCue } from './villagers/village-director';
 import { TIPS, TipBox, Tips, type TipId } from './ui/tips';
 import { INTERACTION_LABELS, InteractPrompt, chooseInteraction, type InteractionKind } from './ui/interaction';
 import { DishMeter } from './ui/dish-meter';
+import { Ambience, type Hearing } from './core/ambience';
+import { VillageSounds } from './villagers/village-sounds';
+import { nearestSpot, streamSpot } from './world/soundscape';
 import { bondConfig } from './companion/bond-director';
 import { labelFor, type BindAction } from './data/bindings';
 import { padLabels } from './ui/strings';
@@ -158,6 +161,46 @@ async function main(): Promise<void> {
   };
   moguBeside();
   const sounds = new GameSounds(audio.context, audio.channelInput('sfx'));
+  // Os sons do lugar: água, trabalho na vila, o sino e as lanternas (core/ambience.ts)
+  const ambience = new Ambience(audio.context, audio.channelInput('sfx'));
+  const villageSounds = new VillageSounds();
+  const hearing: Hearing = { x: 0, z: 0, rightX: 1, rightZ: 0 };
+  const lookDir = new THREE.Vector3();
+  let lastStroke = 0;
+  let bellWait = 40 + Math.random() * 40;
+  /** A cada quadro: quem ouve é a Nagi (o lado é o da câmera), e cada fonte toca conforme a distância. */
+  const listen = (frameDt: number): void => {
+    const world = mapOf();
+    if (!world) return;
+    camera.getWorldDirection(lookDir);
+    const len = Math.hypot(lookDir.x, lookDir.z) || 1;
+    const f = player.object.position;
+    Object.assign(hearing, { x: f.x, z: f.z, rightX: -lookDir.z / len, rightZ: lookDir.x / len });
+    const s = world.sounds;
+    const lit = nearestLantern(world.lanterns, f.x, f.z, 8, (l) => l.lit);
+    ambience.update(frameDt, hearing, {
+      stream: streamSpot(s.streams, f.x, f.z),
+      cascade: nearestSpot(s.cascades, f.x, f.z),
+      sea: nearestSpot(s.seaShore, f.x, f.z),
+      lake: nearestSpot(s.lakeShore, f.x, f.z),
+      lantern: lit ? { x: lit.x, z: lit.z, d: Math.hypot(lit.x - f.x, lit.z - f.z) } : null,
+    });
+    const at = (kind: Parameters<Ambience['shot']>[0], x: number, z: number, vary = 1): void =>
+      ambience.shot(kind, x, z, hearing, Math.hypot(x - f.x, z - f.z), vary);
+    for (const w of villageSounds.update(world.villagers.villagers)) at(w.kind, w.x, w.z, w.vary);
+    // O Mogu nadando: uma braçada, um chape
+    if (mogu?.object.visible && mogu.swimming && Math.hypot(mogu.velocity.x, mogu.velocity.z) > 0.3) {
+      if (Math.floor(mogu.stroke / Math.PI) !== Math.floor(lastStroke / Math.PI)) at('paddle', mogu.feet.x, mogu.feet.z);
+    }
+    lastStroke = mogu?.stroke ?? 0;
+    // O sino do templo, de tempos em tempos
+    bellWait -= frameDt;
+    if (bellWait <= 0) {
+      bellWait = 70 + Math.random() * 70;
+      const bell = nearestSpot(s.bells, f.x, f.z);
+      if (bell) at('bell', bell.x, bell.z);
+    }
+  };
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Tela de início: a cena do acampamento só existe no mapa inicial do mundo aberto
   const createTitle = async (): Promise<TitleScene | null> =>
@@ -521,6 +564,7 @@ async function main(): Promise<void> {
     // O vento de fundo sopra durante o jogo e, mais fraco, no acampamento da tela de início
     sounds.setWind(playing || (onTitle && !!title), onTitle ? 0.15 : (mapOf()?.def.wind ?? 0.5));
     sounds.setFire(onTitle && !!title);
+    ambience.setOn(playing || (onTitle && !!title));
     if (onTitle) title?.enter();
     // Música do jogo: entra ao jogar e dá lugar à do menu na pausa e no título
     if (playing) music.start();
@@ -903,6 +947,7 @@ async function main(): Promise<void> {
         }
         level.update(frameDt, time, camera, player.feet);
         jets.update(frameDt);
+        listen(frameDt);
         tipBox.update(frameDt);
         const choice = game.playing ? interactionNow() : null;
         prompt.update(choice?.at ?? null, keyFor('interact'), choice ? INTERACTION_LABELS[choice.kind] : '', camera);
@@ -945,7 +990,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, player, cam, assets, audio, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, player, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

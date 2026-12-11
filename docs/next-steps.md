@@ -57,7 +57,13 @@ Também saiu da tela a linha de estado ("no chão · 0,0 m/s"): ela e o painel d
 aparecem com a tecla `` ` ``. Depois entraram o **prato do Mogu na tela** (uma tigelinha no canto
 de baixo, com o risco dos 30% do jato; discreta cheia e parada, acesa quando muda, pulsando abaixo
 do risco) e o **aviso do botão de interagir** em cima de quem recebe ("E · Cumprimentar",
-"Acender", "Subir no Mogu", "Reverência"). Ideias que ficaram de fora desta rodada: sons do lugar (riacho, mar, trabalho dos aldeões) e toques de impacto
+"Acender", "Subir no Mogu", "Reverência").
+
+Depois entraram os **sons do lugar**, sintetizados (sem arquivo) e posicionais: o riacho correndo e
+as cascatinhas nas soleiras, as ondas do mar, as marolas do lago, o Mogu chapinhando ao nadar, o
+trabalho dos aldeões (vassoura, enxada, roldana e balde do poço, palha do varal, rede, fardo
+largado, passos), o sino do templo a cada um ou dois minutos e o crepitar das lanternas acesas.
+Ficaram de fora os sons dos bichos e da mata (pássaros, cigarras, bambuzal) e os toques de impacto
 (respingos, poeira, tremor de câmera).
 
 ## 4. Próximos passos

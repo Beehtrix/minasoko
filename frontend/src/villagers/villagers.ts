@@ -215,6 +215,20 @@ export class Villager {
     return this.post.def.act;
   }
 
+  /** O relógio do trabalho (s) e quanto ele está trabalhando (0 a 1): para os sons do serviço. */
+  get workTime(): number {
+    return this.act.time;
+  }
+
+  get working(): number {
+    return this.act.work;
+  }
+
+  /** A fase da passada (rad): para os passos de quem anda. */
+  get stridePhase(): number {
+    return this.pose.phase;
+  }
+
   /** O gesto em andamento, se algum. */
   get doing(): VillagerGesture | null {
     return this.gesture;

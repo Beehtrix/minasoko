@@ -11,6 +11,7 @@ import type { GrassScatterOptions } from '../grass';
 import type { RockScatterOptions } from '../rocks';
 import type { GroundLook } from '../terrain-mesh';
 import type { HeightFn } from '../terrain';
+import type { Stream } from '../stream';
 import type { Site } from '../village-layout';
 
 /** A luz do mundo numa hora do dia. Céu, névoa, água, sol e pano de fundo mudam juntos. */
@@ -98,6 +99,8 @@ export interface MapDefinition {
   seaLevel: number;
   /** Na ordem em que são consultadas: a água mais alta primeiro. */
   waters: WaterBody[];
+  /** Os riachos do mapa (o relevo já vem cavado): para o som da água correndo. */
+  streams?: readonly Stream[];
   fog: { near: number; far: number };
   mood: { day: Mood; dusk: Mood };
   gates: Gate[];
