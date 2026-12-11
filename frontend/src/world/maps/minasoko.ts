@@ -128,6 +128,7 @@ export const MINASOKO: MapDefinition = {
       },
     },
   ],
+  streams: [WEST_STREAM_CHANNEL],
   fog: { near: 45, far: 330 },
   mood: { day: DAY, dusk: DUSK },
   trees: MINASOKO_TREES,

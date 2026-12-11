@@ -103,7 +103,8 @@ fraco, para ver o ajuste descer e voltar a subir.
 ```
 core/      loop.ts (passo fixo 60 Hz + interpolação), input.ts, physics.ts, assets.ts, audio.ts, debug.ts,
            noise.ts (Perlin noise e fBm com semente; render/glsl-perlin.ts é o mesmo ruído no shader),
-           random.ts (sorteio repetível por posição), settings.ts (configurações) e save-game.ts (jogo salvo)
+           random.ts (sorteio repetível por posição), settings.ts (configurações), save-game.ts (jogo salvo) e
+           ambience.ts (os sons do lugar: água, trabalho na vila, sino, lanternas; sintetizados e posicionais)
 player/    player-controller.ts (Rapier), camera-rig.ts (colisão por shape cast),
            nagi-model.ts (carrega nagi.glb), nagi-clips.ts (poses-chave), nagi-animator.ts (máquina de estados),
            scarf.ts (lenço com vento), deep-water-guard.ts (água funda devolve à margem); depois combate

@@ -202,6 +202,11 @@ export class Mogu {
     this.swimBlend = this.swimming ? 1 : 0;
   }
 
+  /** A fase da braçada (rad), para o som de quem nada. */
+  get stroke(): number {
+    return this.pose.stroke;
+  }
+
   /** O gesto que ele está fazendo, se algum. */
   get act(): MoguAct | null {
     return this.acting;
