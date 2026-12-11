@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { cellRandom } from '../core/random';
 import type { Lantern } from '../world/lanterns';
 import type { VillagerAct } from './villager-acts';
-import { KINDLE_AT, POUR_AT } from './villager-gestures';
+import { BREAK_GESTURES, KINDLE_AT, POUR_AT, SHOO_AT, type VillagerGesture } from './villager-gestures';
 import type { Villager, Villagers } from './villagers';
 
 /** As falas da Nagi para os aldeões, pelo trabalho de cada um. Eles não falam: respondem com gestos. */
@@ -97,8 +97,22 @@ export const villageConfig = {
   /** Comendo o onigiri que alguém deu há menos disto (s), a até `thanksReach` m dele: ele acena contente. */
   thanksWithin: 180,
   thanksReach: 12,
+  /** Pausas do trabalho: de quanto em quanto (s) quem descansa faz uma. */
+  breakWait: [26, 50] as [number, number],
+  /** O sino: quem está livre a até isto (m) do santuário (ou do sino) se curva para lá. */
+  bellReach: 120,
+  /** Corvos pousados a até isto (m) de quem cuida do varal: ele espanta. */
+  crowReach: 8,
+  shooWait: 20,
+  /** Um cervo a até isto (m): quem vê olha; um aponta. */
+  deerReach: 14,
+  deerWait: 60,
+  /** Quem carrega o fardo ajeita o ombro de vez em quando. */
+  hitchWait: [35, 70] as [number, number],
 };
 const cfg = villageConfig;
+/** Os gestos à toa, que qualquer reação interrompe. */
+const LIGHT_GESTURES: ReadonlySet<VillagerGesture> = new Set<VillagerGesture>([...BREAK_GESTURES, 'hitch']);
 
 /** O que o diretor lê do jogo a cada quadro. */
 export interface VillageSense {
@@ -113,6 +127,9 @@ export interface VillageSense {
     /** O que ela fez desde o último quadro. */
     events?: readonly VillageEvent[];
   };
+  /** Os corvos pousados e os cervos calmos do mapa, para quem trabalha reagir. */
+  crows?: readonly THREE.Vector3[];
+  deer?: readonly THREE.Vector3[];
   mogu: { feet: THREE.Vector3; dish: number; swimming: boolean; visible: boolean } | null;
   lanterns: readonly Lantern[];
 }
@@ -125,7 +142,9 @@ export type VillageCue =
   | { kind: 'moguWater'; at: THREE.Vector3 }
   | { kind: 'kindled'; lantern: Lantern }
   /** Um aldeão deu um item à Nagi. */
-  | { kind: 'gift'; item: string; count: number; at: THREE.Vector3 };
+  | { kind: 'gift'; item: string; count: number; at: THREE.Vector3 }
+  /** Alguém abanou os braços para os corvos pousados ali: eles levantam voo. */
+  | { kind: 'shoo'; at: THREE.Vector3 };
 
 /** O que a Nagi fez, para a vila reagir: um golpe que começou (qual), golpe sofrido, comer. */
 export type VillageEvent = { kind: 'strike'; finisher: boolean; around: boolean } | { kind: 'hurt' } | { kind: 'eat'; item: string };
@@ -151,6 +170,8 @@ export class VillageDirector {
   private readonly gifts = new Map<number, number>();
   /** Lanternas que alguém já vai reacender. */
   private readonly pending = new Set<Lantern>();
+  /** A última pausa de cada um (para não repetir). */
+  private readonly lastBreak = new Map<number, VillagerGesture>();
   /** Quem deu o último presente, o quê e quando (relógio do diretor). */
   private lastGift: { v: Villager; item: string; at: number } | null = null;
 
@@ -159,6 +180,8 @@ export class VillageDirector {
     village.villagers.forEach((v) => {
       this.waits.set(`chat:${v.index}`, this.span(cfg.chatWait) * 0.5);
       this.waits.set(`wipe:${v.index}`, this.span(cfg.wipeWait) * 0.5);
+      this.waits.set(`break:${v.index}`, this.span(cfg.breakWait) * 0.6);
+      this.waits.set(`hitch:${v.index}`, this.span(cfg.hitchWait) * 0.5);
     });
   }
 
@@ -214,13 +237,22 @@ export class VillageDirector {
       const d = Math.hypot(v.position.x - l.x, v.position.z - l.z);
       if (d > cfg.witness) continue;
       v.watch(at, 5);
-      if (!v.occupied && d < pointerD) [pointer, pointerD] = [v, d];
+      if (!this.busy(v) && d < pointerD) [pointer, pointerD] = [v, d];
     }
     const p = pointer as Villager | null;
-    if (p) this.after(0.6, () => !p.occupied && p.play('point', at));
+    if (p) this.after(0.6, () => !this.busy(p) && p.play('point', at));
     if (this.pending.has(l)) return;
     this.pending.add(l);
     this.after(this.span(cfg.relight), () => this.sendToRelight(l));
+  }
+
+  /** O sino do templo tocou em `at`: quem está livre para, vira para lá e se curva, cada um num instante. */
+  bell(at: THREE.Vector3): void {
+    for (const v of this.village.villagers) {
+      if (!v.object.visible || v.state === 'errand' || this.busy(v)) continue;
+      if (Math.hypot(v.position.x - at.x, v.position.z - at.z) > cfg.bellReach) continue;
+      this.after(0.3 + 1.6 * this.random(), () => !this.busy(v) && v.play('bowDeep', at));
+    }
   }
 
   /** A vida dela acabou ali: quem está perto leva a mão à boca (a tela escurece logo depois). */
@@ -245,6 +277,7 @@ export class VillageDirector {
       if (s.mogu?.visible) this.reactToMogu(v, s.mogu);
     }
     this.villageLife(villagers);
+    this.wildlife(villagers, s);
     return this.cues.splice(0);
   }
 
@@ -258,14 +291,14 @@ export class VillageDirector {
     if (e.kind === 'eat') {
       // Quem deu o onigiri e a vê comendo acena contente
       const g = this.lastGift;
-      if (!g || g.item !== e.item || this.clock - g.at > cfg.thanksWithin || g.v.occupied) return;
+      if (!g || g.item !== e.item || this.clock - g.at > cfg.thanksWithin || this.busy(g.v)) return;
       if (Math.hypot(g.v.position.x - feet.x, g.v.position.z - feet.z) > cfg.thanksReach) return;
       this.lastGift = null;
-      this.after(0.8, () => !g.v.occupied && g.v.play('wave', head));
+      this.after(0.8, () => !this.busy(g.v) && g.v.play('wave', head));
       return;
     }
     for (const v of this.village.villagers) {
-      if (!v.object.visible || v.occupied) continue;
+      if (!v.object.visible || this.busy(v)) continue;
       const d = Math.hypot(v.position.x - feet.x, v.position.z - feet.z);
       // O giro e o mergulho assustam de mais longe
       if (e.around && d < cfg.bigScare) {
@@ -275,7 +308,7 @@ export class VillageDirector {
       if (d < cfg.watchFrom || d > cfg.watchTo || !this.sees(v, feet)) continue;
       v.watch(head, 3);
       if (e.finisher && this.random() < cfg.clapChance && this.ready(`clap:${v.index}`, cfg.clapWait)) {
-        this.after(0.35 + 0.4 * this.random(), () => !v.occupied && v.play('clap', head));
+        this.after(0.35 + 0.4 * this.random(), () => !this.busy(v) && v.play('clap', head));
       }
     }
   }
@@ -292,16 +325,16 @@ export class VillageDirector {
     for (const v of this.village.villagers) {
       if (!v.object.visible || v.state === 'errand') continue;
       if (Math.hypot(v.position.x - feet.x, v.position.z - feet.z) > cfg.gaspReach) continue;
-      if (!always && (v.occupied || !this.ready(`gasp:${v.index}`, cfg.gaspWait))) continue;
+      if (!always && (this.busy(v) || !this.ready(`gasp:${v.index}`, cfg.gaspWait))) continue;
       v.watch(head, 4);
       const delay = always ? 0.1 * this.random() : 0.15 + 0.35 * this.random();
       if (always) v.play('gasp', head);
-      else this.after(delay, () => !v.occupied && v.play('gasp', head));
+      else this.after(delay, () => !this.busy(v) && v.play('gasp', head));
     }
   }
 
   private reactToNagi(v: Villager, s: VillageSense): void {
-    if (v.occupied) return;
+    if (this.busy(v)) return;
     const d = Math.hypot(v.position.x - s.nagi.feet.x, v.position.z - s.nagi.feet.z);
     const head = s.nagi.feet.clone().setY(s.nagi.feet.y + 1.4);
     // Num telhado: olha para cima e abana "desce daí"
@@ -326,7 +359,7 @@ export class VillageDirector {
   }
 
   private reactToMogu(v: Villager, mogu: NonNullable<VillageSense['mogu']>): void {
-    if (v.occupied) return;
+    if (this.busy(v)) return;
     const d = Math.hypot(v.position.x - mogu.feet.x, v.position.z - mogu.feet.z);
     const at = mogu.feet.clone();
     // A aldeã do poço: prato baixo e ele perto, ela verte o balde para ele
@@ -379,6 +412,41 @@ export class VillageDirector {
       // Quem descansa do trabalho pesado enxuga a testa de vez em quando
       if (a.state === 'rest' && (a.job === 'hoe' || a.job === 'sweep' || a.job === 'draw-water') && this.ready(`wipe:${a.index}`, this.span(cfg.wipeWait))) {
         a.play('wipe');
+        continue;
+      }
+      // As outras pausas: alongar as costas, olhar o céu, beber do cantil, bocejar (nunca a mesma em seguida)
+      const resting = (a.state === 'rest' && !a.info.walks) || (a.state === 'pause' && a.job === 'stroll');
+      if (resting && this.ready(`break:${a.index}`, this.span(cfg.breakWait))) {
+        const last = this.lastBreak.get(a.index);
+        const pool = BREAK_GESTURES.filter((g) => g !== last && g !== 'wipe' && (a.job !== 'sit' || g === 'lookSky' || g === 'yawn'));
+        const g = pool[Math.floor(this.random() * pool.length)];
+        this.lastBreak.set(a.index, g);
+        a.play(g);
+        continue;
+      }
+      // Quem carrega o fardo ajeita o ombro de vez em quando
+      if (a.state === 'walk' && a.carrying && this.ready(`hitch:${a.index}`, this.span(cfg.hitchWait))) a.play('hitch');
+    }
+  }
+
+  /** Os bichos: quem cuida do varal espanta os corvos pousados perto; um cervo perto, olham e um aponta. */
+  private wildlife(villagers: readonly Villager[], s: VillageSense): void {
+    for (const v of villagers) {
+      if (!v.object.visible || this.busy(v)) continue;
+      if (v.job === 'tend-rack') {
+        const crow = s.crows?.find((c) => Math.hypot(c.x - v.position.x, c.z - v.position.z) < cfg.crowReach);
+        if (crow && this.ready(`shoo:${v.index}`, cfg.shooWait)) {
+          const at = crow.clone();
+          v.play('shoo', at);
+          this.after(SHOO_AT, () => this.cues.push({ kind: 'shoo', at }));
+          continue;
+        }
+      }
+      const deer = s.deer?.find((d) => Math.hypot(d.x - v.position.x, d.z - v.position.z) < cfg.deerReach);
+      if (deer && this.ready(`deer:${v.index}`, cfg.deerWait)) {
+        const at = deer.clone().setY(deer.y + 1);
+        v.watch(at, 5);
+        if (this.ready('deerPoint', cfg.deerWait)) v.play('point', at);
       }
     }
   }
@@ -390,7 +458,7 @@ export class VillageDirector {
     let best: Villager | null = null;
     let bestD = cfg.relightReach;
     for (const v of this.village.villagers) {
-      if (v.occupied || v.job === 'sit') continue;
+      if (this.busy(v) || v.job === 'sit') continue;
       const d = Math.hypot(v.position.x - l.x, v.position.z - l.z);
       if (d < bestD) [best, bestD] = [v, d];
     }
@@ -434,6 +502,14 @@ export class VillageDirector {
   }
 
   // ---------- miúdos ----------
+
+  /**
+   * Ocupado para uma reação: num gesto ou numa tarefa. As pausas do trabalho (alongar, beber...) e o
+   * ajeitar do fardo não contam: qualquer coisa que aconteça passa na frente delas.
+   */
+  private busy(v: Villager): boolean {
+    return v.occupied && !(v.doing && LIGHT_GESTURES.has(v.doing));
+  }
 
   private line(key: string, pool: readonly string[]): void {
     this.cues.push({ kind: 'line', text: this.pick(key, pool) });

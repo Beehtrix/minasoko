@@ -167,6 +167,11 @@ mão na boca, "desce daí", "não, não").
 | Ela num telhado (mais de 1,5 m acima do chão) a até 12 m | olham para cima e abanam "desce daí" |
 | Ela hesita na beira da água funda, a até 10 m | fazem "não, não" com as duas mãos |
 | Ela come o onigiri que alguém deu, perto dele | quem deu acena contente |
+| Pausas do trabalho (a cada 26 a 50 s de descanso) | além de enxugar a testa: alongam as costas com as mãos na lombar, olham o céu, bebem do cantil, bocejam (nunca a mesma em seguida; o velho sentado só olha o céu e boceja). Qualquer reação passa na frente de uma pausa |
+| O sino do templo toca | quem está livre para, vira para o sino e se curva, cada um num instante |
+| Corvos pousados a até 8 m do varal | quem cuida dele abana os braços e eles levantam voo |
+| Um cervo a até 14 m | quem vê fica olhando; um aponta |
+| Quem carrega o fardo, andando | ajeita o fardo no ombro de vez em quando |
 
 ## NPCs da Vila das Palafitas
 

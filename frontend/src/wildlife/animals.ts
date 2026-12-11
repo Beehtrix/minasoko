@@ -435,6 +435,12 @@ export class Animals {
   }
 
   /** Todo frame. `watcher`: onde está a Nagi (os animais fogem dela); `eye`: de onde se vê. */
+  /** Onde estão os animais da espécie `id` que não estão fugindo (o cervo que os aldeões olham). */
+  calm(id: AnimalSpeciesId): THREE.Vector3[] {
+    const species = ANIMAL_SPECIES[id];
+    return this.animals.filter((a) => a.species === species && a.state !== 'flee').map((a) => a.position);
+  }
+
   update(dt: number, time: number, watcher: THREE.Vector3 | null, eye?: THREE.Vector3): void {
     if (dt <= 0) return;
     const step = Math.min(dt, 0.05);

@@ -299,7 +299,11 @@ async function main(): Promise<void> {
     if (bellWait <= 0) {
       bellWait = 70 + Math.random() * 70;
       const bell = nearestSpot(s.bells, f.x, f.z);
-      if (bell) at('bell', bell.x, bell.z);
+      if (bell) {
+        at('bell', bell.x, bell.z);
+        // Quem está livre na vila para e se curva para o sino
+        if (game.playing) village?.bell(new THREE.Vector3(bell.x, world.terrain.heightAt(bell.x, bell.z) + 1.5, bell.z));
+      }
     }
   };
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -518,6 +522,10 @@ async function main(): Promise<void> {
         );
         return;
       }
+      case 'shoo':
+        // Os corvos levantam voo
+        mapOf()?.birds.scare(cue.at);
+        return;
       case 'kindled': {
         // O fósforo só se ouve de perto
         const d = Math.hypot(cue.lantern.x - player.feet.x, cue.lantern.z - player.feet.z);
@@ -1514,6 +1522,8 @@ async function main(): Promise<void> {
               wary: edgeNow.wary,
               events: villageEvents,
             },
+            crows: world?.birds.perched('crow'),
+            deer: world?.animals.calm('deer'),
             mogu: mogu ? { feet: mogu.feet, dish: mogu.dish, swimming: mogu.swimming, visible: mogu.object.visible } : null,
             lanterns: mapOf()?.lanterns ?? [],
           });

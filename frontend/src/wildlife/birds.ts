@@ -359,6 +359,24 @@ export class Birds {
   }
 
   /** Todo frame. `watcher`: onde está a Nagi (os pousados fogem dela); `eye`: de onde se vê. */
+  /** Onde estão as aves pousadas da espécie `id` (os corvos no varal, para quem os espanta). */
+  perched(id: BirdSpeciesId): THREE.Vector3[] {
+    const species = BIRD_SPECIES[id];
+    const out: THREE.Vector3[] = [];
+    for (const flock of this.flocks) if (flock.species === species) for (const b of flock.birds) if (b.state !== 'fly') out.push(b.position);
+    return out;
+  }
+
+  /** Alguém espanta as aves pousadas perto de `at` (um aldeão abanando os braços): o bando levanta. */
+  scare(at: THREE.Vector3): void {
+    for (const flock of this.flocks) {
+      const sp = flock.species;
+      if (!flock.group || !flock.birds.some((b) => b.state !== 'fly' && near(at, b.position, sp.scare * 1.3))) continue;
+      this.moveOn(flock, at);
+      flock.birds.forEach((b, i) => b.takeOff(at, i * 0.07));
+    }
+  }
+
   update(dt: number, time: number, watcher: THREE.Vector3 | null, eye?: THREE.Vector3): void {
     if (!this.settled || dt <= 0) return;
     const step = Math.min(dt, 0.05);
