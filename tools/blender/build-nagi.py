@@ -27,8 +27,9 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
-from lib import bake, export, preview, rig  # noqa: E402
-from lib.mesh import MeshBuilder, ring  # noqa: E402
+from lib import bake, detailed, export, preview, rig  # noqa: E402
+from lib.detailed import set_pose  # noqa: E402
+from lib.mesh import ring  # noqa: E402
 from lib.surface import Surface, tube  # noqa: E402
 from lib.textures import band, fbm2, fold_field, mix, perlin2, smoothstep, srgb, weave  # noqa: E402
 
@@ -851,53 +852,6 @@ def surfaces():
     return center, limbs
 
 
-def build_mesh(center, limbs):
-    """Devolve a malha e as faces do lado esquerdo dos membros (que dividem o UV com o lado direito)."""
-    body = MeshBuilder()
-    for s in center:
-        s.add_to(body)
-    side = MeshBuilder()
-    for s in limbs:
-        s.add_to(side)
-    first = len(body.faces)
-    body.both_sides(side)
-    return body, range(first, first + len(side.faces))
-
-
-def first_of_each_rect(center, limbs):
-    """As peças que dividem um retângulo (dedos, cordões) usam o mapa da primeira."""
-    seen, out = set(), []
-    for s in center + limbs:
-        if s.rect not in seen:
-            seen.add(s.rect)
-            out.append(s)
-    return out
-
-
-def bake_normals(owners, path):
-    canvas = bake.NormalCanvas(TEX)
-    for s in owners:
-        canvas.bake(s)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    return canvas.to_image('nagi-normal', path)
-
-
-def paint_color(owners):
-    names = {rect: name for name, rect in RECT.items()}
-    canvas = bake.ColorCanvas(TEX, fill=tuple(INDIGO))
-    for s in owners:
-        canvas.paint(s, PAINT[names[s.rect]])
-    return canvas
-
-
-def set_pose(arm_obj, rotations):
-    for bone in arm_obj.pose.bones:
-        bone.rotation_mode = 'QUATERNION'
-        bone.rotation_quaternion = (1, 0, 0, 0)
-    rig.pose(arm_obj, rotations)
-    bpy.context.view_layer.update()
-
-
 RELAXED = {'upperArm_L': (0, 0, 14), 'upperArm_R': (0, 0, -14)}        # como ela fica parada no jogo
 OPEN = {'upperArm_L': (0, 0, 38), 'upperArm_R': (0, 0, -38), 'thigh_L': (0, 0, 7), 'thigh_R': (0, 0, -7)}
 TEST_POSES = [   # passada larga, agachada e braços erguidos
@@ -910,15 +864,7 @@ TEST_POSES = [   # passada larga, agachada e braços erguidos
 
 
 def render_sheets(arm_obj, prefix, closeups):
-    out = os.path.join(ROOT, 'docs', 'previews')
-    set_pose(arm_obj, RELAXED)
-    preview.render_views(os.path.join(out, f'{prefix}.png'), arm_obj, res=(520, 860))
-    for name, center, height in closeups:
-        preview.render_views(os.path.join(out, f'{prefix}-{name}.png'), arm_obj, center=center, height=height, res=(520, 520))
-    for i, p in enumerate(TEST_POSES):
-        set_pose(arm_obj, p)
-        preview.render_views(os.path.join(out, f'{prefix}-pose-{i + 1}.png'), arm_obj, angles=(-35, 90, 180), res=(520, 860))
-    set_pose(arm_obj, {})
+    detailed.render_sheets(arm_obj, prefix, closeups, RELAXED, TEST_POSES)
 
 
 def main():
@@ -927,10 +873,10 @@ def main():
 
     export.reset_scene()
     center, limbs = surfaces()
-    owners = first_of_each_rect(center, limbs)
-    builder, left_faces = build_mesh(center, limbs)
+    owners = detailed.first_of_each_rect(center + limbs)
+    builder, left_faces = detailed.build_mesh(center, limbs)
     textures = os.path.join(ROOT, 'assets-src', 'textures')
-    normal = bake_normals(owners, os.path.join(textures, 'nagi-normal.png'))
+    normal = detailed.bake_normals(owners, TEX, 'nagi-normal', os.path.join(textures, 'nagi-normal.png'))
 
     work = preview.flat_material('nagi-clay', (0.42, 0.42, 0.44))
     bake.add_normal_map(work, normal)
@@ -938,10 +884,8 @@ def main():
     arm_obj = rig.build_armature('nagi-rig', BONES)
     rig.bind(mesh_obj, arm_obj)
     preview.setup_scene(height=1.7)
+    detailed.use_cycles()
     scene = bpy.context.scene
-    scene.render.engine = 'CYCLES'   # o EEVEE vaza luz entre as camadas finas de roupa
-    scene.cycles.samples = 24
-    scene.cycles.use_denoising = True
 
     if clay:
         render_sheets(arm_obj, 'nagi-clay', [('head', 1.44, 0.44), ('torso', 1.12, 0.56), ('hands', 0.86, 0.52), ('feet', 0.20, 0.52)])
@@ -953,7 +897,7 @@ def main():
     ao = bake.bake_ao(mesh_obj, AO_TEX, skip_faces=set(left_faces) | builder.skip_bake)
     set_pose(arm_obj, {})
     scene.cycles.samples = 24
-    color = paint_color(owners)
+    color = detailed.paint_color(owners, RECT, PAINT, TEX, INDIGO)
     color.multiply(ao, 0.85)
     image = color.to_image('nagi', os.path.join(textures, 'nagi.png'))
     material = preview.make_material('nagi', image)
