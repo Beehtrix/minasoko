@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import skeleton from '../src/data/nagi-skeleton.json';
 import { NAGI_BONES } from '../src/player/nagi-model';
@@ -12,7 +13,7 @@ function readGlbJson(path: string): any {
 }
 
 describe('nagi.glb (gerado por tools/blender/build-nagi.py)', () => {
-  const path = new URL('../public/assets/models/nagi.glb', import.meta.url).pathname;
+  const path = fileURLToPath(new URL('../public/assets/models/nagi.glb', import.meta.url));
   const gltf = readGlbJson(path);
   const nodes: any[] = gltf.nodes;
   const parentOf = new Map<number, number>();

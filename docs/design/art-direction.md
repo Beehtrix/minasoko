@@ -209,5 +209,5 @@ terceiros.
 ## Histórico
 
 A direção toon (contorno de pincel, 3 faixas de cor, brilho de borda) foi aprovada e depois
-substituída em 2026-12-10. O código dela continua em `frontend/src/render/` até cada substituto
-ser aprovado.
+substituída em 2026-12-10. O código dela (material toon, contorno, céu e água antigos, bonecos
+provisórios do Mogu e dos inimigos e a cena `?scene=art`) saiu em 2026-12-11.

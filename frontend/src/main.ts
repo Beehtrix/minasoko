@@ -13,7 +13,6 @@ import { QualityGovernor, deviceResolution, guessLevel, readDeviceHints, resolve
 import { PlayerController } from './player/player-controller';
 import { CameraRig } from './player/camera-rig';
 import { TestLevel } from './world/test-level';
-import { ArtTestLevel } from './world/art-test-level';
 import { ModelViewerLevel } from './world/model-viewer-level';
 import { WorldLevel } from './world/world-level';
 import type { Level } from './world/level';
@@ -98,11 +97,9 @@ async function main(): Promise<void> {
   let level: Level =
     sceneName === 'world'
       ? await WorldLevel.load(getMap(params.get('map')), physics, scene, assets)
-      : sceneName === 'art'
-        ? new ArtTestLevel(physics, scene)
-        : sceneName === 'viewer'
-          ? new ModelViewerLevel(physics, assets, scene, params.get('model') ?? 'nagi')
-          : new TestLevel(physics);
+      : sceneName === 'viewer'
+        ? new ModelViewerLevel(physics, assets, scene, params.get('model') ?? 'nagi')
+        : new TestLevel(physics);
   scene.add(level.root);
   boot?.setProgress(0.8, text.boot.nagi);
   const nagi = await NagiModel.load(assets);
@@ -433,7 +430,6 @@ async function main(): Promise<void> {
     'Fase de movimento': 'test',
     'Mundo (terreno e água)': 'world',
     'Visualizador de modelos': 'viewer',
-    'Cena de arte (toon, antiga)': 'art',
   };
   debug.gui
     .add({ scene: Object.values(SCENES).includes(sceneName) ? sceneName : 'test' }, 'scene', SCENES)

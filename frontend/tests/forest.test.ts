@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   BAMBOO_GROVES,
@@ -26,7 +27,7 @@ function readGlbJson(path: string): any {
 
 // Modelos das árvores: confere cada espécie cujo .glb já foi gerado (tools/blender/build-tree-<espécie>.py)
 describe.each(TREE_SPECIES_IDS)('tree-%s.glb', (species) => {
-  const path = new URL(`../public/assets/models/tree-${species}.glb`, import.meta.url).pathname;
+  const path = fileURLToPath(new URL(`../public/assets/models/tree-${species}.glb`, import.meta.url));
   const spec = TREE_SPECIES[species];
   const gltf = existsSync(path) ? readGlbJson(path) : null;
   const variants = TREE_VARIANTS.map((v) => `${species}_${v}`);

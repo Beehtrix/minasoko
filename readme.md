@@ -4,14 +4,16 @@ Jogo de ação e aventura 3D em terceira pessoa para navegador, com ninjas num J
 fictício: uma província de montanhas, florestas, lagos e litoral, com as terras baixas afundadas
 por uma enchente. Visual retrô realista, como num jogo de ninja da era PS2.
 
-Design: [mundo](docs/design/world-setting.md) · [personagens](docs/design/characters.md) · [direção de arte](docs/design/art-direction.md) · [mecânicas](docs/design/mechanics.md)
+![Minasoko vista do alto: o vale com o lago, a vila, o santuário, o castelo e a praia](docs/previews/world-main-map.png)
+
+Design: [mundo](docs/design/world-setting.md) · [personagens](docs/design/characters.md) · [direção de arte](docs/design/art-direction.md) · [mecânicas](docs/design/mechanics.md) · [pendências e próximos passos](docs/next-steps.md)
 
 **Convenção:** nomes de arquivos e pastas sempre em inglês e kebab-case (`player-controller.ts`);
 conteúdo (comentários, docs, textos do jogo) em pt-BR. Classes e identificadores continuam em inglês.
 
 ```
 minasoko/
-  docs/       documentos de design (mundo, personagens, arte, mecânicas) e prévias dos modelos
+  docs/       documentos de design (mundo, personagens, arte, mecânicas), pendências e 4 prévias
   tools/      scripts do Blender que geram os modelos
   assets-src/ arquivos .blend e texturas gerados (para abrir e conferir no Blender)
   frontend/   o jogo (TypeScript + Vite + Three.js + Rapier): roda sozinho, build estático
@@ -47,7 +49,6 @@ Cenas (também no seletor "Cena" do painel de debug, tecla `` ` ``):
 | http://localhost:5173/?notitle&map=iwane | abre direto num mapa: `minasoko` (água), `iwane` (terra) ou `homura` (fogo). No jogo, passa-se de um para outro pelos portões (torii) na borda |
 | http://localhost:5173/?scene=test | fase de movimento |
 | http://localhost:5173/?scene=viewer&model=nagi | visualizador de modelos: o modelo gira num pedestal, com a luz do jogo (`model=tree-pine`, `tree-cedar`, `tree-maple` e `tree-bamboo` mostram as árvores; `rock-boulder`, `rock-field`, `rock-shore`, `rock-pebbles` e `grass`, as pedras e a grama; `bird-crow`, `bird-heron`, `bird-sparrow` e `bird-kite`, os pássaros, de asas abertas; `animal-deer`, `animal-fox`, `animal-tanuki` e `animal-boar`, os animais; `mogu`, o Mogu; `kawauso`, `kurozumi-soldier`, `funayurei` e `nure-onna`, os inimigos; `villager-man` e `villager-woman`, os aldeões). Construções (`model=house-minka`, `storehouse-kura`, `watchtower`, `gate-wall`, `shrine-hall`, `pagoda`) ficam paradas, com a colisão ligada: dá para subir nelas |
-| http://localhost:5173/?scene=art | cena da direção de arte antiga (toon); sai quando os modelos novos forem aprovados |
 
 ### Qualidade gráfica
 
@@ -104,8 +105,7 @@ enemies/   inimigos no mundo: enemy-kinds.ts (tabela), enemy-plan.ts (quem fica 
 villagers/ aldeões: villager-kinds.ts (os dois modelos), villager-acts.ts (o gesto de cada trabalho), villager-plan.ts (postos e rotas de cada mapa), villager-props.ts (vassoura, enxada, fardo, balde), villagers.ts (trabalho e descanso, rotas, cumprimento à Nagi)
 render/    retro-material.ts (estilo PS2: luz difusa + textura), retro-water.ts, retro-sky.ts, glsl-perlin.ts,
            wind.ts (vento no vertex shader), architecture-materials.ts (texturas divididas pelas construções),
-           distant-backdrop.ts (colinas e monte nevado no horizonte);
-           material toon, contorno, céu e água antigos
+           distant-backdrop.ts (colinas e monte nevado no horizonte)
 world/     world-level.ts (recorte de mundo), terrain-shape.ts (relevo por Perlin noise), terrain.ts (grade +
            colisão), terrain-mesh.ts (malha e texturas), forest.ts (onde nascem as árvores, instâncias e
            colisores), ground-cover.ts (trilhas e bosques), buildings.ts (carrega as construções) e building-collision.ts (um colisor
@@ -126,7 +126,7 @@ Cada modelo é um script em `tools/blender/build-<modelo>.py`, que roda sem abri
 | Arquivo | Para quê |
 |---|---|
 | `assets-src/<modelo>.blend` | abrir no Blender e conferir (não salve por cima: o script recria) |
-| `docs/previews/<modelo>.png` | imagem de prévia para aprovação (local, fora do git) |
+| `docs/previews/<modelo>.png` | imagem de prévia para aprovação (local, fora do git; ver abaixo) |
 | `frontend/public/assets/textures/` | texturas que se repetem (ex.: `terrain-textures` gera as do chão) |
 | `frontend/public/assets/models/<modelo>.glb` | o que o jogo carrega |
 
@@ -137,6 +137,20 @@ Uma construção nova começa copiando `build-house-minka.py`; `build-arch-kit-t
 tipos de telhado e de parede e gera a peça que os testes usam (`frontend/tests/fixtures/`).
 Os ossos saem alinhados com o mundo, então as animações escritas em código valem direto no `.glb`.
 Orçamentos de triângulos e textura: [direção de arte](docs/design/art-direction.md).
+
+### Prévias no repositório
+
+As prévias de aprovação são geradas de novo pelos scripts e ficam fora do git (`.gitignore`), para o
+repositório não pesar. Só quatro ficam versionadas, como referência do mundo e dos personagens:
+
+| Arquivo | O que mostra |
+|---|---|
+| [`world-main-map.png`](docs/previews/world-main-map.png) | Minasoko vista do alto: vale entre colinas, lago, vila por bairros, santuário, castelo e praia |
+| [`world-map.png`](docs/previews/world-map.png) | planta do mapa principal: relevo, caminhos de terra batida e o terreno de cada construção (frente em vermelho) |
+| [`title-tour.png`](docs/previews/title-tour.png) | os quadros do passeio de câmera da tela de início (lago, vila, santuário e vista aérea) |
+| [`bond-gestures.png`](docs/previews/bond-gestures.png) | gestos do Mogu e da Nagi nas microinterações (usada em [personagens](docs/design/characters.md)) |
+
+Para versionar outra prévia, acrescente uma exceção `!docs/previews/<arquivo>.png` no `.gitignore`.
 
 ### Convenção de nomes no Blender (fases)
 
