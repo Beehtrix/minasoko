@@ -72,8 +72,11 @@ linha tracejada, nítida em qualquer zoom, e o papel ampliado é pintado mais fi
 tempo livre. Depois entraram as **construções e os lugares**: a planta de cada peça (medida do
 próprio modelo) como carimbo de tinta, o chão batido dos terrenos, os nomes dos bairros e marcos
 (`places` de cada mapa) sempre, os das construções com zoom, e os portões para as outras regiões
-(torii vermelho, seta e o nome do destino; fora da janela, presos na borda). Ainda faltam o
-marcador do jogador e o objetivo da história.
+(torii vermelho, seta e o nome do destino; fora da janela, presos na borda). Depois, o
+**marcador do jogador**: Enter (na mira, com zoom) ou um clique põe um só, em qualquer mapa, e de
+novo em cima dele tira; vai no save. Uma faixa de rumo no alto da tela mostra para que lado ele
+fica e a quantos metros (com os pontos cardeais); em outro mapa, aponta para o portão que leva lá,
+se houver um direto. Ainda falta o objetivo da história.
 
 ## 4. Próximos passos
 

@@ -145,6 +145,57 @@ export function paintMapMarks(ctx: CanvasRenderingContext2D, marks: MapMarks, vi
 /** Onde escrever: um ponto, ou uma conta a partir da meia largura e meia altura do texto. */
 type Spot = readonly [number, number] | ((hw: number, hh: number) => readonly [number, number]);
 
+/** O marcador do jogador: uma gota de tinta vermelha com a ponta em (x, y), como um alfinete. */
+export function paintMapPin(ctx: CanvasRenderingContext2D, x: number, y: number, dpr: number): void {
+  const r = 7 * dpr;
+  const cy = y - r * 1.9;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.bezierCurveTo(x - r * 0.35, cy + r * 1.2, x - r, cy + r * 0.6, x - r, cy);
+  ctx.arc(x, cy, r, Math.PI, 0);
+  ctx.bezierCurveTo(x + r, cy + r * 0.6, x + r * 0.35, cy + r * 1.2, x, y);
+  ctx.closePath();
+  ctx.fillStyle = palette.danger;
+  ctx.strokeStyle = palette.shoji;
+  ctx.lineWidth = 2 * dpr;
+  ctx.stroke();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x, cy, r * 0.38, 0, Math.PI * 2);
+  ctx.fillStyle = palette.shoji;
+  ctx.fill();
+  ctx.restore();
+}
+
+/** A mira no meio da janela: quatro traços em volta de um vão. */
+export function paintMapCrosshair(ctx: CanvasRenderingContext2D, x: number, y: number, dpr: number): void {
+  const gap = 4 * dpr;
+  const len = 7 * dpr;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const [color, width, alpha] of [
+    [palette.shoji, 3.5, 0.7],
+    [palette.ink, 1.5, 0.8],
+  ] as const) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width * dpr;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      ctx.moveTo(x + dx * gap, y + dy * gap);
+      ctx.lineTo(x + dx * (gap + len), y + dy * (gap + len));
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 interface Rect {
   x0: number;
   y0: number;

@@ -1,0 +1,36 @@
+/* A faixa de rumo: um traço de pincel no alto da tela, com o selo do marcador e os pontos cardeais */
+.waypoint {
+  position: absolute; left: 50%; top: clamp(12px, 2.4vh, 24px); width: min(46vw, 420px); transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  opacity: 0; transition: opacity 0.5s ease; pointer-events: none;
+  font-family: "Yuji Syuku", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif; color: var(--paper);
+}
+.waypoint.on { opacity: 1; }
+/* Uma sombra larga por trás, para a faixa ler bem contra o céu claro */
+.waypoint::before {
+  content: ""; position: absolute; inset: -10px -8% -8px; z-index: -1;
+  background: radial-gradient(closest-side, rgb(13 10 16 / 0.45), rgb(13 10 16 / 0));
+}
+.waypoint-line {
+  position: relative; width: 100%; height: 22px;
+  /* o traço some nas pontas, como pincel que levanta */
+  background: linear-gradient(90deg, transparent, rgb(232 217 181 / 0.55) 18%, rgb(232 217 181 / 0.55) 82%, transparent) 0 50% / 100% 1.5px no-repeat;
+  filter: drop-shadow(0 1px 2px rgb(13 10 16 / 0.9));
+}
+.waypoint-cardinal { position: absolute; top: 50%; transform: translate(-50%, -50%); font-size: 14px; opacity: 0.85; text-shadow: 0 0 3px rgb(13 10 16 / 0.95), 0 1px 2px rgb(13 10 16 / 0.95); }
+.waypoint-cardinal[hidden] { display: none; }
+/* O selo do marcador: uma gota de tinta vermelha com a ponta para baixo */
+.waypoint-mark {
+  position: absolute; top: 50%; width: 16px; height: 16px; transform: translate(-50%, -62%) rotate(45deg);
+  background: var(--seal); border: 2px solid var(--paper); border-radius: 50% 50% 0 50%;
+  transition: left 0.08s linear;
+}
+/* Fora da faixa: preso na ponta, com uma setinha para o lado em que está */
+.waypoint-mark.edge::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 0; height: 0;
+  border: 5px solid transparent; border-left-color: var(--paper);
+  transform: rotate(-45deg) translate(11px, -50%); transform-origin: 0 50%;
+}
+.waypoint-mark.edge:not(.right)::after { transform: rotate(135deg) translate(11px, -50%); }
+.waypoint-label { font-size: 14px; letter-spacing: 0.08em; text-shadow: 0 0 3px rgb(13 10 16 / 0.95), 0 1px 2px rgb(13 10 16 / 0.95); }
+@media (prefers-reduced-motion: reduce) { .waypoint, .waypoint-mark { transition: none; } }

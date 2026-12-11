@@ -1,8 +1,8 @@
 import { worldToMap, type MapData } from '../../world/map-data';
 import type { MapMarks } from '../../world/map-marks';
-import { paintMapMarks } from '../map-marks-painter';
+import { paintMapCrosshair, paintMapMarks, paintMapPin } from '../map-marks-painter';
 import { MAP_PAINT_SIZE, paintMap, paintMapFrame, paintMapLater, paintMapPaths } from '../map-painter';
-import { MapView, lerpWindow, toView, type MapWindow } from '../map-view';
+import { MapView, lerpWindow, toMap, toView, type MapWindow } from '../map-view';
 import type { NavCommand } from '../menu-nav';
 import type { MenuSound } from '../menu-sounds';
 import { text } from '../strings';
@@ -13,6 +13,17 @@ const t = text.map;
 const GLIDE_MS = 200;
 /** A roda do mouse troca no máximo um nível a cada tanto (o touchpad manda dezenas de eventos). */
 const WHEEL_COOLDOWN_MS = 160;
+/** Até onde o mouse anda (px) e ainda conta como clique, não como arrastar. */
+const CLICK_SLOP = 5;
+/** Marcar perto do marcador (m, ou px da moldura, o que for maior) tira ele. */
+const PIN_REACH_M = 6;
+const PIN_REACH_PX = 14;
+
+/** O marcador, do ponto de vista do mapa aberto: aqui (onde) ou em outro mapa (o nome dele). */
+export interface MapPinState {
+  here: { x: number; z: number } | null;
+  elsewhere: string | null;
+}
 
 /** O que a tela precisa do jogo: os dados do mapa (se a fase tiver) e onde a Nagi está. */
 export interface MapProvider {
@@ -22,12 +33,17 @@ export interface MapProvider {
   marks?(): MapMarks | null;
   /** Posição no mundo e direção (radianos, 0 = +z/sul, como `PlayerController.facing`). */
   player(): { x: number; z: number; facing: number };
+  /** O marcador do jogador. Sem isto, o mapa não marca. */
+  pin?(): MapPinState;
+  /** Põe o marcador neste mapa (um só: o de antes sai), ou tira (null). */
+  setPin?(at: { x: number; z: number } | null): void;
 }
 
 /**
  * Mapa pintado da região, com o marcador da Nagi. O norte fica em cima. Tem três níveis de
  * zoom (Q/E, LB/RB ou a roda do mouse) e abre centrado na Nagi; setas, analógico ou arrastar
- * com o mouse movem a janela.
+ * com o mouse movem a janela. Enter (ou um clique) põe o marcador do jogador; de novo em cima
+ * dele, tira.
  */
 export class MapScreen implements MenuScreen {
   readonly title = t.title;
@@ -38,6 +54,8 @@ export class MapScreen implements MenuScreen {
   private readonly view = new MapView();
   private painted: MapData | null = null;
   private marks: MapMarks | null = null;
+  private pin: MapPinState = { here: null, elsewhere: null };
+  private readonly pinNote = el('p', 'map-pin-note');
   private frame: HTMLDivElement | null = null;
   /** O relevo do mapa inteiro e o de zoom (traço mais fino), que entra por cima ao ampliar. */
   private terrain: HTMLCanvasElement | null = null;
@@ -71,6 +89,7 @@ export class MapScreen implements MenuScreen {
     }
     if (data !== this.painted || !this.frame) this.build(data);
     this.marks = this.provider.marks?.() ?? null;
+    this.readPin();
     const p = this.provider.player();
     this.nagi = worldToMap(data.size, p.x, p.z);
     // A ponta do marcador nasce apontando para cima (norte, -z)
@@ -100,8 +119,34 @@ export class MapScreen implements MenuScreen {
         return this.changed(this.view.step(-1, 0));
       case 'right':
         return this.changed(this.view.step(1, 0));
+      case 'confirm':
+        // No mapa inteiro não há mira: Enter primeiro aproxima (até a Nagi)
+        if (this.view.level === 0) return this.changed(this.view.zoomBy(1));
+        return this.togglePin(this.view.center.u, this.view.center.v) !== null;
     }
     return false;
+  }
+
+  private readPin(): void {
+    this.pin = this.provider.pin?.() ?? { here: null, elsewhere: null };
+    this.pinNote.hidden = !this.pin.elsewhere;
+    this.pinNote.textContent = this.pin.elsewhere ? `${t.pinElsewhere} ${this.pin.elsewhere}` : '';
+  }
+
+  /** Marca no ponto (u, v) do mapa, ou tira o marcador se ele já estiver ali. */
+  private togglePin(u: number, v: number): 'placed' | 'removed' | null {
+    const data = this.painted;
+    if (!data || !this.provider.setPin || !this.frame) return null;
+    const x = (u - 0.5) * data.size;
+    const z = (v - 0.5) * data.size;
+    const here = this.pin.here;
+    const metersPerPx = (data.size * this.shown.size) / this.frame.clientWidth;
+    const reach = Math.max(PIN_REACH_M, PIN_REACH_PX * metersPerPx);
+    const removing = !!here && Math.hypot(here.x - x, here.z - z) <= reach;
+    this.provider.setPin(removing ? null : { x, z });
+    this.readPin();
+    this.drawOverlay();
+    return removing ? 'removed' : 'placed';
   }
 
   private build(data: MapData): void {
@@ -128,7 +173,9 @@ export class MapScreen implements MenuScreen {
       item.append(el('span', `map-key map-key-${key}`), label);
       legend.append(item);
     }
-    this.el.replaceChildren(frame, legend);
+    const side = el('div', 'map-side');
+    side.append(legend, this.pinNote);
+    this.el.replaceChildren(frame, side);
     this.frame = frame;
     this.terrain = terrain;
     this.detail = detail;
@@ -139,7 +186,7 @@ export class MapScreen implements MenuScreen {
     this.resize?.observe(frame);
   }
 
-  /** Mouse: roda dá zoom no ponto do cursor; arrastar move a janela. */
+  /** Mouse: roda dá zoom no ponto do cursor; arrastar move a janela; clicar marca. */
   private listen(frame: HTMLDivElement): void {
     const at = (e: MouseEvent): { x: number; y: number } => {
       const r = frame.getBoundingClientRect();
@@ -155,10 +202,10 @@ export class MapScreen implements MenuScreen {
       },
       { passive: false },
     );
-    let drag: { id: number; x: number; y: number } | null = null;
+    let drag: { id: number; x: number; y: number; travel: number } | null = null;
     frame.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, travel: 0 };
       frame.setPointerCapture(e.pointerId);
       frame.classList.add('dragging');
     });
@@ -167,17 +214,24 @@ export class MapScreen implements MenuScreen {
       const r = frame.getBoundingClientRect();
       // Arrastar leva o papel junto com o mouse: a janela anda para o lado oposto
       const moved = this.view.pan(-(e.clientX - drag.x) / r.width, -(e.clientY - drag.y) / r.height);
+      drag.travel += Math.hypot(e.clientX - drag.x, e.clientY - drag.y);
       drag.x = e.clientX;
       drag.y = e.clientY;
       if (moved) this.snap();
     });
-    const release = (e: PointerEvent): void => {
+    const release = (e: PointerEvent, click: boolean): void => {
       if (!drag || e.pointerId !== drag.id) return;
+      const clicked = click && drag.travel <= CLICK_SLOP;
       drag = null;
       frame.classList.remove('dragging');
+      if (!clicked) return;
+      const p = at(e);
+      const m = toMap(this.shown, p.x, p.y);
+      const done = this.togglePin(m.u, m.v);
+      if (done) this.sound(done === 'placed' ? 'confirm' : 'back');
     };
-    frame.addEventListener('pointerup', release);
-    frame.addEventListener('pointercancel', release);
+    frame.addEventListener('pointerup', (e) => release(e, true));
+    frame.addEventListener('pointercancel', (e) => release(e, false));
   }
 
   /** A janela mudou: desliza até ela. */
@@ -239,11 +293,15 @@ export class MapScreen implements MenuScreen {
     const data = this.painted;
     if (data) {
       const trails = (): void => paintMapPaths(ctx, data, this.shown, side);
-      if (this.marks) {
-        const dpr = side / this.frame.clientWidth;
-        paintMapMarks(ctx, this.marks, { worldSize: data.size, win: this.shown, side, dpr }, trails);
-      } else {
-        trails();
+      const dpr = side / this.frame.clientWidth;
+      if (this.marks) paintMapMarks(ctx, this.marks, { worldSize: data.size, win: this.shown, side, dpr }, trails);
+      else trails();
+      // Com zoom, a mira no meio mostra onde o Enter marca
+      if (this.provider.setPin && this.shown.size < 0.95) paintMapCrosshair(ctx, side / 2, side / 2, dpr);
+      const pin = this.pin.here;
+      if (pin) {
+        const p = toView(this.shown, pin.x / data.size + 0.5, pin.z / data.size + 0.5);
+        if (p.x > -0.05 && p.x < 1.05 && p.y > -0.05 && p.y < 1.05) paintMapPin(ctx, p.x * side, p.y * side, dpr);
       }
     }
     paintMapFrame(ctx, side);

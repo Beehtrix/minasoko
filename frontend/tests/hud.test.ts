@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { moguConfig } from '../src/companion/mogu';
 import { dishLook, dishMeterConfig } from '../src/ui/dish-meter';
 import { INTERACTION_LABELS, chooseInteraction } from '../src/ui/interaction';
+import { bearing, pinTarget } from '../src/ui/waypoint';
+import { gateSiteOf } from '../src/world/gates';
+import { MAPS } from '../src/world/maps';
 
 describe('botão de interagir', () => {
   const none = { mount: false, kindle: false, greet: false, bow: false };
@@ -29,5 +32,28 @@ describe('prato do Mogu na tela', () => {
     expect(dishLook(0.7, 99).opacity).toBe(dishMeterConfig.calm); // secando devagar não acende
     expect(dishLook(0.7, 0.5).opacity).toBe(dishMeterConfig.lit);
     expect(dishLook(0.2, 99)).toEqual({ opacity: dishMeterConfig.lit, low: true });
+  });
+});
+
+describe('faixa de rumo', () => {
+  it('com a câmera atrás olhando para o norte, o leste fica à direita e o oeste à esquerda', () => {
+    // yaw 0: a câmera fica ao sul (+z) da Nagi e olha para o norte (-z)
+    expect(bearing(0, 0, 0, 0, -10)).toBeCloseTo(0, 9);
+    expect(bearing(0, 0, 0, 10, 0)).toBeCloseTo(Math.PI / 2, 9);
+    expect(bearing(0, 0, 0, -10, 0)).toBeCloseTo(-Math.PI / 2, 9);
+    expect(Math.abs(bearing(0, 0, 0, 0, 10))).toBeCloseTo(Math.PI, 9);
+    // Girando a câmera para olhar o leste, o leste vem para a frente
+    expect(bearing(-Math.PI / 2, 5, 5, 15, 5)).toBeCloseTo(0, 9);
+  });
+
+  it('aponta para o marcador neste mapa, ou para o portão que leva ao mapa dele', () => {
+    const name = (id: string): string | undefined => MAPS[id]?.name;
+    const minasoko = MAPS.minasoko;
+    expect(pinTarget(minasoko, null, name)).toBeNull();
+    expect(pinTarget(minasoko, { map: 'minasoko', x: 3, z: -4 }, name)).toEqual({ x: 3, z: -4, via: null });
+    const north = gateSiteOf(minasoko, minasoko.gates[0]);
+    expect(pinTarget(minasoko, { map: 'iwane', x: 0, z: 0 }, name)).toEqual({ x: north.x, z: north.z, via: 'Iwane' });
+    // Homura não tem portão direto a partir de Minasoko
+    expect(pinTarget(minasoko, { map: 'homura', x: 0, z: 0 }, name)).toBeNull();
   });
 });
