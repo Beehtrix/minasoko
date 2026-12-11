@@ -17,8 +17,12 @@ export type MenuMode = 'title' | 'paused';
 
 /** O que o menu pede ao jogo. */
 export interface MenuHost {
-  /** Sair do título e começar a jogar. */
+  /** Sair do título e começar um jogo novo (apaga o salvo, se houver). */
   play(): void;
+  /** Há um jogo salvo para continuar. */
+  hasSave(): boolean;
+  /** Sair do título e continuar o jogo salvo. */
+  continueGame(): void;
   /** Sair da pausa. */
   resume(): void;
   /** Da pausa de volta ao título. */
@@ -39,7 +43,7 @@ export class GameMenu {
   private readonly hint = el('footer', 'menu-hint');
   private readonly sideKanji = el('div', 'side-kanji');
 
-  private readonly titleRoot: ListScreen;
+  private titleRoot: ListScreen;
   private readonly pauseRoot: ListScreen;
   private readonly stack: ScreenStack<MenuScreen>;
   private readonly pad = new PadNavigator();
@@ -70,11 +74,41 @@ export class GameMenu {
       c.message,
     );
 
-    this.titleRoot = new ListScreen(text.gameTitle, text.gameKanji, [
-      { ...text.title.play, run: () => this.host.play() },
-      { ...text.title.settings, run: () => this.push(settingsScreen) },
-      { ...text.title.help, run: () => this.push(helpScreen) },
-    ], '', text.hints.root);
+    const n = text.confirmNewGame;
+    const confirmNew = new ListScreen(
+      n.title,
+      n.kanji,
+      [
+        { ...n.no, run: () => this.back() },
+        { ...n.yes, run: () => this.host.play() },
+      ],
+      n.message,
+    );
+    // A lista do título muda com o jogo salvo: montada de novo a cada vez que o título abre
+    this.buildTitle = () =>
+      new ListScreen(
+        text.gameTitle,
+        text.gameKanji,
+        [
+          ...(this.host.hasSave()
+            ? [
+                { ...text.title.continue, run: () => this.host.continueGame() },
+                {
+                  ...text.title.newGame,
+                  run: () => {
+                    confirmNew.setFocus(0);
+                    this.push(confirmNew);
+                  },
+                },
+              ]
+            : [{ ...text.title.play, run: () => this.host.play() }]),
+          { ...text.title.settings, run: () => this.push(settingsScreen) },
+          { ...text.title.help, run: () => this.push(helpScreen) },
+        ],
+        '',
+        text.hints.root,
+      );
+    this.titleRoot = this.buildTitle();
     this.pauseRoot = new ListScreen(text.pause.title, text.pause.kanji, [
       { ...text.pause.resume, run: () => this.host.resume() },
       { ...text.pause.map, run: () => this.push(mapScreen) },
@@ -96,6 +130,7 @@ export class GameMenu {
   }
 
   private readonly mapScreen: MapScreen;
+  private readonly buildTitle: () => ListScreen;
 
   get visible(): boolean {
     return this.open;
@@ -121,6 +156,7 @@ export class GameMenu {
     this.mode = mode;
     this.open = true;
     this.shownAt = performance.now();
+    if (mode === 'title') this.titleRoot = this.buildTitle();
     const root = mode === 'title' ? this.titleRoot : this.pauseRoot;
     root.setFocus(0);
     this.stack.reset(root);

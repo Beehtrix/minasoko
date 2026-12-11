@@ -50,6 +50,15 @@ Cenas (também no seletor "Cena" do painel de debug, tecla `` ` ``):
 | http://localhost:5173/?scene=test | fase de movimento |
 | http://localhost:5173/?scene=viewer&model=nagi | visualizador de modelos: o modelo gira num pedestal, com a luz do jogo (`model=tree-pine`, `tree-cedar`, `tree-maple` e `tree-bamboo` mostram as árvores; `rock-boulder`, `rock-field`, `rock-shore`, `rock-pebbles` e `grass`, as pedras e a grama; `bird-crow`, `bird-heron`, `bird-sparrow` e `bird-kite`, os pássaros, de asas abertas; `animal-deer`, `animal-fox`, `animal-tanuki` e `animal-boar`, os animais; `mogu`, o Mogu; `kawauso`, `kurozumi-soldier`, `funayurei` e `nure-onna`, os inimigos; `villager-man` e `villager-woman`, os aldeões). Construções (`model=house-minka`, `storehouse-kura`, `watchtower`, `gate-wall`, `shrine-hall`, `pagoda`) ficam paradas, com a colisão ligada: dá para subir nelas |
 
+### Jogo salvo
+
+O jogo salva sozinho no navegador (localStorage, `minasoko.save.v1`): a cada 15 s de jogo, ao
+pausar (inclusive quando a aba sai da frente) e ao chegar em outro mapa por um portão. Guarda o
+mapa, o último lugar seco em que a Nagi pisou, para onde ela olha e o prato do Mogu
+(`frontend/src/core/save-game.ts`). Com um jogo salvo, a tela de início troca "Jogar" por
+**Continuar** (pula a abertura e o acampamento) e **Novo jogo** (pede confirmação e apaga o
+salvo). Os atalhos `?notitle` e `?map=` não leem nem gravam o save.
+
 ### Qualidade gráfica
 
 Em **Configurações → Gráficos**, a opção **Qualidade** abre em **Automática**: o jogo parte de um
@@ -94,7 +103,7 @@ fraco, para ver o ajuste descer e voltar a subir.
 ```
 core/      loop.ts (passo fixo 60 Hz + interpolação), input.ts, physics.ts, assets.ts, audio.ts, debug.ts,
            noise.ts (Perlin noise e fBm com semente; render/glsl-perlin.ts é o mesmo ruído no shader),
-           random.ts (sorteio repetível por posição)
+           random.ts (sorteio repetível por posição), settings.ts (configurações) e save-game.ts (jogo salvo)
 player/    player-controller.ts (Rapier), camera-rig.ts (colisão por shape cast),
            nagi-model.ts (carrega nagi.glb), nagi-clips.ts (poses-chave), nagi-animator.ts (máquina de estados),
            scarf.ts (lenço com vento), deep-water-guard.ts (água funda devolve à margem); depois combate

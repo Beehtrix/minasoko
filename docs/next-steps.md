@@ -40,7 +40,6 @@ visualizador (`?scene=viewer&model=<modelo>`).
 
 - **Pontes** estão prontas mas ainda sem lugar no mapa.
 - **Backend sem autenticação** (`backend/src/routes/saves.ts`): não expor publicamente antes disso.
-- **Save do jogo:** hoje só as configurações vão para o localStorage; o progresso ainda não é salvo.
 - **Histórico do git reescrito em 2026-12-11** (prévias removidas): clones antigos precisam ser
   clonados de novo.
 
@@ -61,7 +60,7 @@ Em ordem, cada um termina com algo jogável.
    furtivo, esconderijos. Aldeões como testemunhas.
 6. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
    *mizugumo*, chefe Abade).
-7. **Fase 8, Acabamento:** save de progresso, som, menus, otimização dos `.glb` (meshopt/KTX2) e
+7. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e
    deploy estático.
 
 ## Em aberto (decisões de design)
