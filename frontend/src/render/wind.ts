@@ -1,0 +1,67 @@
+import * as THREE from 'three';
+import { glslPerlin } from './glsl-perlin';
+
+/** Vento do mundo, compartilhado por tudo que balança (árvores agora; capim e bambu depois). */
+export const wind = {
+  uWindTime: { value: 0 },
+  /** 0 = parado, 1 = brisa, 2 ou mais = vento forte. */
+  uWindStrength: { value: 1 },
+  /** Para onde o vento sopra (x, z). */
+  uWindDir: { value: new THREE.Vector2(0.8, -0.6).normalize() },
+};
+
+/**
+ * Faz um material balançar com o vento, no vertex shader. Vale para malhas com a base na origem
+ * (árvores), inclusive instanciadas:
+ *  - o tronco verga na direção do vento, mais quanto mais alto, e vai e vem;
+ *  - a folhagem treme, mais quanto mais longe do tronco;
+ *  - rajadas são uma onda larga de Perlin noise que atravessa o mapa, então um bosque não balança
+ *    todo igual.
+ */
+export function applyWind<T extends THREE.Material>(material: T): T {
+  const previous = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    previous.call(material, shader, renderer);
+    Object.assign(shader.uniforms, wind);
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `#include <common>
+        uniform float uWindTime, uWindStrength;
+        uniform vec2 uWindDir;
+        ${glslPerlin}`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        /* glsl */ `#include <begin_vertex>
+        {
+          #ifdef USE_INSTANCING
+            mat4 windMatrix = modelMatrix * instanceMatrix;
+          #else
+            mat4 windMatrix = modelMatrix;
+          #endif
+          vec3 root = windMatrix[3].xyz;
+          float t = uWindTime;
+          float gust = 0.55 + 0.45 * perlin3(vec3((root.xz - uWindDir * t * 6.0) * 0.025, t * 0.15), 7u);
+          float h = max(position.y, 0.0);
+          float sway = sin(t * 1.3 + root.x * 0.31 + root.z * 0.17);
+          vec2 bend = uWindDir * uWindStrength * gust * (0.6 + 0.4 * sway) * h * h * 0.0022;
+          float reach = min(length(position.xz), 2.5);
+          vec3 q = (position + root) * 0.7;
+          vec3 flutter = vec3(
+            perlin3(vec3(q.xy, t * 0.9 + q.z), 8u),
+            perlin3(vec3(q.yz, t * 1.1 + q.x), 9u),
+            perlin3(vec3(q.zx, t * 0.8 + q.y), 10u)) * uWindStrength * gust * 0.05 * reach;
+          vec3 windOffset = vec3(bend.x, 0.0, bend.y) + flutter;
+          // O deslocamento é no mundo; a árvore está girada e escalada, então volta para o espaço dela
+          mat3 windBasis = mat3(windMatrix);
+          transformed += (windOffset * windBasis) / dot(windBasis[0], windBasis[0]);
+        }`,
+      );
+  };
+  // Materiais com e sem vento não podem dividir o mesmo programa compilado
+  const key = material.customProgramCacheKey.bind(material);
+  material.customProgramCacheKey = () => `${key()}|wind`;
+  material.needsUpdate = true;
+  return material;
+}
