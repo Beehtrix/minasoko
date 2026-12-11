@@ -70,3 +70,12 @@ export const cameraConfig = {
   collisionRadius: 0.2,
   followLerp: 18,
 };
+
+/** Vida da Nagi, em pontos: cada pincelada na tela vale 2 (dá para perder meia). */
+export const healthConfig = {
+  max: 10,
+  // Depois de um golpe, quanto tempo (s) nada mais tira vida
+  iframes: 0.8,
+  // Ao voltar depois de cair, quanto tempo (s) nada a fere
+  respawnGrace: 2,
+};

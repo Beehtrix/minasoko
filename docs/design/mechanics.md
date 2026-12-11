@@ -146,11 +146,43 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
 
 ## Vida, checkpoints e itens
 
-- Vida da Nagi em pinceladas que se apagam.
-- **Checkpoints:** lanternas de pedra (*tōrō*). Acender uma salva o ponto de retorno.
+- **Vida da Nagi em pinceladas que se apagam** (`player/health.ts`, `ui/health-strokes.ts`): 10
+  pontos, mostrados como 5 pinceladas vermelhas acima da barra de atalhos, à esquerda. Cada
+  pincelada vale 2 pontos e se apaga pela metade.
+  - Um golpe deixa 0,8 s de invencibilidade.
+  - Discretas com a vida cheia; acesas quando mudam ou com a Nagi ferida; pulsam com 1 pincelada
+    ou menos.
+  - A vida vai no save.
+- **Morte:** a tela escurece e a Nagi volta com a vida cheia e 2 s de invencibilidade, **sem perder
+  itens**. Hoje ela volta ao ponto de partida do mapa; com os checkpoints, voltará à última lanterna.
+- **Checkpoints:** lanternas de pedra (*tōrō*). Acender uma (ou passar perto de uma acesa) salva o
+  ponto de retorno.
+- **Inventário estilo Minecraft:**
+  - uma barra de 9 atalhos (teclas 1–9, roda do mouse, d-pad ←/→; **R** ou LT usa o item
+    escolhido);
+  - uma mochila 3×9 (tecla **I**), com pilhas;
+  - os itens-chave ficam numa aba à parte e não ocupam espaço.
 - **Itens de progressão:**
   - Sapatos *mizugumo* (primeira dungeon): andar sobre a água por alguns segundos.
   - Gancho *kaginawa* (depois): alcançar telhados e atravessar vãos.
+
+### Escopo de itens (ainda sem nenhum no jogo)
+
+| Tipo | Item | Pilha | Uso |
+|---|---|---|---|
+| Ferramenta | Kunai | 16 | Dano leve ou distração (fase 5) |
+| Ferramenta | Bomba de fumaça | 8 | Fuga e volta à furtividade (fase 6) |
+| Ferramenta | Cabaça d'água | 1 | Enche o prato do Mogu fora da água (Iwane e Homura) |
+| Consumível | Onigiri | 16 | Cura 1 pincelada |
+| Consumível | Chá de ervas | 8 | Cura 2 pinceladas devagar |
+| Material | Corda, sino pequeno… | 64 | Para mecanismos e trocas (a decidir) |
+| Chave | Sapatos *mizugumo* | 1 | Passivo: andar sobre a água (dungeon) |
+| Chave | Gancho *kaginawa* | 1 | Ativo: telhados e vãos |
+| Chave | Chave do templo | 1 | Porta da dungeon |
+
+Ideias a decidir: pinceladas extras (um "selo de tinta" aumenta o máximo), atalho na barra para
+um item-chave ativo (o gancho), coleta de itens no chão, moedas (*mon*) como contador à parte,
+dano de queda acima de cerca de 6 m, e a lanterna como descanso (acender cura 1 pincelada).
 
 ## Mapa, marcador e rumo
 
