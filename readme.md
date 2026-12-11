@@ -96,7 +96,7 @@ fraco, para ver o ajuste descer e voltar a subir.
 | Controles | Teclado + mouse (pointer lock) + Gamepad API |
 | Áudio | Web Audio via `THREE.AudioListener` |
 | Save | localStorage → IndexedDB → (opcional) backend |
-| Debug | lil-gui, stats-gl, debug render do Rapier (tecla `` ` ``) |
+| Debug | lil-gui, stats-gl, debug render do Rapier e a linha de estado da Nagi; tudo escondido ao abrir, a tecla `` ` `` liga |
 
 ## Frontend: `frontend/src/`
 

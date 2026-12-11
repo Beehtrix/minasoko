@@ -749,7 +749,10 @@ async function main(): Promise<void> {
     (dt) => {
       // Na troca de mapa não há chão: a física espera
       if (game.mode === 'paused' || swapping) return;
-      if (input.consume('debug')) physics.debugEnabled = debug.toggle();
+      if (input.consume('debug')) {
+        physics.debugEnabled = debug.toggle();
+        hud.setDebug(debug.enabled);
+      }
       // No acampamento o Mogu do jogo espera fora de cena
       const moguOn = mogu?.object.visible;
       // Montada, o input vai para o Mogu (e subir nas costas dele vem antes do "chamar")
@@ -870,7 +873,7 @@ async function main(): Promise<void> {
       watchFrame(frameDt);
       debug.update();
       menu.update(frameDt);
-      hud.setStatus(
+      if (debug.enabled) hud.setStatus(
         `${STATE_LABEL[player.state] ?? (player.grounded ? 'no chão' : 'no ar')}${player.crouching ? ' · agachada' : ''} · ${Math.hypot(player.velocity.x, player.velocity.z).toFixed(1)} m/s`,
       );
     },
