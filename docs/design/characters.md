@@ -65,6 +65,8 @@ Educado ao extremo, curioso sobre humanos, medroso em terra seca.
 | Ela sem fôlego | abana ela com as duas mãos | — |
 | "Vem, eu te levo" | na água, chama com a mão e bate nas próprias costas | — |
 | Ela caiu | tapa os olhos e espia por entre os dedos | estalos aflitos |
+| Achou algo (dica) | aponta para o item ou a lanterna | dois estalos subindo e um pio ("achei") |
+| Pegou um mosquito | bote com a cabeça | o bico estalando |
 
 ![Gestos do Mogu e da Nagi](../previews/bond-gestures.png)
 

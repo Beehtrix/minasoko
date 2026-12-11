@@ -21,7 +21,8 @@ export type BondId =
   | 'fan'
   | 'eat'
   | 'offer'
-  | 'teeter';
+  | 'teeter'
+  | 'hint';
 
 /** Gestos do Mogu (companion/mogu-gestures.ts). */
 export type MoguAct =
@@ -51,7 +52,7 @@ export type MoguAct =
   | 'fan'
   | 'beckon';
 /** Sons do Mogu, um por situação (companion/mogu-voice.ts). */
-export type MoguCall = 'danger' | 'happy' | 'dry' | 'worry' | 'ack' | 'curious' | 'clack';
+export type MoguCall = 'danger' | 'happy' | 'dry' | 'worry' | 'ack' | 'curious' | 'clack' | 'found';
 /** Gestos da Nagi em pé (player/nagi-animator.ts). */
 export type NagiAct = 'bow' | 'call';
 
@@ -78,6 +79,8 @@ export type BondCue =
       offer?: boolean;
       /** Pula para trás, para longe dela (o giro, o mergulho). */
       dodge?: boolean;
+      /** Aponta para a água que ele sabe onde está (se souber). */
+      pointWater?: boolean;
     };
 
 /** O que a Nagi acabou de fazer, para ele reagir (o main junta a cada passo). */
@@ -187,6 +190,7 @@ const COOLDOWN: Record<BondId, number> = {
   eat: 30,
   offer: 30,
   teeter: 30,
+  hint: 6,
 };
 /** Por quanto tempo (s) um gatilho espera a vez antes de ser esquecido. */
 const PATIENCE: Partial<Record<BondId, number>> = {
@@ -195,7 +199,7 @@ const PATIENCE: Partial<Record<BondId, number>> = {
   danger: 3,
   dishDry: 10,
   reunion: 5,
-  dishFull: 5,
+  dishFull: 8,
   arrival: 10,
   wade: 3,
   idle: 0.5,
@@ -206,9 +210,10 @@ const PATIENCE: Partial<Record<BondId, number>> = {
   eat: 1.5,
   offer: 2,
   teeter: 1.5,
+  hint: 4,
 };
 /** Quem passa na frente quando dois gatilhos esperam ao mesmo tempo. */
-const PRIORITY: BondId[] = ['rescued', 'carried', 'hurt', 'rise', 'danger', 'offer', 'teeter', 'dishDry', 'reunion', 'fan', 'dishFull', 'arrival', 'mimic', 'eat', 'wade', 'idle'];
+const PRIORITY: BondId[] = ['rescued', 'carried', 'hurt', 'rise', 'danger', 'offer', 'teeter', 'hint', 'dishDry', 'reunion', 'fan', 'dishFull', 'arrival', 'mimic', 'eat', 'wade', 'idle'];
 const IDLE_ACTS: MoguAct[] = ['tilt', 'fixDish', 'peek', 'taste', 'snap', 'yawn', 'sit'];
 /** Os dois parados há mais que isto (s): ele prefere sentar. */
 const SIT_AFTER = 20;
@@ -252,6 +257,8 @@ export class BondDirector {
   private mimicOf: MoguAct | null = null;
   private waryTime = 0;
   private teeterArmed = true;
+  /** A dica que espera a vez: o que ele aponta, e onde. */
+  private hintOf: { kind: 'item' | 'lantern'; at: BondPoint } | null = null;
 
   constructor(private readonly seed = 11) {}
 
@@ -275,6 +282,12 @@ export class BondDirector {
   /** A Nagi fez um gesto sozinha (player/nagi-idle.ts): a espera à toa dos dois recomeça. */
   restIdle(): void {
     this.idleTime = 0;
+  }
+
+  /** O Mogu tem uma dica (companion/mogu-hints.ts): um item que ela não viu, uma lanterna apagada. */
+  hint(kind: 'item' | 'lantern', at: BondPoint): void {
+    this.hintOf = { kind, at: { x: at.x, y: at.y, z: at.z } };
+    this.wait('hint');
   }
 
   /** Há um roteiro em andamento. */
@@ -448,7 +461,8 @@ export class BondDirector {
         break;
       }
       case 'dishDry':
-        q.push([0, mogu('coverHead', 'dry')], [1.2, line(id, BOND_LINES.dishDry)]);
+        // Cobre a cabeça; depois, se sabe onde há água, aponta para lá
+        q.push([0, mogu('coverHead', 'dry')], [1.2, line(id, BOND_LINES.dishDry)], [2.8, { ...mogu(null, null), pointWater: true }]);
         break;
       case 'dishFull':
         q.push([0, mogu('hop', 'happy')], [1, line(id, BOND_LINES.dishFull)]);
@@ -508,6 +522,15 @@ export class BondDirector {
       case 'offer':
         q.push([0, { ...mogu(null, 'ack'), offer: true }], [1.8, line(id, BOND_LINES.offer)]);
         break;
+      case 'hint': {
+        const hint = this.hintOf;
+        this.hintOf = null;
+        if (!hint) break;
+        const item = hint.kind === 'item';
+        q.push([0, mogu('point', item ? 'found' : 'curious', hint.at)]);
+        if (this.random(11) < 0.45) q.push([1.4, line(`hint:${hint.kind}`, item ? BOND_LINES.found : BOND_LINES.lantern)]);
+        break;
+      }
       case 'teeter':
         q.push([0, mogu('tug', 'worry', null, true)], [1.4, line(id, BOND_LINES.teeter)]);
         break;

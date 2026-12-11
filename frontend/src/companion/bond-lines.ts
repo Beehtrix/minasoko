@@ -33,6 +33,10 @@ export const BOND_LINES = {
   eat: ['Depois tem pepino pra você.', 'Não é de pepino. Juro.', 'Quer um pedaço? Não, né.'],
   /** Ela hesita diante da água funda e ele oferece as costas. */
   offer: ['…Tá bom. Eu subo.', 'Você me leva?', 'Sem olhar pra baixo.'],
+  /** Ele apontou um item no chão que ela não tinha visto. */
+  found: ['O que é isso aí?', 'Bom olho.', 'Deixa eu ver.'],
+  /** Ele apontou uma lanterna apagada. */
+  lantern: ['Uma lanterna apagada…', 'Dá pra acender aquela.', 'Um lugar pra voltar. Boa.'],
   /** Na beira de uma queda, ele puxa a manga dela. */
   teeter: ['Eu sei, eu sei.', 'Calma. Eu não vou cair.', 'Tá, eu me afasto.'],
 } as const;

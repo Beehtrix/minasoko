@@ -67,6 +67,8 @@ export const moguConfig = {
   offerTime: 15,
   offerLeave: 5,
   beckonEvery: 3.2,
+  /** Achando água sozinho, quanto tempo (s) ele fica antes de ir (a cena do prato seco acontece aí). */
+  refillDelay: 4.2,
   /** Pulo para trás (o giro dela perto): quanto dura (s) e a que passo (m/s). */
   dodgeTime: 0.3,
   dodgeSpeed: 3.4,
@@ -186,6 +188,8 @@ export class Mogu {
   private offerClock = 0;
   private beckonClock = 0;
   private dodgeLeft = 0;
+  /** Achou água com o prato secando: espera isto (s) antes de ir (cobre a cabeça, aponta para lá). */
+  private refillDelay = 0;
   private dodgeHeading = 0;
 
   /** `gltf`: o modelo; sem ele (nos testes) só o esqueleto. `nagi`: o colisor dela, que ele atravessa. */
@@ -271,6 +275,11 @@ export class Mogu {
     this.release = 1;
     this.releasing = false;
     this.actTarget = target ? this.actPoint.set(target.x, target.y, target.z) : null;
+  }
+
+  /** A água em que ele vai encher o prato (indo para lá), se souber de uma. */
+  get waterSpot(): THREE.Vector3 | null {
+    return this.goal === 'refill' ? this.water : null;
   }
 
   /** Larga o gesto em andamento saindo dele suave (em `release` s), sem pular de pose. */
@@ -385,6 +394,7 @@ export class Mogu {
     if (!this.ridden) {
       this.water.set(point.x, point.y, point.z);
       this.goal = 'refill';
+      this.refillDelay = 0;
       this.acting = null;
     }
     return 'ok';
@@ -649,6 +659,8 @@ export class Mogu {
   private followIntent(p: THREE.Vector3, nagi: THREE.Vector3, wet: boolean): [number, number] {
     if (this.goal === 'jet') return this.jetIntent(p);
     if (this.goal === 'offer') return this.offerIntent(p);
+    // Achou água: um instante parado antes de ir (ele mostra a ela para onde vai)
+    if (this.goal === 'refill' && this.refillDelay > 0) return [this.facing, 0];
     const goal = this.goal === 'refill' ? this.water : nagi;
     this.target.set(goal.x - p.x, 0, goal.z - p.z);
     const dist = this.target.length();
@@ -778,6 +790,7 @@ export class Mogu {
       return;
     }
     if (this.goal === 'refill') {
+      this.refillDelay = Math.max(0, this.refillDelay - dt);
       // Encheu, ou ela foi embora: volta para junto dela
       if (this.dish >= 0.999 || away > cfg.reach + 8) {
         this.goal = 'follow';
@@ -788,7 +801,10 @@ export class Mogu {
     this.searchWait -= dt;
     if (this.dish > cfg.thirsty || this.depth > 0.3 || this.searchWait > 0) return;
     this.searchWait = 4;
-    if (this.findWater(nagi)) this.goal = 'refill';
+    if (this.findWater(nagi)) {
+      this.goal = 'refill';
+      this.refillDelay = cfg.refillDelay;
+    }
   }
 
   /** Procura em volta a água mais próxima em que dá para molhar o prato; o ponto fica em `water`. */

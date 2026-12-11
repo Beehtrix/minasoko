@@ -329,6 +329,25 @@ describe('o Mogu reage ao que a Nagi faz', () => {
     expect(sc.run(10).filter((c) => c.id === 'teeter')).toHaveLength(0);
   });
 
+  it('dica: ele aponta o item com a voz de achei; a lanterna, com a curiosa', () => {
+    const sc = scene();
+    sc.settle();
+    sc.director.hint('item', { x: 0, y: 0.7, z: -5 });
+    const cues = sc.run(2);
+    expect(moguOf(cues)).toMatchObject({ id: 'hint', act: 'point', sound: 'found', target: { x: 0, z: -5 } });
+    sc.run(8);
+    sc.director.hint('lantern', { x: 4, y: 1.3, z: 0 });
+    expect(moguOf(sc.run(2))).toMatchObject({ act: 'point', sound: 'curious' });
+  });
+
+  it('prato secando: depois de cobrir a cabeça, ele mostra a água (se souber de uma)', () => {
+    const sc = scene();
+    sc.settle();
+    sc.s.mogu.dish = 0.15;
+    const cues = sc.run(4);
+    expect(cues.some((c) => c.kind === 'mogu' && c.pointWater)).toBe(true);
+  });
+
   it('comendo perto dele: ele olha, curioso', () => {
     const sc = scene();
     sc.settle();

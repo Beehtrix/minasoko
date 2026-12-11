@@ -201,6 +201,9 @@ com pelo menos 6 s de silêncio entre elas, e só com ele a menos de 12 m.
 | O giro ou o mergulho dela a menos de 4 m | encolhe e pula para trás | — |
 | Ela hesita diante da água funda por 1,5 s (ele com prato ≥ 25%) | entra na água logo à frente dela, para ao alcance e acena: o aviso "Subir no Mogu" aparece | "…Tá bom. Eu subo." |
 | Ela na beira de uma queda | puxa a manga para trás, aflito | "Eu sei, eu sei." |
+| **Dica:** um item no chão a até 9 m que ela não viu (atrás dela, ou a mais de 5 m) | aponta para ele, com a voz de "achei" (uma vez por item; entre duas dicas, 25 s) | às vezes: "O que é isso aí?" |
+| **Dica:** uma lanterna apagada a até 10 m (o ponto de retorno dela) | aponta, curioso (uma vez por lanterna; entre duas, 60 s) | às vezes: "Dá pra acender aquela." |
+| Prato secando, com água conhecida por perto | cobre a cabeça e, antes de ir encher, aponta para a água | — |
 
 Cada fala tem duas ou três variações e nunca se repete em seguida. Prioridade quando duas coisas
 acontecem juntas: resgate, perigo, prato, reencontro, o resto. O apontar é a semente do sistema de
