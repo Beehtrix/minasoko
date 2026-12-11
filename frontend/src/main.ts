@@ -328,6 +328,8 @@ async function main(): Promise<void> {
   const tips = new Tips(browserStorage());
   const tipBox = new TipBox(uiRoot);
   const tipPlay = { walked: 0, played: 0 };
+  /** As dicas só aparecem no tutorial: a partida que começa em "Jogar" ou "Novo jogo". */
+  let tutorial = false;
   // O prato do Mogu no canto da tela, e o aviso do botão de interagir em cima de quem recebe
   const dishMeter = new DishMeter(uiRoot);
   const prompt = new InteractPrompt(uiRoot);
@@ -449,6 +451,10 @@ async function main(): Promise<void> {
       // chega e só então o jogo começa
       play: () => {
         saves.clear();
+        // Jogo novo: o tutorial começa do zero (as dicas só existem nele; continuar não mostra nenhuma)
+        tips.reset();
+        tutorial = true;
+        tipPlay.walked = tipPlay.played = 0;
         if (!title?.showing) return void game.set('playing');
         if (!game.set('story')) return;
         void intro.play().then(() => {
@@ -723,6 +729,8 @@ async function main(): Promise<void> {
   const continueGame = async (): Promise<void> => {
     const save = saves.load();
     if (!save || game.mode !== 'title' || swapping) return;
+    tutorial = false;
+    tipBox.hide();
     await veil.cover();
     try {
       if (mapOf()?.def.id !== save.map) await loadMap(save.map);
@@ -830,7 +838,7 @@ async function main(): Promise<void> {
       if (moguOn) mogu!.postPhysics();
       const water = waterGuard.fixedUpdate();
       followSeat();
-      if (game.playing && settings.value.audio.hints) updateTips(dt);
+      if (tutorial && game.playing && settings.value.audio.hints) updateTips(dt);
       // Salva sozinho de tempos em tempos, enquanto se joga
       if (game.playing && (saveClock += dt) >= AUTOSAVE_EVERY) {
         saveClock = 0;

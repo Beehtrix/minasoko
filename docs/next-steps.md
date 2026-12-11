@@ -47,8 +47,9 @@ Feito em 2026-12-11, com o que existe hoje (sem modelo novo):
   (reverência ou desconfiança; a aldeã do poço enche o prato dele), ao que ela faz (correr, rolar,
   golpear perto), às lanternas que apagam (olham, apontam e alguém vai reacender) e uns aos
   outros (acenos, conversas, enxugar a testa). Detalhes em [personagens](design/characters.md).
-- **Primeiros minutos:** dicas que aparecem uma vez só (andar, correr, pular, cumprimentar, chamar o
-  Mogu, comando, acender, subir no Mogu, mapa), com as teclas do jogador; dá para desligar em
+- **Primeiros minutos:** um tutorial só no jogo novo ("Jogar" ou "Novo jogo"; continuar não mostra
+  nada): dicas que aparecem uma vez cada (andar, correr, pular, chamar o Mogu, comando, mapa), com
+  as teclas do jogador; dá para desligar em
   Configurações → Áudio → "Dicas na tela". Saindo do acampamento, a ponte arqueada ganhou um par
   de lanternas e uma aldeã passa por ali com o balde.
 

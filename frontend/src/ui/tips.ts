@@ -3,8 +3,9 @@ import type { SettingsStorage } from '../core/settings';
 import type { BindAction } from '../data/bindings';
 
 /**
- * As dicas dos primeiros minutos: cada uma aparece uma vez só (neste navegador), quando faz
- * sentido, e some sozinha. Uma por vez, com um respiro entre elas.
+ * As dicas dos primeiros minutos: só no tutorial (a partida que começa num jogo novo, nunca ao
+ * continuar). Cada uma aparece uma vez, quando faz sentido, e some sozinha. Uma por vez, com um
+ * respiro entre elas.
  */
 /** (Cumprimentar, acender e subir no Mogu têm o aviso em cima do alvo: ui/interaction.ts.) */
 export type TipId = 'move' | 'run' | 'jump' | 'call' | 'command' | 'map';
