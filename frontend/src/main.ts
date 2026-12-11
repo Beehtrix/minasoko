@@ -59,6 +59,9 @@ import { groveAt, trailAt } from './world/ground-cover';
 import { PHYSICS_STEP, cameraConfig, healthConfig, playerConfig } from './data/config';
 import { Health } from './player/health';
 import { CheckpointTracker } from './player/checkpoint';
+import { Inventory } from './inventory/inventory';
+import { registerDevUses } from './inventory/item-use';
+import { DEV_ITEMS, registerItems } from './data/items';
 import { HealthStrokes } from './ui/health-strokes';
 
 /** Segundos entre um salvamento automático e outro, durante o jogo. */
@@ -137,6 +140,13 @@ async function main(): Promise<void> {
   const health = new Health();
   /** Aonde ela volta se a vida acabar: a última lanterna de pedra acesa (vai no save). */
   const checkpoints = new CheckpointTracker();
+  // Em desenvolvimento entram os itens de teste, para ver barra e mochila antes dos itens de verdade
+  if (import.meta.env.DEV) {
+    registerItems(DEV_ITEMS);
+    registerDevUses();
+  }
+  /** O que a Nagi carrega: barra de atalhos, mochila e itens-chave (vai no save). */
+  const inventory = new Inventory();
   // Na água rasa ela anda mais devagar
   player.waterDepthAt = (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0;
   // O Mogu acompanha a Nagi pelo mundo aberto; sem o modelo, o jogo segue sem ele
@@ -500,7 +510,7 @@ async function main(): Promise<void> {
     const world = mapOf();
     if (!world || !canSave() || swapping) return;
     const safe = waterGuard.safe;
-    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}) });
+    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize() });
   };
   let saveClock = 0;
   // O mapa é amostrado do terreno na primeira vez que o jogador abre; só o mundo aberto tem
@@ -517,6 +527,7 @@ async function main(): Promise<void> {
         pin = null;
         health.fill();
         checkpoints.reset();
+        inventory.clear();
         objectives.reset();
         announceGoal = true;
         // Jogo novo: o tutorial começa do zero (as dicas só existem nele; continuar não mostra nenhuma)
@@ -733,6 +744,14 @@ async function main(): Promise<void> {
   gh.add({ fill: () => health.fill() }, 'fill').name('Encher');
   gh.add({ kill: () => health.kill('debug') }, 'kill').name('Morrer');
   gh.add(healthConfig, 'iframes', 0, 3, 0.1).name('Invencibilidade (s)');
+  if (import.meta.env.DEV) {
+    const gi = debug.gui.addFolder('Itens');
+    gi.add({ stone: () => inventory.add('dev-stone', 16) }, 'stone').name('Pedra de teste ×16');
+    gi.add({ rice: () => inventory.add('dev-riceball', 4) }, 'rice').name('Bolinho de teste ×4');
+    gi.add({ charm: () => inventory.add('dev-charm', 1) }, 'charm').name('Amuleto de teste');
+    gi.add({ key: () => inventory.add('dev-key', 1) }, 'key').name('Chave de teste');
+    gi.add({ clear: () => inventory.clear() }, 'clear').name('Esvaziar');
+  }
   // Troca de cena: recarrega a página com ?scene=...
   const SCENES: Record<string, string> = {
     'Fase de movimento': 'test',
@@ -898,6 +917,7 @@ async function main(): Promise<void> {
       if (mogu) mogu.dish = save.dish;
       health.restore(save.health ?? health.max);
       checkpoints.restore(save.checkpoint ?? null);
+      inventory.load(save.inventory ?? null);
       pin = save.pin ?? null;
       objectives.restore(save.objective);
       announceGoal = true;
@@ -1130,7 +1150,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, player, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, player, health, inventory, checkpoints, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

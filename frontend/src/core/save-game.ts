@@ -1,3 +1,4 @@
+import { sanitizeInventory, type Catalog, type InventoryData } from '../inventory/inventory';
 import { sanitizeCheckpoint, type Checkpoint } from '../player/checkpoint';
 import type { SettingsStorage } from './settings';
 
@@ -10,8 +11,7 @@ export interface MapPin {
 
 /**
  * O progresso salvo: em que mapa a Nagi está, onde e para onde olha, quanta vida ela tem e quanto
- * d'água o Mogu leva no prato, e a lanterna aonde ela volta se a vida acabar. Itens e chaves entram
- * aqui quando existirem.
+ * d'água o Mogu leva no prato, a lanterna aonde ela volta se a vida acabar e o que ela carrega.
  */
 export interface SaveGame {
   /** Id do mapa (world/maps). */
@@ -27,6 +27,8 @@ export interface SaveGame {
   health?: number;
   /** Onde ela volta se a vida acabar (a última lanterna); sem isto, a partida do mapa. */
   checkpoint?: Checkpoint;
+  /** O inventário (barra, mochila e itens-chave); sem isto, vazio. */
+  inventory?: InventoryData;
   /** Quando foi salvo (ms desde 1970). */
   savedAt: number;
   /** O marcador do mapa, se houver. */
@@ -42,7 +44,7 @@ const MAX_COORD = 10_000;
 const MAX_HEALTH = 100;
 
 /** Lê dados de fora: devolve null se não for um save que o jogo saiba usar. */
-export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean): SaveGame | null {
+export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, catalog?: Catalog): SaveGame | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.map !== 'string' || !knownMap(r.map)) return null;
@@ -50,6 +52,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean): S
   if (![r.x, r.y, r.z].every((v) => num(v) && Math.abs(v) < MAX_COORD)) return null;
   const pin = sanitizePin(r.pin, knownMap);
   const checkpoint = sanitizeCheckpoint(r.checkpoint, knownMap);
+  const inventory = sanitizeInventory(r.inventory, catalog);
   return {
     map: r.map,
     x: r.x as number,
@@ -62,6 +65,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean): S
     savedAt: num(r.savedAt) ? r.savedAt : 0,
     ...(pin ? { pin } : {}),
     ...(checkpoint ? { checkpoint } : {}),
+    ...(inventory ? { inventory } : {}),
     ...(typeof r.objective === 'string' && r.objective.length <= 64 ? { objective: r.objective } : {}),
   };
 }

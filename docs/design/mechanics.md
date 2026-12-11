@@ -167,6 +167,11 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
     escolhido);
   - uma mochila 3×9 (tecla **I**), com pilhas;
   - os itens-chave ficam numa aba à parte e não ocupam espaço.
+  - Técnico: o catálogo fica em `data/items.ts`, o inventário em `inventory/inventory.ts` (36
+    espaços: de 0 a 8 a barra, de 9 a 35 a mochila) e o que cada item faz ao ser usado em
+    `inventory/item-use.ts`. O inventário vai no save; item que sai do catálogo some do save.
+  - Em desenvolvimento há itens de teste (pedra, bolinho que cura, amuleto, chave), dados pela pasta
+    "Itens" do painel de debug.
 - **Itens de progressão:**
   - Sapatos *mizugumo* (primeira dungeon): andar sobre a água por alguns segundos.
   - Gancho *kaginawa* (depois): alcançar telhados e atravessar vãos.

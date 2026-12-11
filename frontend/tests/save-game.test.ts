@@ -100,6 +100,18 @@ describe('jogo salvo', () => {
     expect(save).not.toHaveProperty('checkpoint');
   });
 
+  it('guarda o inventário; save antigo começa sem nada, e item desconhecido some', () => {
+    const catalog = (id: string) => (id === 'stone' ? { id, name: 'Pedra', kind: 'material' as const, maxStack: 16, icon: '石', description: '' } : undefined);
+    const slots = new Array(36).fill(null);
+    slots[0] = { id: 'stone', count: 5 };
+    slots[1] = { id: 'dragão', count: 1 };
+    const save = sanitizeSave({ ...SAVE, inventory: { slots, selected: 0, keys: [] } }, known, catalog);
+    expect(save?.inventory?.slots[0]).toEqual({ id: 'stone', count: 5 });
+    expect(save?.inventory?.slots[1]).toBeNull();
+    expect(sanitizeSave(SAVE, known)).not.toHaveProperty('inventory');
+    expect(sanitizeSave({ ...SAVE, inventory: 'mochila' }, known)).not.toHaveProperty('inventory');
+  });
+
   it('dado estragado no navegador não derruba o jogo', () => {
     const storage = memoryStorage();
     storage.data.set('minasoko.save.v1', '{isto não é json');
