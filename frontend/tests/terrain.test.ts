@@ -4,7 +4,9 @@ import { RAPIER } from '../src/core/physics';
 import { playerConfig } from '../src/data/config';
 import { DeepWaterGuard } from '../src/player/deep-water-guard';
 import { RetroWater } from '../src/render/retro-water';
-import { HILL, LAKE, SEA_LEVEL, WORLD_SIZE, lakeDistance, siteHeight } from '../src/world/terrain-shape';
+import { HILL, LAKE, SEA_LEVEL, WEST_STREAM_CHANNEL, WORLD_SIZE, lakeDistance, siteHeight } from '../src/world/terrain-shape';
+import { MINASOKO } from '../src/world/maps/minasoko';
+import { WEST_STREAM } from '../src/world/village-stream';
 import { FORT, SITES, VILLAGE_CENTER, distanceToSite, fromSite } from '../src/world/village-layout';
 import { buildWorldGround, worldWaterDepth, type WorldGround } from '../src/world/world-level';
 import { PlayerSim } from './support/player-sim';
@@ -30,6 +32,10 @@ beforeAll(async () => {
 function place(x: number, z: number): void {
   sim.placeAt(x, z, ground.terrain.heightAt(x, z));
 }
+
+/** As águas de Minasoko, pelo nome: lago primeiro, poços do riacho, mar por último. */
+const LAKE_WATER = MINASOKO.waters.findIndex((w) => w.name === 'lago');
+const SEA_WATER = MINASOKO.waters.findIndex((w) => w.name === 'mar');
 
 function count(mask: Uint8Array): number {
   return mask.reduce((n, v) => n + v, 0);
@@ -137,13 +143,17 @@ describe('terreno', () => {
       // Num aterro da margem o chão de fora cai logo para a água: mede mais para dentro
       const inX = Math.max(0, site.halfX - (site.shore ? 2.2 : 1));
       const inZ = Math.max(0, site.halfZ - (site.shore ? 2.2 : 1));
-      for (const [lx, lz] of [[0, 0], [inX, inZ], [-inX, inZ], [inX, -inZ], [-inX, -inZ]]) {
+      // Numa ponte só as cabeceiras ficam no chão: o meio é o canal
+      const spots = site.spans ? [[0, site.halfZ], [0, -site.halfZ]] : [[0, 0], [inX, inZ], [-inX, inZ], [inX, -inZ], [-inX, -inZ]];
+      for (const [lx, lz] of spots) {
         const p = fromSite(site, lx, lz);
         // Os aterros da margem são menores que duas células da grade: a borda arredonda um pouco
-        expect(Math.abs(terrain.heightAt(p.x, p.z) - y), site.name).toBeLessThan(site.shore ? 0.15 : 0.05);
+        // Na ponta de uma ponte o canal fica a menos de uma célula: a grade puxa o chão um pouco para baixo
+        expect(Math.abs(terrain.heightAt(p.x, p.z) - y), site.name).toBeLessThan(site.shore ? 0.15 : site.spans ? 0.1 : 0.05);
         // Só os aterros da margem (moinho, quiosque) encostam no lago, e ficam acima da água
         if (site.shore) expect(y, `${site.name} acima do lago`).toBeGreaterThan(LAKE.level + 0.3);
-        else expect(lakeDistance(p.x, p.z), `${site.name} longe da margem do lago`).toBeGreaterThan(1.5);
+        // A ponte arqueada fica logo abaixo do açude, na saída do lago
+        else expect(lakeDistance(p.x, p.z), `${site.name} longe da margem do lago`).toBeGreaterThan(site.spans ? 1.3 : 1.5);
         expect(worldWaterDepth(terrain, p.x, y, p.z), site.name).toBeLessThanOrEqual(0);
       }
     }
@@ -185,13 +195,15 @@ describe('terreno', () => {
 
 describe('água', () => {
   it('o lago é uma bacia fechada acima do mar; o mar chega até a borda sul', () => {
-    const area = count(ground.waterMasks[0]) * ground.terrain.step ** 2;
+    const lake = ground.waterMasks[LAKE_WATER];
+    const sea = ground.waterMasks[SEA_WATER];
+    const area = count(lake) * ground.terrain.step ** 2;
     expect(area).toBeGreaterThan(1200);
     expect(area).toBeLessThan(4500);
-    expect(touchesBorder(ground.waterMasks[0])).toBe(false);
+    expect(touchesBorder(lake)).toBe(false);
     expect(LAKE.level).toBeGreaterThan(SEA_LEVEL + 3);
-    expect(touchesBorder(ground.waterMasks[1])).toBe(true);
-    expect(ground.waterMasks[0].some((v, i) => v === 1 && ground.waterMasks[1][i] === 1)).toBe(false);
+    expect(touchesBorder(sea)).toBe(true);
+    expect(lake.some((v, i) => v === 1 && sea[i] === 1)).toBe(false);
   });
 
   it('a praia desce devagar até o mar', () => {
@@ -234,7 +246,7 @@ describe('água', () => {
   it('a onda calculada no jogo fica dentro da altura configurada e some na borda do mapa', () => {
     const sea = new RetroWater(ground.terrain, {
       level: SEA_LEVEL,
-      mask: ground.waterMasks[1],
+      mask: ground.waterMasks[SEA_WATER],
       shallow: '#000',
       deep: '#000',
       sky: '#000',
@@ -258,6 +270,67 @@ describe('água', () => {
     const depth = sea.mesh.geometry.getAttribute('aDepth');
     for (let i = 0; i < 200; i++) {
       expect(depth.getX(i)).toBeCloseTo(SEA_LEVEL - ground.terrain.heightAt(pos.getX(i), pos.getZ(i)), 3);
+    }
+  });
+});
+
+describe('riacho do oeste', () => {
+  const stream = WEST_STREAM_CHANNEL;
+  const pools = MINASOKO.waters.map((w, i) => ({ w, i })).filter(({ w }) => w.name.startsWith('riacho'));
+
+  it('sai do lago, desce em poços e chega ao mar', () => {
+    expect(pools.length).toBe(stream.pools.length);
+    expect(pools.length).toBeGreaterThanOrEqual(4);
+    // Cada poço abaixo do anterior, o primeiro abaixo do lago e o último acima do mar
+    let previous = LAKE.level;
+    for (const pool of stream.pools) {
+      expect(pool.level).toBeLessThan(previous);
+      previous = pool.level;
+    }
+    expect(previous).toBeGreaterThan(SEA_LEVEL);
+    // Tem água de verdade em cada poço, e o mar entra pela foz
+    for (const { w, i } of pools) expect(count(ground.waterMasks[i]), w.name).toBeGreaterThan(0);
+    expect(stream.mouthFrom).toBeLessThan(stream.length - 10);
+    const mouth = stream.pointAt(stream.length - 6);
+    expect(worldWaterDepth(ground.terrain, mouth.x, ground.terrain.heightAt(mouth.x, mouth.z), mouth.z)).toBeGreaterThan(0.2);
+  });
+
+  it('o açude segura o lago: a água dele não desce pelo canal', () => {
+    const lake = ground.waterMasks[LAKE_WATER];
+    const { side, step, size } = ground.terrain;
+    for (let i = 0; i < lake.length; i++) {
+      if (!lake[i]) continue;
+      const x = (i % side) * step - size / 2;
+      const z = Math.floor(i / side) * step - size / 2;
+      expect(lakeDistance(x, z), `lago em (${x}, ${z})`).toBeLessThan(1.3);
+    }
+  });
+
+  it('as margens ficam acima da água de cada poço (nada transborda)', () => {
+    const { terrain } = ground;
+    for (const pool of stream.pools) {
+      for (let s = pool.from; s < pool.to; s += 1) {
+        const a = stream.pointAt(s - 0.5);
+        const b = stream.pointAt(s + 0.5);
+        const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        const p = stream.pointAt(s);
+        for (const side of [-1, 1]) {
+          const r = side * (WEST_STREAM.halfWidth + 0.5);
+          const x = p.x - ((b.z - a.z) / len) * r;
+          const z = p.z + ((b.x - a.x) / len) * r;
+          expect(terrain.heightAt(x, z), `margem em (${x.toFixed(1)}, ${z.toFixed(1)})`).toBeGreaterThan(pool.level + 0.2);
+        }
+      }
+    }
+  });
+
+  it('dentro de um poço a água dá pela canela, não pelo peito', () => {
+    const { terrain } = ground;
+    for (const pool of stream.pools) {
+      const p = stream.pointAt((pool.from + pool.to) / 2 - 0.6);
+      const depth = worldWaterDepth(terrain, p.x, terrain.heightAt(p.x, p.z), p.z);
+      expect(depth).toBeGreaterThan(0.2);
+      expect(depth).toBeLessThan(playerConfig.wadeDepth);
     }
   });
 });

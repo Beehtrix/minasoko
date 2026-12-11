@@ -3,6 +3,8 @@ import { levelSites } from './site-leveling';
 import { gradePaths } from './paths';
 import { FORT, SITES, distanceToSite } from './village-layout';
 import { PATHS } from './village-paths';
+import { buildStream } from './stream';
+import { WEST_STREAM } from './village-stream';
 
 /**
  * Forma do recorte de mundo: uma função pura (x, z) → altura, feita de camadas de Perlin noise.
@@ -28,17 +30,43 @@ const land = new Perlin(2026);
 // A margem do lago manda: nenhum terreno rebaixa a borda da bacia (o lago vazaria para o vale)
 const leveled = levelSites(naturalHeight, SITES, (x, z) => smoothstep(1.15, 1.5, lakeDistance(x, z)));
 
-/**
- * Altura do chão em (x, z), já com os terrenos das construções nivelados e os caminhos
- * aplainados. Os caminhos não mexem dentro dos terrenos nem na margem do lago.
- */
-export const terrainHeight = gradePaths(leveled.heightAt, PATHS, {
+const graded = gradePaths(leveled.heightAt, PATHS, {
   free: (x, z) => {
     let near = Infinity;
     for (const site of SITES) near = Math.min(near, distanceToSite(site, x, z));
     return smoothstep(1.4, 3.6, near) * smoothstep(1.15, 1.5, lakeDistance(x, z));
   },
 });
+
+/**
+ * O riacho do oeste (village-stream.ts), cavado por cima de tudo. Na saída do lago, o açude: o fundo
+ * fica um palmo acima da água do lago até sair da bacia, para o lago não escoar por ele.
+ */
+export const WEST_STREAM_CHANNEL = buildStream(
+  { ...WEST_STREAM, weir: { until: weirLength(WEST_STREAM.points), level: LAKE.level + 0.1 } },
+  graded,
+);
+
+/**
+ * Altura do chão em (x, z), já com os terrenos das construções nivelados, os caminhos aplainados e
+ * o riacho cavado. Os caminhos não mexem dentro dos terrenos nem na margem do lago.
+ */
+export const terrainHeight = WEST_STREAM_CHANNEL.heightAt;
+
+/** Do começo do riacho (dentro do lago) até onde ele sai da bacia: o comprimento do açude. */
+function weirLength(points: readonly (readonly [number, number])[]): number {
+  let s = 0;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const [ax, az] = points[i];
+    const [bx, bz] = points[i + 1];
+    const len = Math.hypot(bx - ax, bz - az);
+    for (let t = 0; t < len; t += 0.25) {
+      if (lakeDistance(ax + ((bx - ax) * t) / len, az + ((bz - az) * t) / len) >= 1.3) return s + t;
+    }
+    s += len;
+  }
+  return 0;
+}
 
 /**
  * Altura do chão nivelado de um terreno: a média do relevo natural no centro e nos quatro cantos,

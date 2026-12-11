@@ -1,6 +1,6 @@
 # As três províncias
 
-> Status: **proposta, aguardando aprovação.** Os nomes Iwane e Homura são provisórios.
+> Status: aprovado (2026-12-11), com os nomes Iwane e Homura.
 > Minasoko continua como está em [world-setting.md](world-setting.md); este documento só acrescenta
 > as duas vizinhas e o que liga as três.
 

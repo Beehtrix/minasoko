@@ -22,6 +22,12 @@ export const PATHS: Path[] = [
   { name: 'trilha do moinho', width: TRAIL, points: [[-14, 19.5], [-15.5, 13], [-17.5, 9.5]] },
   { name: 'trilha do celeiro', width: TRAIL, points: [[-43, 21.8], [-44, 19.5]] },
   { name: 'trilha dos pescadores', width: TRAIL, points: [[-47, 22], [-45, 29], [-49, 35]] },
+  // Dos pescadores para o oeste, entre a casa do chefe e a praia, atravessando o riacho na pinguela
+  {
+    name: 'trilha da praia do oeste',
+    width: TRAIL,
+    points: [[-49, 35], [-53, 36.4], [-57, 37.8], [-62, 40], [-70, 41.5], [-76, 41.8], [-82, 42], [-91, 42], [-93, 41.8]],
+  },
   { name: 'trilha da torre de vigia', width: TRAIL, points: [[-16, 20.3], [-15.5, 26], [-16, 31.5]] },
   // Oficinas
   { name: 'trilha das oficinas', width: TRAIL, points: [[58, 28], [64, 27.5], [72, 27], [78, 27]] },
@@ -32,7 +38,8 @@ export const PATHS: Path[] = [
   { name: 'trilha do sino', width: TRAIL, points: [[40.5, -17.4], [51.3, -23.7], [61.5, -29.5], [63.3, -25.8]] },
   // Margem do lago
   { name: 'trilha do quiosque', width: TRAIL, points: [[13, -26], [2, -27], [-9, -26.5], [-15.5, -27.5]] },
-  // A volta do lago pelo oeste: da casa do chefe ao acampamento e ao pouso do norte
+  // A volta do lago pelo oeste: da casa do chefe ao acampamento e ao pouso do norte. Entre
+  // (-60, 4) e (-70, -5) ela atravessa o riacho do oeste na ponte arqueada
   {
     name: 'volta do lago',
     width: TRAIL,

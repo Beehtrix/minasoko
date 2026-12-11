@@ -1,6 +1,6 @@
 # Pendências e próximos passos
 
-> Atualizado em 2026-12-11, depois do PR #21 (aldeões no PR #20). As fases são as do
+> Atualizado em 2026-12-11, com todas as aprovações de arte e de documentos em dia. As fases são as do
 > [readme](../readme.md#fases) e de [mecânicas](design/mechanics.md).
 
 ## Onde estamos
@@ -8,38 +8,28 @@
 | Fase | Situação |
 |---|---|
 | 1. Movimento | ✅ pronta (andar, correr, pular, agachar, pendurar e subir bordas) |
-| 2. Personagem | feita, **aguardando aprovação** (Nagi com 11 animações em código e lenço com vento) |
-| Troca de assets (retrô realista) | Nagi, terreno, água e os dois primeiros lotes de construções aprovados; **44 itens aguardando aprovação** (abaixo); falta o último item, as carpas do lago |
+| 2. Personagem | ✅ aprovada em 2026-12-11 (Nagi com 11 animações em código e lenço com vento) |
+| Troca de assets (retrô realista) | tudo aprovado até 2026-12-11; falta o último item, as carpas do lago |
 | 3. Água e Mogu | parcial: água com ondas, raso e fundo, Mogu seguindo, nadando e com prato d'água, microinterações. Faltam montaria, resgate e comando contextual |
 | 4 a 8 | não começadas |
 
 Além de Minasoko, Iwane e Homura existem como mapas-rascunho, ligados pelos portões (torii).
 
-## 1. Aprovações pendentes
+## 1. Aprovações
 
-Nada aqui exige código novo; é olhar e aprovar, ou pedir ajuste. As prévias são geradas com
-`npm run assets:build -- <modelo>` (ficam em `docs/previews/`, fora do git) ou vistas no jogo pelo
-visualizador (`?scene=viewer&model=<modelo>`).
-
-- **Fase 2:** animações da Nagi e o lenço.
-- **Árvores:** pinheiro-negro, cedro (*sugi*), bordo (*momiji*), bambu.
-- **Terceiro lote de construções (19):** casa de chá, hospedaria, dojo, celeiro de arroz, casa de
-  banho, estábulo, moinho d'água, cabana de pescador, portão de templo, oratório e jizō, quiosque
-  do lago, pontes, torre de canto, muralha e torre principal do castelo, casa geminada, loja de
-  comerciante, tralha da vila, forno de cerâmica.
-- **Mapa principal** repaginado (bairros, caminhos de terra batida, vale plano).
-- **Pedras e grama:** rochedos, pedras de campo e da margem, pedrinhas, tufos e capim alto.
-- **Pássaros:** corvo, garça-branca, pardal, milhafre.
-- **Animais:** cervo, raposa, tanuki, javali.
-- **Personagens:** Mogu, ninja Kawauso, soldado Kurozumi, funayūrei, nure-onna, aldeão e aldeã.
-- **Documentos em proposta:** [províncias](design/provinces.md) (nomes Iwane e Homura são
-  provisórios) e [roteiro da abertura](design/intro-script.md).
-- **Direção de arte** segue "em revisão" até os itens acima serem aprovados.
+Tudo o que estava aguardando aprovação foi aprovado em 2026-12-11: a fase 2 (animações da Nagi e o
+lenço), as árvores, o terceiro lote de construções (com as pontes), o mapa principal, pedras e
+grama, pássaros, animais, Mogu, inimigos e aldeões, os documentos de
+[províncias](design/provinces.md) e do [roteiro da abertura](design/intro-script.md) e a
+[direção de arte](design/art-direction.md). Modelos novos (as carpas, por exemplo) seguem o mesmo
+caminho: prévia gerada com `npm run assets:build -- <modelo>` (em `docs/previews/`, fora do git) ou
+vista no visualizador (`?scene=viewer&model=<modelo>`), e aprovação antes de entrar no jogo.
 
 ## 2. Pendências técnicas e de limpeza
 
-- **Pontes** estão prontas mas ainda sem lugar no mapa.
-- **Backend sem autenticação** (`backend/src/routes/saves.ts`): não expor publicamente antes disso.
+- **Backend sem autenticação** (`backend/src/routes/saves.ts`): fica como está por decisão de
+  2026-12-11. O jogo salva no navegador e não usa o backend; ele serve só para desenvolvimento e
+  não deve ser publicado. Contas e ranking ficam para a fase 8.
 - **Histórico do git reescrito em 2026-12-11** (prévias removidas): clones antigos precisam ser
   clonados de novo.
 
@@ -47,7 +37,7 @@ visualizador (`?scene=viewer&model=<modelo>`).
 
 Em ordem, cada um termina com algo jogável.
 
-1. **Fechar a troca de assets:** aprovar o lote pendente e fazer as **carpas do lago**.
+1. **Fechar a troca de assets:** fazer as **carpas do lago** (o último item).
 2. **Terminar a fase 3 (Água e Mogu):** montaria na água funda, resgate da Nagi (gasta 25% do
    prato; hoje a água funda só a devolve à margem), comando contextual do Mogu (mirar e ele faz a
    ação certa), jato d'água. *Pronta quando atravessar a vila com o Mogu for natural.*

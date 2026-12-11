@@ -1,8 +1,8 @@
 # Direção de arte
 
-> Status: em revisão. Em 2026-12-10 a direção mudou de toon para **retrô realista (era PS2 /
-> Dreamcast)**. As decisões abaixo foram tomadas pelo usuário; os detalhes fecham conforme cada
-> modelo for aprovado (ver "Modelos aprovados").
+> Status: aprovado (2026-12-11). Em 2026-12-10 a direção mudou de toon para **retrô realista (era PS2 /
+> Dreamcast)**. As decisões abaixo foram tomadas pelo usuário, e todos os modelos feitos até aqui
+> estão aprovados (ver "Modelos aprovados").
 
 ## Resumo em uma frase
 
@@ -66,10 +66,10 @@ Luz e hora do dia:
 |---|---|---|
 | Nagi | aprovada em 2026-12-10 | `nagi.png`, `nagi-in-game-move.png` |
 | Terreno e água | aprovados em 2026-12-10 | `world-views.png`, [mapa](../previews/world-map.png), `terrain-textures.png` |
-| Pinheiro-negro (3 variações) | aguardando aprovação | `tree-pine.png`, `world-pines.png` |
-| Cedro japonês (*sugi*, 3 variações) | aguardando aprovação | `tree-cedar.png`, `world-trees.png` |
-| Bordo (*momiji*, vermelho de outono, 3 variações) | aguardando aprovação | `tree-maple.png`, `world-trees.png` |
-| Touceira de bambu (3 variações) | aguardando aprovação | `tree-bamboo.png`, `world-trees.png` |
+| Pinheiro-negro (3 variações) | aprovado em 2026-12-11 | `tree-pine.png`, `world-pines.png` |
+| Cedro japonês (*sugi*, 3 variações) | aprovado em 2026-12-11 | `tree-cedar.png`, `world-trees.png` |
+| Bordo (*momiji*, vermelho de outono, 3 variações) | aprovado em 2026-12-11 | `tree-maple.png`, `world-trees.png` |
+| Touceira de bambu (3 variações) | aprovada em 2026-12-11 | `tree-bamboo.png`, `world-trees.png` |
 | Texturas de arquitetura (primeiras 8 + atlas de painéis) | aprovados em 2026-12-10 | `architecture-textures.png`, `arch-kit-test.png` |
 | Casa de fazenda (*minka*) | aprovada em 2026-12-10 | `house-minka.png` |
 | Armazém (*kura*) | aprovado em 2026-12-10 | `storehouse-kura.png` |
@@ -87,48 +87,48 @@ Luz e hora do dia:
 | Cerca de bambu (módulo, mourão, porteira) | aprovada em 2026-12-10 | `fence.png` |
 | Poço | aprovado em 2026-12-10 | `well.png` |
 | Segundo lote no mundo | aprovado em 2026-12-10 | `world-second-batch.png`, `world-second-batch-shrine.png` |
-| Casa de chá | aguardando aprovação | `teahouse.png` |
-| Hospedaria | aguardando aprovação | `inn.png` |
-| Salão de treino (dojo), postes e cabide de armas | aguardando aprovação | `dojo.png` |
-| Celeiro de arroz | aguardando aprovação | `granary.png` |
-| Casa de banho | aguardando aprovação | `bathhouse.png` |
-| Estábulo | aguardando aprovação | `stable.png` |
-| Moinho d'água | aguardando aprovação | `watermill.png` |
-| Cabana de pescador, píer, barco e varal de rede | aguardando aprovação | `fishing-hut.png` |
-| Portão de templo (*nijūmon*) | aguardando aprovação | `temple-gate.png` |
-| Oratório, jizō, fileira de jizō e komainu | aguardando aprovação | `roadside-shrine.png` |
-| Quiosque do lago | aguardando aprovação | `pavilion.png` |
-| Pontes (arqueada e pinguela; ainda sem lugar no mapa) | aguardando aprovação | `bridge.png` |
-| Torre de canto do castelo | aguardando aprovação | `castle-turret.png` |
-| Muralha, canto e portão do castelo | aguardando aprovação | `castle-wall.png` |
-| Torre principal do castelo | aguardando aprovação | `castle-keep.png` |
-| Casa geminada (*nagaya*) | aguardando aprovação | `row-house.png` |
-| Loja de comerciante (*machiya*) | aguardando aprovação | `merchant-house.png` |
-| Tralha da vila (carroça, barris, fardos, varal de arroz, monte de feno, quadro de avisos) | aguardando aprovação | `village-props.png` |
-| Forno de cerâmica (*noborigama*) | aguardando aprovação | `kiln.png` |
-| Mapa principal (Minasoko por bairros, caminhos de terra batida, vale plano) | aguardando aprovação | [planta](../previews/world-map.png), [vista aérea](../previews/world-main-map.png), `world-main-map-districts.png` |
-| Rochedos (3 variações) | aguardando aprovação | `rock-boulder.png`, `world-rocks-grass.png` |
-| Pedras de campo (3 variações) | aguardando aprovação | `rock-field.png`, `world-rocks-grass.png` |
-| Pedras da margem (3 variações) | aguardando aprovação | `rock-shore.png`, `world-rocks-grass.png` |
-| Pedrinhas (3 grupos) | aguardando aprovação | `rock-pebbles.png`, `world-rocks-grass.png` |
-| Grama (3 tufos) e capim alto (2) | aguardando aprovação | `grass.png`, `world-rocks-grass.png` |
-| Corvo | aguardando aprovação | `bird-crow.png`, `world-birds.png` |
-| Garça-branca | aguardando aprovação | `bird-heron.png`, `world-birds.png` |
-| Pardal | aguardando aprovação | `bird-sparrow.png`, `world-birds.png` |
-| Milhafre (*tobi*) | aguardando aprovação | `bird-kite.png`, `world-birds.png` |
-| Cervo (*shika*) | aguardando aprovação | `animal-deer.png`, `animals-poses.png`, `world-animals.png` |
-| Raposa (*kitsune*) | aguardando aprovação | `animal-fox.png`, `animals-poses.png`, `world-animals.png` |
-| Tanuki | aguardando aprovação | `animal-tanuki.png`, `animals-poses.png`, `world-animals.png` |
-| Javali (*inoshishi*) | aguardando aprovação | `animal-boar.png`, `animals-poses.png`, `world-animals.png` |
-| Mogu (kappa) | aguardando aprovação | `mogu.png`, `mogu-poses.png`, `world-mogu.png`, `world-mogu-swim.png` |
-| Ninja Kawauso | aguardando aprovação | `kawauso.png`, `world-kawauso.png` |
-| Soldado Kurozumi (*ashigaru*) | aguardando aprovação | `kurozumi-soldier.png`, `world-kurozumi-soldier.png` |
-| Funayūrei (Afogado) | aguardando aprovação | `funayurei.png`, `world-funayurei.png` |
-| Nure-onna (Afogada) | aguardando aprovação | `nure-onna.png`, `world-nure-onna.png` |
-| Aldeão (lavrador) | aguardando aprovação | `villager-man.png`, `world-villagers.png` |
-| Aldeã | aguardando aprovação | `villager-woman.png`, `world-villagers.png` |
+| Casa de chá | aprovada em 2026-12-11 | `teahouse.png` |
+| Hospedaria | aprovada em 2026-12-11 | `inn.png` |
+| Salão de treino (dojo), postes e cabide de armas | aprovado em 2026-12-11 | `dojo.png` |
+| Celeiro de arroz | aprovado em 2026-12-11 | `granary.png` |
+| Casa de banho | aprovada em 2026-12-11 | `bathhouse.png` |
+| Estábulo | aprovado em 2026-12-11 | `stable.png` |
+| Moinho d'água | aprovado em 2026-12-11 | `watermill.png` |
+| Cabana de pescador, píer, barco e varal de rede | aprovada em 2026-12-11 | `fishing-hut.png` |
+| Portão de templo (*nijūmon*) | aprovado em 2026-12-11 | `temple-gate.png` |
+| Oratório, jizō, fileira de jizō e komainu | aprovado em 2026-12-11 | `roadside-shrine.png` |
+| Quiosque do lago | aprovado em 2026-12-11 | `pavilion.png` |
+| Pontes (arqueada e pinguela, no riacho do oeste) | aprovadas em 2026-12-11 | `bridge.png` |
+| Torre de canto do castelo | aprovada em 2026-12-11 | `castle-turret.png` |
+| Muralha, canto e portão do castelo | aprovada em 2026-12-11 | `castle-wall.png` |
+| Torre principal do castelo | aprovada em 2026-12-11 | `castle-keep.png` |
+| Casa geminada (*nagaya*) | aprovada em 2026-12-11 | `row-house.png` |
+| Loja de comerciante (*machiya*) | aprovada em 2026-12-11 | `merchant-house.png` |
+| Tralha da vila (carroça, barris, fardos, varal de arroz, monte de feno, quadro de avisos) | aprovada em 2026-12-11 | `village-props.png` |
+| Forno de cerâmica (*noborigama*) | aprovado em 2026-12-11 | `kiln.png` |
+| Mapa principal (Minasoko por bairros, caminhos de terra batida, vale plano) | aprovado em 2026-12-11 | [planta](../previews/world-map.png), [vista aérea](../previews/world-main-map.png), `world-main-map-districts.png` |
+| Rochedos (3 variações) | aprovados em 2026-12-11 | `rock-boulder.png`, `world-rocks-grass.png` |
+| Pedras de campo (3 variações) | aprovadas em 2026-12-11 | `rock-field.png`, `world-rocks-grass.png` |
+| Pedras da margem (3 variações) | aprovadas em 2026-12-11 | `rock-shore.png`, `world-rocks-grass.png` |
+| Pedrinhas (3 grupos) | aprovadas em 2026-12-11 | `rock-pebbles.png`, `world-rocks-grass.png` |
+| Grama (3 tufos) e capim alto (2) | aprovada em 2026-12-11 | `grass.png`, `world-rocks-grass.png` |
+| Corvo | aprovado em 2026-12-11 | `bird-crow.png`, `world-birds.png` |
+| Garça-branca | aprovada em 2026-12-11 | `bird-heron.png`, `world-birds.png` |
+| Pardal | aprovado em 2026-12-11 | `bird-sparrow.png`, `world-birds.png` |
+| Milhafre (*tobi*) | aprovado em 2026-12-11 | `bird-kite.png`, `world-birds.png` |
+| Cervo (*shika*) | aprovado em 2026-12-11 | `animal-deer.png`, `animals-poses.png`, `world-animals.png` |
+| Raposa (*kitsune*) | aprovada em 2026-12-11 | `animal-fox.png`, `animals-poses.png`, `world-animals.png` |
+| Tanuki | aprovado em 2026-12-11 | `animal-tanuki.png`, `animals-poses.png`, `world-animals.png` |
+| Javali (*inoshishi*) | aprovado em 2026-12-11 | `animal-boar.png`, `animals-poses.png`, `world-animals.png` |
+| Mogu (kappa) | aprovado em 2026-12-11 | `mogu.png`, `mogu-poses.png`, `world-mogu.png`, `world-mogu-swim.png` |
+| Ninja Kawauso | aprovado em 2026-12-11 | `kawauso.png`, `world-kawauso.png` |
+| Soldado Kurozumi (*ashigaru*) | aprovado em 2026-12-11 | `kurozumi-soldier.png`, `world-kurozumi-soldier.png` |
+| Funayūrei (Afogado) | aprovado em 2026-12-11 | `funayurei.png`, `world-funayurei.png` |
+| Nure-onna (Afogada) | aprovada em 2026-12-11 | `nure-onna.png`, `world-nure-onna.png` |
+| Aldeão (lavrador) | aprovada em 2026-12-11 | `villager-man.png`, `world-villagers.png` |
+| Aldeã | aprovada em 2026-12-11 | `villager-woman.png`, `world-villagers.png` |
 
-Próximos: as carpas do lago, num lote próprio. Os inimigos por enquanto só fazem ronda e guarda; visão, suspeita e combate entram com as mecânicas de furtividade.
+Próximo: as carpas do lago, num lote próprio. Os inimigos por enquanto só fazem ronda e guarda; visão, suspeita e combate entram com as mecânicas de furtividade.
 
 ### Terreno e água (como é feito)
 
@@ -139,6 +139,12 @@ Próximos: as carpas do lago, num lote próprio. Os inimigos por enquanto só fa
 - **Terrenos das construções:** `world/village-layout.ts` lista onde fica cada construção; o relevo
   nivela o chão ali (corta de um lado, aterra do outro), o chão vira terra batida e a floresta não
   planta em cima.
+- **Riacho do oeste:** sai do lago por um açude na margem sudoeste e desce pelo vale baixo a oeste
+  da casa do chefe até a praia (`world/stream.ts`, `world/village-stream.ts`). Desce em degraus,
+  como os canais de irrigação das vilas: poços de água parada separados por soleiras, cada um com o
+  nível abaixo da margem mais baixa do trecho, para nunca transbordar. No alto da praia os poços
+  acabam e ele segue numa vala rasa até o mar. A ponte arqueada fica onde ele cruza a volta do
+  lago, logo abaixo do açude; a pinguela, na trilha da praia do oeste.
 - **Pano de fundo:** duas fileiras de colinas distantes e um monte nevado em low-poly, já esmaecidos
   pela distância (`render/distant-backdrop.ts`). Não se chega lá: é só o horizonte.
 - **Chão:** quatro texturas pintadas (grama, terra, rocha, areia) misturadas por altura e

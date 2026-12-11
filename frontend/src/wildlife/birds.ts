@@ -233,6 +233,9 @@ export class Bird {
           const floor = ground + Math.min(sp.height[0] * 0.6, this.airtime * 2);
           // Sobe depressa para a folga, sem pular; só o chão mesmo é parede
           if (this.position.y < floor) this.position.y = Math.max(ground, Math.min(floor, this.position.y + sp.speed * dt));
+        } else if (this.state === 'land') {
+          // Descendo para pousar ela pode passar rente a um barranco (a margem de um riacho): não entra nele
+          this.position.y = Math.max(this.position.y, world.terrain.heightAt(this.position.x, this.position.z));
         }
         // Plana quando dá: em descida ou em voo nivelado, nos trechos que o ruído escolhe
         const coast = sp.glide > 0 && this.burst <= 0 && rise < 0.6 ? smoothstep(1 - sp.glide * 1.6, 1 - sp.glide * 1.6 + 0.3, 0.5 + 0.5 * air.noise3(time * 0.35, this.seed * 0.71, 1.7)) : 0;
