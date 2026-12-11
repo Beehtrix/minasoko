@@ -1524,7 +1524,7 @@ async function main(): Promise<void> {
             },
             crows: world?.birds.perched('crow'),
             deer: world?.animals.calm('deer'),
-            mogu: mogu ? { feet: mogu.feet, dish: mogu.dish, swimming: mogu.swimming, visible: mogu.object.visible } : null,
+            mogu: mogu ? { feet: mogu.feet, dish: mogu.dish, swimming: mogu.swimming, visible: mogu.object.visible, act: mogu.act } : null,
             lanterns: mapOf()?.lanterns ?? [],
           });
           for (const cue of cues) playVillage(cue);

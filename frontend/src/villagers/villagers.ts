@@ -140,6 +140,8 @@ export class Villager {
   private readonly watchPoint = new THREE.Vector3();
   private watchTime = 0;
   private errand: Errand | null = null;
+  /** Quanto do recuo do susto ele faz (quem está se acostumando com o Mogu recua menos). */
+  private backScale = 1;
 
   constructor(
     readonly post: VillagerPost,
@@ -243,7 +245,8 @@ export class Villager {
    * Começa um gesto (o anterior é largado). `target`: para quem (ou o quê) ele se vira; sem ele, para
    * a Nagi. `from`: de quem ele recua num susto.
    */
-  play(gesture: VillagerGesture, target: { x: number; y: number; z: number } | null = null, from: { x: number; z: number } | null = null): void {
+  play(gesture: VillagerGesture, target: { x: number; y: number; z: number } | null = null, from: { x: number; z: number } | null = null, backScale = 1): void {
+    this.backScale = backScale;
     this.gesture = gesture;
     this.gestureTime = 0;
     this.gestureAimed = target !== null;
@@ -353,7 +356,7 @@ export class Villager {
     if (this.gesture) poseGesture(this.gesture, this.gestureTime, this.figure, fx);
     if (fx.headRoll) this.figure.bones.head.rotateZ(fx.headRoll * DEG);
 
-    this.object.position.copy(position).addScaledVector(this.backDir, fx.back);
+    this.object.position.copy(position).addScaledVector(this.backDir, fx.back * this.backScale);
     this.object.rotation.y = this.facing;
     if (this.bale) this.bale.visible = this.carrying;
     if (this.tool) this.holdTool();
