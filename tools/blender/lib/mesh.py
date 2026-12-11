@@ -56,6 +56,7 @@ class MeshBuilder:
         self.uvs = []      # lista de (u, v) por face, na ordem dos vértices
         self.smooth = []   # bool por face
         self.normals = {}  # índice do vértice -> normal escolhida à mão (espaço do jogo)
+        self.skip_bake = set()  # faces que não escrevem nos mapas assados (dividem o UV com outras)
 
     # ---------- loft ----------
     def loft(self, rings, rect, segments=8, cap_start=False, cap_end=False, phase=0.0, smooth=True):
@@ -162,6 +163,7 @@ class MeshBuilder:
         base = len(self.verts)
         self.verts += [v.copy() for v in other.verts]
         self.weights += [dict(w) for w in other.weights]
+        self.skip_bake.update(i + len(self.faces) for i in other.skip_bake)
         self.faces += [tuple(i + base for i in f) for f in other.faces]
         self.uvs += [list(u) for u in other.uvs]
         self.smooth += list(other.smooth)
@@ -183,6 +185,7 @@ class MeshBuilder:
         m.faces = [tuple(reversed(f)) for f in self.faces]
         m.uvs = [list(reversed(u)) for u in self.uvs]
         m.smooth = list(self.smooth)
+        m.skip_bake = set(self.skip_bake)
         m.normals = {i: Vector((-n.x, n.y, n.z)) for i, n in self.normals.items()}
         return m
 

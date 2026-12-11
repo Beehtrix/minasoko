@@ -36,10 +36,16 @@ describe('nagi.glb (gerado por tools/blender/build-nagi.py)', () => {
     }
   });
 
-  it('respeita o orçamento: até 3.500 triângulos e arquivo abaixo de 600 KB', () => {
+  it('respeita o orçamento: até 12.000 triângulos e arquivo abaixo de 3 MB', () => {
     const primitive = gltf.meshes[0].primitives[0];
     const triangles = gltf.accessors[primitive.indices].count / 3;
-    expect(triangles).toBeLessThanOrEqual(3500);
-    expect(readFileSync(path).length).toBeLessThan(600 * 1024);
+    expect(triangles).toBeLessThanOrEqual(12000);
+    expect(readFileSync(path).length).toBeLessThan(3 * 1024 * 1024);
+  });
+
+  it('leva o normal map e as tangentes que ele usa', () => {
+    const primitive = gltf.meshes[0].primitives[0];
+    expect(primitive.attributes.TANGENT).toBeDefined();
+    expect(gltf.materials[primitive.material].normalTexture).toBeDefined();
   });
 });

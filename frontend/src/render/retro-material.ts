@@ -10,6 +10,9 @@ export interface RetroOptions {
   side?: THREE.Side;
   /** Recorte por alfa (folhagem em placas). */
   alphaTest?: number;
+  /** Relevo fino assado (personagens detalhados); a luz continua só difusa. */
+  normalMap?: THREE.Texture | null;
+  normalScale?: THREE.Vector2;
 }
 
 export function retroMaterial(opts: RetroOptions = {}): THREE.MeshLambertMaterial {
@@ -20,12 +23,18 @@ export function retroMaterial(opts: RetroOptions = {}): THREE.MeshLambertMateria
     map.minFilter = THREE.LinearMipmapLinearFilter;
     map.anisotropy = 1;
   }
-  return new THREE.MeshLambertMaterial({
+  const material = new THREE.MeshLambertMaterial({
     map,
     color: opts.color ?? 0xffffff,
     side: opts.side ?? THREE.FrontSide,
     alphaTest: opts.alphaTest ?? 0,
   });
+  if (opts.normalMap) {
+    material.normalMap = opts.normalMap;
+    // O GLTFLoader já ajusta o sinal de normalScale conforme o modelo traz ou não tangentes
+    if (opts.normalScale) material.normalScale.copy(opts.normalScale);
+  }
+  return material;
 }
 
 /** Troca os materiais de um modelo carregado pelos materiais retrô, mantendo as texturas. */
@@ -38,7 +47,14 @@ export function applyRetroMaterials(root: THREE.Object3D): void {
       let out = cache.get(m);
       if (!out) {
         const std = m as THREE.MeshStandardMaterial;
-        out = retroMaterial({ map: std.map, color: std.map ? 0xffffff : std.color, side: m.side, alphaTest: m.alphaTest });
+        out = retroMaterial({
+          map: std.map,
+          color: std.map ? 0xffffff : std.color,
+          side: m.side,
+          alphaTest: m.alphaTest,
+          normalMap: std.normalMap,
+          normalScale: std.normalScale,
+        });
         out.name = m.name;
         cache.set(m, out);
       }

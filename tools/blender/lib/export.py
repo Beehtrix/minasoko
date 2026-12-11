@@ -15,8 +15,12 @@ def save_blend(path):
     bpy.ops.wm.save_as_mainfile(filepath=path)
 
 
-def export_glb(path, objects, images=True):
-    """`images=False`: o .glb leva só os nomes dos materiais; o jogo aplica texturas compartilhadas."""
+def export_glb(path, objects, images=True, tangents=False, webp=None):
+    """
+    `images=False`: o .glb leva só os nomes dos materiais; o jogo aplica texturas compartilhadas.
+    `tangents`: exporta tangentes (modelos com normal map). `webp`: qualidade (0 a 100) para gravar
+    as texturas em WebP, bem menores que PNG.
+    """
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.object.select_all(action='DESELECT')
     for obj in objects:
@@ -29,7 +33,9 @@ def export_glb(path, objects, images=True):
         export_yup=True,
         export_animations=False,
         export_skins=True,
-        export_image_format='AUTO' if images else 'NONE',
+        export_image_format=('WEBP' if webp else 'AUTO') if images else 'NONE',
+        export_tangents=tangents,
+        **({'export_image_quality': webp} if webp else {}),
     )
     return os.path.getsize(path)
 
