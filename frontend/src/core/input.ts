@@ -22,13 +22,14 @@ export type Action =
   | 'map'
   | 'debug'
   | 'useItem'
+  | 'dropItem'
   | 'inventory'
   | 'hotbarPrev'
   | 'hotbarNext'
   | HotbarAction;
 
 /** Ações de toque; as outras da tabela de comandos (mover, correr, andar) valem enquanto seguradas. */
-const TAP_ACTIONS: ReadonlySet<string> = new Set<Action>(['jump', 'attack', 'roll', 'lockOn', 'interact', 'command', 'crouch', 'pause', 'map', 'debug', 'useItem', 'inventory', ...HOTBAR_ACTIONS]);
+const TAP_ACTIONS: ReadonlySet<string> = new Set<Action>(['jump', 'attack', 'roll', 'lockOn', 'interact', 'command', 'crouch', 'pause', 'map', 'debug', 'useItem', 'dropItem', 'inventory', ...HOTBAR_ACTIONS]);
 
 // Layout padrão (Xbox): 0=A 1=B 2=X 3=Y 4=LB 5=RB 8=Back 9=Start
 const PAD_ACTIONS: Partial<Record<number, Action>> = {
@@ -42,6 +43,7 @@ const PAD_ACTIONS: Partial<Record<number, Action>> = {
   11: 'crouch', // analógico direito pressionado
   8: 'map',
   9: 'pause',
+  12: 'dropItem', // d-pad cima
   13: 'inventory', // d-pad baixo
   14: 'hotbarPrev', // d-pad esquerda
   15: 'hotbarNext', // d-pad direita
@@ -62,6 +64,8 @@ export class Input {
   usingGamepad = false;
 
   private keys = new Set<string>();
+  /** O último "largar" foi com Shift (a pilha toda). */
+  private dropStack = false;
   /** Passos da roda do mouse desde o último consumeWheel() (para baixo é positivo). */
   private wheel = 0;
   private buffered = new Map<Action, number>();
@@ -84,6 +88,7 @@ export class Input {
       this.keys.add(e.code);
       const a = this.keyActions.get(e.code);
       if (a && TAP_ACTIONS.has(a)) this.press(a as Action);
+      if (a === 'dropItem') this.dropStack = e.shiftKey;
       this.usingGamepad = false;
       // Alt sozinho abriria o menu do navegador em alguns sistemas
       if (e.code === 'Space' || e.code === 'AltLeft' || e.code === 'AltRight') e.preventDefault();
@@ -194,6 +199,8 @@ export class Input {
           this.usingGamepad = true;
           const a = PAD_ACTIONS[i];
           if (a) this.press(a);
+          // No controle, largar é sempre um por vez
+          if (a === 'dropItem') this.dropStack = false;
         }
         this.padPrev[i] = button.pressed;
       });
@@ -212,6 +219,14 @@ export class Input {
     if (t === undefined) return false;
     this.buffered.delete(action);
     return this.time - t <= BUFFER_TIME;
+  }
+
+  /** Largar foi apertado há pouco? 'all' com Shift (a pilha toda), 'one' sem; null se não. */
+  consumeDrop(): 'one' | 'all' | null {
+    if (!this.consume('dropItem')) return null;
+    const all = this.dropStack;
+    this.dropStack = false;
+    return all ? 'all' : 'one';
   }
 
   /** O espaço da barra (0 a 8) cuja tecla foi apertada há pouco, ou null. */

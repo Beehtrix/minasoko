@@ -97,7 +97,8 @@ A estrutura de vida e de itens entra antes da fase 4, em cinco partes, cada uma 
 Os primeiros itens de verdade já existem: **onigiri** (cura 1 pincelada) e **pepino** (enche parte
 do prato do Mogu). Os aldeões os dão quando a Nagi os cumprimenta: o lavrador, pepino; quem seca o
 arroz e o velho sentado, onigiri. Também ficam no chão, pegos ao passar por cima: a merenda do
-acampamento, os pepinos da horta e onigiris na casa de chá e no armazém. A lista completa de itens planejados está em
+acampamento, os pepinos da horta e onigiris na casa de chá e no armazém. E dá para largar itens da
+mochila no chão (G; Shift+G, a pilha toda). A lista completa de itens planejados está em
 [mecânicas](design/mechanics.md#lista-de-itens).
 
 ## 5. Próximos passos

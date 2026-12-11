@@ -263,8 +263,14 @@ oferecendo, e o item vai para o inventário, com "+2 Pepino" acima da barra e o 
 
 **Fora dos espaços:** moedas (*mon*), num contador à parte.
 
-Ideias a decidir: largar itens da mochila no chão (tecla Q do Minecraft), peixe assado dos
-pescadores (a aldeã da rede), atalho na barra para um item-chave ativo (o gancho), dano de queda acima de cerca de 6 m e a
+**Largar itens:** **G** (ou d-pad ↑) larga um do espaço escolhido na barra; **Shift+G**, a pilha
+toda. Na mochila, G (ou o botão "Largar") larga do que está na mão ou do espaço em foco.
+- O item cai 1,4 m à frente da Nagi (aos pés dela, se à frente for água funda).
+- Só pode ser pego de volta depois de 2 s, e some em 5 min, como no Minecraft.
+- Largado em cima de outro igual, viram um só.
+- Largados não vão no save: somem também ao sair do mapa.
+
+Ideias a decidir: peixe assado dos pescadores (a aldeã da rede), atalho na barra para um item-chave ativo (o gancho), dano de queda acima de cerca de 6 m e a
 lanterna como descanso (acender cura 1 pincelada).
 
 ## Mapa, marcador e rumo

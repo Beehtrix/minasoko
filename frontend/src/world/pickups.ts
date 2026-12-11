@@ -36,8 +36,11 @@ export interface Pickup {
   y: number;
   z: number;
   respawn: number | null;
-  /** Largado no jogo (debug, e um dia o jogador): não volta e não vai no save. */
+  /** Largado no jogo (pelo jogador ou pelo debug): não volta e não vai no save. */
   dropped?: boolean;
+  /** Largado: só pode ser pego a partir deste instante (relógio do campo), e some neste. */
+  readyAt?: number;
+  expiresAt?: number;
 }
 
 export const pickupConfig = {
@@ -51,6 +54,11 @@ export const pickupConfig = {
   hover: 0.7,
   bob: 0.08,
   size: 0.62,
+  /** Largado: quanto tempo (s) até poder ser pego de novo, e até sumir (como no Minecraft). */
+  dropDelay: 2,
+  dropLife: 300,
+  /** Largar da mochila põe o item a isto (m) à frente da Nagi, fora do alcance de pegar. */
+  dropAhead: 1.4,
 };
 const cfg = pickupConfig;
 
@@ -148,8 +156,11 @@ export class PickupField {
   /** A cada passo, com a Nagi no jogo: pega o que estiver ao alcance dos pés. */
   update(dt: number, feet: { x: number; y: number; z: number }, now: number, take: (item: string, count: number) => number): PickupEvent[] {
     this.clock += dt;
+    // Largados há tempo demais somem
+    for (let i = this.dropped.length - 1; i >= 0; i--) if ((this.dropped[i].expiresAt ?? Infinity) <= this.clock) this.dropped.splice(i, 1);
     const events: PickupEvent[] = [];
     for (const p of this.visible(now)) {
+      if ((p.readyAt ?? -Infinity) > this.clock) continue;
       if (Math.hypot(p.x - feet.x, p.z - feet.z) > cfg.reach || Math.abs(p.y - feet.y) > cfg.reachUp) continue;
       const left = take(p.item, p.count);
       const got = p.count - left;
@@ -175,9 +186,31 @@ export class PickupField {
     return events;
   }
 
-  /** Larga um item no chão (o debug, e um dia o jogador). */
-  drop(item: string, count: number, at: { x: number; y: number; z: number }): Pickup {
-    const p: Pickup = { key: `${this.map}/drop-${this.drops++}`, item, count, x: at.x, y: at.y, z: at.z, respawn: null, dropped: true };
+  /**
+   * Larga um item no chão (a Nagi, da mochila, ou o debug). Só pode ser pego depois de `delay` s, e
+   * some em `pickupConfig.dropLife` s; não vai no save.
+   */
+  drop(item: string, count: number, at: { x: number; y: number; z: number }, delay = cfg.dropDelay): Pickup {
+    // Largado em cima de outro igual: viram um só, como no Minecraft
+    const near = this.dropped.find((d) => d.item === item && Math.hypot(d.x - at.x, d.z - at.z) < 0.6 && Math.abs(d.y - at.y) < 0.5);
+    if (near) {
+      near.count += count;
+      near.readyAt = this.clock + delay;
+      near.expiresAt = this.clock + cfg.dropLife;
+      return near;
+    }
+    const p: Pickup = {
+      key: `${this.map}/drop-${this.drops++}`,
+      item,
+      count,
+      x: at.x,
+      y: at.y,
+      z: at.z,
+      respawn: null,
+      dropped: true,
+      readyAt: this.clock + delay,
+      expiresAt: this.clock + cfg.dropLife,
+    };
     this.dropped.push(p);
     return p;
   }

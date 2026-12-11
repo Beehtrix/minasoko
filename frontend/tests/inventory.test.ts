@@ -311,3 +311,32 @@ describe('itens do jogo', () => {
     expect(inventory.count('cucumber')).toBe(0);
   });
 });
+
+describe('largar da mochila', () => {
+  it('larga um, ou a pilha toda; sem chão, nada sai', () => {
+    const i = inv();
+    i.add('stone', 5);
+    const ground: { id: string; count: number }[] = [];
+    const sink = (s: { id: string; count: number }) => (ground.push(s), true);
+    expect(i.dropFromSlot(0, false, sink)).toEqual({ id: 'stone', count: 1 });
+    expect(i.count('stone')).toBe(4);
+    expect(i.dropFromSlot(0, true, sink)).toEqual({ id: 'stone', count: 4 });
+    expect(i.slots[0]).toBeNull();
+    expect(ground).toEqual([{ id: 'stone', count: 1 }, { id: 'stone', count: 4 }]);
+    i.add('rice', 2);
+    expect(i.dropFromSlot(0, true, () => false)).toBeNull();
+    expect(i.count('rice')).toBe(2);
+    expect(i.dropFromSlot(5, false, sink)).toBeNull(); // espaço vazio
+  });
+
+  it('na tela, larga o que está na mão', () => {
+    const i = inv();
+    i.add('stone', 6);
+    i.click(0);
+    expect(i.dropCursor(false, () => true)).toEqual({ id: 'stone', count: 1 });
+    expect(i.cursor).toEqual({ id: 'stone', count: 5 });
+    expect(i.dropCursor(true, () => true)).toEqual({ id: 'stone', count: 5 });
+    expect(i.cursor).toBeNull();
+    expect(i.count('stone')).toBe(0);
+  });
+});
