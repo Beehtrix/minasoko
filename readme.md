@@ -88,7 +88,6 @@ fraco, para ver o ajuste descer e voltar a subir.
 | Áudio | Web Audio via `THREE.AudioListener` |
 | Save | localStorage → IndexedDB → (opcional) backend |
 | Debug | lil-gui, stats-gl, debug render do Rapier (tecla `` ` ``) |
-| Assets temporários | Kenney, Quaternius (CC0) + Mixamo |
 
 ## Frontend: `frontend/src/`
 

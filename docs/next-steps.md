@@ -41,8 +41,6 @@ visualizador (`?scene=viewer&model=<modelo>`).
 - **Pontes** estão prontas mas ainda sem lugar no mapa.
 - **Backend sem autenticação** (`backend/src/routes/saves.ts`): não expor publicamente antes disso.
 - **Save do jogo:** hoje só as configurações vão para o localStorage; o progresso ainda não é salvo.
-- **Assets temporários** (Kenney, Quaternius, Mixamo) da tabela de stack: conferir quais ainda
-  estão em uso e trocar pelos próprios.
 - **Histórico do git reescrito em 2026-12-11** (prévias removidas): clones antigos precisam ser
   clonados de novo.
 
