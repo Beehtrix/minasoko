@@ -79,6 +79,16 @@ describe('jogo salvo', () => {
     expect(sanitizeSave({ ...SAVE, objective: 42 }, known)).not.toHaveProperty('objective');
   });
 
+  it('guarda a vida da Nagi; save antigo, zerado ou estragado volta com a vida cheia', () => {
+    const store = new SaveStore(memoryStorage(), known);
+    store.write({ ...SAVE, health: 7 });
+    expect(store.load()?.health).toBe(7);
+    expect(sanitizeSave(SAVE, known)).not.toHaveProperty('health');
+    for (const bad of [0, -4, Number.NaN, '7', null]) expect(sanitizeSave({ ...SAVE, health: bad }, known)).not.toHaveProperty('health');
+    expect(sanitizeSave({ ...SAVE, health: 6.6 }, known)?.health).toBe(7);
+    expect(sanitizeSave({ ...SAVE, health: 1e6 }, known)?.health).toBe(100);
+  });
+
   it('dado estragado no navegador não derruba o jogo', () => {
     const storage = memoryStorage();
     storage.data.set('minasoko.save.v1', '{isto não é json');

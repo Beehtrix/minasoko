@@ -8,9 +8,8 @@ export interface MapPin {
 }
 
 /**
- * O progresso salvo: em que mapa a Nagi está, onde e para onde olha, e quanto d'água o Mogu
- * leva no prato. Por enquanto é tudo o que o jogo tem de progresso; itens, chaves e lanternas
- * acesas entram aqui quando existirem.
+ * O progresso salvo: em que mapa a Nagi está, onde e para onde olha, quanta vida ela tem e quanto
+ * d'água o Mogu leva no prato. Itens, chaves e o ponto de retorno entram aqui quando existirem.
  */
 export interface SaveGame {
   /** Id do mapa (world/maps). */
@@ -22,6 +21,8 @@ export interface SaveGame {
   facing: number;
   /** Prato do Mogu, de 0 a 1. */
   dish: number;
+  /** Vida da Nagi, em pontos (player/health.ts); sem isto, cheia. */
+  health?: number;
   /** Quando foi salvo (ms desde 1970). */
   savedAt: number;
   /** O marcador do mapa, se houver. */
@@ -33,6 +34,8 @@ export interface SaveGame {
 const STORAGE_KEY = 'minasoko.save.v1';
 /** Coordenadas fora disto são lixo (nenhum mapa chega perto). */
 const MAX_COORD = 10_000;
+/** Vida acima disto é lixo (o máximo do jogo fica bem abaixo, mesmo com pinceladas extras). */
+const MAX_HEALTH = 100;
 
 /** Lê dados de fora: devolve null se não for um save que o jogo saiba usar. */
 export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean): SaveGame | null {
@@ -49,6 +52,8 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean): S
     z: r.z as number,
     facing: num(r.facing) ? r.facing : 0,
     dish: num(r.dish) ? Math.min(1, Math.max(0, r.dish)) : 1,
+    // Vida zerada ou estragada não vale: o jogo continua com a vida cheia
+    ...(num(r.health) && r.health >= 1 ? { health: Math.min(MAX_HEALTH, Math.round(r.health)) } : {}),
     savedAt: num(r.savedAt) ? r.savedAt : 0,
     ...(pin ? { pin } : {}),
     ...(typeof r.objective === 'string' && r.objective.length <= 64 ? { objective: r.objective } : {}),

@@ -11,6 +11,7 @@
 | 2. Personagem | ✅ aprovada em 2026-12-11 (Nagi com 11 animações em código e lenço com vento) |
 | Troca de assets (retrô realista) | tudo aprovado até 2026-12-11; falta o último item, as carpas do lago |
 | 3. Água e Mogu | ✅ pronta: água com ondas, raso (mais lento) e fundo, Mogu seguindo e evitando a luz, prato d'água, microinterações, resgate, montaria, comando contextual, jato d'água e lanternas de pedra acesas |
+| Vida e inventário (adiantados das fases 5 e 8) | em andamento: 1. vida ✅ · 2. morte e checkpoint · 3. modelo de inventário · 4. barra de atalhos · 5. tela de inventário |
 | 4 a 8 | não começadas |
 
 Além de Minasoko, Iwane e Homura existem como mapas-rascunho, ligados pelos portões (torii).
@@ -31,7 +32,7 @@ vista no visualizador (`?scene=viewer&model=<modelo>`), e aprovação antes de e
   2026-12-11. O jogo salva no navegador e não usa o backend; ele serve só para desenvolvimento e
   não deve ser publicado. Contas e ranking ficam para a fase 8.
 - **Resgate falho sem custo:** quando o Mogu não pode resgatar, a Nagi volta à margem sem perder
-  vida (ainda não há vida). Entra com a fase 5.
+  vida. A vida já existe; o custo entra na parte 2 de vida e inventário (morte e checkpoint).
 - **No Mac (Blender):** gerar e aprovar as **carpas** (script na branch `feat/carpas`,
   `npm run assets:build -- carp`) e a **lanterna de papel** (`npm run assets:build -- paper-lantern`);
   depois de aprovada, ela ganha lugares no mapa (ruas, portões, postos de guarda).
@@ -80,7 +81,26 @@ se houver um direto. Por fim, o **rumo da história**: três objetivos (vila, sa
 se cumprem ao chegar perto, no mapa e na faixa, salvos no jogo. Regras em
 [mecânicas](design/mechanics.md#mapa-marcador-e-rumo).
 
-## 4. Próximos passos
+## 4. Vida e inventário
+
+A estrutura de vida e de itens entra antes da fase 4, em cinco partes, cada uma num PR
+([regras em mecânicas](design/mechanics.md#vida-checkpoints-e-itens)):
+
+1. ✅ **Vida:** 5 pinceladas de 2 pontos acima do lugar da barra de atalhos, invencibilidade depois do
+   golpe, volta com a vida cheia ao zerar (por enquanto, ao ponto de partida do mapa), vida no save
+   e pasta "Vida" no painel de debug.
+2. **Morte e checkpoint:** retorno à última lanterna acesa (acender ou passar perto), dano na queda
+   no vazio e no resgate falho, ponto de retorno no save.
+3. **Modelo de inventário:** catálogo de itens vazio (mais um item de teste só em desenvolvimento),
+   36 espaços com pilhas, itens-chave à parte, uso de itens por registro, inventário no save.
+4. **Barra de atalhos:** 9 espaços no centro de baixo, teclas 1–9, roda do mouse, d-pad, usar (R/LT).
+5. **Tela de inventário:** mochila 3×9 e aba de itens-chave (tecla I e menu de pausa), com mouse,
+   teclado e controle.
+
+Os primeiros itens de verdade e a coleta no mundo vêm depois, com a fase 5 (kunai) ou antes, com um
+onigiri para testar a cura.
+
+## 5. Próximos passos
 
 Em ordem, cada um termina com algo jogável.
 

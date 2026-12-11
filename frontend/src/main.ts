@@ -56,7 +56,9 @@ import { Veil, wait } from './ui/veil';
 import { INTRO } from './story/intro-script';
 import { ScrollCutscene } from './story/scroll-cutscene';
 import { groveAt, trailAt } from './world/ground-cover';
-import { PHYSICS_STEP, cameraConfig, playerConfig } from './data/config';
+import { PHYSICS_STEP, cameraConfig, healthConfig, playerConfig } from './data/config';
+import { Health } from './player/health';
+import { HealthStrokes } from './ui/health-strokes';
 
 /** Segundos entre um salvamento automático e outro, durante o jogo. */
 const AUTOSAVE_EVERY = 15;
@@ -130,6 +132,8 @@ async function main(): Promise<void> {
   scene.add(player.object);
   const cam = new CameraRig(camera, physics, player.body);
   const waterGuard = new DeepWaterGuard(level, player);
+  /** A vida da Nagi (pinceladas na tela; vai no save). */
+  const health = new Health();
   // Na água rasa ela anda mais devagar
   player.waterDepthAt = (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0;
   // O Mogu acompanha a Nagi pelo mundo aberto; sem o modelo, o jogo segue sem ele
@@ -378,6 +382,7 @@ async function main(): Promise<void> {
   let tutorial = false;
   // O prato do Mogu no canto da tela, e o aviso do botão de interagir em cima de quem recebe
   const dishMeter = new DishMeter(uiRoot);
+  const healthStrokes = new HealthStrokes(uiRoot);
   const waypoint = new Waypoint(uiRoot);
   const prompt = new InteractPrompt(uiRoot);
   /** As teclas de uma dica: as do jogador no teclado, ou os botões do controle. */
@@ -491,7 +496,7 @@ async function main(): Promise<void> {
     const world = mapOf();
     if (!world || !canSave() || swapping) return;
     const safe = waterGuard.safe;
-    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}) });
+    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}) });
   };
   let saveClock = 0;
   // O mapa é amostrado do terreno na primeira vez que o jogador abre; só o mundo aberto tem
@@ -506,6 +511,7 @@ async function main(): Promise<void> {
       play: () => {
         saves.clear();
         pin = null;
+        health.fill();
         objectives.reset();
         announceGoal = true;
         // Jogo novo: o tutorial começa do zero (as dicas só existem nele; continuar não mostra nenhuma)
@@ -600,6 +606,7 @@ async function main(): Promise<void> {
     subtitle.setVisible(playing);
     tipBox.setVisible(playing);
     dishMeter.setVisible(playing);
+    healthStrokes.setVisible(playing);
     waypoint.setVisible(playing);
     prompt.setVisible(playing);
     const onTitle = game.mode === 'title';
@@ -714,6 +721,13 @@ async function main(): Promise<void> {
   debug.gui.add(strain, 'ms', 0, 80, 1).name('Carga artificial (ms)');
   debug.gui.add(physics, 'debugEnabled').name('Colisores (Rapier)');
   debug.gui.add({ respawn: () => (ride?.reset(), player.teleport(level.spawn)) }, 'respawn').name('Respawn');
+  const gh = debug.gui.addFolder('Vida');
+  gh.add({ hit: () => health.damage(1, 'debug') }, 'hit').name('Dano 1');
+  gh.add({ hit2: () => health.damage(2, 'debug') }, 'hit2').name('Dano 2');
+  gh.add({ heal: () => health.heal(1) }, 'heal').name('Curar 1');
+  gh.add({ fill: () => health.fill() }, 'fill').name('Encher');
+  gh.add({ kill: () => health.kill('debug') }, 'kill').name('Morrer');
+  gh.add(healthConfig, 'iframes', 0, 3, 0.1).name('Invencibilidade (s)');
   // Troca de cena: recarrega a página com ?scene=...
   const SCENES: Record<string, string> = {
     'Fase de movimento': 'test',
@@ -804,6 +818,32 @@ async function main(): Promise<void> {
       if (hadPointer && !input.pointerLocked) pause();
     }
   };
+  // A vida acabou: a tela escurece e a Nagi volta ao ponto de partida do mapa, com a vida cheia e um
+  // instante de invencibilidade. Os itens ficam como estavam. (O retorno às lanternas vem depois.)
+  const respawn = async (): Promise<void> => {
+    if (!game.set('travel')) {
+      health.fill();
+      return;
+    }
+    const hadPointer = input.pointerLocked;
+    try {
+      await veil.cover();
+      ride?.reset();
+      const world = mapOf();
+      player.teleport(level.spawn);
+      if (world) waterGuard.setLevel({ spawn: level.spawn, waterDepthAt: (x, y, z) => world.waterDepthAt(x, y, z) });
+      moguBeside();
+      await wait(reducedMotion ? 200 : 600);
+    } finally {
+      health.fill();
+      health.protect(healthConfig.respawnGrace);
+      game.set('playing');
+      saveNow();
+      void veil.reveal();
+      if (hadPointer && !input.pointerLocked) pause();
+    }
+  };
+  health.onDeath(() => void respawn());
   // Voltar ao menu principal: a tela de início fica no mapa inicial, então de outro mapa viaja-se até lá
   const toTitle = async (): Promise<void> => {
     if (mapOf() && mapOf()!.def.id !== HOME_MAP) {
@@ -839,6 +879,7 @@ async function main(): Promise<void> {
       // Depois da troca de estado: saindo do título o Mogu iria para o lago
       moguBeside();
       if (mogu) mogu.dish = save.dish;
+      health.restore(save.health ?? health.max);
       pin = save.pin ?? null;
       objectives.restore(save.objective);
       announceGoal = true;
@@ -917,6 +958,7 @@ async function main(): Promise<void> {
         command();
         tips.done('command');
       }
+      if (game.playing) health.update(dt);
       player.fixedUpdate(dt, input, cam.yaw);
       if (moguOn) {
         mogu!.fixedUpdate(dt, player.feet, player.facing);
@@ -1009,6 +1051,7 @@ async function main(): Promise<void> {
         const choice = game.playing ? interactionNow() : null;
         prompt.update(choice?.at ?? null, keyFor('interact'), choice ? INTERACTION_LABELS[choice.kind] : '', camera);
         dishMeter.update(frameDt, game.playing && mogu?.object.visible ? mogu.dish : null);
+        healthStrokes.update(frameDt, game.playing ? health.current : null, health.max);
         const world = mapOf();
         const goal = objectives.current;
         const goalAt = world ? objectiveTarget(world.def, goal, (id) => MAPS[id]) : null;
