@@ -127,9 +127,15 @@ lavrador e uma aldeã, com pequenas variações de tom de roupa e de altura. Nã
 quando a Nagi chega perto, param o que estão fazendo, acompanham-na com a cabeça e cumprimentam
 com uma reverência curta.
 
-- **Lavrador**: kosode curto índigo desbotado, calça justa, faixa de pano na testa e cabelo num nó.
-- **Aldeã**: kosode castanho arregaçado até o joelho, avental, mangas presas por um cordão, perneiras
-  e lenço índigo no cabelo.
+- **Lavrador**: kosode curto índigo desbotado com um remendo, faixa castanha amarrada na
+  frente, calça justa, faixa de pano torcido na testa com o nó atrás, cabelo num nó e sandálias de
+  palha.
+- **Aldeã**: kosode castanho arregaçado até o joelho, faixa larga índigo com o nó atrás, avental
+  índigo com um remendo, mangas presas por um cordão cruzado nas costas (*tasuki*), perneiras
+  claras amarradas, lenço índigo de pintas com o nó na nuca e sandálias de palha.
+
+Nos dois, faixa, mangas, lenço, nós e sandálias são modelados; o avental e as dobras pequenas ficam
+no relevo da textura (normal map).
 
 O que cada um faz (onze pessoas, em `frontend/src/world/maps/minasoko-villagers.ts`):
 
