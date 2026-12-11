@@ -265,6 +265,68 @@ describe('Mogu no recorte de mundo', () => {
     run(5);
   });
 
+  it('sentado: o quadril desce perto do chão e ele levanta suave quando ela sai andando', () => {
+    nagiAt(ground.spawn.x, ground.spawn.z);
+    put(nagi.x + 1.6, nagi.z);
+    run(1);
+    mogu.play('sit');
+    run(2);
+    const hips = mogu.figure.bones.hips.getWorldPosition(new THREE.Vector3());
+    expect(hips.y - mogu.feet.y).toBeLessThan(0.25);
+    for (const foot of ['foot_L', 'foot_R']) {
+      const y = mogu.figure.bones[foot].getWorldPosition(new THREE.Vector3()).y - mogu.feet.y;
+      expect(Math.abs(y), foot).toBeLessThan(0.12);
+    }
+    expect(mogu.act).toBe('sit');
+    nagiAt(nagi.x - 9, nagi.z);
+    run(0.6);
+    expect(mogu.act).toBeNull();
+    run(5);
+    expect(away()).toBeLessThan(moguConfig.far + 0.2);
+  });
+
+  it('com o prato quase seco, anda cabisbaixo', () => {
+    nagiAt(ground.spawn.x, ground.spawn.z);
+    put(nagi.x + 2, nagi.z);
+    const down = (): number => new THREE.Vector3(0, 0, 1).applyQuaternion(mogu.figure.bones.head.getWorldQuaternion(new THREE.Quaternion())).y;
+    mogu.dish = 1;
+    run(1.5);
+    const fresh = down();
+    mogu.dish = 0.05;
+    run(1.5);
+    expect(down()).toBeLessThan(fresh - 0.1);
+    mogu.dish = 1;
+    run(1);
+  });
+
+  it('no lago: parado boia de costas ou esguicha (sem gastar o prato); saindo, se sacode', () => {
+    const floor = heightAt(MOGU_SPOT.x, MOGU_SPOT.z);
+    const depth = LAKE.level - floor;
+    put(MOGU_SPOT.x, MOGU_SPOT.z, floor + Math.max(0.03, depth - moguConfig.floatLine));
+    mogu.takeNoises();
+    // Ela na beira, bem perto dele: ele fica parado nadando
+    nagi.set(MOGU_SPOT.x + 1, LAKE.level, MOGU_SPOT.z);
+    const acts = new Set<string>();
+    run(moguConfig.waterIdle + 1.5, () => mogu.act && acts.add(mogu.act));
+    expect(acts.has('floatBack') || acts.has('spout')).toBe(true);
+    expect(mogu.takeNoises()).not.toContain('splash'); // pôr na água não é cair na água
+    mogu.dish = 0.5;
+    mogu.play('spout');
+    run(2.4);
+    expect(mogu.takeNoises()).toContain('spout');
+    expect(mogu.dish).toBeGreaterThanOrEqual(0.5);
+    // Ela vai para o acampamento: ele sai da água e se sacode
+    nagiAt(CAMP.seat.x, CAMP.seat.z);
+    let shook = false;
+    const heard: string[] = [];
+    run(14, () => {
+      if (mogu.act === 'shake') shook = true;
+      heard.push(...mogu.takeNoises());
+    });
+    expect(shook).toBe(true);
+    expect(heard).toContain('shake');
+  });
+
   it('nenhuma troca de pose estala', () => {
     expect(THREE.MathUtils.radToDeg(worstTurn), worstAt).toBeLessThan(30);
   });

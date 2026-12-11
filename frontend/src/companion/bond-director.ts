@@ -5,9 +5,28 @@ import { ARRIVAL_LINES, BOND_LINES } from './bond-lines';
 export type BondId = 'idle' | 'dishDry' | 'dishFull' | 'wade' | 'rescued' | 'carried' | 'danger' | 'flinch' | 'reunion' | 'arrival' | 'bow' | 'call';
 
 /** Gestos do Mogu (companion/mogu-gestures.ts). */
-export type MoguAct = 'bow' | 'nod' | 'point' | 'coverHead' | 'tug' | 'hop' | 'tilt' | 'flinch' | 'lookAround' | 'fixDish' | 'peek' | 'jet';
+export type MoguAct =
+  | 'bow'
+  | 'nod'
+  | 'point'
+  | 'coverHead'
+  | 'tug'
+  | 'hop'
+  | 'tilt'
+  | 'flinch'
+  | 'lookAround'
+  | 'fixDish'
+  | 'peek'
+  | 'jet'
+  | 'sit'
+  | 'taste'
+  | 'snap'
+  | 'yawn'
+  | 'floatBack'
+  | 'spout'
+  | 'shake';
 /** Sons do Mogu, um por situação (companion/mogu-voice.ts). */
-export type MoguCall = 'danger' | 'happy' | 'dry' | 'worry' | 'ack' | 'curious';
+export type MoguCall = 'danger' | 'happy' | 'dry' | 'worry' | 'ack' | 'curious' | 'clack';
 /** Gestos da Nagi em pé (player/nagi-animator.ts). */
 export type NagiAct = 'bow' | 'call';
 
@@ -105,7 +124,9 @@ const COOLDOWN: Record<BondId, number> = {
 const PATIENCE: Partial<Record<BondId, number>> = { rescued: 4, carried: 4, danger: 3, dishDry: 10, reunion: 5, dishFull: 5, arrival: 10, wade: 3, idle: 0.5 };
 /** Quem passa na frente quando dois gatilhos esperam ao mesmo tempo. */
 const PRIORITY: BondId[] = ['rescued', 'carried', 'danger', 'dishDry', 'reunion', 'dishFull', 'arrival', 'wade', 'idle'];
-const IDLE_ACTS: MoguAct[] = ['tilt', 'fixDish', 'peek'];
+const IDLE_ACTS: MoguAct[] = ['tilt', 'fixDish', 'peek', 'taste', 'snap', 'yawn', 'sit'];
+/** Os dois parados há mais que isto (s): ele prefere sentar. */
+const SIT_AFTER = 20;
 
 type Timed = [delay: number, cue: BondCue];
 
@@ -137,6 +158,8 @@ export class BondDirector {
   private threatArmed = true;
   private wadeTime = 0;
   private idleTime = 0;
+  /** Há quanto tempo (s) os dois estão parados juntos, sem interrupção. */
+  private stillTogether = 0;
   private idleWait = cfg.idleWait;
   private arrival: string | null = null;
   private arrivalWait = 0;
@@ -272,6 +295,7 @@ export class BondDirector {
     // À toa: os dois parados, perto um do outro, em terra
     const idle = still && dist < 4.5 && !s.mogu.swimming && s.mogu.goal === 'follow' && !this.busy;
     this.idleTime = idle ? this.idleTime + dt : 0;
+    this.stillTogether = still && dist < 4.5 && !s.mogu.swimming ? this.stillTogether + dt : 0;
     if (this.idleTime > this.idleWait) {
       this.idleTime = 0;
       this.idleWait = cfg.idleWait + cfg.idleSpread * this.random(3);
@@ -297,7 +321,8 @@ export class BondDirector {
     switch (id) {
       case 'idle': {
         const options = IDLE_ACTS.filter((a) => a !== this.lastIdle);
-        const act = options[Math.floor(this.random(4) * options.length)];
+        // Esperando há muito tempo, senta (até ela andar)
+        const act = this.stillTogether > SIT_AFTER && this.lastIdle !== 'sit' ? 'sit' : options[Math.floor(this.random(4) * options.length)];
         this.lastIdle = act;
         q.push([0, mogu(act, this.random(5) < 0.5 ? 'curious' : null)]);
         if (this.random(6) < 0.4) q.push([1, line(id, BOND_LINES.idle)]);

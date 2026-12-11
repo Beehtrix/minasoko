@@ -5,7 +5,7 @@ import { poseBiped, restBipedPose, type BipedStyle } from '../characters/biped-p
 import { createFigure, modelUrl, referenceFigure, type Figure, type FigureSkeleton } from '../characters/figure';
 import skeletonData from '../data/mogu-skeleton.json';
 import type { MoguAct } from './bond-director';
-import { BOW_SPILL_AT, FACING_ACTS, GESTURE_TIME, JET_FIRE_AT, restGesture, sampleGesture } from './mogu-gestures';
+import { BOW_SPILL_AT, FACING_ACTS, GESTURE_TIME, JET_FIRE_AT, SNAP_AT, SPOUT_AT, WATER_ACTS, restGesture, sampleGesture } from './mogu-gestures';
 
 export const MOGU_SKELETON = skeletonData as FigureSkeleton;
 export const MOGU_MODEL_URL = modelUrl('mogu');
@@ -56,7 +56,17 @@ export const moguConfig = {
   lightMargin: 1.5,
   /** Montado ele boia mais alto (dos pés até a linha d'água, m): o casco fica fora d'água para ela sentar. */
   rideFloat: 0.5,
+  /** Parado nadando por isto (s), ele boia de costas ou solta um esguicho. */
+  waterIdle: 5,
+  /** Correndo com o prato acima disto, a água pinga; abaixo de `weary`, ele anda cabisbaixo. */
+  sloshFrom: 0.6,
+  weary: 0.25,
+  /** Um gesto largado no meio sai em tantos segundos, sem pular de pose. */
+  release: 0.4,
 };
+
+/** Os barulhos dele que viram som ou respingo no main (o Mogu não toca nada sozinho). */
+export type MoguNoise = 'splash' | 'shake' | 'drip' | 'clack' | 'spout';
 const cfg = moguConfig;
 
 const STYLE: BipedStyle = { stride: 0.8, knee: 55, arms: 26, waddle: 5, elbow: 14 };
@@ -145,6 +155,17 @@ export class Mogu {
   private orderClock = 0;
   /** Jatos que saíram da boca neste passo (o alvo de cada um), para quem desenha e apaga. */
   private readonly shots: THREE.Vector3[] = [];
+  /** Os barulhos deste passo (`takeNoises`). */
+  private readonly noises: MoguNoise[] = [];
+  /** Saindo de um gesto largado: quanto dele ainda aparece (1 = inteiro). */
+  private release = 1;
+  private releasing = false;
+  private waterIdle = 0;
+  private dripClock = 0;
+  private wasSwimming = false;
+  /** Quanto ele está cabisbaixo (prato secando), suavizado, e o quanto a respiração já adiantou. */
+  private wearyLevel = 0;
+  private breath = 0;
 
   /** `gltf`: o modelo; sem ele (nos testes) só o esqueleto. `nagi`: o colisor dela, que ele atravessa. */
   constructor(
@@ -199,6 +220,7 @@ export class Mogu {
     this.detourTime = 0;
     this.depth = this.world.waterDepth(at.x, at.y, at.z);
     this.swimming = this.depth > cfg.swimIn;
+    this.wasSwimming = this.swimming;
     this.swimBlend = this.swimming ? 1 : 0;
   }
 
@@ -219,7 +241,19 @@ export class Mogu {
   play(act: MoguAct, target: { x: number; y: number; z: number } | null = null): void {
     this.acting = act;
     this.actTime = 0;
+    this.release = 1;
+    this.releasing = false;
     this.actTarget = target ? this.actPoint.set(target.x, target.y, target.z) : null;
+  }
+
+  /** Larga o gesto em andamento saindo dele suave (em `release` s), sem pular de pose. */
+  endAct(): void {
+    if (this.acting) this.releasing = true;
+  }
+
+  /** Os barulhos desde a última chamada (respingos, estalos, esguichos); a lista é esvaziada. */
+  takeNoises(): MoguNoise[] {
+    return this.noises.splice(0);
   }
 
   /** A Nagi chamou: larga o que fazia e vem correndo até bem perto dela. */
@@ -320,15 +354,38 @@ export class Mogu {
     const p = this.currPos;
     this.depth = this.world.waterDepth(p.x, p.y, p.z);
     if (this.swimming ? this.depth < cfg.swimOut : this.depth > cfg.swimIn) this.swimming = !this.swimming;
+    // Entrou na água: respingo; saiu para o seco: se sacode (se não estiver fazendo outra coisa)
+    if (this.swimming !== this.wasSwimming) {
+      this.wasSwimming = this.swimming;
+      if (this.swimming) {
+        this.noises.push('splash');
+        if (this.acting && !WATER_ACTS.has(this.acting)) this.endAct();
+      } else if (!this.ridden) {
+        if (this.acting && WATER_ACTS.has(this.acting)) this.endAct();
+        if (!this.acting) this.play('shake');
+      }
+    }
 
     // O prato: enche com ele na água, seca devagar em terra
     const wet = this.depth > 0.3;
     this.dish = THREE.MathUtils.clamp(this.dish + (wet ? dt / cfg.fill : -dt / cfg.drain), 0, 1);
 
     // O gesto anda no relógio da física; curvado até o fim, a água do prato escorre
+    if (this.releasing) {
+      this.release -= dt / cfg.release;
+      if (this.release <= 0) {
+        this.acting = null;
+        this.releasing = false;
+        this.release = 1;
+      }
+    }
     if (this.acting) {
       const before = this.actTime;
       this.actTime += dt;
+      const crossed = (at: number): boolean => before < at && this.actTime >= at && !this.releasing;
+      if (this.acting === 'snap' && crossed(SNAP_AT)) this.noises.push('clack');
+      if (this.acting === 'spout' && crossed(SPOUT_AT) && this.swimming) this.noises.push('spout');
+      if (this.acting === 'shake' && (crossed(0.2) || crossed(0.75))) this.noises.push('shake');
       if (this.acting === 'bow' && before < BOW_SPILL_AT && this.actTime >= BOW_SPILL_AT && this.speed < 0.3 && !this.swimming) this.spill(cfg.bowSpill);
       if (this.acting === 'jet' && before < JET_FIRE_AT && this.actTime >= JET_FIRE_AT && this.dish >= cfg.jetCost - 1e-6) {
         this.spill(cfg.jetCost);
@@ -362,6 +419,23 @@ export class Mogu {
       [heading, wanted] = this.followIntent(p, nagi, wet);
     }
     this.speed += (wanted - this.speed) * (1 - Math.exp(-dt * 6));
+    // Sentado, levanta quando precisa andar
+    if (this.acting === 'sit' && wanted > 0.3) this.endAct();
+    // Parado na água, à toa: boia de costas, ou solta um esguicho
+    const idleSwim = this.swimming && !this.ridden && this.goal === 'follow' && wanted < 0.15 && !this.acting;
+    this.waterIdle = idleSwim ? this.waterIdle + dt : 0;
+    if (this.waterIdle > cfg.waterIdle) {
+      this.waterIdle = 0;
+      this.play(Math.random() < 0.35 ? 'spout' : 'floatBack');
+    }
+    // Correndo com o prato cheio, a água pinga da cabeça
+    if (!this.swimming && this.speed > cfg.walkSpeed * 1.5 && this.dish > cfg.sloshFrom) {
+      this.dripClock += dt;
+      if (this.dripClock > 0.28) {
+        this.dripClock = 0;
+        this.noises.push('drip');
+      }
+    } else this.dripClock = 0;
 
     // Travou em alguma coisa: tenta contornar por um lado, depois pelo outro
     if (this.detourTime > 0 && !this.ridden) {
@@ -436,7 +510,11 @@ export class Mogu {
     pose.move += (Math.min(1, this.speed / cfg.walkSpeed) - pose.move) * k;
     pose.swim = s;
     pose.stroke = (pose.stroke + frameDt * (2.4 + 1.6 * this.speed)) % TAU;
-    pose.time = time;
+    // Com o prato secando, a respiração fica rápida (a fase anda mais depressa, sem pular)
+    const weary = THREE.MathUtils.clamp((cfg.weary - this.dish) / cfg.weary, 0, 1) * (1 - s);
+    this.wearyLevel += (weary - this.wearyLevel) * k;
+    this.breath += frameDt * 1.6 * this.wearyLevel;
+    pose.time = time + this.breath;
 
     // A cabeça acompanha a Nagi
     const to = angleDiff(o.rotation.y, Math.atan2(nagi.x - o.position.x, nagi.z - o.position.z));
@@ -444,7 +522,7 @@ export class Mogu {
     this.lookYaw += ((near ? THREE.MathUtils.clamp(to / DEG, -65, 65) : 0) - this.lookYaw) * (1 - Math.exp(-frameDt * 5));
     // O gesto: some com ele andando ou nadando, para não brigar com as pernas e as braçadas
     const g = this.acting ? sampleGesture(this.acting, this.actTime, this.gesture) : sampleGesture('nod', -1, this.gesture);
-    const fade = (1 - pose.move) * (1 - s);
+    const fade = (1 - pose.move) * (1 - s) * this.release;
     let yaw = this.lookYaw + (g.headYaw - this.lookYaw) * g.look * fade;
     if (this.actTarget && g.toTarget > 0) {
       const aim = angleDiff(o.rotation.y, Math.atan2(this.actTarget.x - o.position.x, this.actTarget.z - o.position.z));
@@ -453,8 +531,10 @@ export class Mogu {
     pose.headYaw = yaw;
     // Ela é alta: de perto ele olha para cima
     this.lookUp += ((near && !this.swimming ? -14 : 0) - this.lookUp) * k;
-    pose.headPitch = this.lookUp + g.headPitch * fade;
-    pose.bow = g.bow * fade;
+    // Cabisbaixo com o prato secando
+    pose.headPitch = this.lookUp * (1 - this.wearyLevel) + 14 * this.wearyLevel + g.headPitch * fade;
+    pose.bow = g.bow * fade + 0.1 * this.wearyLevel;
+    pose.sit = g.sit * fade;
     poseBiped(this.figure, { ...STYLE, stride }, pose);
     if (fade > 0.001 && this.acting) {
       const b = this.figure.bones;
@@ -469,8 +549,11 @@ export class Mogu {
     // Nadando o corpo deita, girando em torno do peito, e sobe e desce com a braçada
     const fig = this.figure.object;
     const pivot = this.figure.rest.hips.y + 0.14;
-    const pitch = s * 62 * DEG;
+    // De costas na água: o corpo gira para trás, a barriga para cima
+    const back = g.back * s * this.release;
+    const pitch = s * (62 - 132 * back) * DEG;
     fig.rotation.x = pitch;
+    fig.rotation.z = g.shake * fade * DEG;
     fig.position.set(0, pivot - pivot * Math.cos(pitch) + s * 0.02 * Math.sin(pose.stroke) + g.hop * (1 - pose.move), -pivot * Math.sin(pitch) * 0.5);
 
     // A água do prato: o disco encolhe conforme seca, e some com o prato vazio
