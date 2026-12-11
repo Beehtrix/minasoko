@@ -35,6 +35,8 @@ export interface Settings {
     sfx: number;
     /** As falas da Nagi escritas na base da tela. */
     subtitles: boolean;
+    /** As dicas que aparecem uma vez nos primeiros minutos (como andar, correr, chamar o Mogu). */
+    hints: boolean;
   };
   bindings: Bindings;
 }
@@ -70,7 +72,7 @@ export function createDefaults(pixelRatio = 1): Settings {
       showFps: false,
     },
     camera: { mouseSensitivity: 1, stickSensitivity: 1, invertY: false, fov: 60 },
-    audio: { master: 1, music: 0.8, sfx: 1, subtitles: true },
+    audio: { master: 1, music: 0.8, sfx: 1, subtitles: true, hints: true },
     bindings: { ...DEFAULT_BINDINGS },
   };
 }
@@ -106,6 +108,7 @@ export function sanitize(raw: unknown, defaults: Settings): Settings {
   if (c && typeof c.invertY === 'boolean') out.camera.invertY = c.invertY;
   const a = r.audio as Record<string, unknown> | undefined;
   if (a && typeof a.subtitles === 'boolean') out.audio.subtitles = a.subtitles;
+  if (a && typeof a.hints === 'boolean') out.audio.hints = a.hints;
   const bindings = completeBindings(r.bindings);
   if (validBindings(bindings)) {
     // Copia só as ações conhecidas, na ordem dos padrões

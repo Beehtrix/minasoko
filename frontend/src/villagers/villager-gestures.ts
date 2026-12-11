@@ -1,0 +1,161 @@
+import type { Figure } from '../characters/figure';
+import { lean } from './villager-acts';
+
+/**
+ * Os gestos dos aldeões, por cima da pose de andar ou do trabalho (que larga o serviço enquanto
+ * dura). Eles não falam: é com isto que respondem à Nagi, ao Mogu e uns aos outros.
+ *   bowDeep  reverência funda (ao Mogu, ou de volta à Nagi)
+ *   nod      aceno de cabeça, de quem está ocupado ou só passa
+ *   wave     mão erguida, abanando
+ *   point    braço esticado para o alvo (uma lanterna que apagou)
+ *   startle  susto: um passo atrás, braços meio erguidos
+ *   cower    encolhido, mãos sobre a cabeça (um golpe por perto)
+ *   chat     conversa: a mão direita acompanha a fala, um aceno de vez em quando
+ *   wipe     enxuga a testa com o dorso da mão
+ *   pour     ergue o balde com as duas mãos e verte para a frente
+ *   kindle   inclina-se e acende a lanterna à frente
+ */
+export type VillagerGesture = 'bowDeep' | 'nod' | 'wave' | 'point' | 'startle' | 'cower' | 'chat' | 'wipe' | 'pour' | 'kindle';
+
+/** Duração (s) de cada gesto. */
+export const VILLAGER_GESTURE_TIME: Record<VillagerGesture, number> = {
+  bowDeep: 2.2,
+  nod: 1.2,
+  wave: 2,
+  point: 2.6,
+  startle: 1.3,
+  cower: 2,
+  chat: 6,
+  wipe: 2.2,
+  pour: 2.6,
+  kindle: 1.8,
+};
+
+/** Gestos em que ele vira o corpo para quem (ou o quê) o gesto se dirige. */
+export const FACING_GESTURES: ReadonlySet<VillagerGesture> = new Set<VillagerGesture>(['bowDeep', 'wave', 'point', 'chat', 'pour', 'kindle']);
+
+/** Instante (s) em que a água sai do balde, e em que a lanterna pega fogo. */
+export const POUR_AT = 1.3;
+export const KINDLE_AT = 1.1;
+
+/** O que o gesto muda na pose comum (o resto ele aplica direto nos ossos). */
+export interface GestureEffect {
+  /** 0 a 1: reverência. */
+  bow: number;
+  /** Cabeça para baixo e tombada (graus, somados). */
+  headPitch: number;
+  headRoll: number;
+  /** 0 a 1: quanto a cabeça vira para o alvo do gesto. */
+  toTarget: number;
+  /** Quanto ele recua (m), para longe de quem o assustou. */
+  back: number;
+}
+
+function smooth(x: number): number {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+}
+
+/** Sobe em `rise` segundos, fica, e desce nos últimos `fall` segundos de `total`. */
+function envelope(t: number, total: number, rise: number, fall: number): number {
+  return smooth(t / rise) * smooth((total - t) / fall);
+}
+
+/** Aplica o gesto `g` no instante `t` (s) por cima da pose já montada, e devolve o resto. */
+export function poseGesture(g: VillagerGesture, t: number, figure: Figure, out: GestureEffect): GestureEffect {
+  Object.assign(out, { bow: 0, headPitch: 0, headRoll: 0, toTarget: 0, back: 0 });
+  const total = VILLAGER_GESTURE_TIME[g];
+  if (t < 0 || t >= total) return out;
+  const b = figure.bones;
+  switch (g) {
+    case 'bowDeep': {
+      out.bow = 0.9 * envelope(t, total, 0.6, 0.7);
+      out.toTarget = envelope(t, total, 0.2, 0.3);
+      break;
+    }
+    case 'nod': {
+      out.bow = 0.3 * envelope(t, total, 0.35, 0.45);
+      out.toTarget = 1;
+      break;
+    }
+    case 'wave': {
+      const w = envelope(t, total, 0.3, 0.4);
+      lean(b.upperArm_R, w, -150, 0, 12);
+      lean(b.forearm_R, w, -25 + 22 * Math.sin(t * 9));
+      out.headRoll = -6 * w;
+      out.toTarget = w;
+      break;
+    }
+    case 'point': {
+      const w = envelope(t, total, 0.35, 0.5);
+      lean(b.upperArm_R, w, -84, 0, -6);
+      lean(b.forearm_R, w, -8);
+      lean(b.spine, w, -3);
+      out.toTarget = w;
+      break;
+    }
+    case 'startle': {
+      const w = envelope(t, total, 0.12, 0.6);
+      lean(b.upperArm_L, w, -48, 0, -18);
+      lean(b.forearm_L, w, -70);
+      lean(b.upperArm_R, w, -48, 0, 18);
+      lean(b.forearm_R, w, -70);
+      lean(b.spine, w, -9);
+      out.headPitch = -6 * w;
+      out.back = 0.45 * smooth(t / 0.35);
+      out.toTarget = w;
+      break;
+    }
+    case 'cower': {
+      const w = envelope(t, total, 0.15, 0.6);
+      lean(b.upperArm_L, w, -125, 0, -16);
+      lean(b.forearm_L, w, -78);
+      lean(b.upperArm_R, w, -125, 0, 16);
+      lean(b.forearm_R, w, -78);
+      out.bow = 0.28 * w;
+      out.headPitch = 14 * w;
+      out.back = 0.25 * smooth(t / 0.3);
+      break;
+    }
+    case 'chat': {
+      const w = envelope(t, total, 0.5, 0.6);
+      const talk = Math.sin(t * 2.3) * Math.sin(t * 0.7 + 1);
+      lean(b.upperArm_R, w, -34 - 10 * talk, 0, 8);
+      lean(b.forearm_R, w, -70 - 18 * talk);
+      out.bow = 0.12 * Math.max(0, Math.sin(t * 1.4)) * w;
+      out.headRoll = 5 * Math.sin(t * 0.9) * w;
+      out.toTarget = w;
+      break;
+    }
+    case 'wipe': {
+      const w = envelope(t, total, 0.4, 0.6);
+      const rub = Math.sin(t * 7) * smooth((t - 0.5) / 0.2) * smooth((1.6 - t) / 0.2);
+      lean(b.upperArm_R, w, -128, 0, 24 + 8 * rub);
+      lean(b.forearm_R, w, -120);
+      out.headPitch = -10 * w;
+      break;
+    }
+    case 'pour': {
+      const w = envelope(t, total, 0.5, 0.6);
+      const tip = smooth((t - POUR_AT + 0.3) / 0.3) * smooth((POUR_AT + 0.7 - t) / 0.3);
+      lean(b.upperArm_L, w, -70 - 20 * tip, 0, -10);
+      lean(b.forearm_L, w, -40);
+      lean(b.upperArm_R, w, -70 - 20 * tip, 0, 10);
+      lean(b.forearm_R, w, -40);
+      out.bow = (0.15 + 0.2 * tip) * w;
+      out.toTarget = w;
+      break;
+    }
+    case 'kindle': {
+      const w = envelope(t, total, 0.4, 0.5);
+      lean(b.upperArm_R, w, -72, 0, -4);
+      lean(b.forearm_R, w, -36);
+      lean(b.upperArm_L, w, -40, 0, -10);
+      lean(b.forearm_L, w, -60);
+      out.bow = 0.35 * w;
+      out.toTarget = w;
+      break;
+    }
+  }
+  return out;
+}

@@ -40,7 +40,23 @@ vista no visualizador (`?scene=viewer&model=<modelo>`), e aprovação antes de e
 - **Histórico do git reescrito em 2026-12-11** (prévias removidas): clones antigos precisam ser
   clonados de novo.
 
-## 3. Próximos passos
+## 3. Lapidação (antes da fase 4)
+
+Feito em 2026-12-11, com o que existe hoje (sem modelo novo):
+- **A vila viva:** a Nagi cumprimenta os aldeões (Interagir) e eles respondem; eles reagem ao Mogu
+  (reverência ou desconfiança; a aldeã do poço enche o prato dele), ao que ela faz (correr, rolar,
+  golpear perto), às lanternas que apagam (olham, apontam e alguém vai reacender) e uns aos
+  outros (acenos, conversas, enxugar a testa). Detalhes em [personagens](design/characters.md).
+- **Primeiros minutos:** dicas que aparecem uma vez só (andar, correr, pular, cumprimentar, chamar o
+  Mogu, comando, acender, subir no Mogu, mapa), com as teclas do jogador; dá para desligar em
+  Configurações → Áudio → "Dicas na tela". Saindo do acampamento, a ponte arqueada ganhou um par
+  de lanternas e uma aldeã passa por ali com o balde.
+
+Ideias que ficaram de fora desta rodada: tirar da tela a linha de estado ("no chão · 0,0 m/s"),
+indicador do prato do Mogu, sons do lugar (riacho, mar, trabalho dos aldeões) e toques de impacto
+(respingos, poeira, tremor de câmera).
+
+## 4. Próximos passos
 
 Em ordem, cada um termina com algo jogável.
 

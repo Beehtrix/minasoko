@@ -21,6 +21,10 @@ export const MINASOKO_VILLAGERS: VillagerPostDef[] = [
   { act: 'stroll', model: 'villager-woman', at: { x: 20, z: 21.5 }, route: [{ x: 33, z: 23.3 }, { x: 24.5, z: 15 }, { x: 13, z: 12.5 }], extra: 'bucket' },
   // Capina ao lado do monte de feno da casa da estrada, do lado de fora da cerca
   { act: 'hoe', model: 'villager-man', at: { site: 'casa da estrada', x: -9, z: 6.2 }, yaw: 0.4 },
+  // ---- Volta do lago ----
+  // Vai do caminho do oeste até a ponte arqueada e volta, com o balde: é quem se encontra primeiro
+  // descendo do acampamento
+  { act: 'stroll', model: 'villager-woman', at: { x: -50.5, z: 18.5 }, route: [{ x: -57.5, z: 5.8 }], extra: 'bucket' },
   // ---- Pescadores ----
   // Remenda a rede estendida no varal
   { act: 'mend-net', model: 'villager-man', at: { site: 'pescadores', x: 4.32, z: 2.67 }, yaw: 0.3 + Math.PI },

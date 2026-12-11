@@ -1,0 +1,165 @@
+import * as THREE from 'three';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Physics } from '../src/core/physics';
+import { GREET_LINES, VillageDirector, villageConfig, type VillageCue, type VillageSense } from '../src/villagers/village-director';
+import { VILLAGER_GESTURE_TIME } from '../src/villagers/villager-gestures';
+import { Villagers, type Villager, type VillagerAct } from '../src/villagers';
+import { siteLanterns, type Lantern } from '../src/world/lanterns';
+import { MINASOKO } from '../src/world/maps/minasoko';
+import { siteHeight } from '../src/world/terrain-shape';
+import { buildWorldGround, groundObstacles, waterDepth } from '../src/world/world-level';
+
+/**
+ * A vila viva (villagers/village-director.ts): os aldeões de Minasoko reagindo à Nagi, ao Mogu, às
+ * lanternas e uns aos outros. Sem física de personagem: a Nagi e o Mogu são pontos que o teste move.
+ */
+let villagers: Villagers;
+let director: VillageDirector;
+let lanterns: Lantern[];
+const STEP = 1 / 30;
+const far = new THREE.Vector3(500, 0, 500);
+const sense: VillageSense = { nagi: { feet: far.clone(), speed: 0, state: 'move' }, mogu: null, lanterns: [] };
+let cues: VillageCue[] = [];
+
+function run(seconds: number, each?: () => void): void {
+  for (let t = 0; t < seconds; t += STEP) {
+    each?.();
+    cues.push(...director.update(STEP, sense));
+    villagers.update(STEP, t, sense.nagi.feet);
+  }
+}
+
+const of = (act: VillagerAct): Villager => villagers.villagers.find((v) => v.job === act)!;
+/** Um ponto a `d` m do aldeão, na frente dele. */
+const before = (v: Villager, d: number): THREE.Vector3 => new THREE.Vector3(v.position.x + Math.sin(v.facing) * d, v.position.y, v.position.z + Math.cos(v.facing) * d);
+
+beforeAll(async () => {
+  const physics = await Physics.create();
+  const ground = buildWorldGround(physics, MINASOKO);
+  villagers = new Villagers(
+    {},
+    {
+      terrain: ground.terrain,
+      waterDepth: (x, y, z) => waterDepth(MINASOKO.waters, ground.waterMasks, ground.terrain, x, y, z),
+      sites: MINASOKO.sites,
+      ...groundObstacles(ground),
+      posts: MINASOKO.villagers ?? [],
+    },
+  );
+  lanterns = siteLanterns(MINASOKO.sites, siteHeight);
+});
+
+beforeEach(() => {
+  director = new VillageDirector(villagers);
+  sense.nagi = { feet: far.clone(), speed: 0, state: 'move' };
+  sense.mogu = null;
+  sense.lanterns = lanterns;
+  cues = [];
+  run(VILLAGER_GESTURE_TIME.chat + 1); // termina o que estivesse em andamento
+  cues = [];
+});
+
+describe('cumprimento', () => {
+  it('perto de um aldeão, interagir: a Nagi se curva e fala do trabalho dele; ele responde com um gesto', () => {
+    const v = of('mend-net');
+    const at = before(v, 1.5);
+    sense.nagi.feet.copy(at);
+    expect(director.greetable(at, null)).toBe(v);
+    const now = director.greet(v);
+    expect(now.some((c) => c.kind === 'nagiBow')).toBe(true);
+    const line = now.find((c) => c.kind === 'line');
+    expect(GREET_LINES['mend-net']).toContain(line?.kind === 'line' && line.text);
+    run(villageConfig.replyDelay + 0.2);
+    expect(['bowDeep', 'wave', 'nod']).toContain(v.doing);
+  });
+
+  it('com o Mogu mais perto dela que o aldeão, o cumprimento fica para o Mogu', () => {
+    const v = of('sit');
+    const at = before(v, 2);
+    const mogu = at.clone().add(new THREE.Vector3(0.5, 0, 0));
+    expect(director.greetable(at, mogu)).toBeNull();
+    expect(director.greetable(at, null)).toBe(v);
+  });
+});
+
+describe('o que a Nagi faz', () => {
+  it('correndo por perto, ele se assusta e recua um passo; golpe por perto, ele se encolhe', () => {
+    const v = of('hoe');
+    sense.nagi = { feet: before(v, 2), speed: 7, state: 'move' };
+    run(0.1);
+    expect(v.doing).toBe('startle');
+    run(0.25);
+    // O recuo é só do desenho: o posto não muda
+    expect(v.object.position.distanceTo(v.position)).toBeGreaterThan(0.2);
+    // Ela vai embora e volta mais tarde, golpeando o ar
+    sense.nagi = { feet: far.clone(), speed: 0, state: 'move' };
+    run(VILLAGER_GESTURE_TIME.startle + villageConfig.scareWait);
+    sense.nagi = { feet: before(v, 2), speed: 0, state: 'attack' };
+    run(0.1);
+    expect(v.doing).toBe('cower');
+  });
+});
+
+describe('o Mogu', () => {
+  it('quem respeita o kappa se curva para ele, e o Mogu se curva de volta', () => {
+    const v = villagers.villagers.find((x) => x.temperament === 'reverent' && x.job !== 'draw-water' && !['stroll', 'carry'].includes(x.job))!;
+    expect(v).toBeDefined();
+    sense.mogu = { feet: before(v, 2.5), dish: 1, swimming: false, visible: true };
+    run(0.1);
+    expect(v.doing).toBe('bowDeep');
+    run(1);
+    expect(cues.some((c) => c.kind === 'moguBow')).toBe(true);
+  });
+
+  it('quem desconfia recua e fica de olho', () => {
+    const v = villagers.villagers.find((x) => x.temperament === 'wary' && x.job !== 'draw-water' && !['stroll', 'carry'].includes(x.job))!;
+    expect(v).toBeDefined();
+    sense.mogu = { feet: before(v, 2.5), dish: 1, swimming: false, visible: true };
+    run(0.1);
+    expect(v.doing).toBe('startle');
+  });
+
+  it('com o prato baixo perto do poço, a aldeã verte o balde para ele', () => {
+    const v = of('draw-water');
+    sense.mogu = { feet: before(v, 2), dish: 0.3, swimming: false, visible: true };
+    run(0.1);
+    expect(v.doing).toBe('pour');
+    run(2);
+    expect(cues.some((c) => c.kind === 'moguWater')).toBe(true);
+  });
+});
+
+describe('lanternas', () => {
+  it('quem viu a lanterna apagar aponta para ela, e depois alguém vai lá e acende de novo', () => {
+    // A lanterna com mais gente por perto
+    const near = (l: Lantern): number => villagers.villagers.filter((v) => Math.hypot(v.position.x - l.x, v.position.z - l.z) < villageConfig.witness).length;
+    const l = [...lanterns].sort((a, b) => near(b) - near(a))[0];
+    expect(near(l)).toBeGreaterThan(0);
+    l.lit = false;
+    director.lanternDoused(l);
+    let pointed = false;
+    let errand = false;
+    run(villageConfig.relight[1] + 40, () => {
+      if (villagers.villagers.some((v) => v.doing === 'point')) pointed = true;
+      if (villagers.villagers.some((v) => v.state === 'errand')) errand = true;
+    });
+    expect(pointed, 'apontou').toBe(true);
+    expect(errand, 'saiu para acender').toBe(true);
+    expect(l.lit).toBe(true);
+    expect(cues.some((c) => c.kind === 'kindled')).toBe(true);
+    // E todo mundo volta para o seu posto
+    run(20);
+    expect(villagers.villagers.some((v) => v.state === 'errand')).toBe(false);
+  });
+});
+
+describe('vida própria', () => {
+  it('em alguns minutos, os aldeões se cumprimentam, conversam e enxugam a testa', () => {
+    const seen = new Set<string>();
+    run(240, () => {
+      for (const v of villagers.villagers) if (v.doing) seen.add(v.doing);
+    });
+    expect(seen.has('nod')).toBe(true);
+    expect(seen.has('wipe')).toBe(true);
+  });
+});
