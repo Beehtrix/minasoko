@@ -19,18 +19,40 @@
 }
 .waypoint-cardinal { position: absolute; top: 50%; transform: translate(-50%, -50%); font-size: 14px; opacity: 0.85; text-shadow: 0 0 3px rgb(13 10 16 / 0.95), 0 1px 2px rgb(13 10 16 / 0.95); }
 .waypoint-cardinal[hidden] { display: none; }
-/* O selo do marcador: uma gota de tinta vermelha com a ponta para baixo */
-.waypoint-mark {
-  position: absolute; top: 50%; width: 16px; height: 16px; transform: translate(-50%, -62%) rotate(45deg);
+.waypoint-mark { position: absolute; top: 50%; transition: left 0.08s linear; }
+.waypoint-mark[hidden] { display: none; }
+/* O marcador: uma gota de tinta vermelha com a ponta para baixo */
+.waypoint-pin {
+  width: 16px; height: 16px; transform: translate(-50%, -62%) rotate(45deg);
   background: var(--seal); border: 2px solid var(--paper); border-radius: 50% 50% 0 50%;
-  transition: left 0.08s linear;
+}
+/* O objetivo: um selo redondo dourado, como a luz das lanternas */
+.waypoint-goal {
+  width: 15px; height: 15px; transform: translate(-50%, -50%);
+  background: #ffc27a; border: 2px solid var(--paper); border-radius: 50%;
+  box-shadow: inset 0 0 0 2px #b9772f;
 }
 /* Fora da faixa: preso na ponta, com uma setinha para o lado em que está */
 .waypoint-mark.edge::after {
-  content: ""; position: absolute; left: 50%; top: 50%; width: 0; height: 0;
-  border: 5px solid transparent; border-left-color: var(--paper);
-  transform: rotate(-45deg) translate(11px, -50%); transform-origin: 0 50%;
+  content: ""; position: absolute; top: 50%; width: 0; height: 0;
+  border: 5px solid transparent; transform: translateY(-50%);
 }
-.waypoint-mark.edge:not(.right)::after { transform: rotate(135deg) translate(11px, -50%); }
-.waypoint-label { font-size: 14px; letter-spacing: 0.08em; text-shadow: 0 0 3px rgb(13 10 16 / 0.95), 0 1px 2px rgb(13 10 16 / 0.95); }
-@media (prefers-reduced-motion: reduce) { .waypoint, .waypoint-mark { transition: none; } }
+.waypoint-goal.edge.right::after { left: calc(100% + 3px); border-left-color: var(--paper); }
+.waypoint-goal.edge:not(.right)::after { right: calc(100% + 3px); border-right-color: var(--paper); }
+.waypoint-pin.edge::after { left: 50%; border-left-color: var(--paper); transform: rotate(-45deg) translate(11px, -50%); transform-origin: 0 50%; }
+.waypoint-pin.edge:not(.right)::after { transform: rotate(135deg) translate(11px, -50%); }
+.waypoint-labels { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; width: max-content; max-width: 92vw; }
+.waypoint-label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 14px; letter-spacing: 0.08em; text-shadow: 0 0 3px rgb(13 10 16 / 0.95), 0 1px 2px rgb(13 10 16 / 0.95); }
+.waypoint-label[hidden] { display: none; }
+.waypoint-label::before { content: ""; width: 8px; height: 8px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1.5px var(--paper); }
+.waypoint-label-goal::before { background: #ffc27a; }
+.waypoint-label-pin::before { background: var(--seal); }
+/* Rumo novo: o selo e o texto do objetivo acendem por uns segundos */
+.waypoint.fresh .waypoint-label-goal { color: #ffd9a8; animation: waypoint-glow 1.5s ease-in-out infinite; }
+.waypoint.fresh .waypoint-goal { animation: waypoint-pop 1.5s ease-in-out infinite; }
+@keyframes waypoint-glow { 50% { text-shadow: 0 0 10px rgb(255 194 122 / 0.9), 0 1px 2px rgb(13 10 16 / 0.95); } }
+@keyframes waypoint-pop { 50% { transform: translate(-50%, -50%) scale(1.35); } }
+@media (prefers-reduced-motion: reduce) {
+  .waypoint, .waypoint-mark { transition: none; }
+  .waypoint.fresh .waypoint-label-goal, .waypoint.fresh .waypoint-goal { animation: none; }
+}

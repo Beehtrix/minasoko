@@ -26,6 +26,8 @@ export interface SaveGame {
   savedAt: number;
   /** O marcador do mapa, se houver. */
   pin?: MapPin;
+  /** O objetivo da história em que se está (id, ou "fim"); sem isto, o primeiro. */
+  objective?: string;
 }
 
 const STORAGE_KEY = 'minasoko.save.v1';
@@ -49,6 +51,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean): S
     dish: num(r.dish) ? Math.min(1, Math.max(0, r.dish)) : 1,
     savedAt: num(r.savedAt) ? r.savedAt : 0,
     ...(pin ? { pin } : {}),
+    ...(typeof r.objective === 'string' && r.objective.length <= 64 ? { objective: r.objective } : {}),
   };
 }
 

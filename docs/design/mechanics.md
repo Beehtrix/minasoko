@@ -152,6 +152,22 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
   - Sapatos *mizugumo* (primeira dungeon): andar sobre a água por alguns segundos.
   - Gancho *kaginawa* (depois): alcançar telhados e atravessar vãos.
 
+## Mapa, marcador e rumo
+
+- **Mapa** (tecla M, ou pausa → Mapa): três níveis de zoom (região, bairro, perto), abrindo
+  centrado na Nagi. Mostra relevo, água, bosque, trilhas, a planta das construções, os nomes dos
+  bairros (e das construções, com zoom) e os portões para as outras regiões.
+- **Marcador:** um só, em qualquer mapa. Enter na mira (com zoom) ou um clique põe; de novo em
+  cima dele, tira. Vai no save.
+- **Rumo da história:** uma fila de lugares aonde ir (`story/objectives.ts`). Chegar perto de um
+  cumpre e entra o seguinte, com a faixa acesa e um som. O atual aparece no mapa (selo dourado e
+  "Rumo: …") e na faixa de rumo. Vai no save.
+- **Faixa de rumo:** no alto da tela, os selos do objetivo (dourado) e do marcador (vermelho)
+  deslizam conforme a câmera gira, com a distância e os pontos cardeais. Alvo em outro mapa: a
+  faixa aponta para o portão que leva lá, se houver um direto.
+- Rumos de hoje (rascunho aprovado em 2026-12-11): atravessar a ponte até a vila (poço); subir ao
+  santuário do morro; seguir pelo portão do norte, rumo a Iwane (cumpre-se ao chegar lá).
+
 ## Técnicas procedurais (Perlin noise)
 
 Tudo o que precisa parecer orgânico usa **Perlin noise** e **fBm** (soma de várias camadas de

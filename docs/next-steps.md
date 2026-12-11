@@ -76,7 +76,9 @@ próprio modelo) como carimbo de tinta, o chão batido dos terrenos, os nomes do
 **marcador do jogador**: Enter (na mira, com zoom) ou um clique põe um só, em qualquer mapa, e de
 novo em cima dele tira; vai no save. Uma faixa de rumo no alto da tela mostra para que lado ele
 fica e a quantos metros (com os pontos cardeais); em outro mapa, aponta para o portão que leva lá,
-se houver um direto. Ainda falta o objetivo da história.
+se houver um direto. Por fim, o **rumo da história**: três objetivos (vila, santuário, Iwane) que
+se cumprem ao chegar perto, no mapa e na faixa, salvos no jogo. Regras em
+[mecânicas](design/mechanics.md#mapa-marcador-e-rumo).
 
 ## 4. Próximos passos
 

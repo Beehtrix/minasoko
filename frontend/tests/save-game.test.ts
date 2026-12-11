@@ -72,6 +72,13 @@ describe('jogo salvo', () => {
     }
   });
 
+  it('guarda em que objetivo da história se está', () => {
+    const store = new SaveStore(memoryStorage(), known);
+    store.write({ ...SAVE, objective: 'santuario' });
+    expect(store.load()?.objective).toBe('santuario');
+    expect(sanitizeSave({ ...SAVE, objective: 42 }, known)).not.toHaveProperty('objective');
+  });
+
   it('dado estragado no navegador não derruba o jogo', () => {
     const storage = memoryStorage();
     storage.data.set('minasoko.save.v1', '{isto não é json');
