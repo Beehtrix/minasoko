@@ -17,8 +17,9 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
 3. **Texturas pequenas e pintadas.** Dobras de tecido, costuras, casca de árvore e pelo são
    pintados na textura, não modelados. A exceção é a dupla principal, que fica perto da câmera o
    jogo todo: na Nagi a roupa é modelada em camadas e no Mogu a anatomia (olhos, bico, escudos do
-   casco, dedos), com o relevo grande na malha e o pequeno num normal map. A luz continua só
-   difusa, sem brilho.
+   casco, dedos), com o relevo grande na malha e o pequeno num normal map. Os aldeões seguem a
+   mesma receita num nível médio: faixa, mangas, lenço, nós e sandálias modelados, e as dobras
+   pequenas no normal map. A luz continua só difusa, sem brilho.
 4. **Luz simples.** Uma luz principal (sol ou lua), luz ambiente e lanternas pontuais. Sem
    contorno e sem faixas de cor.
 5. **Névoa.** Esconde o limite do mapa e dá profundidade, como na época.
@@ -31,7 +32,8 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
 |---|---|---|
 | Protagonista | 10.000 a 12.000 | 2048 px de cor (com oclusão assada) + 2048 px de normal map; arquivo abaixo de 3 MB |
 | Companheiro (Mogu) | 7.000 a 8.000 | 1024 px de cor (com oclusão assada) + 1024 px de normal map; arquivo abaixo de 1,5 MB |
-| Inimigos e NPCs | 1.500 a 2.500 | 256 px |
+| Aldeões | 3.500 a 4.500 | 512 px de cor (com oclusão assada) + 512 px de normal map; arquivo abaixo de 500 KB |
+| Inimigos e outros NPCs | 1.500 a 2.500 | 256 px |
 | Animais | 300 a 1.200 | 128 px |
 | Pássaros | 100 a 300 | 64 a 128 px |
 | Peixes | 100 a 250 | 1 atlas de 128 px para todas as pelagens |
@@ -130,8 +132,8 @@ Luz e hora do dia:
 | Soldado Kurozumi (*ashigaru*) | aprovado em 2026-12-11 | `kurozumi-soldier.png`, `world-kurozumi-soldier.png` |
 | Funayūrei (Afogado) | aprovado em 2026-12-11 | `funayurei.png`, `world-funayurei.png` |
 | Nure-onna (Afogada) | aprovada em 2026-12-11 | `nure-onna.png`, `world-nure-onna.png` |
-| Aldeão (lavrador) | aprovada em 2026-12-11 | `villager-man.png`, `world-villagers.png` |
-| Aldeã | aprovada em 2026-12-11 | `villager-woman.png`, `world-villagers.png` |
+| Aldeão (lavrador) | versão detalhada (roupa em camadas, normal map) aprovada em 2026-12-11 | `villager-man.png`, `villager-man-face.png`, `villagers-in-game.png` |
+| Aldeã | versão detalhada (roupa em camadas, normal map) aprovada em 2026-12-11 | `villager-woman.png`, `villager-woman-face.png`, `villagers-in-game.png` |
 | Lanterna de papel vermelha (*aka-chōchin*) num poste de rua | script pronto, falta gerar no Mac e aprovar | `paper-lantern.png` |
 | Carpas do lago (selvagem *magoi*, *kohaku* e *yamabuki*) | aprovadas em 2026-12-11 | `carp.png` |
 

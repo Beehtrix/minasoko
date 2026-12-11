@@ -8,10 +8,13 @@ avental escuro na frente (maekake); perneiras de pano cru (kyahan) e sandálias 
 
 As mãos são punhos vazios: a ferramenta (vassoura, enxada, fardo) é posta pelo jogo.
 
+Versão detalhada: roupa em camadas modeladas, normal map e oclusão assada (lib/villager.py).
+
 Rodar:  blender -b -P tools/blender/build-villager-woman.py
-Gera:   assets-src/villager-woman.blend, assets-src/textures/villager-woman.png,
-        docs/previews/villager-woman.png, frontend/public/assets/models/villager-woman.glb,
+Gera:   assets-src/villager-woman.blend, assets-src/textures/villager-woman.png e villager-woman-normal.png,
+        docs/previews/villager-woman*.png, frontend/public/assets/models/villager-woman.glb,
         frontend/src/data/villager-woman-skeleton.json
+Só a forma, em cinza:  blender -b -P tools/blender/build-villager-woman.py -- --clay
 """
 import os
 import sys
@@ -19,9 +22,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from lib.textures import srgb  # noqa: E402
-from lib.villager import Villager  # noqa: E402
+from lib.villager import DetailedVillager  # noqa: E402
 
-Villager(
+DetailedVillager(
     'villager-woman', scale=0.922, shoulders=0.90, hips=1.03, limbs=0.90, woman=True, seed=200,
     colors={
         'kosode': srgb('#76634f'),
@@ -40,4 +43,4 @@ Villager(
         'hair': srgb('#16120f'),
         'straw': srgb('#a38c58'),
     },
-).finish()
+).finish(clay='--clay' in sys.argv)

@@ -20,12 +20,11 @@ import os
 import numpy as np
 
 from . import bake, character, detailed, export, preview, rig
-from .mesh import MeshBuilder, ring, ring_vs
+from .mesh import ring
 from .surface import Surface, tube
-from .textures import Canvas, band, fbm2, fold_field, mix, perlin2, smoothstep, srgb, weave
+from .textures import band, fbm2, fold_field, mix, perlin2, smoothstep, srgb, weave
 
 ROOT = character.ROOT
-TEX = 256
 
 # ---------- medidas de referência (antes de `scale`) ----------
 AX = 0.186   # centro do braço esquerdo
@@ -41,17 +40,6 @@ KYAHAN_TOP = 0.400
 ANKLE = 0.118
 GRIP = 0.070   # o meio do punho fica isto abaixo do osso da mão
 
-# ---------- atlas (u0, v0, u1, v1) ----------
-RECT = {
-    'torso': (0.0, 0.5, 0.5, 1.0),
-    'head': (0.5, 0.5, 1.0, 1.0),
-    'leg': (0.0, 0.0, 0.1875, 0.5),
-    'arm': (0.1875, 0.0, 0.375, 0.5),
-    'hand': (0.375, 0.25, 0.5, 0.5),
-    'foot': (0.375, 0.0, 0.5, 0.25),
-    'bun': (0.5, 0.25, 0.625, 0.5),
-}
-
 
 def shade(color, amount):
     return color[None, None, :] * amount[..., None]
@@ -61,24 +49,10 @@ def flat(color, like):
     return shade(color, np.ones_like(like))
 
 
-def cloth(U, V, base, seed=0, folds=1.0, period=8):
-    """Tecido: trama fina, manchas largas e vincos pintados (Perlin fBm, sem emenda em u)."""
-    grain = perlin2(U * 48, V * 96, (48, None), seed)
-    drape = fbm2(U * period / 2, V * 2.2, 3, (period // 2, None), seed + 3)
-    blot = fbm2(U * period, V * 9, 3, (period, None), seed + 5)
-    return shade(base, 0.96 + 0.30 * drape * folds + 0.08 * blot + 0.05 * grain)
 
 
-def wrinkles(U, y, y0, width, freq=260.0, seed=0, strength=0.22):
-    """Vincos horizontais pintados numa articulação (cotovelo, joelho). Devolve um fator."""
-    wobble = 2.5 * perlin2(U * 5, y * 30, (5, None), seed)
-    lines = (0.5 + 0.5 * np.sin((y - y0) * freq + wobble)) ** 3
-    return 1 - strength * lines * band(y, y0, width, width)
 
 
-def wrapped(U, u_line):
-    """Distância em u até uma linha, dando a volta pela costura."""
-    return np.abs(np.mod(U - u_line + 0.5, 1.0) - 0.5)
 
 
 def nose(a):
@@ -87,6 +61,9 @@ def nose(a):
 
 class Villager:
     """
+    O corpo de um aldeão: proporções, esqueleto e os anéis de base. O modelo em si sai de
+    `DetailedVillager`, logo abaixo.
+
     name       nome do modelo (`villager-man`)
     scale      altura em relação ao corpo de referência (1,68 m)
     shoulders  largura dos ombros (1 = referência)
@@ -242,281 +219,11 @@ class Villager:
                 r((0, 1.722, -0.044), 0.010, 0.012, {'head': 1}),
             ]
 
-    def y_at(self, rings, V):
-        """Altura de referência (sem `scale`) de cada ponto de uma parte."""
-        return np.interp(V, ring_vs(rings), [r['c'].y / self.k for r in rings])
-
-    # ---------- pintura ----------
-    def paint_torso(self, U, V):
-        c, s, long = self.c, self.seed, self.woman
-        y = self.y_at(self.TORSO, V)
-        du = np.abs(U - 0.5)
-        obi_top = OBI_TOP[long]
-
-        col = cloth(U, V, c['kosode'], seed=s + 1, folds=0.8)
-        # listras finas do tecido, quase apagadas
-        col = col * (1 - 0.07 * band(np.mod(U * 40, 1.0), 0.5, 0.16, 0.10))[..., None]
-        # sombra debaixo dos braços e o lado de trás um pouco mais apagado
-        underarm = np.maximum(band(U, 0.25, 0.05, 0.05), band(U, 0.75, 0.05, 0.05))
-        col = col * (1 - 0.30 * underarm * smoothstep(1.10, 1.24, y))[..., None]
-        col = col * (1 - 0.12 * smoothstep(0.30, 0.48, du))[..., None]
-        # remendo de outro pano, costurado à mão
-        px, py = (U - 0.665) / 0.050, (y - 0.90) / 0.045
-        patch = (np.abs(px) < 1) & (np.abs(py) < 1)
-        stitch = patch & ((np.abs(px) > 0.82) | (np.abs(py) > 0.82)) & (np.mod((px + py) * 6, 1.0) < 0.5)
-        col = np.where(patch[..., None], cloth(U, V, c['patch'], seed=s + 2), col)
-        col = np.where(stitch[..., None], flat(c['thread'], U), col)
-
-        # gola cruzada: o lado esquerdo dele (u > 0,5) passa por cima e desce até a faixa
-        open_w = 0.078 * smoothstep(1.285, 1.432, y)
-        skin = shade(c['skin'], 0.90 + 0.06 * fbm2(U * 8, V * 8, 3, (8, None), s + 3))
-        skin = mix(skin, c['skin_dark'], (1 - smoothstep(1.30, 1.40, y)) * 0.35 + smoothstep(1.425, 1.444, y) * 0.35)
-        col = np.where(((du < open_w) & (y > 1.285))[..., None], skin, col)
-        collar = cloth(U, V, c['collar'], seed=s + 4, folds=0.3)
-        edge = band(du, open_w + 0.011, 0.012, 0.003) * (y > 1.285)
-        lap_u = 0.5 - 0.085 * (1.285 - y) / (1.285 - obi_top)
-        lap = band(U, lap_u - 0.011, 0.012, 0.003) * (y <= 1.290) * (y > obi_top - 0.01)
-        col = col * (1 - 0.22 * band(U, lap_u - 0.034, 0.012, 0.010) * (y <= 1.290) * (y > obi_top))[..., None]
-        col = mix(col, collar, np.maximum(edge, lap))
-        # a gola dá a volta por trás do pescoço
-        col = mix(col, collar, smoothstep(1.424, 1.430, y) * (du >= open_w))
-
-        if long:
-            # cordão das mangas (tasuki): cruza nas costas e passa por cima dos ombros
-            cord = flat(c['cord'], U)
-            back = np.mod(U + 0.5, 1.0) - 0.5          # 0 = meio das costas
-            t = (y - 1.26) * 0.62
-            cross = np.minimum(np.abs(back - t), np.abs(back + t)) < 0.0085
-            cross = cross & (y > 1.10) & (y < 1.43) & (np.abs(back) < 0.20)
-            loop = band(du, 0.172 - 0.10 * smoothstep(1.30, 1.43, y), 0.0085, 0.003) * (y > 1.22) * (y < 1.43)
-            col = mix(col, cord, np.maximum(cross, loop))
-
-        # faixa da cintura, com o nó (homem: na frente; mulher: atrás, largo)
-        obi = cloth(U, V, c['obi'], seed=s + 5, folds=0.3, period=16)
-        obi = obi * (1 - 0.20 * band(np.mod((y - OBI_BOTTOM) / 0.022, 1.0), 0.5, 0.08, 0.08))[..., None]
-        obi_mask = (y > OBI_BOTTOM) & (y < obi_top)
-        if long:
-            knot = (wrapped(U, 0.0) < 0.075) & (y > OBI_BOTTOM - 0.035) & (y < obi_top + 0.030)
-        else:
-            knot = np.exp(-((du / 0.030) ** 2) - (((y - 1.000) / 0.032) ** 2)) > 0.5
-        col = col * (1 - 0.30 * band(y, OBI_BOTTOM - 0.012, 0.012, 0.010))[..., None]
-        col = np.where((obi_mask | knot)[..., None], obi, col)
-
-        if long:
-            # avental na frente, amarrado por cima da faixa
-            apron = cloth(U, V, c['apron'], seed=s + 6, folds=0.6)
-            apron = apron * (1 - 0.25 * band(du, 0.128, 0.010, 0.008))[..., None]
-            a_mask = (du < 0.135) & (y < OBI_BOTTOM + 0.012) & (y > HEM[True] + 0.085)
-            col = np.where(a_mask[..., None], apron, col)
-            col = np.where(((y > OBI_BOTTOM - 0.004) & (y < OBI_BOTTOM + 0.014))[..., None], flat(c['cord'], U), col)
-
-        # barra: bainha dobrada e o escuro de dentro
-        hem = HEM[long]
-        col = col * (1 - 0.30 * band(y, hem + 0.022, 0.004, 0.003))[..., None]
-        col = col * (1 - 0.35 * (1 - smoothstep(hem, hem + 0.012, y)))[..., None]
-        return col
-
-    def paint_head(self, U, V):
-        c, s, long = self.c, self.seed, self.woman
-        y = self.y_at(self.HEAD, V)
-        du = np.abs(U - 0.5)
-        side = np.sign(U - 0.5)
-        dark = c['skin_dark']
-
-        skin = shade(c['skin'], 0.97 + 0.07 * fbm2(U * 12, V * 12, 3, (12, None), s + 21))
-        # volume: lados do rosto, têmporas e debaixo do queixo mais escuros
-        skin = mix(skin, dark, smoothstep(0.13, 0.27, du) * 0.36)
-        skin = mix(skin, dark, (1 - smoothstep(1.440, 1.462, y)) * 0.55)
-        skin = skin * (1 + 0.08 * np.exp(-(((du - 0.10) / 0.04) ** 2) - (((y - 1.527) / 0.014) ** 2)))[..., None]
-        if long:
-            # faces coradas de quem trabalha ao sol
-            blush = np.exp(-(((du - 0.105) / 0.035) ** 2) - (((y - 1.522) / 0.014) ** 2))
-            skin = mix(skin, c['lip'], blush * 0.22)
-        else:
-            stubble = (1 - smoothstep(0.10, 0.20, du)) * (1 - smoothstep(1.490, 1.508, y)) * smoothstep(1.445, 1.458, y)
-            skin = mix(skin, srgb('#5d5148'), stubble * 0.30)
-
-        # nariz: dorso claro, lados e base na sombra, narinas
-        bridge = np.exp(-((du / 0.012) ** 2)) * smoothstep(1.508, 1.520, y) * (1 - smoothstep(1.555, 1.570, y))
-        skin = skin * (1 + 0.12 * bridge)[..., None]
-        skin = mix(skin, dark, band(du, 0.030, 0.008, 0.010) * band(y, 1.524, 0.016, 0.010) * 0.42)
-        skin = mix(skin, dark, band(y, 1.5065, 0.0035, 0.003) * (1 - smoothstep(0.028, 0.040, du)) * 0.70)
-        nostril = np.exp(-(((du - 0.020) / 0.009) ** 2) - (((y - 1.509) / 0.003) ** 2))
-        skin = mix(skin, srgb('#2a1710'), smoothstep(0.4, 0.8, nostril) * 0.85)
-
-        # boca: fechada, calma (os cantos sobem um pouco)
-        mouth_y = 1.4880 + 0.03 * du
-        mouth = band(y, mouth_y, 0.0024, 0.0016) * (1 - smoothstep(0.046, 0.056, du))
-        skin = mix(skin, c['lip'], band(y, 1.4835, 0.0050, 0.003) * (1 - smoothstep(0.030, 0.044, du)) * (0.75 if long else 0.5))
-        skin = mix(skin, srgb('#3b1f17'), mouth * 0.9)
-        skin = mix(skin, dark, band(y, 1.4745, 0.003, 0.003) * (1 - smoothstep(0.018, 0.034, du)) * 0.40)
-
-        # olhos e sobrancelhas
-        eye_h = 0.0074 if long else 0.0066
-        brow_h = 0.0030 if long else 0.0044
-        for sgn in (-1, 1):
-            cu = 0.5 + sgn * 0.064
-            eu = (U - cu) / 0.0270
-            ey = (y - EYE_Y) / eye_h
-            ey = ey - 0.14 * eu * sgn
-            e = eu ** 2 + ey ** 2
-            socket = np.exp(-((eu / 1.5) ** 2) - (((y - EYE_Y - 0.004) / 0.013) ** 2))
-            skin = mix(skin, dark, socket * 0.36)
-            white = shade(srgb('#d2cabb'), 1 - 0.35 * np.clip(e, 0, 1))
-            skin = mix(skin, white, 1 - smoothstep(0.85, 1.0, e))
-            iris = ((U - cu) / 0.0118) ** 2 + ((y - EYE_Y) / 0.0064) ** 2
-            skin = mix(skin, srgb('#2c1a10'), (1 - smoothstep(0.7, 1.0, iris)) * (e < 1.0))
-            skin = mix(skin, srgb('#080504'), (1 - smoothstep(0.2, 0.4, iris)) * (e < 1.0))
-            lid = (1 - smoothstep(1.0, 1.9, e)) * smoothstep(0.6, 1.0, e) * (ey > -0.25)
-            skin = mix(skin, srgb('#1a100c'), lid)
-            brow_y = EYE_Y + 0.0165 - 0.05 * (du - 0.06) ** 2 * 10
-            brow = band(y, brow_y, brow_h, 0.0018) * smoothstep(0.016, 0.026, du) * (1 - smoothstep(0.098, 0.114, du))
-            skin = mix(skin, srgb('#17100c'), brow * (side == sgn))
-
-        # orelhas
-        ear = np.exp(-(((du - 0.262) / 0.024) ** 2) - (((y - 1.535) / 0.026) ** 2))
-        skin = mix(skin, flat(c['skin'] * 0.92, U), smoothstep(0.35, 0.6, ear))
-        skin = mix(skin, dark, smoothstep(0.80, 0.95, ear) * 0.7)
-
-        # cabelo preto: nuca, lados (acima das orelhas) e o topo, com a linha da testa mais alta no meio
-        strands = perlin2(U * 80, V * 10, (80, None), s + 23)
-        hair = shade(c['hair'], 0.9 + 0.5 * strands)
-        nape = 1.478 + 0.03 * smoothstep(0.36, 0.30, du)
-        hairline = 1.624 - 0.030 * smoothstep(0.08, 0.22, du)
-        hair_mask = smoothstep(0.285, 0.305, du) * smoothstep(nape, nape + 0.012, y)
-        hair_mask = np.maximum(hair_mask, smoothstep(0.205, 0.225, du) * smoothstep(1.562, 1.572, y))
-        hair_mask = np.maximum(hair_mask, smoothstep(hairline - 0.006, hairline + 0.004, y))
-        col = mix(skin, hair, hair_mask)
-
-        wrap = cloth(U, V, c['headcloth'], seed=s + 25, folds=0.5, period=16)
-        if long:
-            # lenço: cobre o topo, as orelhas e a nuca; pintas miúdas e uma mecha de cabelo na testa
-            dots = band(np.mod(U * 18, 1.0), 0.5, 0.22, 0.08) * band(np.mod(y * 70, 1.0), 0.5, 0.22, 0.08)
-            wrap = mix(wrap, c['headcloth_mark'], dots * 0.8)
-            front = 1.606 - 0.050 * smoothstep(0.10, 0.24, du)
-            mask = np.maximum(smoothstep(front - 0.004, front + 0.004, y),
-                              smoothstep(0.232, 0.246, du) * smoothstep(1.470, 1.482, y))
-            wrap = wrap * (1 - 0.30 * band(y, front + 0.006, 0.005, 0.004) * (du < 0.24))[..., None]
-            col = mix(col, wrap, mask)
-        else:
-            # faixa de pano torcido na testa, em volta da cabeça toda
-            twist = 0.86 + 0.22 * np.mod(U * 36 + y * 150, 1.0)
-            wrap = wrap * twist[..., None]
-            col = col * (1 - 0.30 * band(y, 1.594, 0.005, 0.004))[..., None]
-            col = mix(col, wrap, band(y, 1.612, 0.0125, 0.003))
-        return col
-
-    def paint_leg(self, U, V):
-        c, s = self.c, self.seed
-        y = self.y_at(self.LEG, V)
-        ankle = shade(c['skin'], 0.86 + 0.08 * fbm2(U * 6, V * 20, 2, (6, None), s + 47))
-        ankle = mix(ankle, c['skin_dark'], smoothstep(0.30, 0.50, np.abs(U - 0.5)) * 0.3)
-        if self.woman:
-            # debaixo do kosode: a pele da perna, e a perneira de pano amarrada em cima e embaixo
-            leg = ankle * (1 - 0.50 * smoothstep(0.42, 0.62, y))[..., None]
-            kyahan = cloth(U, V, c['legs'], seed=s + 41, folds=0.5, period=4)
-            tie = flat(c['cord'], U)
-            kyahan = mix(kyahan, tie, np.maximum(band(y, KYAHAN_TOP - 0.022, 0.007, 0.003), band(y, ANKLE + 0.024, 0.007, 0.003)))
-            col = np.where((y > KYAHAN_TOP)[..., None], leg, kyahan)
-        else:
-            col = cloth(U, V, c['legs'], seed=s + 41, period=4)
-            col = col * wrinkles(U, y, 0.49, 0.05, 230, seed=s + 43)[..., None]
-            col = col * wrinkles(U, y, 0.84, 0.04, 180, seed=s + 44, strength=0.14)[..., None]
-            col = col * (1 - 0.40 * smoothstep(0.74, 0.86, y))[..., None]          # sombra do kosode
-            col = col * (1 - 0.30 * band(y, ANKLE + 0.008, 0.006, 0.004))[..., None]  # barra amarrada
-        return np.where((y < ANKLE)[..., None], ankle, col)
-
-    def paint_arm(self, U, V):
-        c, s = self.c, self.seed
-        y = self.y_at(self.ARM, V)
-        sleeve = cloth(U, V, c['kosode'], seed=s + 51, period=4)
-        sleeve = sleeve * wrinkles(U, y, 1.33, 0.03, 220, seed=s + 54, strength=0.14)[..., None]
-        sleeve = sleeve * (1 - 0.28 * band(y, SLEEVE_END + 0.012, 0.004, 0.003))[..., None]   # bainha
-        if self.woman:
-            sleeve = mix(sleeve, flat(c['cord'], U), band(y, 1.385, 0.008, 0.003) * 0.9)
-        skin = shade(c['skin'], 0.90 + 0.08 * fbm2(U * 6, V * 20, 2, (6, None), s + 55))
-        skin = mix(skin, c['skin_dark'], smoothstep(0.28, 0.50, np.abs(U - 0.5)) * 0.35)
-        skin = skin * (1 - 0.40 * smoothstep(SLEEVE_END - 0.045, SLEEVE_END, y))[..., None]   # sombra da manga
-        return np.where((y > SLEEVE_END - 0.002)[..., None], sleeve, skin)
-
-    def paint_hand(self, U, V):
-        """Punho: os dedos dobrados são riscos na horizontal."""
-        c, s = self.c, self.seed
-        skin = shade(c['skin'], 0.92 + 0.10 * fbm2(U * 6, V * 6, 3, (6, None), s + 61))
-        skin = mix(skin, c['skin_dark'], smoothstep(0.80, 1.0, V) * 0.45)
-        fingers = np.maximum.reduce([band(V, v, 0.022, 0.016) for v in (0.50, 0.66, 0.82)])
-        return mix(skin, c['skin_dark'], fingers * smoothstep(0.36, 0.46, U) * 0.75)
-
-    def paint_foot(self, U, V):
-        """Pé descalço na sandália de palha (waraji): sola, tiras e os riscos dos dedos."""
-        c, s = self.c, self.seed
-        top = np.abs(U - 0.5)   # 0 = peito do pé, 0,5 = sola
-        skin = shade(c['skin'], 0.86 + 0.10 * fbm2(U * 6, V * 6, 3, (6, None), s + 71))
-        toes = np.maximum.reduce([band(top, t, 0.012, 0.010) for t in (0.05, 0.15, 0.25)])
-        skin = mix(skin, c['skin_dark'], toes * smoothstep(0.80, 0.86, V) * 0.8)
-        sole = shade(c['straw'], 0.78 + 0.12 * np.sin(V * 110) + 0.1 * perlin2(U * 30, V * 30, (30, None), s + 72))
-        col = mix(skin, sole, smoothstep(0.33, 0.37, top))
-        rope = shade(c['straw'], 0.62 + 0.18 * np.sin((U + V) * 150))
-        upper = 1 - smoothstep(0.36, 0.38, top)
-        thong = band(top, 0.10 * (0.86 - V) / 0.4, 0.030, 0.012) * smoothstep(0.44, 0.48, V) * (1 - smoothstep(0.82, 0.86, V))
-        straps = np.maximum(band(V, 0.44, 0.045, 0.012), band(V, 0.13, 0.045, 0.012))
-        return mix(col, rope, np.maximum(straps, thong) * upper)
-
-    def paint_bun(self, U, V):
-        c, s = self.c, self.seed
-        if self.woman:
-            wrap = cloth(U, V, c['headcloth'], seed=s + 81, folds=0.9, period=4)
-            return wrap * (1 - 0.35 * band(V, 0.30, 0.06, 0.05))[..., None]
-        strands = perlin2(U * 24, V * 6, (24, None), s + 82)
-        hair = shade(c['hair'], 0.9 + 0.5 * strands)
-        return mix(hair, c['headcloth'], band(V, 0.16, 0.07, 0.03))   # o cordão que prende o nó
-
-    def paint_texture(self):
-        path = os.path.join(ROOT, 'assets-src', 'textures', f'{self.name}.png')
-        canvas = Canvas(TEX, fill='#3a332b')
-        canvas.paint(RECT['torso'], self.paint_torso)
-        canvas.paint(RECT['head'], self.paint_head)
-        canvas.paint(RECT['leg'], self.paint_leg)
-        canvas.paint(RECT['arm'], self.paint_arm)
-        canvas.paint(RECT['hand'], self.paint_hand)
-        canvas.paint(RECT['foot'], self.paint_foot)
-        canvas.paint(RECT['bun'], self.paint_bun)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        return canvas.to_image(self.name, path)
-
-    # ---------- malha ----------
-    def build_mesh(self):
-        body = MeshBuilder()
-        body.loft(self.TORSO, RECT['torso'], segments=16)
-        body.loft(self.HEAD, RECT['head'], segments=16, cap_end=True)
-        body.loft(self.BUN, RECT['bun'], segments=6, cap_start=True, cap_end=True)
-
-        limbs = MeshBuilder()
-        limbs.loft(self.LEG, RECT['leg'], segments=10)
-        limbs.loft(self.FOOT, RECT['foot'], segments=8, cap_start=True, cap_end=True)
-        limbs.loft(self.ARM, RECT['arm'], segments=10, cap_start=True)
-        limbs.loft(self.HAND, RECT['hand'], segments=8, cap_end=True)
-        body.both_sides(limbs)
-        return body
-
-    def finish(self):
-        k = self.k
-        export.reset_scene()
-        image = self.paint_texture()
-        character.finish(
-            self.name, self.build_mesh, self.bones(), image, tris=(1500, 2500), tex=TEX,
-            face=(0, 1.56 * k, 0.1 * k),
-            measures={
-                'body': round(BODY * k, 3), 'eyes': round(EYE_Y * k, 3),
-                'grip': round(GRIP * k, 3), 'shoulder': round(self.ax * k, 3),
-            },
-        )
-
 
 # =====================================================================================================
-# Versão detalhada: cada peça é uma superfície paramétrica (lib/surface.py), com o relevo grande na
-# malha e o fino num normal map, e a roupa em camadas (kosode, faixa, sandália, faixa da testa).
-# Por enquanto só o homem; a mulher continua na classe de cima até ser refeita.
+# O modelo: cada peça é uma superfície paramétrica (lib/surface.py), com o relevo grande na malha e
+# o fino num normal map, e a roupa em camadas (kosode, faixa, sandália; faixa da testa nele; cordão
+# das mangas e lenço nela; o avental dela é uma camada em relevo do próprio kosode).
 # =====================================================================================================
 DTEX = 512
 DAO = 256   # a oclusão é suave: metade da resolução basta
@@ -547,7 +254,7 @@ UP = (0, 1, 0)
 EYE_U = 0.064
 LAP_TOP = 1.285     # onde as duas abas da gola se cruzam
 HEAD_ROWS = [1.415, 1.450, 1.462, 1.474, 1.482, 1.490, 1.499, 1.509, 1.519, 1.531, 1.543, 1.552, 1.562, 1.573,
-             1.588, 1.610, 1.632, 1.658, 1.680]
+             1.588, 1.610, 1.632, 1.656, 1.674]
 RELAXED = {'upperArm_L': (0, 0, 9), 'upperArm_R': (0, 0, -9)}
 # Oclusão assada com braços e pernas um pouco abertos, para o corpo não sombrear os membros
 OPEN = {'upperArm_L': (0, 0, 36), 'upperArm_R': (0, 0, -36), 'thigh_L': (0, 0, 7), 'thigh_R': (0, 0, -7)}
@@ -583,8 +290,11 @@ class DetailedVillager(Villager):
 
     def __init__(self, name, **kw):
         super().__init__(name, **kw)
+        # A aldeã não tem faixa na testa: o cordão das mangas fica no retângulo do nó dela
+        self.rects = dict(DRECT)
         if self.woman:
-            raise NotImplementedError('a aldeã detalhada ainda não foi feita: use Villager')
+            del self.rects['band']
+            self.rects['tasuki'] = self.rects.pop('bandtie')
 
     # ---------- anéis ----------
     def tube(self, points, radii, w, flat=None, ref=(0, 0, 1)):
@@ -593,13 +303,24 @@ class DetailedVillager(Villager):
             flat = [f * k for f in flat] if isinstance(flat, (list, tuple)) else flat * k
         return tube([tuple(c * k for c in p) for p in points], [r * k for r in radii], w, flat=flat, ref=ref)
 
-    def around_torso(self, y, grow, w):
-        """Um anel em volta do tronco na altura y (referência), `grow` metros para fora."""
+    def torso_at(self, y):
+        """Medidas do tronco na altura y (referência): (raio lateral, raio da frente, raio de trás, z do centro)."""
         k = self.k
         ys = [t['c'].y / k for t in self.TORSO]
         val = lambda f: float(np.interp(y, ys, [f(t) / k for t in self.TORSO]))  # noqa: E731
-        back = val(lambda t: t['rz'] if t['rz_back'] is None else t['rz_back'])
-        return self.ring((0, y, val(lambda t: t['c'].z)), val(lambda t: t['rx']) + grow, val(lambda t: t['rz']) + grow, w, rz_back=back + grow)
+        return (val(lambda t: t['rx']), val(lambda t: t['rz']),
+                val(lambda t: t['rz'] if t['rz_back'] is None else t['rz_back']), val(lambda t: t['c'].z))
+
+    def around_torso(self, y, grow, w):
+        """Um anel em volta do tronco na altura y (referência), `grow` metros para fora."""
+        rx, rz, back, cz = self.torso_at(y)
+        return self.ring((0, y, cz), rx + grow, rz + grow, w, rz_back=back + grow)
+
+    def on_torso(self, deg, y, grow):
+        """Ponto sobre o tronco: `deg` graus a partir da frente (90 = lado esquerdo dele), `grow` metros para fora."""
+        rx, rz, back, cz = self.torso_at(y)
+        a = math.radians(deg)
+        return ((rx + grow) * math.sin(a), y, cz + ((rz if math.cos(a) >= 0 else back) + grow) * math.cos(a))
 
     def _rings(self):
         super()._rings()
@@ -608,7 +329,7 @@ class DetailedVillager(Villager):
             ring_['mod'] = None      # o nariz agora é relevo
         # o alto do crânio mais redondo (antes afinava num cone, escondido pela pintura)
         self.HEAD[-2] = r((0, 1.660, HZ), 0.064, 0.074, {'head': 1}, rz_back=0.082)
-        self.HEAD[-1] = r((0, 1.682, HZ), 0.034, 0.040, {'head': 1}, rz_back=0.044)
+        self.HEAD[-1] = r((0, 1.674, HZ), 0.034, 0.040, {'head': 1}, rz_back=0.044)
         # ombro caído: a manga nasce mais para dentro e desce em rampa
         self.ARM[0] = r((ax - 0.050, 1.410, 0), 0.012, 0.016, {'chest': 0.7, 'upperArm_L': 0.3})
         self.ARM[1] = r((ax - 0.034, 1.402, 0), 0.030, 0.038, {'chest': 0.5, 'upperArm_L': 0.5})
@@ -618,29 +339,47 @@ class DetailedVillager(Villager):
         self.FOREARM = [r((ax, 1.205, 0), 0.040 * lm, 0.044 * lm, {'upperArm_L': 1})] + self.ARM[7:]
 
         w = {'hips': 0.5, 'spine': 0.5}
-        self.OBI = [self.around_torso(y, 0.007, w) for y in (OBI_BOTTOM - 0.004, 1.022, OBI_TOP[False] + 0.004)]
-        z0 = 0.124
-        self.OBI_KNOT = self.tube([(-0.030, 1.020, z0 - 0.004), (0, 1.022, z0 + 0.010), (0.030, 1.020, z0 - 0.004)],
-                                  [0.013, 0.021, 0.013], w, flat=[0.008, 0.013, 0.008])
-        hang = {'hips': 1}
-        self.OBI_TAILS = [
-            self.tube([(-0.008, 1.014, z0 + 0.008), (-0.022, 0.972, z0 + 0.016), (-0.030, 0.925, z0 + 0.016)], [0.012, 0.015, 0.016], hang, flat=0.0035),
-            self.tube([(0.010, 1.014, z0 + 0.009), (0.020, 0.980, z0 + 0.018), (0.024, 0.950, z0 + 0.018)], [0.012, 0.014, 0.015], hang, flat=0.0035),
-        ]
-
+        long = self.woman
+        obi_top = OBI_TOP[long]
+        self.OBI = [self.around_torso(y, 0.007, w) for y in (OBI_BOTTOM - 0.004, (OBI_BOTTOM + obi_top) / 2, obi_top + 0.004)]
         hw = {'head': 1}
-        self.BAND = [
-            r((0, 1.597, HZ), 0.0875, 0.1025, hw, rz_back=0.1100),
-            r((0, 1.611, HZ), 0.0880, 0.1025, hw, rz_back=0.1100),
-            r((0, 1.625, HZ), 0.0860, 0.1000, hw, rz_back=0.1075),
-        ]
-        zb = HZ - 0.112
-        self.BAND_KNOT = self.tube([(-0.018, 1.611, zb + 0.002), (0, 1.610, zb - 0.010), (0.018, 1.611, zb + 0.002)],
-                                   [0.010, 0.016, 0.010], hw, flat=[0.008, 0.012, 0.008], ref=(0, 0, -1))
-        self.BAND_TAILS = [
-            self.tube([(-0.006, 1.606, zb - 0.010), (-0.018, 1.570, zb - 0.014), (-0.026, 1.530, zb - 0.010)], [0.009, 0.012, 0.013], hw, flat=0.003, ref=(0, 0, -1)),
-            self.tube([(0.008, 1.606, zb - 0.011), (0.016, 1.578, zb - 0.016), (0.019, 1.550, zb - 0.014)], [0.009, 0.011, 0.012], hw, flat=0.003, ref=(0, 0, -1)),
-        ]
+        if long:
+            # nó largo da faixa, atrás
+            zb = -0.124
+            self.OBI_KNOT = self.tube([(-0.062, 1.050, zb + 0.004), (0, 1.052, zb - 0.012), (0.062, 1.050, zb + 0.004)],
+                                      [0.032, 0.040, 0.032], w, flat=[0.010, 0.017, 0.010], ref=(0, 0, -1))
+            self.OBI_TAILS = []
+            # cordão das mangas (tasuki): sobe pela frente do ombro, cruza nas costas e passa sob o outro braço.
+            # Só a metade esquerda; a outra é o espelho.
+            path = [(92, 1.262), (52, 1.330), (50, 1.380), (62, 1.410), (118, 1.410), (140, 1.380), (158, 1.340), (180, 1.296), (214, 1.268), (268, 1.262)]
+            self.TASUKI = self.tube([self.on_torso(deg, y, 0.004) for deg, y in path], [0.0058] * len(path), {'chest': 1}, ref=(0, 1, 0))
+            # pontas do nó do lenço, na nuca
+            self.SCARF_TAILS = [
+                self.tube([(-0.010, 1.470, -0.104), (-0.024, 1.440, -0.106), (-0.030, 1.412, -0.100)], [0.010, 0.014, 0.015], hw, flat=0.003, ref=(0, 0, -1)),
+                self.tube([(0.012, 1.470, -0.104), (0.022, 1.446, -0.108), (0.026, 1.426, -0.104)], [0.010, 0.013, 0.014], hw, flat=0.003, ref=(0, 0, -1)),
+            ]
+        else:
+            z0 = 0.124
+            self.OBI_KNOT = self.tube([(-0.030, 1.020, z0 - 0.004), (0, 1.022, z0 + 0.010), (0.030, 1.020, z0 - 0.004)],
+                                      [0.013, 0.021, 0.013], w, flat=[0.008, 0.013, 0.008])
+            hang = {'hips': 1}
+            self.OBI_TAILS = [
+                self.tube([(-0.008, 1.014, z0 + 0.008), (-0.022, 0.972, z0 + 0.016), (-0.030, 0.925, z0 + 0.016)], [0.012, 0.015, 0.016], hang, flat=0.0035),
+                self.tube([(0.010, 1.014, z0 + 0.009), (0.020, 0.980, z0 + 0.018), (0.024, 0.950, z0 + 0.018)], [0.012, 0.014, 0.015], hang, flat=0.0035),
+            ]
+            # faixa de pano torcido na testa (hachimaki), com o nó atrás
+            self.BAND = [
+                r((0, 1.597, HZ), 0.0875, 0.1025, hw, rz_back=0.1100),
+                r((0, 1.611, HZ), 0.0880, 0.1025, hw, rz_back=0.1100),
+                r((0, 1.625, HZ), 0.0860, 0.1000, hw, rz_back=0.1075),
+            ]
+            zb = HZ - 0.112
+            self.BAND_KNOT = self.tube([(-0.018, 1.611, zb + 0.002), (0, 1.610, zb - 0.010), (0.018, 1.611, zb + 0.002)],
+                                       [0.010, 0.016, 0.010], hw, flat=[0.008, 0.012, 0.008], ref=(0, 0, -1))
+            self.BAND_TAILS = [
+                self.tube([(-0.006, 1.606, zb - 0.010), (-0.018, 1.570, zb - 0.014), (-0.026, 1.530, zb - 0.010)], [0.009, 0.012, 0.013], hw, flat=0.003, ref=(0, 0, -1)),
+                self.tube([(0.008, 1.606, zb - 0.011), (0.016, 1.578, zb - 0.016), (0.019, 1.550, zb - 0.014)], [0.009, 0.011, 0.012], hw, flat=0.003, ref=(0, 0, -1)),
+            ]
 
         # Punho fechado, com o polegar por cima dos dedos
         hd = {'hand_L': 1}
@@ -684,13 +423,22 @@ class DetailedVillager(Villager):
         open_w = 0.078 * smoothstep(LAP_TOP, 1.432, y)
         skin = (du < open_w) & (y > LAP_TOP)
         edge = band(du, open_w + 0.011, 0.012, 0.003) * (y > LAP_TOP)
-        obi_top = OBI_TOP[False]
-        lap_u = np.where(y > obi_top, 0.5 - 0.085 * (LAP_TOP - y) / (LAP_TOP - obi_top), 0.415 - 0.02 * (obi_top - y) / 0.25)
+        obi_top = OBI_TOP[self.woman]
+        lap_u = np.where(y > obi_top, 0.5 - 0.085 * (LAP_TOP - y) / (LAP_TOP - obi_top), 0.415 - 0.02 * np.clip((obi_top - y) / 0.25, 0, 2))
         low = (y <= LAP_TOP + 0.005)
         lap = band(U, lap_u - 0.011, 0.012, 0.003) * low * (y > obi_top - 0.01)
         nape = smoothstep(1.424, 1.430, y) * (du >= open_w)
         over = smoothstep(-0.004, 0.004, U - lap_u) * (1 - smoothstep(0.03, 0.10, U - lap_u)) * low
         return skin, np.maximum(np.maximum(edge, lap), nape), over
+
+    def apron(self, U, y):
+        """Avental da aldeã (maekake), na frente, da faixa até acima da barra. Devolve (dentro, borda).
+        É uma camada do próprio kosode: um pano solto atravessava a saia a cada passo."""
+        du = np.abs(U - 0.5)
+        bottom = HEM[True] + 0.085
+        inside = (1 - smoothstep(0.131, 0.137, du)) * smoothstep(bottom - 0.003, bottom + 0.003, y) * (1 - smoothstep(OBI_BOTTOM + 0.008, OBI_BOTTOM + 0.014, y))
+        edge = np.maximum(band(du, 0.126, 0.007, 0.004), band(y, bottom + 0.012, 0.007, 0.004)) * inside
+        return inside, edge
 
     def patch(self, U, y):
         px, py = (U - 0.665) / 0.050, (y - 0.90) / 0.045
@@ -701,8 +449,11 @@ class DetailedVillager(Villager):
     def torso_disp(self, U, V, P):
         k, s = self.k, self.seed
         y = P[..., 1] / k
-        obi_top = OBI_TOP[False]
+        obi_top = OBI_TOP[self.woman]
         h = 0.0060 * gauss(y - (obi_top + 0.040), 0.030) * (0.6 + 0.4 * fold_field(U, y, 5, 6, s + 1))      # pano solto sobre a faixa
+        if self.woman:
+            h = h + 0.0065 * gauss(y - 0.955, 0.022) * (0.7 + 0.3 * fold_field(U, y, 7, 5, s + 7))           # a sobra do kosode arregaçado, dobrada sob a faixa
+            h = h + 0.0030 * fold_field(U, y, 5, 3, s + 8) * (1 - smoothstep(0.50, 0.90, y))                  # pregas compridas da saia
         h = h + 0.0050 * fold_field(U, y, 6, 5, s + 2) * (1 - smoothstep(0.86, OBI_BOTTOM, y))               # pregas da barra
         side = np.maximum(gauss(np.abs(U - 0.5) - 0.25, 0.06), 0)
         h = h + 0.0040 * fold_field(U, y, 4, 22, s + 3, 0.6) * side * gauss(y - 1.30, 0.07)                   # axilas
@@ -716,6 +467,9 @@ class DetailedVillager(Villager):
         inside, stitch = self.patch(U, y)
         h = self.cloth_micro(s + 5, girth=0.9)(U, V, P) / k
         h = h + 0.0022 * edge + 0.0014 * over + 0.0009 * inside + 0.0006 * stitch
+        if self.woman:
+            apron, hem = self.apron(U, y)
+            h = h + 0.0024 * apron + 0.0008 * hem
         return k * np.where(skin, -0.0020, h)
 
     def hair_mask(self, U, y):
@@ -726,14 +480,21 @@ class DetailedVillager(Villager):
         m = np.maximum(m, smoothstep(0.200, 0.230, du) * smoothstep(1.556, 1.576, y))
         return np.maximum(m, smoothstep(hairline - 0.008, hairline + 0.006, y))
 
+    def scarf_mask(self, U, y):
+        """Lenço da aldeã (tenugui): cobre o topo, as orelhas e a nuca."""
+        du = np.abs(U - 0.5)
+        front = 1.606 - 0.050 * smoothstep(0.10, 0.24, du)
+        return np.maximum(smoothstep(front - 0.005, front + 0.005, y), smoothstep(0.228, 0.248, du) * smoothstep(1.466, 1.484, y))
+
     def head_disp(self, U, V, P):
         k = self.k
         y = P[..., 1] / k
         du = U - 0.5
         a = np.abs(du)
-        h = 0.0185 * gauss(du, 0.032) * np.exp(-((y - 1.514) / np.where(y > 1.514, 0.030, 0.009)) ** 2)      # nariz
-        h = h + 0.0060 * gauss(du, 0.017) * band(y, 1.548, 0.014, 0.012)                                      # ponte do nariz
-        h = h + 0.0050 * gauss(y - 1.571, 0.007) * (1 - smoothstep(0.10, 0.14, a))                            # arcada
+        soft = 0.72 if self.woman else 1.0       # traços mais suaves nela
+        h = 0.0185 * soft * gauss(du, 0.032 * soft) * np.exp(-((y - 1.514) / np.where(y > 1.514, 0.030, 0.009)) ** 2)   # nariz
+        h = h + 0.0060 * soft * gauss(du, 0.017) * band(y, 1.548, 0.014, 0.012)                               # ponte do nariz
+        h = h + 0.0050 * soft ** 2 * gauss(y - 1.571, 0.007) * (1 - smoothstep(0.10, 0.14, a))                # arcada
         h = h + 0.0032 * gauss(du, 0.050) * gauss(y - 1.487, 0.0075)                                          # boca
         h = h + 0.0045 * gauss(du, 0.055) * gauss(y - 1.457, 0.012)                                           # queixo
         h = h - 0.0020 * gauss(du, 0.040) * gauss(y - 1.473, 0.005)                                           # sulco sob o lábio
@@ -742,10 +503,13 @@ class DetailedVillager(Villager):
             h = h - 0.0085 * gauss(d, 0.036) * gauss(y - 1.555, 0.012)                                        # órbita
             h = h + 0.0032 * gauss(d, 0.024) * gauss(y - EYE_Y, 0.0055)                                       # globo
             h = h + 0.0045 * gauss(du - s * 0.105, 0.045) * gauss(y - 1.528, 0.015)                           # maçã do rosto
-            h = h - 0.0035 * gauss(du - s * 0.125, 0.050) * gauss(y - 1.492, 0.018)                           # face encovada
+            h = h - (0.0 if self.woman else 0.0035) * gauss(du - s * 0.125, 0.050) * gauss(y - 1.492, 0.018)  # face encovada (só nele)
             h = h + 0.0130 * gauss(du - s * 0.255, 0.024) * gauss(y - 1.535, 0.024)                           # orelha
             h = h - 0.0050 * gauss(du - s * 0.250, 0.010) * gauss(y - 1.537, 0.012)                           # a concha
         h = h + 0.0022 * self.hair_mask(U, y)
+        if self.woman:
+            scarf = self.scarf_mask(U, y)
+            h = h + scarf * (0.0050 + 0.0025 * fold_field(U, y, 7, 16, self.seed + 26, 0.5))                  # o pano, com as dobras
         return k * h
 
     def head_micro(self, U, V, P):
@@ -764,6 +528,9 @@ class DetailedVillager(Villager):
             lid = (y - EYE_Y) / 0.0066 - 0.9 + 0.5 * d ** 2
             h = h - 0.0008 * band(lid, 0.0, 0.22, 0.15) * (np.abs(d) < 1.15)                                          # pálpebra de cima
             h = h - 0.0004 * band((y - EYE_Y) / 0.0066 + 1.2 - 0.3 * d ** 2, 0.0, 0.2, 0.15) * (np.abs(d) < 1.0)      # olheira
+        if self.woman:
+            scarf = self.scarf_mask(U, y)
+            h = h * (1 - scarf) + scarf * self.cloth_micro(s0 + 27, 0.8, girth=0.55)(U, V, P) / k
         return k * h
 
     def leg_disp(self, U, V, P):
@@ -772,11 +539,18 @@ class DetailedVillager(Villager):
         h = 0.0035 * fold_field(U, y, 3, 30, s + 41, 0.5) * gauss(y - 0.49, 0.06)                             # joelho
         h = h + 0.0030 * fold_field(U, y, 4, 12, s + 42, 0.4) * smoothstep(0.55, 0.80, y)                     # coxa
         h = h + 0.0030 * fold_field(U, y, 3, 26, s + 43, 0.3) * gauss(y - 0.20, 0.06)                         # pano juntando no tornozelo
+        if self.woman:
+            return k * 0.0015 * fold_field(U, y, 3, 30, s + 43, 0.3) * band(y, 0.26, 0.12, 0.04)             # só o pano da perneira
         return k * h * smoothstep(ANKLE, ANKLE + 0.02, y)
 
     def leg_micro(self, U, V, P):
         k = self.k
         y = P[..., 1] / k
+        if self.woman:
+            # perneira de pano (kyahan), amarrada em cima e embaixo; acima dela, a pele
+            wrap = smoothstep(ANKLE - 0.002, ANKLE + 0.002, y) * (1 - smoothstep(KYAHAN_TOP - 0.002, KYAHAN_TOP + 0.002, y))
+            ties = np.maximum(band(y, KYAHAN_TOP - 0.022, 0.007, 0.003), band(y, ANKLE + 0.024, 0.007, 0.003))
+            return k * wrap * (0.0020 + 0.0014 * ties) + self.cloth_micro(self.seed + 44, girth=0.3)(U, V, P) * wrap
         cloth = smoothstep(ANKLE - 0.002, ANKLE + 0.002, y)
         h = self.cloth_micro(self.seed + 44, girth=0.4)(U, V, P) / k * cloth + 0.0016 * cloth
         return k * (h + 0.0014 * band(y, ANKLE + 0.010, 0.006, 0.003))                                        # a amarra da barra
@@ -824,6 +598,8 @@ class DetailedVillager(Villager):
         return self.k * 0.0010 * np.sin((y - OBI_BOTTOM) / 0.022 * 2 * np.pi) + self.cloth_micro(self.seed + 6, 0.6, girth=0.9)(U, V, P)
 
     def bun_micro(self, U, V, P):
+        if self.woman:
+            return self.cloth_micro(self.seed + 82, 0.8, girth=0.12)(U, V, P)
         return self.k * (0.0008 * np.sin(U * 2 * np.pi * 14 + 5 * V) + 0.0016 * band(V, 0.16, 0.07, 0.03))
 
     # ---------- pintura ----------
@@ -850,7 +626,12 @@ class DetailedVillager(Villager):
         skin = mix(skin, c['skin_dark'], (1 - smoothstep(1.30, 1.40, y)) * 0.35 + smoothstep(1.425, 1.444, y) * 0.35)
         col = np.where(skin_mask[..., None], skin, col)
         col = mix(col, self.cloth(c['collar'], U, y, s + 4, 0.9), edge)
-        hem = HEM[False]
+        if self.woman:
+            apron, hem = self.apron(U, y)
+            cloth = self.cloth(c['apron'], U, y, s + 6, 0.9)
+            col = mix(col, cloth * (1 - 0.22 * hem)[..., None], apron)
+            col = mix(col, flat(c['cord'], U), band(y, OBI_BOTTOM - 0.010, 0.006, 0.003))                    # cordão do avental
+        hem = HEM[self.woman]
         return col * (1 - 0.25 * band(y, hem + 0.022, 0.004, 0.003))[..., None]                              # bainha
 
     def dpaint_head(self, U, V, P):
@@ -862,10 +643,12 @@ class DetailedVillager(Villager):
         skin = self.skin(U, y, s + 21, 0.55)
         skin = mix(skin, dark, smoothstep(0.15, 0.30, du) * 0.22)
         skin = mix(skin, dark, (1 - smoothstep(1.440, 1.462, y)) * 0.35)
-        stubble = (1 - smoothstep(0.10, 0.20, du)) * (1 - smoothstep(1.490, 1.508, y)) * smoothstep(1.445, 1.458, y)
-        skin = mix(skin, srgb('#5d5148'), stubble * 0.30)
-        skin = mix(skin, c['lip'], gauss(du - 0.105, 0.035) * gauss(y - 1.522, 0.014) * 0.16)                # sol nas maçãs
-        skin = mix(skin, dark, gauss(du - 0.125, 0.045) * gauss(y - 1.492, 0.018) * 0.30)                    # face encovada
+        w = self.woman
+        if not w:
+            stubble = (1 - smoothstep(0.10, 0.20, du)) * (1 - smoothstep(1.490, 1.508, y)) * smoothstep(1.445, 1.458, y)
+            skin = mix(skin, srgb('#5d5148'), stubble * 0.30)
+        skin = mix(skin, c['lip'], gauss(du - 0.105, 0.035) * gauss(y - 1.522, 0.014) * (0.26 if w else 0.16))   # sol nas maçãs
+        skin = mix(skin, dark, gauss(du - 0.125, 0.045) * gauss(y - 1.492, 0.018) * (0.10 if w else 0.30))       # face encovada
         skin = mix(skin, dark, gauss(du - 0.064, 0.040) * gauss(y - 1.556, 0.011) * 0.30)                    # órbitas
         skin = mix(skin, dark, gauss(du - 0.030, 0.010) * band(y, 1.526, 0.016, 0.010) * 0.30)               # lados do nariz
         ear = gauss(du - 0.255, 0.024) * gauss(y - 1.535, 0.024)
@@ -873,7 +656,7 @@ class DetailedVillager(Villager):
         nostril = gauss(du - 0.020, 0.008) * gauss(y - 1.509, 0.0032)
         skin = mix(skin, srgb('#2a1710'), smoothstep(0.4, 0.8, nostril) * 0.85)
         mouth_y = 1.4880 + 0.03 * du
-        skin = mix(skin, c['lip'], band(y, 1.4840, 0.0050, 0.003) * (1 - smoothstep(0.030, 0.044, du)) * 0.5)
+        skin = mix(skin, c['lip'], band(y, 1.4840, 0.0050, 0.003) * (1 - smoothstep(0.030, 0.044, du)) * (0.8 if w else 0.5))
         skin = mix(skin, srgb('#3b1f17'), band(y, mouth_y, 0.0022, 0.0016) * (1 - smoothstep(0.046, 0.056, du)) * 0.9)
 
         for sgn in (-1, 1):
@@ -892,18 +675,32 @@ class DetailedVillager(Villager):
             lid = (1 - smoothstep(1.0, 1.9, e)) * smoothstep(0.6, 1.0, e) * (ey > -0.25)
             skin = mix(skin, srgb('#1a100c'), lid)
             brow_y = EYE_Y + 0.0170 - 0.05 * (du - 0.06) ** 2 * 10
-            brow = band(y, brow_y + 0.002, 0.0032, 0.0018) * smoothstep(0.016, 0.026, du) * (1 - smoothstep(0.098, 0.114, du))
+            brow = band(y, brow_y + 0.002, 0.0022 if w else 0.0032, 0.0018) * smoothstep(0.016, 0.026, du) * (1 - smoothstep(0.098, 0.114, du))
             skin = mix(skin, srgb('#17100c'), brow * (side == sgn))
 
         strands = np.sin(U * 2 * np.pi * 64 + 14 * y + 2 * perlin2(U * 8, y * 30, (8, None), s + 31))
         hair = shade(c['hair'], 1.0 + 0.35 * strands + 0.4 * smoothstep(1.60, 1.68, y))
         col = mix(skin, hair, self.hair_mask(U, y))
+        if w:
+            # lenço índigo de pintas miúdas; uma mecha de cabelo aparece na testa
+            wrap = self.cloth(c['headcloth'], U, y, s + 25, 0.55)
+            dots = band(np.mod(U * 30 + 0.5 * np.floor(y * 110), 1.0), 0.5, 0.16, 0.08) * band(np.mod(y * 110, 1.0), 0.5, 0.20, 0.08)
+            wrap = mix(wrap, c['headcloth_mark'], dots * 0.7)
+            scarf = self.scarf_mask(U, y)
+            col = col * (1 - 0.30 * smoothstep(0.0, 0.5, scarf) * (1 - scarf))[..., None]                    # sombra da borda
+            return mix(col, wrap, smoothstep(0.4, 0.6, scarf))
         return col * (1 - 0.30 * band(y, 1.590, 0.008, 0.006))[..., None]                                    # sombra da faixa
 
     def dpaint_leg(self, U, V, P):
         c, s, k = self.c, self.seed, self.k
         y = P[..., 1] / k
         ankle = self.skin(U, y, s + 47) * 0.92
+        if self.woman:
+            kyahan = self.cloth(c['legs'], U, y, s + 41, 0.3)
+            ties = np.maximum(band(y, KYAHAN_TOP - 0.022, 0.007, 0.003), band(y, ANKLE + 0.024, 0.007, 0.003))
+            kyahan = mix(kyahan, flat(c['cord'], U), ties)
+            wrap = smoothstep(ANKLE - 0.002, ANKLE + 0.002, y) * (1 - smoothstep(KYAHAN_TOP - 0.002, KYAHAN_TOP + 0.002, y))
+            return mix(ankle, kyahan, wrap)
         col = self.cloth(c['legs'], U, y, s + 41, 0.4)
         col = col * (1 - 0.30 * band(y, ANKLE + 0.010, 0.006, 0.004))[..., None]                             # barra amarrada
         return mix(ankle, col, smoothstep(ANKLE - 0.002, ANKLE + 0.002, y))
@@ -962,7 +759,12 @@ class DetailedVillager(Villager):
     def dpaint_bandtie(self, U, V, P):
         return self.cloth(self.c['headcloth'], U, V * 0.08, self.seed + 26, 0.1)
 
+    def dpaint_tasuki(self, U, V, P):
+        return shade(self.c['cord'], 0.90 + 0.14 * np.sin((U * 2 + V * 60) * 2 * np.pi))
+
     def dpaint_bun(self, U, V, P):
+        if self.woman:
+            return self.cloth(self.c['headcloth'], U, V * 0.08, self.seed + 81, 0.12)
         strands = np.sin(U * 2 * np.pi * 14 + 5 * V)
         hair = shade(self.c['hair'], 1.0 + 0.4 * strands)
         return mix(hair, self.c['headcloth'], band(V, 0.16, 0.07, 0.03))   # o cordão que prende o nó
@@ -970,20 +772,30 @@ class DetailedVillager(Villager):
     # ---------- montagem ----------
     def surfaces(self):
         k, s = self.k, self.seed
-        R = DRECT
-        head = Surface(self.HEAD, R['head'], 24, 1, disp=self.head_disp, micro=self.head_micro, u_warp=face_dense, cap_end=0.008 * k)
+        R = self.rects
+        long = self.woman
+        head = Surface(self.HEAD, R['head'], 24, 1, disp=self.head_disp, micro=self.head_micro, u_warp=face_dense, cap_end=0.006 * k)
         head.v_rows = np.array([head.v_at(y * k) for y in HEAD_ROWS])
         tie = lambda rings, rows, seed: Surface(rings, R['tie'], 6, rows, micro=self.cloth_micro(seed, 0.6, girth=0.1), cap_start=True, cap_end=True)  # noqa: E731
-        btie = lambda rings, rows: Surface(rings, R['bandtie'], 6, rows, cap_start=True, cap_end=True)  # noqa: E731
         center = [
-            Surface(self.TORSO, R['torso'], 20, 14, disp=self.torso_disp, micro=self.torso_micro, lip_start=(0.010 * k, 0.012 * k)),
+            Surface(self.TORSO, R['torso'], 20, 16 if long else 14, disp=self.torso_disp, micro=self.torso_micro, lip_start=(0.010 * k, 0.012 * k)),
             Surface(self.OBI, R['obi'], 22, 2, micro=self.obi_micro, lip_start=(0.007 * k, 0.003 * k), lip_end=(0.007 * k, 0.003 * k)),
-            tie(self.OBI_KNOT, 3, s + 8), tie(self.OBI_TAILS[0], 3, s + 9), tie(self.OBI_TAILS[1], 2, s + 10),
+            tie(self.OBI_KNOT, 3, s + 8),
+        ] + [tie(t, 3 - i, s + 9 + i) for i, t in enumerate(self.OBI_TAILS)] + [
             head,
-            Surface(self.BAND, R['band'], 18, 2, micro=self.band_micro, lip_start=(0.004 * k, 0.002 * k), lip_end=(0.004 * k, 0.002 * k)),
-            btie(self.BAND_KNOT, 3), btie(self.BAND_TAILS[0], 3), btie(self.BAND_TAILS[1], 2),
             Surface(self.BUN, R['bun'], 8, 5, micro=self.bun_micro, cap_start=True, cap_end=True),
         ]
+        if long:
+            center += [
+                Surface(self.SCARF_TAILS[0], R['bun'], 6, 3, cap_start=True, cap_end=True),
+                Surface(self.SCARF_TAILS[1], R['bun'], 6, 2, cap_start=True, cap_end=True),
+            ]
+        else:
+            btie = lambda rings, rows: Surface(rings, R['bandtie'], 6, rows, cap_start=True, cap_end=True)  # noqa: E731
+            center += [
+                Surface(self.BAND, R['band'], 18, 2, micro=self.band_micro, lip_start=(0.004 * k, 0.002 * k), lip_end=(0.004 * k, 0.002 * k)),
+                btie(self.BAND_KNOT, 3), btie(self.BAND_TAILS[0], 3), btie(self.BAND_TAILS[1], 2),
+            ]
         limbs = [
             Surface(self.LEG, R['leg'], 10, 11, disp=self.leg_disp, micro=self.leg_micro),
             Surface(self.FOOT, R['foot'], 10, 8, disp=self.foot_disp, micro=self.foot_micro, cap_start=True, cap_end=True),
@@ -996,6 +808,8 @@ class DetailedVillager(Villager):
             Surface(self.HAND, R['hand'], 10, 6, micro=self.hand_micro, cap_end=True),
             Surface(self.THUMB, R['thumb'], 6, 4, cap_start=True, cap_end=0.004 * k),
         ]
+        if long:
+            limbs.append(Surface(self.TASUKI, R['tasuki'], 4, 11, micro=self.rope_micro, cap_start=True, cap_end=True))
         return center, limbs
 
     def painters(self):
@@ -1004,6 +818,7 @@ class DetailedVillager(Villager):
             'forearm': self.dpaint_forearm, 'hand': self.dpaint_hand, 'thumb': self.dpaint_thumb, 'foot': self.dpaint_foot,
             'sole': self.dpaint_sole, 'cord': self.dpaint_cord, 'obi': self.dpaint_obi, 'tie': self.dpaint_tie,
             'band': self.dpaint_band, 'bandtie': self.dpaint_bandtie, 'bun': self.dpaint_bun,
+            'tasuki': self.dpaint_tasuki,
         }
 
     def finish(self, clay=False):
@@ -1042,7 +857,7 @@ class DetailedVillager(Villager):
         ao = bake.bake_ao(mesh_obj, DAO, skip_faces=set(left_faces) | builder.skip_bake)
         detailed.set_pose(arm_obj, {})
         scene.cycles.samples = 24
-        color = detailed.paint_color(owners, DRECT, self.painters(), DTEX, self.c['kosode'])
+        color = detailed.paint_color(owners, self.rects, self.painters(), DTEX, self.c['kosode'])
         color.multiply(ao, 0.85)
         image = color.to_image(name, os.path.join(textures, f'{name}.png'))
         material = preview.make_material(name, image)
