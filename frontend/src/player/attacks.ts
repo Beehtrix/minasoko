@@ -1,7 +1,7 @@
 import type { NagiClipName } from './nagi-clips';
 
 /** Os golpes da Nagi. Um botão só: o contexto (parada, correndo, agachada, no ar...) escolhe qual. */
-export type AttackId = 'slash1' | 'slash2' | 'slash3' | 'dash' | 'spin' | 'rising' | 'sweep' | 'sweep2';
+export type AttackId = 'slash1' | 'slash2' | 'slash3' | 'dash' | 'spin' | 'rising' | 'sweep' | 'sweep2' | 'air1' | 'air2' | 'plunge';
 
 export interface AttackDef {
   /** O clipe do golpe (duração 1: o tempo é o progresso do golpe). */
@@ -28,6 +28,10 @@ export interface AttackDef {
   around?: boolean;
   /** Golpe agachada: ela não levanta (a cápsula continua baixa). */
   crouched?: boolean;
+  /** Golpe no ar: segura a queda enquanto dura e não termina por estar no ar. */
+  air?: boolean;
+  /** O mergulho: sobe um instante, desce rápido e acerta em volta ao tocar o chão. */
+  plunge?: boolean;
   /** A esfera do acerto: quanto à frente do corpo (m), o raio e a altura acima do centro do corpo. */
   reach: number;
   radius: number;
@@ -156,6 +160,57 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     lift: 0.6,
     crouched: true,
   },
+  // No ar: corte horizontal, a queda segurada um instante
+  air1: {
+    clip: 'attackAir1',
+    time: 0.34,
+    step: 0,
+    hits: [0.4],
+    chainAt: 0.55,
+    next: 'air2',
+    lunge: 2,
+    lungeAt: [0.05, 0.6],
+    reach: 1,
+    radius: 0.85,
+    height: 0,
+    knockback: 4.5,
+    lift: 0.3,
+    air: true,
+  },
+  // No ar, o segundo: revés com o corpo girando junto
+  air2: {
+    clip: 'attackAir2',
+    time: 0.38,
+    step: 1,
+    hits: [0.42],
+    chainAt: 1,
+    lunge: 2,
+    lungeAt: [0.05, 0.6],
+    reach: 1,
+    radius: 0.9,
+    height: 0,
+    knockback: 5,
+    lift: 0.35,
+    air: true,
+  },
+  // Mergulho (agachar no ar): a lâmina para baixo; ao tocar o chão, acerta em volta
+  plunge: {
+    clip: 'attackPlunge',
+    time: 0.5, // o impacto e o levantar, depois de tocar o chão
+    step: 2,
+    hits: [],
+    chainAt: 1,
+    lunge: 0,
+    lungeAt: [0, 1],
+    reach: 0,
+    radius: 2.2,
+    height: -0.5,
+    knockback: 6,
+    lift: 0.6,
+    around: true,
+    plunge: true,
+    finisher: true,
+  },
   // A segunda rasteira volta de revés, da esquerda para a direita, e emenda na primeira de novo
   sweep2: {
     clip: 'attackSweep2',
@@ -188,4 +243,11 @@ export const attackConfig = {
   dashFrom: 5.5,
   /** Do rolamento a partir desta fração sai o corte subindo (o aperto antes fica guardado). */
   rollAttackAt: 0.84,
+  /** No ar: golpes por pulo, depois de quanto tempo no ar (s) já valem, e a gravidade durante eles. */
+  airAttacks: 2,
+  airAfter: 0.1,
+  airGravity: 0.15,
+  /** Mergulho: quanto tempo (s) suspensa erguendo a lâmina, e a velocidade (m/s) da descida. */
+  plungeWindup: 0.22,
+  plungeSpeed: 20,
 };

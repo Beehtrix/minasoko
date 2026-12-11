@@ -519,8 +519,21 @@ describe('animação da Nagi', () => {
     sim.step(0.8);
     sim.press('crouch');
     sim.step(0.5);
+    // No ar: dois cortes e o pouso; depois o mergulho
+    sim.press('jump');
+    sim.step(0.3);
+    sim.press('attack');
+    sim.step(0.25);
+    sim.press('attack');
+    sim.step(1.5);
+    sim.press('jump');
+    sim.step(0.35);
+    sim.press('attack');
+    sim.step(0.15);
+    sim.press('crouch');
+    sim.step(1.5);
     sim.onStep = null;
-    expect([...seen].sort()).toEqual(['dash', 'rising', 'slash1', 'slash2', 'slash3', 'spin', 'sweep', 'sweep2'].sort());
+    expect([...seen].sort()).toEqual(['air1', 'air2', 'dash', 'plunge', 'rising', 'slash1', 'slash2', 'slash3', 'spin', 'sweep', 'sweep2'].sort());
     expect(worst.deg, `pior giro: ${worst.bone} em "${worst.group}"`).toBeLessThan(MAX_DEG_PER_FRAME);
     expect(worst.hips, `pior salto do quadril em "${worst.hipsGroup}"`).toBeLessThan(MAX_HIPS_M_PER_FRAME);
   });

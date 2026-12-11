@@ -37,6 +37,9 @@ export type NagiClipName =
   | 'attackRise'
   | 'attackSweep'
   | 'attackSweep2'
+  | 'attackAir1'
+  | 'attackAir2'
+  | 'attackPlunge'
   | 'hang'
   | 'shimmy'
   | 'climb'
@@ -51,7 +54,7 @@ export type NagiClipName =
   | StandGesture;
 
 /** Os clipes dos golpes (duração 1, tempo = progresso do golpe); player/attacks.ts diz qual é qual. */
-export const ATTACK_CLIPS = ['attack1', 'attack2', 'attack3', 'attackDash', 'attackSpin', 'attackRise', 'attackSweep', 'attackSweep2'] as const satisfies readonly NagiClipName[];
+export const ATTACK_CLIPS = ['attack1', 'attack2', 'attack3', 'attackDash', 'attackSpin', 'attackRise', 'attackSweep', 'attackSweep2', 'attackAir1', 'attackAir2', 'attackPlunge'] as const satisfies readonly NagiClipName[];
 
 /** Gestos da Nagi sentada (tela de início). Todos começam e terminam na pose de sentar. */
 export const SEATED_GESTURES = ['sitInspect', 'sitSharpen', 'sitWarm', 'sitLook'] as const;
@@ -1186,6 +1189,69 @@ const sweepFollow = with_(sweepWind, { spine: [38, 14, 0], chest: [8, 26, 0], he
 // Fim da primeira rasteira (o braço do lado esquerdo, mais solto): a segunda começa daqui
 const sweepRest = with_(sweepFollow, { spine: [34, 8, 0], chest: [8, 16, 0], upperArm_R: [-36, 0, 40], forearm_R: [-24, 0, 0] });
 
+// No ar: as pernas encolhidas; o primeiro corte da direita para a esquerda, o segundo de revés com o
+// corpo girando junto
+const AIR_LEGS: Pose = {
+  thigh_L: [-62, 0, 6],
+  shin_L: [92, 0, 0],
+  foot_L: [20, 0, 0],
+  thigh_R: [-36, 0, -6],
+  shin_R: [78, 0, 0],
+  foot_R: [16, 0, 0],
+};
+const airWind = with_(AIR_LEGS, {
+  hips: [0, -12, 0],
+  spine: [6, -12, 0],
+  chest: [0, -20, 0],
+  head: [-6, 30, 0],
+  upperArm_R: [-74, 0, -76],
+  forearm_R: [-24, 0, 0],
+  hand_R: [70, 0, 0],
+  upperArm_L: [-40, 0, 24],
+  forearm_L: [-70, 0, 0],
+});
+const airCut = with_(airWind, { hips: [0, 6, 0], spine: [10, 8, 0], chest: [0, 14, 0], head: [-8, -14, 0], upperArm_R: [-84, 0, -8], forearm_R: [-10, 0, 0], upperArm_L: [-6, 0, 30] });
+const airFollow = with_(airWind, { hips: [0, 14, 0], spine: [10, 14, 0], chest: [0, 26, 0], head: [-8, -40, 0], upperArm_R: [-76, 0, 44], forearm_R: [-18, 0, 0], upperArm_L: [14, 0, 26], forearm_L: [-60, 0, 0] });
+const airBackCut = with_(airWind, { hips: [0, -8, 0], spine: [8, -8, 0], chest: [0, -12, 0], head: [-8, 16, 0], upperArm_R: [-86, 0, -22], forearm_R: [-10, 0, 0], upperArm_L: [-30, 0, 20] });
+const airBackFollow = with_(airWind, { hips: [0, -20, 0], spine: [8, -16, 0], chest: [0, -26, 0], head: [-8, 40, 0], upperArm_R: [-70, 0, -84], forearm_R: [-14, 0, 0], upperArm_L: [-44, 0, 14] });
+const airRest = with_(AIR_LEGS, { spine: [4, 0, 0], head: [-6, 0, 0], upperArm_R: [-40, 0, -24], forearm_R: [-50, 0, 0], hand_R: [70, 0, 0], upperArm_L: [-30, 0, 24], forearm_L: [-60, 0, 0] });
+
+// Mergulho: ergue a lâmina com a ponta para baixo, desce de pernas encolhidas com ela entre os pés e,
+// no chão, agachada com a lâmina cravada; depois levanta
+const plungeRaise = with_(AIR_LEGS, {
+  spine: [-6, 0, 0],
+  head: [8, 0, 0],
+  upperArm_R: [-150, 0, -10],
+  forearm_R: [-40, 0, 0],
+  hand_R: [150, 0, 0],
+  upperArm_L: [-60, 0, 30],
+  forearm_L: [-40, 0, 0],
+});
+const plungeDive = with_(AIR_LEGS, {
+  hipsY: -0.18,
+  spine: [18, 0, 0],
+  chest: [6, 0, 0],
+  head: [18, 0, 0],
+  thigh_L: [-50, 0, 10],
+  thigh_R: [-50, 0, -10],
+  shin_L: [80, 0, 0],
+  shin_R: [80, 0, 0],
+  upperArm_R: [-30, 0, -8],
+  forearm_R: [-20, 0, 0],
+  hand_R: [140, 0, 0],
+  upperArm_L: [-30, 0, 40],
+  forearm_L: [-30, 0, 0],
+});
+const plungeImpact = with_(crouchA, {
+  spine: [36, 0, 0],
+  head: [6, 0, 0],
+  upperArm_R: [-34, 0, -6],
+  forearm_R: [-16, 0, 0],
+  hand_R: [140, 0, 0],
+  upperArm_L: [-20, 0, 50],
+  forearm_L: [-20, 0, 0],
+});
+
 /**
  * Os pés ficam apontados para a frente enquanto o quadril gira no golpe: as coxas giram ao contrário
  * do quadril (o pé não "patina" girando junto).
@@ -1974,6 +2040,29 @@ export function createNagiClips(): Record<NagiClipName, THREE.AnimationClip> {
       [0.45, sweepCut],
       [0.62, sweepWind],
       [1, crouchA],
+    ]),
+    attackAir1: makeClip('attackAir1', [
+      [0, airWind],
+      [0.4, airCut],
+      [0.6, airFollow],
+      [1, airFollow],
+    ]),
+    attackAir2: makeClip('attackAir2', [
+      [0, airFollow],
+      [0.42, airBackCut],
+      [0.62, airBackFollow],
+      [1, airRest],
+    ]),
+    // Tempo = progresso: 0 a 0,3 preparando, 0,3 a 0,5 descendo, 0,5 a 1 o impacto e o levantar
+    attackPlunge: makeClip('attackPlunge', [
+      [0, airRest],
+      [0.22, plungeRaise],
+      [0.3, plungeRaise],
+      [0.45, plungeDive],
+      [0.5, plungeDive],
+      [0.7, plungeImpact],
+      [0.8, plungeImpact],
+      [1, STANCE],
     ]),
     hang: cycle('hang', 4.8, [hangA, hangB, hangA, hangC]),
     shimmy: cycle('shimmy', 0.8, [shimmyReach, hangA, mirror(shimmyReach), hangA]),

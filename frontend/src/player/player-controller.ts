@@ -88,6 +88,13 @@ export class PlayerController {
   private comboPause = 0;
   /** Atacar apertado durante o rolamento: sai o corte subindo no fim dele. */
   private rollAttack = false;
+  /** Golpes no ar que ainda dá para dar neste pulo. */
+  private airAttacksLeft = attackConfig.airAttacks;
+  /** Mergulho: o relógio desde que começou e o do impacto (< 0 até tocar o chão). */
+  private plungeClock = 0;
+  private plungeImpact = -1;
+  /** Onde o clipe estava ao tocar o chão (pousando cedo, ele segue dali, sem pular a descida). */
+  private plungeFrom = 0.5;
   /** Quantos dos instantes de acerto do golpe já passaram. */
   private attackHitsDone = 0;
   private readonly hitShapes = new Map<number, RAPIER.Ball>();
@@ -223,7 +230,21 @@ export class PlayerController {
     }
 
     // Agachar (só no chão); correr ou pular levanta, se houver espaço
-    if (input.consume('crouch') && this.grounded) this.setCrouch(!this.crouching);
+    // Agachar no chão alterna; no ar, mergulha com a lâmina para baixo
+    if (input.consume('crouch')) {
+      if (this.grounded) this.setCrouch(!this.crouching);
+      else if (this.airTime > attackConfig.airAfter) {
+        this.startAttack('plunge');
+        this.updateAttack(dt, input);
+        return;
+      }
+    }
+    // Atacar no ar: até dois cortes por pulo
+    if (!this.grounded && this.airTime > attackConfig.airAfter && this.airAttacksLeft > 0 && input.consume('attack')) {
+      this.startAttack(this.airAttacksLeft === attackConfig.airAttacks ? 'air1' : 'air2');
+      this.updateAttack(dt, input);
+      return;
+    }
     if (this.crouching && input.sprint) this.setCrouch(false);
 
     const speed =
@@ -287,6 +308,7 @@ export class PlayerController {
     // Pouso: guarda o impacto; se for pesado, perde parte da velocidade e demora a rearrancar
     if (this.grounded) {
       this.airJumpsLeft = cfg.airJumps;
+      this.airAttacksLeft = attackConfig.airAttacks;
       this.flipT = -1;
     }
     if (this.grounded && !wasGrounded) {
@@ -326,8 +348,8 @@ export class PlayerController {
   }
 
   /** Aplica a gravidade (mais pesada na queda) e devolve a velocidade de queda resultante. */
-  private applyGravity(dt: number): number {
-    const gravity = cfg.gravity * (this.velocity.y < 0 ? cfg.fallGravityScale : 1);
+  private applyGravity(dt: number, scale = 1): number {
+    const gravity = cfg.gravity * (this.velocity.y < 0 ? cfg.fallGravityScale : 1) * scale;
     this.velocity.y = Math.max(this.velocity.y - gravity * dt, -cfg.maxFallSpeed);
     return -this.velocity.y;
   }
@@ -404,6 +426,21 @@ export class PlayerController {
     this.attackT = 0;
     this.attackQueued = false;
     this.attackHitsDone = 0;
+    const def = ATTACKS[id];
+    if (def.air || def.plunge) {
+      // No ar: o mortal acaba; o corte segura a queda (a subida que sobra fica pequena)
+      this.flipT = -1;
+      this.jumpRising = false;
+    }
+    if (def.air) {
+      this.airAttacksLeft = Math.max(0, this.airAttacksLeft - 1);
+      this.velocity.y = THREE.MathUtils.clamp(this.velocity.y, -0.2, 1.2);
+    }
+    if (def.plunge) {
+      this.plungeClock = 0;
+      this.plungeImpact = -1;
+      this.airAttacksLeft = 0;
+    }
   }
 
   /** Pulo do chão (o botão, ou soltando um golpe). */
@@ -415,13 +452,15 @@ export class PlayerController {
   }
 
   private updateAttack(dt: number, input: Input): void {
-    // Rolar cancela o golpe a qualquer momento: a esquiva tem que responder
-    if (this.rollCooldown <= 0 && input.consume('roll')) {
+    const def = this.attack;
+    if (def.plunge) return this.updatePlunge(dt, input);
+    // Rolar cancela o golpe a qualquer momento (no chão): a esquiva tem que responder
+    if (this.grounded && this.rollCooldown <= 0 && input.consume('roll')) {
       this.startRoll();
       this.updateRoll(dt);
       return;
     }
-    const def = this.attack;
+    if (def.air) return this.updateAirAttack(dt, input, def);
     if (def.next && input.consume('attack')) this.attackQueued = true;
     this.attackT = Math.min(1, this.attackT + dt / def.time);
     const t = this.attackT;
@@ -469,6 +508,89 @@ export class PlayerController {
     }
     // No fim da recuperação, o direcional já leva embora
     else if (!this.attackQueued && t >= attackConfig.moveCancelAt && this.wish.lengthSq() > 0.09) this.state = 'move';
+  }
+
+  /** Golpe no ar: segura a queda, avança um pouco, e pousar o termina. Agachar vira o mergulho. */
+  private updateAirAttack(dt: number, input: Input, def: AttackDef): void {
+    if (this.airTime > attackConfig.airAfter && input.consume('crouch')) {
+      this.startAttack('plunge');
+      this.updatePlunge(dt, input);
+      return;
+    }
+    if (def.next && this.airAttacksLeft > 0 && input.consume('attack')) this.attackQueued = true;
+    this.attackT = Math.min(1, this.attackT + dt / def.time);
+    const t = this.attackT;
+    const fx = Math.sin(this.facing);
+    const fz = Math.cos(this.facing);
+    if (t < attackConfig.aimUntil && this.wish.lengthSq() > 0.01) {
+      const diff = angleDiff(this.facing, Math.atan2(this.wish.x, this.wish.z));
+      this.facing += THREE.MathUtils.clamp(diff, -cfg.maxTurnSpeed * dt, cfg.maxTurnSpeed * dt);
+    }
+    // Leva parte do embalo e soma o avanço do golpe
+    const [from, to] = def.lungeAt;
+    const lunge = def.lunge * Math.sin(Math.PI * THREE.MathUtils.clamp((t - from) / (to - from), 0, 1));
+    const keep = Math.exp(-3 * dt);
+    this.velocity.x = this.velocity.x * keep + fx * lunge * (1 - keep);
+    this.velocity.z = this.velocity.z * keep + fz * lunge * (1 - keep);
+    const wasGrounded = this.grounded;
+    this.airTime = this.grounded ? 0 : this.airTime + dt;
+    const fallSpeed = this.applyGravity(dt, attackConfig.airGravity);
+    this.moveWithCollision(dt, wasGrounded);
+    while (this.attackHitsDone < def.hits.length && t >= def.hits[this.attackHitsDone]) {
+      this.attackHitsDone++;
+      this.strike(def, fx, fz);
+    }
+    if (this.grounded && !wasGrounded) {
+      // Pousou no meio: o golpe acaba e o pouso é o de sempre
+      this.landImpact = Math.max(0, fallSpeed);
+      this.state = 'move';
+    } else if (this.attackQueued && def.next && t >= def.chainAt) this.startAttack(def.next);
+    else if (t >= 1) this.state = 'move';
+  }
+
+  /**
+   * Mergulho: suspensa um instante erguendo a lâmina, desce rápido com ela para baixo e, ao tocar o
+   * chão, acerta tudo em volta e levanta. O progresso do clipe: 0 a 0,3 preparando, 0,3 a 0,5
+   * descendo (fica em 0,5 até tocar o chão), 0,5 a 1 o impacto e o levantar.
+   */
+  private updatePlunge(dt: number, input: Input): void {
+    const def = this.attack;
+    const wasGrounded = this.grounded;
+    this.velocity.x = 0;
+    this.velocity.z = 0;
+    if (this.plungeImpact < 0) {
+      this.plungeClock += dt;
+      const windup = attackConfig.plungeWindup;
+      if (this.plungeClock < windup) {
+        this.velocity.y = 0.6;
+        this.attackT = 0.3 * (this.plungeClock / windup);
+      } else {
+        this.velocity.y = -attackConfig.plungeSpeed;
+        this.attackT = Math.min(0.5, 0.3 + ((this.plungeClock - windup) / 0.15) * 0.2);
+      }
+      this.airTime = this.grounded ? 0 : this.airTime + dt;
+      this.moveWithCollision(dt, wasGrounded && this.plungeClock >= windup);
+      if (this.grounded && this.plungeClock >= windup) {
+        // Tocou o chão: o pouso pesa e a lâmina acerta tudo em volta
+        this.plungeImpact = 0;
+        this.landImpact = attackConfig.plungeSpeed;
+        this.velocity.y = 0;
+        this.plungeFrom = this.attackT;
+        this.strike(def, Math.sin(this.facing), Math.cos(this.facing));
+      }
+      return;
+    }
+    // Levantando do impacto: rolar já solta
+    if (this.rollCooldown <= 0 && input.consume('roll')) {
+      this.startRoll();
+      this.updateRoll(dt);
+      return;
+    }
+    this.plungeImpact += dt;
+    this.attackT = Math.min(1, this.plungeFrom + (1 - this.plungeFrom) * (this.plungeImpact / def.time));
+    this.applyGravity(dt);
+    this.moveWithCollision(dt, wasGrounded);
+    if (this.attackT >= 1) this.state = 'move';
   }
 
   /** O golpe acerta: empurra o que for empurrável dentro do alcance, à frente. */
