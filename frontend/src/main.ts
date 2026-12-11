@@ -21,6 +21,8 @@ import { NagiModel } from './player/nagi-model';
 import { NagiAnimator } from './player/nagi-animator';
 import { STAND_GESTURES, type StandGesture } from './player/nagi-clips';
 import { EdgeSense, edgeConfig, edgeReaction } from './player/edge-sense';
+import { chooseLook } from './player/look-target';
+import { IdleDirector } from './player/nagi-idle';
 import { DeepWaterGuard } from './player/deep-water-guard';
 import { PlayerSoundTracker } from './player/player-sound-events';
 import { Hud } from './ui/hud';
@@ -64,7 +66,7 @@ import { CheckpointTracker } from './player/checkpoint';
 import { HOTBAR_SLOTS, Inventory } from './inventory/inventory';
 import { itemUseConfig, registerGameUses, useSelected, type MoguFeeding, type PendingUse } from './inventory/item-use';
 import { Hotbar } from './ui/hotbar';
-import { PickupField, PickupLedger, PickupView, pickupConfig, placePickups } from './world/pickups';
+import { PickupField, PickupLedger, PickupView, pickupConfig, placePickups, type Pickup } from './world/pickups';
 import { DEV_ITEMS, GAME_ITEMS, itemDef, registerItems } from './data/items';
 import { HealthStrokes } from './ui/health-strokes';
 
@@ -235,6 +237,10 @@ async function main(): Promise<void> {
   /** Ela está nas costas do Mogu porque ele a tirou da água funda (ao descer, sacode a água). */
   let rescuedRide = false;
   const edgeSense = new EdgeSense(physics, player.body);
+  /** Parada à toa, de vez em quando ela faz um gesto sozinha; cansada, mãos nos joelhos. */
+  const idle = new IdleDirector();
+  /** Daqui a quanto (s) o Mogu espia o lenço que ela ajeita; < 0, nada marcado. */
+  let peekIn = -1;
   const sounds = new GameSounds(audio.context, audio.channelInput('sfx'));
   // Os sons do lugar: água, trabalho na vila, o sino e as lanternas (core/ambience.ts)
   const ambience = new Ambience(audio.context, audio.channelInput('sfx'));
@@ -400,7 +406,7 @@ async function main(): Promise<void> {
    * O que o botão de interagir faz agora (ui/interaction.ts), com o alvo e o ponto acima dele, onde
    * o aviso aparece. Null: o botão chama o Mogu (ou, montada, nada).
    */
-  const interactionNow = (): { kind: InteractionKind; at: THREE.Vector3; run: () => void } | null => {
+  const interactionNow = (): { kind: InteractionKind; at: THREE.Vector3; look: THREE.Vector3; run: () => void } | null => {
     const world = mapOf();
     if (!world || !game.playing || player.state !== 'move') return null;
     const feet = player.feet;
@@ -412,11 +418,12 @@ async function main(): Promise<void> {
     const kind = chooseInteraction({ mount: !!ride?.canMount(), kindle: !!dark, greet: !!neighbor, bow: moguNear });
     switch (kind) {
       case 'mount':
-        return { kind, at: new THREE.Vector3(mogu!.feet.x, mogu!.feet.y + 1.2, mogu!.feet.z), run: () => void ride!.mount() };
+        return { kind, at: new THREE.Vector3(mogu!.feet.x, mogu!.feet.y + 1.2, mogu!.feet.z), look: moguLook(), run: () => void ride!.mount() };
       case 'kindle':
         return {
           kind,
           at: new THREE.Vector3(dark!.x, dark!.ground + 2.4, dark!.z),
+          look: new THREE.Vector3(dark!.x, dark!.y, dark!.z),
           run: () =>
             nagiAct('kindle', dark!, () => {
               if (dark!.lit) return;
@@ -429,6 +436,7 @@ async function main(): Promise<void> {
         return {
           kind,
           at: new THREE.Vector3(neighbor!.position.x, neighbor!.position.y + 2.1, neighbor!.position.z),
+          look: new THREE.Vector3(neighbor!.position.x, neighbor!.position.y + 1.5, neighbor!.position.z),
           run: () => {
             faceTarget(neighbor!.position);
             for (const cue of village!.greet(neighbor!, health.current < health.max)) playVillage(cue);
@@ -436,11 +444,13 @@ async function main(): Promise<void> {
         };
       case 'bow':
         // A reverência é do vínculo (bond-director): o botão segue para ele
-        return { kind, at: new THREE.Vector3(mogu!.feet.x, mogu!.feet.y + 1.3, mogu!.feet.z), run: () => {} };
+        return { kind, at: new THREE.Vector3(mogu!.feet.x, mogu!.feet.y + 1.3, mogu!.feet.z), look: moguLook(), run: () => {} };
       default:
         return null;
     }
   };
+  /** Os olhos do Mogu (para onde ela olha quando olha para ele). */
+  const moguLook = (): THREE.Vector3 => new THREE.Vector3(mogu!.object.position.x, mogu!.object.position.y + MOGU_SKELETON.measures.eyes, mogu!.object.position.z);
   const pickLine = (pool: readonly string[]): string => pool[Math.floor(Math.random() * pool.length)];
   const playVillage = (cue: VillageCue): void => {
     switch (cue.kind) {
@@ -515,6 +525,25 @@ async function main(): Promise<void> {
   const keyFor = (action: BindAction): string => (input.usingGamepad ? padLabels[action] : labelFor(settings.value.bindings[action]));
   const tipKeys = (id: TipId): string[] => [...new Set(TIPS[id].keys.map(keyFor))];
   const moguEyes = new THREE.Vector3();
+  const lookAt = new THREE.Vector3();
+  const threatEyes = new THREE.Vector3();
+  const itemAt = new THREE.Vector3();
+  /** O inimigo mais perto, na altura dos olhos dele, para ela olhar. */
+  const lookThreat = (): THREE.Vector3 | null => {
+    const t = nearestThreat();
+    return t ? threatEyes.set(t.x, t.y + 1.4, t.z) : null;
+  };
+  /** O item no chão mais perto dela (a plaquinha), se houver. */
+  const nearestPickup = (): THREE.Vector3 | null => {
+    let best: Pickup | null = null;
+    let bestDist = Infinity;
+    const f = player.feet;
+    for (const p of pickups?.visible(Date.now()) ?? []) {
+      const d = (p.x - f.x) ** 2 + (p.z - f.z) ** 2;
+      if (d < bestDist) [best, bestDist] = [p, d];
+    }
+    return best ? itemAt.set(best.x, best.y + pickupConfig.hover, best.z) : null;
+  };
   const handAt = new THREE.Vector3();
   /** Segundos em que a Nagi não tira os olhos do Mogu (algo acabou de acontecer entre os dois). */
   let attention = 0;
@@ -887,6 +916,7 @@ async function main(): Promise<void> {
   for (const name of STAND_GESTURES) gn.add({ [name]: () => nagiAct(name, null, () => {}, heldFor[name] ?? null) }, name).name(`Gesto: ${name}`);
   gn.add({ reach: () => animator.pulse('reach') }, 'reach').name('Camada: reach');
   gn.add({ hurt: () => animator.pulse('hurt') }, 'hurt').name('Camada: hurt');
+  gn.add(animator, 'breath', 0, 1, 0.01).name('Fôlego gasto').listen();
   gn.add(
     {
       down: () => {
@@ -1224,6 +1254,33 @@ async function main(): Promise<void> {
       // Sem o Mogu para buscá-la, voltar sozinha da água funda custa vida
       if (game.playing && water === 'returned') health.damage(healthConfig.drownCost, 'drown');
       followSeat();
+      // Parada à toa: um gesto sozinha (sem atrapalhar uma cena com o Mogu)
+      if (game.playing) {
+        const f = player.feet;
+        const fidget = idle.update(dt, {
+          still:
+            player.state === 'move' &&
+            player.grounded &&
+            !player.crouching &&
+            Math.hypot(player.velocity.x, player.velocity.z) < 0.2 &&
+            (level.waterDepthAt?.(f.x, f.y, f.z) ?? 0) < 0.1 &&
+            !animator.standGesture &&
+            !animator.fallen &&
+            !animator.seated &&
+            acting.length === 0,
+          bondBusy: bond.busy,
+          breath: animator.breath,
+        });
+        if (fidget && animator.playGesture(fidget) > 0) {
+          bond.restIdle();
+          // Ela ajeita o lenço e ele, curioso, espia
+          if (fidget === 'fixScarf' && mogu?.object.visible && !mogu.swimming && mogu.feet.distanceTo(f) < 4.5) peekIn = 0.8;
+        }
+      }
+      if (peekIn >= 0 && (peekIn -= dt) < 0 && mogu && !mogu.ridden && !bond.busy) {
+        mogu.play('peek', null);
+        moguVoice.play('curious', 0.7);
+      }
       // Saiu da água funda: tosse e sacode a água (se estiver parada; andando, segue em frente)
       if (shakeIn >= 0 && (shakeIn -= dt) < 0 && game.playing) animator.playGesture('shakeOff');
       // A beira da água funda (ela não nada) ou de uma queda, logo à frente dos pés
@@ -1302,11 +1359,9 @@ async function main(): Promise<void> {
         nagi.scarf.update(frameDt, time);
         if (mogu?.object.visible) {
           mogu.render(alpha, frameDt, time, player.object.position);
-          // Com ele por perto, a cabeça dela o procura; a legenda segue o relógio do jogo
+          // Algo acabou de acontecer entre os dois: por um tempo ela não tira os olhos dele
           attention = Math.max(0, attention - frameDt);
-          const close = mogu.object.position.distanceTo(player.object.position) < (attention > 0 ? 14 : 6);
-          animator.lookAt(close ? moguEyes.copy(mogu.object.position).setY(mogu.object.position.y + MOGU_SKELETON.measures.eyes) : null, attention > 0);
-        } else animator.lookAt(null);
+        }
         subtitle.update(frameDt);
         cam.update(player.object.position, frameDt, -0.55 * player.crouchBlend);
         if (title) {
@@ -1332,6 +1387,15 @@ async function main(): Promise<void> {
         tipBox.update(frameDt);
         const choice = game.playing && acting.length === 0 ? interactionNow() : null;
         prompt.update(choice?.at ?? null, keyFor('interact'), choice ? INTERACTION_LABELS[choice.kind] : '', camera);
+        // Para onde a cabeça dela vai: o alvo do botão, um inimigo, um item no chão, o Mogu
+        const look = chooseLook(player.object.position, {
+          interact: choice?.look ?? null,
+          threat: game.playing ? lookThreat() : null,
+          item: game.playing ? nearestPickup() : null,
+          mogu: mogu?.object.visible ? moguEyes.set(mogu.object.position.x, mogu.object.position.y + MOGU_SKELETON.measures.eyes, mogu.object.position.z) : null,
+          moguAttention: attention > 0,
+        });
+        animator.lookAt(look ? lookAt.set(look.at.x, look.at.y, look.at.z) : null, look?.attentive ?? false);
         dishMeter.update(frameDt, game.playing && mogu?.object.visible ? mogu.dish : null);
         healthStrokes.update(frameDt, game.playing ? health.current : null, health.max);
         hotbar.update(frameDt, game.playing, input.usingGamepad ? [] : HOTBAR_KEYS.map((a) => labelFor(settings.value.bindings[a])));

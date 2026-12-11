@@ -56,6 +56,19 @@ gesto ela se vira para o alvo. Regras:
 | Parada ou devagar, com água funda logo à frente (de 0,55 a 1,1 m) | cautela: o peso vai para trás, a cabeça olha a água em vez do Mogu, os braços se recolhem |
 | Parada com uma queda de mais de 2 m logo à frente | equilíbrio: os braços abrem e giram, o tronco vai e volta |
 
+**Vida parada** (`player/nagi-idle.ts`, `player/look-target.ts`):
+- **À toa:** parada em terra (de pé, fora d'água, sem gesto em curso) por 7 a 14 s, ela faz um gesto
+  sozinha, nunca o mesmo duas vezes seguidas: ajeita o lenço, olha o céu com a mão fazendo sombra,
+  alonga os braços, confere a katana nas costas ou bate a sandália. Não se mete numa cena com o
+  Mogu, e cada gesto dela recomeça a espera à toa dele; quando ela ajeita o lenço com ele perto, ele
+  espia, curioso.
+- **Fôlego:** correr gasta (14 s de corrida esgotam), pular gasta um pouco, parar devolve (12 s).
+  Com mais de um terço gasto e fora da corrida, ela fica ofegante (o peito sobe e desce depressa, por
+  cima do que estiver fazendo). Esgotada, ao parar põe as mãos nos joelhos, uma vez até recuperar.
+- **Para onde ela olha,** em ordem: o alvo do botão de interagir (o aldeão, a lanterna, o Mogu), um
+  inimigo a menos de 14 m, um item no chão a menos de 4 m e, por fim, o Mogu (a menos de 6 m, ou de
+  14 m logo depois de algo entre os dois). Só o que estiver no campo de visão dela.
+
 Com "reduzir movimento" ligado no sistema, a câmera não treme e a queda é mais curta. A sonda da
 beira (`player/edge-sense.ts`) desce um raio no chão à frente dos pés: ponte e deque contam como
 chão.

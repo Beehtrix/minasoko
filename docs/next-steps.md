@@ -84,7 +84,10 @@ gestos de acender lanterna, pegar do chão (parada, ou só o braço andando), co
 pepino ao Mogu, receber presente e largar item, com o efeito no instante certo do gesto e ela
 virada para o alvo. E **reações**: ela sente o golpe (recuo, pausa curta, clarão e tranco na
 câmera), cai de joelhos antes de a tela escurecer e se levanta diante da lanterna, sacode a água ao
-sair dela, hesita diante da água funda e se equilibra na beira de quedas.
+sair dela, hesita diante da água funda e se equilibra na beira de quedas. Por fim, a **vida
+parada**: gestos à toa quando fica parada (lenço, céu, alongar, katana, sandália), fôlego que acaba
+correndo (ofegante, mãos nos joelhos) e um olhar que procura o que interessa (o alvo do botão, um
+inimigo, um item no chão), não só o Mogu.
 
 ## 4. Vida e inventário
 

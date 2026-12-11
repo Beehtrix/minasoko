@@ -160,6 +160,11 @@ export class BondDirector {
     this.arrivalWait = 1.6;
   }
 
+  /** A Nagi fez um gesto sozinha (player/nagi-idle.ts): a espera à toa dos dois recomeça. */
+  restIdle(): void {
+    this.idleTime = 0;
+  }
+
   /** Há um roteiro em andamento. */
   get busy(): boolean {
     return this.queue.length > 0;
