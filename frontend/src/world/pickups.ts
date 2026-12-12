@@ -86,6 +86,8 @@ export type PickupEvent = { kind: 'taken'; pickup: Pickup; got: number } | { kin
 
 /** Pego para sempre (no save). */
 const FOREVER = -1;
+/** Chave do que ficou no chão de um ponto pego só em parte (no save, ao lado das outras). */
+const LEFT = '#left';
 
 /**
  * Os itens pegos, de todos os mapas: até quando (ms, relógio de verdade) cada um fica fora, ou
@@ -105,6 +107,18 @@ export class PickupLedger {
   take(p: Pickup, now: number): void {
     if (p.dropped) return;
     this.taken.set(p.key, p.respawn === null ? FOREVER : now + p.respawn * 1000);
+    this.taken.delete(p.key + LEFT);
+  }
+
+  /** Ela pegou só parte (a mochila encheu): `left` continua no chão, mesmo depois de recarregar. */
+  leave(p: Pickup, left: number): void {
+    if (p.dropped) return;
+    this.taken.set(p.key + LEFT, left);
+  }
+
+  /** Quanto ficou no chão de um ponto pego só em parte, ou null se ninguém mexeu nele. */
+  leftOf(key: string): number | null {
+    return this.taken.get(key + LEFT) ?? null;
   }
 
   serialize(): Record<string, number> {
@@ -150,6 +164,11 @@ export class PickupField {
     private readonly ledger: PickupLedger,
   ) {
     this.full = new Map(placed.map((p) => [p.key, p.count]));
+    // Pegos só em parte num jogo anterior: o que sobrou
+    for (const p of placed) {
+      const left = ledger.leftOf(p.key);
+      if (left !== null && left > 0 && left < p.count) p.count = left;
+    }
   }
 
   /** Os itens à vista agora. */
@@ -176,8 +195,9 @@ export class PickupField {
         continue;
       }
       if (left > 0) {
-        // Coube só parte: o resto continua no chão
+        // Coube só parte: o resto continua no chão (e assim fica no save)
         p.count = left;
+        this.ledger.leave(p, left);
       } else if (p.dropped) {
         this.dropped.splice(this.dropped.indexOf(p), 1);
       } else {

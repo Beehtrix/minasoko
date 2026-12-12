@@ -172,17 +172,37 @@ export class Ride implements Rescuer {
    */
   dismount(): boolean {
     if (this.state !== 'riding') return false;
-    const m = this.mogu.feet;
     const w = this.wish.lengthSq() > 0.01 ? Math.atan2(this.wish.x, this.wish.z) : this.mogu.facing;
+    const at = this.landToward(w);
+    if (!at) return false;
+    this.leave(at, w);
+    return true;
+  }
+
+  /**
+   * Montada: o seco mais à mão em volta dele (à frente primeiro), onde ela pisaria se descesse; null
+   * no meio da água. É o que o jogo salva, em vez do lugar onde ela subiu.
+   */
+  landNear(): THREE.Vector3 | null {
+    if (this.state === 'off') return null;
+    for (let i = 0; i < 8; i++) {
+      const at = this.landToward(this.mogu.facing + (i / 8) * Math.PI * 2);
+      if (at) return at;
+    }
+    return null;
+  }
+
+  /** O primeiro seco na direção `w` a partir dele (às distâncias de `landAt`), ou null. */
+  private landToward(w: number): THREE.Vector3 | null {
+    const m = this.mogu.feet;
     for (const k of cfg.landAt) {
       const x = m.x + Math.sin(w) * k;
       const z = m.z + Math.cos(w) * k;
       const y = this.mogu.groundAt(x, z, m.y + moguConfig.floatLine + 3, 10);
       if (y === null || this.world.waterDepth(x, y, z) > cfg.landDepth) continue;
-      this.leave(new THREE.Vector3(x, y + 0.05, z), w);
-      return true;
+      return new THREE.Vector3(x, y + 0.05, z);
     }
-    return false;
+    return null;
   }
 
   /** Larga tudo (troca de mapa, volta ao título, jogo carregado): ela fica onde está, a pé. */

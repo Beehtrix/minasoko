@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GameState } from '../src/core/game-state';
 import { SettingsStore, createDefaults, sanitize, type SettingsStorage } from '../src/core/settings';
-import { BIND_ACTIONS, DEFAULT_BINDINGS, canBind, labelFor, rebind, validBindings, visibleActions } from '../src/data/bindings';
+import { BIND_ACTIONS, DEFAULT_BINDINGS, canBind, labelFor, rebind, useKeyboardLayout, validBindings, visibleActions } from '../src/data/bindings';
 import { FocusList, PadNavigator, ScreenStack, keyCommand, type PadSnapshot } from '../src/ui/menu-nav';
 import { MapView, lerpWindow, toMap, toView } from '../src/ui/map-view';
 import { MapCell, buildMapData, cellAt, worldToMap, type MapSource } from '../src/world/map-data';
@@ -108,6 +108,23 @@ describe('comandos', () => {
     expect(labelFor('Digit3')).toBe('3');
     expect(labelFor('Space')).toBe('Espaço');
     expect(labelFor('ShiftLeft')).toBe('Shift');
+    expect(labelFor('IntlRo')).toBe('/');
+    expect(labelFor('NumpadAdd')).toBe('Num +');
+  });
+
+  it('com o desenho do teclado do jogador, a tecla mostra o que ela escreve (Ç no ABNT2)', () => {
+    useKeyboardLayout(new Map([['Semicolon', 'ç'], ['Quote', '~'], ['KeyW', 'w'], ['BracketLeft', 'Dead'], ['Numpad1', '1']]));
+    try {
+      expect(labelFor('Semicolon')).toBe('Ç');
+      expect(labelFor('Quote')).toBe('~');
+      expect(labelFor('KeyW')).toBe('W');
+      // Tecla morta sem caractere, ou do teclado numérico: o nome de sempre
+      expect(labelFor('BracketLeft')).toBe('[');
+      expect(labelFor('Numpad1')).toBe('Num 1');
+      expect(labelFor('Space')).toBe('Espaço');
+    } finally {
+      useKeyboardLayout(null);
+    }
   });
 });
 
@@ -270,12 +287,14 @@ describe('navegação do menu', () => {
     expect(nav.poll(pad([9]), 0.016)).toEqual([]); // segurado não repete
   });
 
-  it('X e Y do controle são os botões do inventário: largar e mandar entre mochila e barra', () => {
+  it('X, Y e LT do controle são os botões do inventário: largar, mandar entre mochila e barra, dividir', () => {
     const nav = new PadNavigator();
     nav.reset(pad());
     expect(nav.poll(pad([2]), 0.016)).toEqual(['drop']);
     expect(nav.poll(pad(), 0.016)).toEqual([]);
     expect(nav.poll(pad([3]), 0.016)).toEqual(['quick']);
+    expect(nav.poll(pad(), 0.016)).toEqual([]);
+    expect(nav.poll(pad([6]), 0.016)).toEqual(['split']);
   });
 
   it('direção segurada repete depois de uma espera', () => {

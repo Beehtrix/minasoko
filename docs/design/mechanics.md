@@ -146,6 +146,10 @@ mergulha e a traz à tona. Se não, ela volta à última borda segura e perde vi
   ao lado dele.
 - Subir por vontade: Interagir com ele nadando a até 2,2 m, ela na margem ou no raso (sem gastar
   o prato). Tem prioridade sobre a reverência e o chamado.
+- **Qual interação vale:** quando há mais de uma ao alcance (subir no Mogu, acender, dar,
+  cumprimentar), vale a mais perto dela; o que está atrás conta 1,5 m mais longe. A reverência só
+  entra quando não há outra. O aviso ("E · Cumprimentar") mostra a escolhida.
+- Montada, o jogo salva o seco ao lado do Mogu (se houver), e não o lugar onde ela subiu.
 - Microinterações na montaria: quando ela sobe, ele afunda um pouco com o peso (e, subindo por
   vontade, solta o "entendi"); quando ela desce, vira para ela e acena com a cabeça. Nadando com ela,
   a cada 6 a 10 s ele olha por cima do ombro por um instante; nas curvas ela se segura no casco (o
@@ -293,8 +297,9 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
       Shift+clique manda entre mochila e barra; um número com o mouse em cima troca com aquele
       espaço da barra.
     - Teclado e controle: setas movem, Enter (A) pega e solta, Shift+Enter (Y) manda entre mochila
-      e barra, G (X) larga, Q/E (LB/RB) trocam de aba. O rodapé mostra as teclas escolhidas pelo
-      jogador.
+      e barra, G (X) larga, LT faz o do botão direito (metade ou soltar um), Q/E (LB/RB) trocam
+      de aba; nos itens-chave, ↑ ↓ rolam a lista. O rodapé mostra as teclas escolhidas pelo
+      jogador, com o nome do teclado dele (Ç no ABNT2, onde o navegador informa o desenho).
     - Ao lado, o nome, o tipo e a descrição do item em foco. Fechando, o que estava na mão volta
       para o espaço de onde saiu (ou, ocupado, para onde couber);
   - os itens-chave ficam numa aba à parte e não ocupam espaço.

@@ -13,6 +13,8 @@ import { el, type MenuScreen } from './screen';
 import './inventory-screen.css';
 
 const t = text.inventory;
+/** Quanto (px) a lista de itens-chave rola a cada ↑ ↓. */
+const KEYS_SCROLL = 80;
 type Tab = 'bag' | 'keys' | 'quests' | 'feats';
 const TABS: readonly Tab[] = ['bag', 'keys', 'quests', 'feats'];
 const HINTS: Record<Tab, string> = {
@@ -68,7 +70,7 @@ export function moveCell(cell: number, cmd: 'up' | 'down' | 'left' | 'right'): n
  * - Mouse: clique pega e solta (junta ou troca), botão direito pega metade ou solta um, Shift+clique
  *   manda entre mochila e barra, e um número com o mouse em cima troca com aquele espaço da barra.
  * - Teclado e controle: setas movem, Enter (A) pega e solta, Shift+Enter (Y) manda entre mochila e
- *   barra.
+ *   barra; no controle, LT faz o do botão direito (metade, ou soltar um).
  * - Largar (G, X no controle, ou o botão ao lado): um do que está na mão ou, sem nada na mão, do
  *   espaço em foco; com Ctrl (ou Shift), a pilha toda. O item cai à frente da Nagi.
  * - Fechando, o que estava na mão volta para o inventário.
@@ -217,6 +219,12 @@ export class InventoryScreen implements MenuScreen {
       case 'right':
         if (this.tab === 'quests') return this.questsPanel?.command(cmd) ?? false;
         if (this.tab === 'feats') return this.featsPanel?.command(cmd) ?? false;
+        // Itens-chave: a lista rola pelo teclado e pelo controle, não só pela roda do mouse
+        if (this.tab === 'keys') {
+          if (cmd === 'left' || cmd === 'right') return false;
+          this.keysEl.scrollBy({ top: cmd === 'down' ? KEYS_SCROLL : -KEYS_SCROLL, behavior: 'smooth' });
+          return true;
+        }
         if (this.tab !== 'bag') return false;
         this.mouse = null;
         this.setFocus(moveCell(this.focus, cmd));
@@ -232,6 +240,10 @@ export class InventoryScreen implements MenuScreen {
       case 'quick':
         if (this.tab !== 'bag') return false;
         this.inventory.quickMove(slotAt(this.focus));
+        return true;
+      case 'split':
+        if (this.tab !== 'bag') return false;
+        this.take(() => this.inventory.rightClick(slotAt(this.focus)));
         return true;
     }
     return false;
