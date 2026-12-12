@@ -68,7 +68,9 @@ import { Veil, wait } from './ui/veil';
 import { INTRO } from './story/intro-script';
 import { ScrollCutscene } from './story/scroll-cutscene';
 import { groveAt, trailAt } from './world/ground-cover';
-import { PHYSICS_STEP, cameraConfig, healthConfig, playerConfig } from './data/config';
+import { PHYSICS_STEP, cameraConfig, healthConfig, lockOnConfig, playerConfig, trainingConfig } from './data/config';
+import { TrainingYard, loadTrainingModels } from './combat/training-yard';
+import { LockMarker, LockOn } from './player/lock-on';
 import { Health } from './player/health';
 import { CheckpointTracker } from './player/checkpoint';
 import { HOTBAR_SLOTS, Inventory } from './inventory/inventory';
@@ -166,6 +168,21 @@ async function main(): Promise<void> {
   const player = new PlayerController(physics, level.spawn, nagi.object);
   scene.add(player.object);
   const cam = new CameraRig(camera, physics, player.body);
+  // O pátio de treino (bonecos que levam golpe e o giratório que revida) e a trava de mira
+  const trainingModels = await loadTrainingModels(assets);
+  const makeYard = (): TrainingYard | null => {
+    const spots = level.training ?? [];
+    if (spots.length === 0) return null;
+    const made = new TrainingYard(spots, physics, trainingModels);
+    scene.add(made.object);
+    return made;
+  };
+  let yard = makeYard();
+  player.combatTargets = yard?.targets ?? null;
+  const lock = new LockOn();
+  const lockMarker = new LockMarker();
+  scene.add(lockMarker.object);
+  const lockFocus = new THREE.Vector3();
   const waterGuard = new DeepWaterGuard(level, player);
   /** A vida da Nagi (pinceladas na tela; vai no save). */
   const health = new Health();
@@ -1137,6 +1154,19 @@ async function main(): Promise<void> {
   debug.gui.add(strain, 'ms', 0, 80, 1).name('Carga artificial (ms)');
   debug.gui.add(physics, 'debugEnabled').name('Colisores (Rapier)');
   debug.gui.add({ respawn: () => (ride?.reset(), player.teleport(level.spawn)) }, 'respawn').name('Respawn');
+  const gt = debug.gui.addFolder('Combate');
+  gt.add(trainingConfig, 'dummyToughness', 1, 40, 1).name('Boneco: aguenta (pontos)');
+  gt.add(trainingConfig, 'dummyRespawn', 0.5, 15, 0.5).name('Boneco: volta em (s)');
+  gt.add(trainingConfig, 'dummyStiffness', 10, 200, 1).name('Boneco: dureza da mola');
+  gt.add(trainingConfig, 'dummyDamping', 0, 20, 0.5).name('Boneco: amortecimento');
+  gt.add(trainingConfig, 'dummyTiltPerKnock', 0, 0.2, 0.005).name('Boneco: inclina por empurrão');
+  gt.add(trainingConfig, 'spinnerSwingSpeed', 2, 16, 0.5).name('Giratório: volta rápida (rad/s)');
+  gt.add(trainingConfig, 'spinnerWarnTime', 0.2, 2, 0.05).name('Giratório: aviso (s)');
+  gt.add(trainingConfig, 'spinnerSwingTurns', 0.5, 4, 0.25).name('Giratório: voltas');
+  gt.add(trainingConfig, 'spinnerKnock', 0, 14, 0.5).name('Giratório: empurrão (m/s)');
+  gt.add(playerConfig, 'guardSpeed', 1, 6, 0.1).name('De guarda (m/s)');
+  gt.add(lockOnConfig, 'range', 4, 25, 0.5).name('Trava: alcance (m)');
+  gt.add(lockOnConfig, 'cameraTurn', 1, 15, 0.5).name('Trava: giro da câmera');
   const gh = debug.gui.addFolder('Vida');
   gh.add({ hit: () => health.damage(1, 'debug') }, 'hit').name('Dano 1');
   gh.add({ hit2: () => health.damage(2, 'debug') }, 'hit2').name('Dano 2');
@@ -1210,10 +1240,16 @@ async function main(): Promise<void> {
       title?.dispose();
       title = null;
       level.dispose();
+      lock.release();
+      yard?.dispose();
+      yard = null;
+      player.combatTargets = null;
       const def = getMap(id);
       const next = await WorldLevel.load(def, physics, scene, assets);
       level = next;
       scene.add(next.root);
+      yard = makeYard();
+      player.combatTargets = yard?.targets ?? null;
 
       const gate = def.gates.find((g) => g.id === gateId);
       if (gate) {
@@ -1546,6 +1582,11 @@ async function main(): Promise<void> {
           if (result !== 'used' && result !== 'empty') hotbar.refuse();
         }
       }
+      // A trava de mira: o botão trava o alvo mais ao centro da tela, ou solta; montada, nada trava
+      if (input.consume('lockOn') && game.playing && !ride?.mounted) lock.toggle(player.feet, cam.yaw, player.combatTargets);
+      if (ride?.mounted || !game.playing) lock.release();
+      lock.update(dt, player.feet, player.combatTargets);
+      player.lockTarget = lock.target ? lock.target.position : null;
       player.fixedUpdate(dt, input, cam.yaw);
       // O golpe acertou: a pose para um instante e a câmera dá um tranco (maior no finalizador)
       // Cada golpe que começa: a vila vê (e aplaude o final, ou se assusta com o giro e o mergulho)
@@ -1606,6 +1647,31 @@ async function main(): Promise<void> {
       }
       player.postPhysics();
       if (moguOn) mogu!.postPhysics();
+      // Os bonecos de treino: a mola, a volta de quem desmontou, e o giratório contra a Nagi
+      if (yard) {
+        const f = player.feet;
+        const victim =
+          game.playing && player.state !== 'ride'
+            ? { x: f.x, y: f.y, z: f.z, radius: playerConfig.radius, height: 2 * (player.collider.halfHeight() + playerConfig.radius), dodging: player.dodging }
+            : null;
+        for (const push of yard.fixedUpdate(dt, victim)) {
+          // A invencibilidade de quem acabou de apanhar segura também o empurrão
+          if (health.damage(trainingConfig.spinnerDamage, 'enemy')) player.knock(push.dirX, push.dirZ, trainingConfig.spinnerKnock, trainingConfig.spinnerLift);
+        }
+        for (const e of yard.takeEvents()) {
+          const d = Math.hypot(e.x - f.x, e.z - f.z);
+          if (d > 24) continue;
+          if (e.kind === 'hit') footFx.strawAt(e.x, e.y, e.z, e.dirX, e.dirZ, e.strength);
+          else if (e.kind === 'break') footFx.strawAt(e.x, e.y, e.z, e.dirX, e.dirZ, 1, true);
+          if (!game.playing) continue;
+          if (e.kind === 'hit') sounds.training('straw', e.strength);
+          else if (e.kind === 'break') sounds.training('break');
+          else if (e.kind === 'mend') sounds.training('mend');
+          else if (e.kind === 'warn' && d < 14) sounds.training('rattle');
+          else if (e.kind === 'swing' && d < 14) sounds.training('whoosh');
+          else if (e.kind === 'strike') sounds.training('thwack');
+        }
+      }
       const water = waterGuard.fixedUpdate();
       if (water === 'returned') shakeIn = 0.3;
       if (water === 'rescued') rescuedRide = true;
@@ -1753,6 +1819,9 @@ async function main(): Promise<void> {
         }
         subtitle.update(frameDt);
         // A câmera em movimento: abre o campo de visão correndo, inclina nas curvas (fora da partida, nada)
+        yard?.render(frameDt);
+        lockMarker.update(lock.target, time);
+        cam.lockFocus = lock.target ? lockFocus.set(lock.target.position.x, lock.target.position.y, lock.target.position.z) : null;
         cam.follow(game.playing ? Math.hypot(player.velocity.x, player.velocity.z) : 0, player.visualFacing, frameDt);
         cam.update(player.object.position, frameDt, -0.55 * player.crouchBlend);
         if (game.playing && !title?.showing) {
@@ -1808,7 +1877,10 @@ async function main(): Promise<void> {
           mogu: mogu?.object.visible ? moguEyes.set(mogu.object.position.x, mogu.object.position.y + MOGU_SKELETON.measures.eyes, mogu.object.position.z) : null,
           moguAttention: attention > 0,
         });
-        animator.lookAt(look ? lookAt.set(look.at.x, look.at.y, look.at.z) : null, look?.attentive ?? false);
+        // Com a mira travada, os olhos ficam no alvo
+        const locked = lock.target;
+        if (locked) animator.lookAt(lookAt.set(locked.position.x, locked.position.y + locked.height * 0.8, locked.position.z), true);
+        else animator.lookAt(look ? lookAt.set(look.at.x, look.at.y, look.at.z) : null, look?.attentive ?? false);
         dishMeter.update(frameDt, game.playing && mogu?.object.visible ? mogu.dish : null);
         healthStrokes.update(frameDt, game.playing ? health.current : null, health.max);
         hotbar.update(frameDt, game.playing, input.usingGamepad ? [] : HOTBAR_KEYS.map((a) => labelFor(settings.value.bindings[a])));
@@ -1858,7 +1930,11 @@ async function main(): Promise<void> {
         if (input.consume('inventory')) openInventory = true;
         if (openMap || openInventory || input.consume('pause')) pause();
         const look = input.consumeLook();
-        cam.addLook(look.x, look.y);
+        // Com a mira travada, o giro de lado é da câmera de travamento: um tranco troca de alvo
+        if (lock.locked) {
+          lock.steer(look.x * cameraConfig.sensitivity, player.feet, player.combatTargets);
+          cam.addLook(0, look.y);
+        } else cam.addLook(look.x, look.y);
       } else if (game.mode === 'title' && !title) {
         // Fora do mundo aberto não há acampamento: a câmera dá uma volta lenta em torno da Nagi
         cam.addLook(frameDt * 0.06, 0);
@@ -1868,7 +1944,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

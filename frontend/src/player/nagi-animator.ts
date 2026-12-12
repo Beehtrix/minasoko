@@ -50,6 +50,8 @@ export interface AnimationInput {
   readonly wallPush?: { readonly x: number; readonly z: number } | null;
   /** Quantas vezes ela bateu numa parede correndo. */
   readonly wallBumps?: number;
+  /** De guarda (mira travada, sem correr): anda de lado e de costas encarando o alvo. */
+  readonly guarding?: boolean;
 }
 
 export type AnimGroup = 'ground' | 'crouch' | 'air' | 'land' | 'roll' | 'attack' | 'hang' | 'climb';
@@ -86,7 +88,7 @@ const STRIDE_SHIMMY = 1.2;
 /** Filtro (1/s) da aceleração usada na inclinação do corpo. */
 const ACCEL_FILTER = 10;
 
-type GaitClip = 'walk' | 'jog' | 'run' | 'crouchWalk';
+type GaitClip = 'walk' | 'jog' | 'run' | 'crouchWalk' | 'strafeL';
 
 /**
  * Máquina de estados da animação. Em vez de trocar clipes de uma vez, cada grupo (chão, agachada,
@@ -131,6 +133,11 @@ export class NagiAnimator {
   private bank = 0;
   private pitch = 0;
   private forwardSpeed = 0;
+  /** De guarda: quanto do andar é de lado (0 a 1) e para que lado (-1 direita, 1 esquerda), suavizados. */
+  private sideBlend = 0;
+  private sideLR = 1;
+  /** De guarda, andando para trás: a passada toca ao contrário (1 ou -1, suavizado no sinal). */
+  private gaitSign = 1;
   /** Freadas: quanto de cada pose está entrando (rampa linear, antes do easing). */
   private brakeRamp = 0;
   private skidRamp = 0;
@@ -205,6 +212,8 @@ export class NagiAnimator {
       run: strideOf(clips.run),
       // Agachada os passos são curtos demais para a velocidade: aceita um pouco de deslize
       crouchWalk: Math.max(strideOf(clips.crouchWalk), 1),
+      // De lado, o pé desliza um pouco a mais do que ela anda: a passada medida é o piso
+      strafeL: Math.max(strideOf(clips.strafeL), 0.4),
     };
     this.actions.climb.timeScale = 0; // tempo controlado pelo progresso da subida
     this.actions.roll.timeScale = 0; // idem, pelo progresso do rolamento
@@ -588,18 +597,35 @@ export class NagiAnimator {
     this.setWeight('skid', ground * stopW * (skidW / stopSum));
     this.setWeight('pushOff', ground * stopW * (pushW / stopSum));
     const posture = ground * (1 - standW) * (1 - stopW);
+    // De guarda o andar se divide: a parte para a frente (ou para trás) é a passada de sempre, a de
+    // lado é a passada de lado. A frente dela é o alvo, não para onde anda
+    const fwdV = p.velocity.x * Math.sin(p.visualFacing) + p.velocity.z * Math.cos(p.visualFacing);
+    const latV = p.velocity.x * Math.cos(p.visualFacing) - p.velocity.z * Math.sin(p.visualFacing);
+    const guard = !!p.guarding && target === 'ground' && p.state === 'move';
+    const wantSide = guard && speed > 0.15 ? Math.abs(latV) / (Math.abs(latV) + Math.abs(fwdV) + 1e-6) : 0;
+    this.sideBlend += (smoothstep(0.25, 0.75, wantSide) - this.sideBlend) * (1 - Math.exp(-10 * dt));
+    if (Math.abs(latV) > 0.2) this.sideLR += (Math.sign(latV) - this.sideLR) * (1 - Math.exp(-12 * dt));
+    // Para trás a passada toca ao contrário; perto de parar para a frente, o sentido fica como estava
+    if (!guard || fwdV > 0.2) this.gaitSign = 1;
+    else if (fwdV < -0.2) this.gaitSign = -1;
+    const ahead = 1 - this.sideBlend;
     this.setWeight('idle', posture * idleW);
-    this.setWeight('walk', posture * moveW * (1 - jogT));
-    this.setWeight('jog', posture * moveW * jogT * (1 - runT));
-    this.setWeight('run', posture * moveW * runT);
+    this.setWeight('walk', posture * moveW * (1 - jogT) * ahead);
+    this.setWeight('jog', posture * moveW * jogT * (1 - runT) * ahead);
+    this.setWeight('run', posture * moveW * runT * ahead);
+    this.setWeight('strafeL', posture * moveW * this.sideBlend * (0.5 + 0.5 * this.sideLR));
+    this.setWeight('strafeR', posture * moveW * this.sideBlend * (0.5 - 0.5 * this.sideLR));
     // Misturar com a parada encurta o passo na mesma proporção, então a passada efetiva também encolhe
     const stride =
       THREE.MathUtils.lerp(THREE.MathUtils.lerp(this.stride.walk, this.stride.jog, jogT), this.stride.run, runT) *
       Math.max(0.4, moveW);
-    const cycleRate = speed / stride;
+    const cycleRate = (speed / stride) * this.gaitSign;
     this.actions.walk.timeScale = cycleRate;
     this.actions.jog.timeScale = cycleRate;
     this.actions.run.timeScale = cycleRate;
+    const sideRate = Math.max(0.3, Math.abs(latV)) / (this.stride.strafeL * Math.max(0.4, moveW));
+    this.actions.strafeL.timeScale = sideRate;
+    this.actions.strafeR.timeScale = sideRate;
 
     // ---- agachada ----
     const crouchMove = smoothstep(0.1, 0.8, speed);
@@ -708,8 +734,9 @@ export class NagiAnimator {
     const wander = idleLook * (1 - 0.75 * w);
     // A cabeça antecipa a curva: vira para onde o comando aponta antes do corpo chegar lá
     const leadMax = 50 * (Math.PI / 180);
+    // De guarda a cabeça fica no alvo, não para onde ela anda
     const leadTarget =
-      p.heading === null || p.heading === undefined ? 0 : THREE.MathUtils.clamp(angleDiff(p.visualFacing, p.heading) * cfg.headLead, -leadMax, leadMax) * onFoot;
+      p.heading === null || p.heading === undefined || p.guarding ? 0 : THREE.MathUtils.clamp(angleDiff(p.visualFacing, p.heading) * cfg.headLead, -leadMax, leadMax) * onFoot;
     this.leadYaw += (leadTarget - this.leadYaw) * (1 - Math.exp(-14 * dt));
     this.model.headLook.rotation.set(
       noise.noise1(t * 0.25 + 11) * 0.12 * wander + this.lookPitch * w + Math.max(0, -this.slopeLean) * 1.2 * (1 - w),

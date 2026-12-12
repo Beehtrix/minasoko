@@ -1,6 +1,6 @@
 # Pendências e próximos passos
 
-> Atualizado em 2026-12-11, com todas as aprovações de arte e de documentos em dia. As fases são as do
+> Atualizado em 2026-12-12, com todas as aprovações de arte e de documentos em dia. As fases são as do
 > [readme](../readme.md#fases) e de [mecânicas](design/mechanics.md).
 
 ## Onde estamos
@@ -12,7 +12,8 @@
 | Troca de assets (retrô realista) | tudo aprovado até 2026-12-11; fechada com as carpas do lago |
 | 3. Água e Mogu | ✅ pronta: água com ondas, raso (mais lento) e fundo, Mogu seguindo e evitando a luz, prato d'água, microinterações, resgate, montaria, comando contextual, jato d'água e lanternas de pedra acesas |
 | Vida e inventário (adiantados das fases 5 e 8) | ✅ pronta: vida, morte e checkpoint, modelo de inventário, barra de atalhos, tela de inventário e os 23 itens da lista, com modelo 3D e ícone |
-| 4 a 8 | não começadas |
+| 5. Combate | 🚧 1ª entrega: dano nos alvos, bonecos de treino (o de palha e o giratório que revida), esquiva no rolamento, empurrão ao levar golpe e trava de mira com passos de guarda. Os modelos dos bonecos ainda são provisórios |
+| 4, 6 a 8 | não começadas |
 
 Além de Minasoko, Iwane e Homura existem como mapas-rascunho, ligados pelos portões (torii).
 
@@ -162,8 +163,10 @@ Em ordem, cada um termina com algo jogável.
 
 1. **Fase 4, Maré:** ciclo automático de ~6 min com variação por Perlin, sino que controla o nível,
    objetos que boiam, marcas de nível nas paredes.
-2. **Fase 5, Combate:** espada curta, combo leve, rolamento, vida em pinceladas, knockback,
-   invencibilidade, trava de mira, kunai, boneco de treino.
+2. **Fase 5, Combate:** feito na 1ª entrega o boneco de treino, o dano, a esquiva, o empurrão e a
+   trava de mira ([regras](design/mechanics.md#combate)). Falta: os modelos dos bonecos pelo Blender
+   (`training-dummy` e `training-spinner`, hoje formas provisórias), os inimigos levando dano e
+   caindo, a kunai e o jato do Mogu empurrando inimigos.
 3. **Fase 6, Furtividade e inimigos:** visão, luz e suspeita dos inimigos (hoje só fazem ronda e
    guarda), reverência do Kawauso, Afogados que se regeneram na água, apagar lanternas, ataque
    furtivo, esconderijos. Aldeões como testemunhas.

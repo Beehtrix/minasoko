@@ -135,6 +135,42 @@ export class GameSounds {
     this.burst(t + 0.1, 0.5, { type: 'lowpass', from: 500, to: 1300, volume: 0.18, attack: 0.15 });
   }
 
+  /**
+   * Os bonecos de treino: a lâmina na palha (um farfalhar seco com baque abafado), a palha que se
+   * solta do poste, o giratório chacoalhando no eixo (o aviso), o zunido da volta rápida e o
+   * bambu batendo nela.
+   */
+  training(kind: 'straw' | 'break' | 'mend' | 'rattle' | 'whoosh' | 'thwack', strength = 1): void {
+    if (this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = 0.9 + Math.random() * 0.2;
+    switch (kind) {
+      case 'straw':
+        this.burst(t, 0.16, { type: 'bandpass', from: 2400 * vary, to: 900, q: 0.9, volume: 0.22 + 0.12 * strength, attack: 0.003 });
+        return this.thump(t, 150 * vary, 70, 0.1, 0.16 + 0.14 * strength);
+      case 'break':
+        this.burst(t, 0.5, { type: 'bandpass', from: 1800, to: 500, q: 0.7, volume: 0.32, attack: 0.01 });
+        this.thump(t + 0.38, 110, 55, 0.14, 0.22);
+        return this.burst(t + 0.38, 0.3, { type: 'lowpass', from: 900, to: 300, volume: 0.18, attack: 0.01 });
+      case 'mend':
+        return this.burst(t, 0.35, { type: 'bandpass', from: 700, to: 1600 * vary, q: 1.1, volume: 0.12, attack: 0.08 });
+      case 'rattle':
+        // Madeira batendo no eixo, cada vez mais depressa
+        for (let i = 0; i < 9; i++) {
+          const at = t + 0.62 * (1 - (1 - i / 9) ** 1.4);
+          this.burst(at, 0.035, { type: 'bandpass', from: 900 * vary, to: 600, q: 3, volume: 0.13, attack: 0.002 });
+          this.thump(at, 220 * vary, 140, 0.03, 0.05);
+        }
+        return;
+      case 'whoosh':
+        this.burst(t, 0.5, { type: 'bandpass', from: 300, to: 1100 * vary, q: 1.6, volume: 0.26, attack: 0.12 });
+        return this.burst(t + 0.38, 0.45, { type: 'bandpass', from: 1100, to: 400, q: 1.6, volume: 0.2, attack: 0.05 });
+      case 'thwack':
+        this.thump(t, 260 * vary, 90, 0.08, 0.34);
+        return this.burst(t, 0.07, { type: 'bandpass', from: 1500 * vary, to: 700, q: 1.8, volume: 0.24, attack: 0.002 });
+    }
+  }
+
   /** Tinido leve do aço ao erguer a lâmina: dois tons agudos que somem devagar. */
   ring(): void {
     if (this.ctx.state !== 'running') return;
