@@ -49,6 +49,12 @@ export const BUILDINGS = [
   'merchant-house',
   'village-props',
   'kiln',
+  // construções próprias dos povoados de fora do vale
+  'charcoal-kiln',
+  'boathouse',
+  'guardhouse',
+  'fire-tower',
+  'water-shrine',
   // Lanterna de papel num poste (tools/blender/build-paper-lantern.py): o modelo já existe, mas
   // nenhum terreno a usa ainda
   'paper-lantern',
