@@ -76,18 +76,22 @@ pedra de lava de Homura (`arch-basalt`). Poço, torii, lanternas de pedra e torr
 os mesmos de Minasoko.
 
 ### Iwane
-O leito seco é a estrada de um portão ao outro. Três núcleos, ligados ao leito por trilhas:
+O leito seco é a estrada de um portão ao outro. Seis núcleos, ligados ao leito por trilhas:
 
 | Núcleo | Onde | Construções |
 |---|---|---|
 | Vila | patamar baixo da margem leste | casas de pedra (`stone-house`), celeiro do terraço (`terrace-granary`), poço, moinho parado na beira do leito (`dry-mill`) |
 | Pedreira | pé do paredão do oeste | pátio dos canteiros (`quarry-yard`), casa dos canteiros |
-| Terraços | alto do planalto, a noroeste | casa e celeiro dos lavradores |
+| Terraços | alto do planalto, a noroeste | casas, celeiro, eira e poço dos lavradores |
+| Aldeia do Vau | margem oeste, perto do portão do sul | duas fileiras de casas de pedra com uma viela, poço, celeiro, eira e oratório |
+| Pouso do Norte | margem leste, antes do portão de Homura | casas de pedra, praça com poço e quadro de avisos, celeiro e fileira de jizōs |
+| Lavras do Leste | alto do planalto do leste | casas de lavrador, celeiro, eira e oratório |
 
 No planalto do leste, a torre do cânion (`canyon-tower`), um marco que a Nagi escala.
 
 ### Homura
-Da vila, no patamar do sul, o caminho seguro sobe a encosta marcado por lanternas de pedra:
+Da vila, no patamar do sul, o caminho seguro sobe a encosta marcado por lanternas de pedra. As
+vilas menores ficam ao lado, cada uma com a sua trilha:
 
 | Lugar | Construções |
 |---|---|
@@ -96,6 +100,10 @@ Da vila, no patamar do sul, o caminho seguro sobe a encosta marcado por lanterna
 | Fonte termal (oeste) | o banho ao ar livre (`spring-bath`) |
 | Campo de lava (leste) | a torre de vigia |
 | Alto | o santuário do fogo (`fire-shrine`) e a torre do sino |
+| Aldeia da Cinza (sudoeste) | carvoeiros e ferreiros dos dois lados da trilha: casas, forja, poço e jizōs |
+| Vila da Fonte (oeste) | duas fileiras de casas ao lado da fonte termal, com poço e oratório |
+| Forjas do Leste | rua com três forjas e três casas, poço e pátio |
+| Pouso do Alto | as últimas casas e uma forja antes do santuário, com jizōs e um oratório de frente para a lava |
 
 ## Em aberto (não precisa decidir agora)
 
