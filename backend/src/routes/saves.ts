@@ -25,7 +25,8 @@ export async function saveRoutes(app: FastifyInstance, opts: { store: FileSaveSt
     '/saves/:slot',
     { schema: { params: slotParams, body: { type: 'object' } }, bodyLimit: 1024 * 1024 },
     async (req, reply) => {
-      await store.put(req.params.slot, { ...req.body, savedAt: new Date().toISOString() });
+      // Em milissegundos, como o jogo grava no navegador (sanitizeSave lê número)
+      await store.put(req.params.slot, { ...req.body, savedAt: Date.now() });
       return reply.code(204).send();
     },
   );

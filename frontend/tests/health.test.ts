@@ -49,6 +49,19 @@ describe('vida da Nagi', () => {
     expect(h.dead).toBe(false);
   });
 
+  it('o save conta o que o chá ainda vai curar, sem passar do máximo', () => {
+    const h = new Health(10, 4);
+    expect(h.soothe(3, 6)).toBe(true);
+    expect(h.current).toBe(4);
+    expect(h.promised).toBe(7);
+    h.update(2.01);
+    expect(h.current).toBe(5);
+    expect(h.promised).toBe(7);
+    const almost = new Health(10, 9);
+    almost.soothe(3, 6);
+    expect(almost.promised).toBe(10);
+  });
+
   it('a morte avisa uma vez só, com a origem', () => {
     const h = new Health(4);
     const deaths: string[] = [];

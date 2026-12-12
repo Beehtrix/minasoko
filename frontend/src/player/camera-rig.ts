@@ -31,6 +31,9 @@ export function stepLandSpring(dip: number, vel: number, dt: number): [number, n
   return [dip + v * dt, v];
 }
 
+/** Se o alvo pula mais que isto (m) de um quadro para o outro, foi teleporte: a câmera vai junto. */
+const SNAP_JUMP = 3;
+
 /**
  * Câmera em terceira pessoa orbitando o jogador.
  * Faz um shape cast (esfera) do alvo até a câmera para não atravessar paredes.
@@ -43,6 +46,7 @@ export class CameraRig {
   private currentDistance = cfg.distance;
   private readonly target = new THREE.Vector3();
   private readonly smoothTarget = new THREE.Vector3();
+  private readonly lastTarget = new THREE.Vector3();
   private readonly dir = new THREE.Vector3();
   private readonly probe: RAPIER.Ball;
   private initialized = false;
@@ -98,12 +102,16 @@ export class CameraRig {
   /** `heightOffset` abaixa o ponto de mira (ex.: ao agachar). */
   update(focus: THREE.Vector3, frameDt: number, heightOffset = 0): void {
     this.target.set(focus.x, focus.y + cfg.height + heightOffset + this.dip, focus.z);
-    if (!this.initialized) {
+    if (!this.initialized || this.target.distanceToSquared(this.lastTarget) > SNAP_JUMP * SNAP_JUMP) {
+      // Primeira vez, ou ela foi teleportada (voltou da água funda, renasceu): a câmera vai junto,
+      // sem varrer o caminho por dentro de morros e casas
       this.smoothTarget.copy(this.target);
+      this.currentDistance = cfg.distance;
       this.initialized = true;
     } else {
       this.smoothTarget.lerp(this.target, 1 - Math.exp(-cfg.followLerp * frameDt));
     }
+    this.lastTarget.copy(this.target);
 
     // Direção do alvo para a câmera
     const cp = Math.cos(this.pitch);

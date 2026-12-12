@@ -83,6 +83,12 @@ export class Health {
     return this.value;
   }
 
+  /** A vida contando o que o chá ainda vai curar (é o que o jogo salva: o chá bebido não se perde). */
+  get promised(): number {
+    if (this.dead) return this.value;
+    return Math.min(this.top, this.value + this.soothePoints);
+  }
+
   get dead(): boolean {
     return this.value <= 0;
   }

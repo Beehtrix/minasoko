@@ -7,7 +7,8 @@ import { saveRoutes } from './routes/saves.js';
 
 const app = Fastify({ logger: { level: 'info' } });
 
-await app.register(cors, { origin: config.corsOrigin });
+// O padrão do @fastify/cors é só GET, HEAD e POST: o save usa PUT e DELETE
+await app.register(cors, { origin: config.corsOrigin, methods: ['GET', 'HEAD', 'PUT', 'DELETE'] });
 await app.register(healthRoutes, { prefix: '/api' });
 await app.register(saveRoutes, { prefix: '/api', store: new FileSaveStore(config.dataDir) });
 

@@ -38,7 +38,7 @@ import { WaterJets } from './render/water-jet';
 import { lanternConfig, lightCircles, nearestLantern } from './world/lanterns';
 import { FULL_LINES, GIFT_LINES, RETURN_LINES, VillageDirector, type VillageCue, type VillageEvent } from './villagers/village-director';
 import { TIPS, TIP_DONE_LINGER, TipBox, Tips, type TipId } from './ui/tips';
-import { INTERACTION_LABELS, InteractPrompt, chooseInteraction, type InteractionKind } from './ui/interaction';
+import { INTERACTION_LABELS, InteractPrompt, chooseInteraction, interactionReach, type InteractionKind } from './ui/interaction';
 import { DishMeter } from './ui/dish-meter';
 import { Waypoint, objectiveTarget, pinTarget } from './ui/waypoint';
 import { Compass } from './ui/compass';
@@ -51,7 +51,7 @@ import { Ambience, type Hearing } from './core/ambience';
 import { VillageSounds } from './villagers/village-sounds';
 import { nearestSpot, streamSpot } from './world/soundscape';
 import { bondConfig } from './companion/bond-director';
-import { labelFor, type BindAction } from './data/bindings';
+import { labelFor, loadKeyboardLayout, type BindAction } from './data/bindings';
 import { padLabels } from './ui/strings';
 import { MoguVoice } from './companion/mogu-voice';
 import { Subtitle } from './ui/subtitle';
@@ -127,6 +127,9 @@ async function main(): Promise<void> {
   // Abertura: cobre a tela enquanto tudo carrega. ?notitle vai direto ao jogo, sem ela.
   applyTheme();
   boot = params.has('notitle') ? null : new BootScreen(uiRoot);
+
+  // O desenho do teclado do jogador, para os nomes das teclas (Ç no ABNT2, não ";")
+  await loadKeyboardLayout();
 
   // Sistemas
   boot?.setProgress(0.05, text.boot.physics);
@@ -231,7 +234,11 @@ async function main(): Promise<void> {
     const z = feet.z - Math.sin(player.facing) * 1.4;
     const y = level instanceof WorldLevel ? level.terrain.heightAt(x, z) + 0.05 : feet.y;
     mogu.place(scratch.set(x, y, z), player.facing);
+    // Pelo terreno ele pode ter caído dentro de uma casa ou no fundo do lago: depois do próximo
+    // passo da física (quando os raios enxergam o mapa), procura um lugar livre ao lado dela
+    moguSettle = true;
   };
+  let moguSettle = false;
   moguBeside();
   /**
    * Gestos de ação esperando a deixa (o instante do efeito). O efeito de cada um roda quando o
@@ -502,7 +509,16 @@ async function main(): Promise<void> {
     // Com um item na barra que esse aldeão aceita, o botão é para dar
     const offered = inventory.selectedItem;
     const giving = !!neighbor && !!offered && village!.wants(neighbor, offered.id);
-    const kind = chooseInteraction({ mount: !!ride?.canMount(), kindle: !!dark, give: giving, greet: !!neighbor, bow: moguNear });
+    // A mais perto vale (o que está atrás dela conta como mais longe)
+    const reach = (to: { x: number; z: number }): number => interactionReach(feet, player.facing, to);
+    const villagerReach = neighbor ? reach(neighbor.position) : null;
+    const kind = chooseInteraction({
+      mount: ride?.canMount() ? reach(mogu!.feet) : null,
+      kindle: dark ? reach(dark) : null,
+      give: giving ? villagerReach : null,
+      greet: villagerReach,
+      bow: moguNear ? reach(mogu!.feet) : null,
+    });
     switch (kind) {
       case 'mount':
         return { kind, at: new THREE.Vector3(mogu!.feet.x, mogu!.feet.y + 1.2, mogu!.feet.z), look: moguLook(), run: () => void ride!.mount() };
@@ -840,8 +856,9 @@ async function main(): Promise<void> {
   const saveNow = (): void => {
     const world = mapOf();
     if (!world || !canSave() || swapping) return;
-    const safe = waterGuard.safe;
-    const ok = saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, quests: questLog.serialize(), ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize() });
+    // Montada, o último seco é onde ela subiu (pode ser do outro lado do lago): vale o seco ao lado dele
+    const safe = ride?.landNear() ?? waterGuard.safe;
+    const ok = saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.promised, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, quests: questLog.serialize(), ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize() });
     if (!ok && saveWarning === 'none') saveWarning = 'pending';
     warnSaveFailed();
   };
@@ -1576,6 +1593,10 @@ async function main(): Promise<void> {
         animator.hold('rideLeanR', 0);
       }
       physics.step(dt);
+      if (moguSettle) {
+        moguSettle = false;
+        if (mogu?.object.visible && !mogu.ridden) mogu.settleBeside(player.feet, player.facing);
+      }
       player.postPhysics();
       if (moguOn) mogu!.postPhysics();
       const water = waterGuard.fixedUpdate();

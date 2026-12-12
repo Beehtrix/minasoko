@@ -4,23 +4,39 @@ import { dishLook, dishMeterConfig } from '../src/ui/dish-meter';
 import { hotbarView } from '../src/ui/hotbar';
 import { Inventory } from '../src/inventory/inventory';
 import type { ItemDef } from '../src/data/items';
-import { INTERACTION_LABELS, chooseInteraction } from '../src/ui/interaction';
+import { INTERACTION_LABELS, chooseInteraction, interactionReach } from '../src/ui/interaction';
 import { bearing, pinTarget } from '../src/ui/waypoint';
 import { compassHeading, headingName } from '../src/ui/compass';
 import { gateSiteOf } from '../src/world/gates';
 import { MAPS } from '../src/world/maps';
 
 describe('botão de interagir', () => {
-  const none = { mount: false, kindle: false, give: false, greet: false, bow: false };
+  const none = { mount: null, kindle: null, give: null, greet: null, bow: null };
 
-  it('uma coisa só por vez: subir no Mogu, acender, cumprimentar, reverência', () => {
+  it('uma coisa só por vez: a mais perto; no empate, subir no Mogu, acender, dar, cumprimentar', () => {
     expect(chooseInteraction(none)).toBeNull();
-    expect(chooseInteraction({ ...none, bow: true, greet: true })).toBe('greet');
-    expect(chooseInteraction({ ...none, bow: true, greet: true, kindle: true })).toBe('kindle');
-    expect(chooseInteraction({ mount: true, kindle: true, give: true, greet: true, bow: true })).toBe('mount');
+    expect(chooseInteraction({ ...none, bow: 1, greet: 1 })).toBe('greet');
+    expect(chooseInteraction({ ...none, bow: 1, greet: 1, kindle: 1 })).toBe('kindle');
+    expect(chooseInteraction({ mount: 1, kindle: 1, give: 1, greet: 1, bow: 1 })).toBe('mount');
     // Com um item que o aldeão aceita, dar passa na frente de cumprimentar
-    expect(chooseInteraction({ ...none, give: true, greet: true, bow: true })).toBe('give');
-    expect(chooseInteraction({ ...none, bow: true })).toBe('bow');
+    expect(chooseInteraction({ ...none, give: 1, greet: 1, bow: 1 })).toBe('give');
+    expect(chooseInteraction({ ...none, bow: 1 })).toBe('bow');
+  });
+
+  it('o mais perto ganha: o aldeão colado nela vence a lanterna mais longe e o Mogu nadando', () => {
+    expect(chooseInteraction({ ...none, kindle: 1.9, greet: 0.5 })).toBe('greet');
+    expect(chooseInteraction({ ...none, mount: 2.1, greet: 0.8, bow: 0.3 })).toBe('greet');
+    expect(chooseInteraction({ ...none, mount: 0.9, greet: 1.8 })).toBe('mount');
+    // A reverência nunca esconde outra coisa, mesmo com o Mogu mais perto
+    expect(chooseInteraction({ ...none, greet: 2.4, bow: 0.4 })).toBe('greet');
+  });
+
+  it('o que está atrás dela conta como mais longe', () => {
+    const at = { x: 0, z: 0 };
+    // Virada para +z (facing 0)
+    expect(interactionReach(at, 0, { x: 0, z: 1 })).toBeCloseTo(1);
+    expect(interactionReach(at, 0, { x: 0, z: -1 })).toBeCloseTo(2.5);
+    expect(interactionReach(at, 0, { x: 1, z: 0 })).toBeCloseTo(1);
   });
 
   it('cada uma tem o que escrever no aviso', () => {

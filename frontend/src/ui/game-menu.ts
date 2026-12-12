@@ -260,6 +260,12 @@ export class GameMenu {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // Tab anda pelas opções como as setas (o foco do navegador mostraria uma segunda seleção)
+    if (e.code === 'Tab') {
+      e.preventDefault();
+      this.command(e.shiftKey ? 'up' : 'down');
+      return;
+    }
     const cmd = keyCommand(e.code, this.closeKeys());
     if (!cmd) return;
     e.preventDefault();
@@ -337,6 +343,7 @@ const COMMAND_SOUND: Record<NavCommand, MenuSound> = {
   close: 'close',
   drop: 'confirm',
   quick: 'confirm',
+  split: 'confirm',
 };
 
 function isDirection(cmd: NavCommand | null): boolean {

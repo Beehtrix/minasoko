@@ -82,6 +82,24 @@ describe('itens no chão', () => {
     expect(field.visible(0).find((p) => p.key === 'm/b')?.count).toBe(1);
   });
 
+  it('o que sobrou de uma pilha pega em parte continua sobrando depois de recarregar', () => {
+    const ledger = new PickupLedger();
+    const field = new PickupField('m', placePickups('m', DEFS, [SITE], flat), ledger);
+    const b = field.visible(0).find((p) => p.key === 'm/b')!;
+    field.update(0.1, feetAt(b), 0, bag(1).take);
+    // Salvou e carregou: o mapa monta de novo, com o save
+    const again = new PickupLedger();
+    again.restore(sanitizePickups(JSON.parse(JSON.stringify(ledger.serialize()))));
+    const reloaded = new PickupField('m', placePickups('m', DEFS, [SITE], flat), again);
+    expect(reloaded.visible(0).find((p) => p.key === 'm/b')?.count).toBe(1);
+    // Pegando o resto, o ponto some (e volta inteiro quando renascer)
+    const inv = bag();
+    reloaded.update(0.1, feetAt(b), 0, inv.take);
+    expect(inv.got).toEqual({ cucumber: 1 });
+    expect(again.leftOf('m/b')).toBeNull();
+    expect(reloaded.visible(0).find((p) => p.key === 'm/b')).toBeUndefined();
+  });
+
   it('largado no chão aparece, é pego e não vai para o save', () => {
     const ledger = new PickupLedger();
     const field = new PickupField('m', [], ledger);

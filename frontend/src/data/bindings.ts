@@ -152,6 +152,16 @@ const KEY_LABELS: Record<string, string> = {
   Comma: ',',
   Period: '.',
   Slash: '/',
+  // As duas teclas a mais dos teclados ISO e ABNT2 (sem o desenho do teclado, o nome do ABNT2)
+  IntlBackslash: '\\',
+  IntlRo: '/',
+  NumpadAdd: 'Num +',
+  NumpadSubtract: 'Num -',
+  NumpadMultiply: 'Num *',
+  NumpadDivide: 'Num /',
+  NumpadDecimal: 'Num ,',
+  NumpadComma: 'Num .',
+  ContextMenu: 'Menu',
   Backspace: 'Apagar',
   CapsLock: 'Caps Lock',
   Delete: 'Delete',
@@ -168,8 +178,34 @@ const KEY_LABELS: Record<string, string> = {
   Enter: 'Enter',
 };
 
+/**
+ * O que cada tecla de caractere escreve no teclado do jogador (`navigator.keyboard`, no Chrome e no
+ * Edge). Sem isso vale o desenho americano: no ABNT2, a tecla do Ç apareceria como ";".
+ */
+let layout: ReadonlyMap<string, string> | null = null;
+
+/** Troca o desenho do teclado usado nos nomes das teclas (null volta ao americano). */
+export function useKeyboardLayout(map: ReadonlyMap<string, string> | null): void {
+  layout = map;
+}
+
+/** Lê o desenho do teclado do jogador, se o navegador conta (espera no máximo `timeoutMs`). */
+export async function loadKeyboardLayout(timeoutMs = 500): Promise<void> {
+  const keyboard = (globalThis.navigator as Navigator & { keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> } } | undefined)?.keyboard;
+  if (!keyboard?.getLayoutMap) return;
+  try {
+    const map = await Promise.race([keyboard.getLayoutMap(), new Promise<null>((r) => setTimeout(() => r(null), timeoutMs))]);
+    if (map && map.size > 0) useKeyboardLayout(map);
+  } catch {
+    // Negado (iframe, permissão): fica o americano
+  }
+}
+
 /** Nome curto de uma tecla para mostrar ao jogador. */
 export function labelFor(code: string): string {
+  // Teclas de caractere: o que ela escreve no teclado de quem joga (Ç, ´, ~...)
+  const typed = layout?.get(code);
+  if (typed && [...typed].length === 1 && typed.trim() && !code.startsWith('Numpad')) return typed.toUpperCase();
   const known = KEY_LABELS[code];
   if (known) return known;
   if (code.startsWith('Key')) return code.slice(3);

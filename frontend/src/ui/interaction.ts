@@ -3,9 +3,9 @@ import * as THREE from 'three';
 
 /**
  * O que o botão de interagir faz agora, e o aviso na tela em cima de quem (ou do quê) vai receber.
- * Uma coisa só por vez, nesta ordem: subir no Mogu nadando ao lado, acender a lanterna apagada, dar
- * ao aldeão o item escolhido na barra (se ele aceita), cumprimentar o aldeão, fazer a reverência ao
- * Mogu. Sem nada disso, o botão chama o Mogu.
+ * Uma coisa só por vez: a mais perto dela (e à frente) entre subir no Mogu nadando ao lado, acender
+ * a lanterna apagada e o aldeão (dar o item escolhido na barra, se ele aceita, ou cumprimentar).
+ * Sem nada disso, a reverência ao Mogu; sem ele por perto, o botão chama o Mogu.
  */
 export type InteractionKind = 'mount' | 'kindle' | 'give' | 'greet' | 'bow';
 
@@ -17,20 +17,37 @@ export const INTERACTION_LABELS: Record<InteractionKind, string> = {
   bow: 'Reverência',
 };
 
-/** O que está ao alcance dela agora. */
-export interface InteractionOptions {
-  mount: boolean;
-  kindle: boolean;
-  give: boolean;
-  greet: boolean;
-  bow: boolean;
+/** O que está ao alcance dela agora: a que distância (`interactionReach`), ou null se não está. */
+export type InteractionOptions = Record<InteractionKind, number | null>;
+
+/** No empate, esta ordem decide. A reverência fica de fora: é o que sobra (ver `chooseInteraction`). */
+const ORDER: InteractionKind[] = ['mount', 'kindle', 'give', 'greet'];
+/** O que está atrás dela conta como se estivesse isto (m) mais longe. */
+const BEHIND = 1.5;
+
+/** A distância que vale para escolher: a do chão, e um tanto a mais se estiver atrás dela. */
+export function interactionReach(from: { x: number; z: number }, facing: number, to: { x: number; z: number }): number {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const d = Math.hypot(dx, dz);
+  const ahead = d > 1e-6 ? (dx * Math.sin(facing) + dz * Math.cos(facing)) / d : 1;
+  return d + (ahead < -0.2 ? BEHIND : 0);
 }
 
-const ORDER: InteractionKind[] = ['mount', 'kindle', 'give', 'greet', 'bow'];
-
-/** A interação que vale agora (a primeira da ordem que está ao alcance), ou null. */
+/**
+ * A interação que vale agora, ou null: a mais perto. Dar e cumprimentar são o mesmo aldeão (com o
+ * item que ele aceita na barra, é dar). A reverência só quando não há outra: o Mogu está quase
+ * sempre colado nela, e não pode esconder o aldeão ou a lanterna.
+ */
 export function chooseInteraction(o: InteractionOptions): InteractionKind | null {
-  return ORDER.find((k) => o[k]) ?? null;
+  let best: InteractionKind | null = null;
+  let bestReach = Infinity;
+  for (const kind of ORDER) {
+    const reach = o[kind];
+    if (reach === null || (kind === 'greet' && o.give !== null)) continue;
+    if (reach < bestReach - 1e-6) [best, bestReach] = [kind, reach];
+  }
+  return best ?? (o.bow !== null ? 'bow' : null);
 }
 
 const projected = new THREE.Vector3();

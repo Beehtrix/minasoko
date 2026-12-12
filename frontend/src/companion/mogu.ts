@@ -82,6 +82,8 @@ const STYLE: BipedStyle = { stride: 0.8, knee: 55, arms: 26, waddle: 5, elbow: 1
 const QUERY_FLAGS = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS | RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC;
 const DOWN = { x: 0, y: -1, z: 0 };
 const TAU = Math.PI * 2;
+/** A que distância (m) dela ele aparece ao lado (`settleBeside`). */
+const BESIDE = 1.4;
 const DEG = Math.PI / 180;
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
@@ -866,7 +868,44 @@ export class Mogu {
 
   /** O chão em (x, z), olhando de `fromY` para baixo (null se não achar em `reach` metros). */
   groundAt(x: number, z: number, fromY: number, reach: number): number | null {
-    const hit = this.physics.world.castRay(new RAPIER.Ray({ x, y: fromY, z }, DOWN), reach, true, QUERY_FLAGS);
+    // Ele mesmo não é chão (o raio pode sair de onde ele está)
+    const hit = this.physics.world.castRay(new RAPIER.Ray({ x, y: fromY, z }, DOWN), reach, true, QUERY_FLAGS, undefined, undefined, this.body);
     return hit ? fromY - hit.timeOfImpact : null;
+  }
+
+  /**
+   * Põe ele ao lado dela (à direita, à esquerda ou atrás): o primeiro lugar com chão perto da altura
+   * dela, sem parede entre os dois e fora d'água. False se não achou nenhum (ele fica onde está).
+   * Os raios só enxergam o mapa depois de um passo da física.
+   */
+  settleBeside(nagi: THREE.Vector3, facing: number): boolean {
+    const sides: [number, number][] = [
+      [Math.cos(facing), -Math.sin(facing)],
+      [-Math.cos(facing), Math.sin(facing)],
+      [-Math.sin(facing), -Math.cos(facing)],
+    ];
+    for (const [sx, sz] of sides) {
+      const x = nagi.x + sx * BESIDE;
+      const z = nagi.z + sz * BESIDE;
+      const y = this.groundAt(x, z, nagi.y + 1.4, 3);
+      if (y === null || Math.abs(y - nagi.y) > 0.8 || this.world.waterDepth(x, y, z) > 0.3) continue;
+      if (this.wallBetween(nagi, x, z)) continue;
+      this.place(this.target.set(x, y + 0.03, z), facing);
+      return true;
+    }
+    return false;
+  }
+
+  /** Há algo sólido (parede, cerca) entre ela e (x, z), na altura da cintura? */
+  private wallBetween(nagi: THREE.Vector3, x: number, z: number): boolean {
+    const dx = x - nagi.x;
+    const dz = z - nagi.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1e-6) return false;
+    // O raio sai de fora do corpo dela, para não bater nela mesma
+    const start = 0.45;
+    const origin = { x: nagi.x + (dx / d) * start, y: nagi.y + 0.6, z: nagi.z + (dz / d) * start };
+    const hit = this.physics.world.castRay(new RAPIER.Ray(origin, { x: dx / d, y: 0, z: dz / d }), d - start + cfg.radius, true, QUERY_FLAGS, undefined, undefined, this.body);
+    return hit !== null;
   }
 }
