@@ -1,0 +1,23 @@
+/*
+ * O aviso de conquista: papel com o selo vermelho, acima até do menu. Fica à esquerda, um pouco
+ * abaixo do alto: no jogo o canto está livre (a bússola é à direita, o rumo no meio); no inventário
+ * cai no vão acima da cabeça da Nagi, sem cobrir o título, as abas nem o kanji.
+ */
+.feat-toast {
+  position: absolute; left: clamp(14px, 2vw, 28px); top: clamp(84px, 13vh, 128px); z-index: 20;
+  display: flex; align-items: center; gap: 14px; padding: 10px 22px 10px 12px;
+  font-family: "Yuji Syuku", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif; color: var(--ink);
+  background: var(--paper) var(--paper-img) 0 0 / 512px 512px; border-left: 6px solid var(--indigo);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 0.45), inset 0 0 18px rgb(120 84 40 / 0.3);
+  opacity: 0; transform: translateX(-12px); transition: opacity 0.35s ease, transform 0.35s ease; pointer-events: none;
+}
+.feat-toast.visible { opacity: 1; transform: none; }
+.feat-toast-seal {
+  display: grid; place-items: center; width: 46px; height: 46px; font-size: 24px; line-height: 1;
+  background: var(--seal); color: var(--paper); transform: rotate(-4deg);
+  -webkit-mask: var(--seal-mask) center / 100% 100%; mask: var(--seal-mask) center / 100% 100%;
+}
+.feat-toast-words { display: grid; gap: 2px; }
+.feat-toast-label { font-size: 13px; letter-spacing: 0.08em; opacity: 0.65; }
+.feat-toast-name { font-size: 19px; font-weight: 400; }
+@media (prefers-reduced-motion: reduce) { .feat-toast { transition: none; transform: none; } }

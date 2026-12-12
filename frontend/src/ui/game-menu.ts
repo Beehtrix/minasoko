@@ -7,7 +7,7 @@ import { keyCommand, PadNavigator, ScreenStack, type NavCommand } from './menu-n
 import type { GenerativeMusic } from '../core/generative-music';
 import type { MenuSound, MenuSounds } from './menu-sounds';
 import { HelpScreen } from './screens/help-screen';
-import { InventoryScreen } from './screens/inventory-screen';
+import { InventoryScreen, type InventoryExtras } from './screens/inventory-screen';
 import type { Inventory, ItemStack } from '../inventory/inventory';
 import { ListScreen } from './screens/list-screen';
 import { MapScreen, type MapProvider } from './screens/map-screen';
@@ -65,11 +65,16 @@ export class GameMenu {
     inventory: Inventory | null = null,
     /** Larga um item no chão, à frente da Nagi (a tela do inventário usa). */
     drop: ((stack: ItemStack) => boolean) | null = null,
+    /** O que mais a tela do inventário mostra: a Nagi ao lado, as missões e as conquistas. */
+    extras: InventoryExtras = {},
   ) {
     const settingsScreen = new SettingsScreen(settings);
     const helpScreen = new HelpScreen(settings);
     const mapScreen = new MapScreen(map, (s) => this.sounds?.play(s));
-    const inventoryScreen = inventory ? new InventoryScreen(inventory, settings, drop) : null;
+    const inventoryScreen = inventory ? new InventoryScreen(inventory, settings, drop, extras) : null;
+    inventoryScreen?.attach(() => {
+      if (this.open && this.stack.top === inventoryScreen) this.render(false);
+    });
     const c = text.confirmTitle;
     const confirm = new ListScreen(
       c.title,
@@ -203,6 +208,7 @@ export class GameMenu {
   update(frameDt: number): void {
     if (!this.open) return;
     this.music?.update();
+    this.stack.top.update?.(frameDt);
     for (const cmd of this.pad.poll(currentPad(), frameDt)) {
       // Um comando pode fechar o menu; o resto da fila morre com ele
       if (this.open && !this.touring && !this.busy) this.command(cmd);
@@ -266,16 +272,21 @@ export class GameMenu {
     return [pause, map, inventory];
   }
 
-  private render(): void {
+  /** Monta a moldura da tela de cima; `reopen` false só atualiza título e rodapé (a tela já está aberta). */
+  private render(reopen = true): void {
     const screen = this.stack.top;
     const atRoot = this.stack.depth === 1;
     this.root.dataset.root = String(atRoot);
+    this.root.dataset.layout = screen.layout ?? 'scroll';
     this.heading.textContent = screen.title;
     this.sideKanji.textContent = screen.kanji;
     this.backButton.hidden = atRoot;
+    if (reopen) {
+      this.body.replaceChildren(screen.el);
+      screen.open?.();
+    }
+    // Depois de abrir: o rodapé pode depender do estado em que a tela abriu (a aba do inventário)
     this.hint.textContent = screen.hint;
-    this.body.replaceChildren(screen.el);
-    screen.open?.();
   }
 
   private build(parent: HTMLElement): void {

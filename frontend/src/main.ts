@@ -42,7 +42,11 @@ import { INTERACTION_LABELS, InteractPrompt, chooseInteraction, type Interaction
 import { DishMeter } from './ui/dish-meter';
 import { Waypoint, objectiveTarget, pinTarget } from './ui/waypoint';
 import { Compass } from './ui/compass';
-import { ObjectiveTracker, objectivePoint } from './story/objectives';
+import { OBJECTIVES, ObjectiveTracker, objectivePoint } from './story/objectives';
+import { QuestLog } from './story/quest-log';
+import { AchievementTracker, type FeatCounter } from './progress/achievements';
+import { FeatToast } from './ui/feat-toast';
+import { NagiStage } from './ui/nagi-stage';
 import { Ambience, type Hearing } from './core/ambience';
 import { VillageSounds } from './villagers/village-sounds';
 import { nearestSpot, streamSpot } from './world/soundscape';
@@ -514,6 +518,7 @@ async function main(): Promise<void> {
               sounds.kindle();
               if (checkpoints.kindled(world.def.id, dark!, waterGuard.safe, player.facing)) healthStrokes.rest();
               village?.kindledByNagi(dark!, player.feet);
+              feats.bump('kindled');
             }),
         };
       case 'give': {
@@ -531,6 +536,10 @@ async function main(): Promise<void> {
                 if (inventory.remove(item, 1) === 0) return;
                 for (const cue of village!.receive(neighbor!, item)) playVillage(cue);
                 menuSounds.play('confirm');
+                questLog.delivered(neighbor!.job, item);
+                feats.bump('given');
+                feats.report('met', questLog.metCount);
+                feats.report('requests', questLog.doneCount);
               },
               item,
             ),
@@ -544,6 +553,8 @@ async function main(): Promise<void> {
           run: () => {
             faceTarget(neighbor!.position);
             for (const cue of village!.greet(neighbor!, health.current < health.max, (id) => inventory.has(id))) playVillage(cue);
+            questLog.met(neighbor!.job);
+            feats.report('met', questLog.metCount);
           },
         };
       case 'bow':
@@ -587,6 +598,7 @@ async function main(): Promise<void> {
             if (got < cue.count && pickups) pickups.drop(cue.item, cue.count - got, cue.at);
             if (got > 0 && def) hotbar.notify(`+${got} ${def.name}`);
             subtitle.show(pickLine(RETURN_LINES));
+            feats.bump('returned');
             attention = 3.5;
           },
           cue.item,
@@ -636,6 +648,17 @@ async function main(): Promise<void> {
   const scout = new HintScout();
   const moguVoice = new MoguVoice(audio.context, audio.channelInput('sfx'));
   const subtitle = new Subtitle(uiRoot);
+  /** O diário de missões (pedidos da vila; o rumo da história é o `objectives`). Vai no save. */
+  const questLog = new QuestLog((id) => itemDef(id)?.name ?? id);
+  /** As conquistas: valem para quem joga, guardadas à parte do jogo salvo. */
+  const feats = new AchievementTracker(browserStorage());
+  const featToast = new FeatToast(uiRoot);
+  /** O que a mochila tem agora, para as conquistas (mon, espaços ocupados). */
+  const reportBag = (): void => {
+    feats.report('mon', inventory.mon);
+    feats.report('filled', inventory.slots.filter(Boolean).length);
+  };
+  inventory.onChange(reportBag);
   // Dicas dos primeiros minutos: cada uma uma vez só, quando faz sentido
   const tips = new Tips(browserStorage());
   const tipBox = new TipBox(uiRoot);
@@ -805,6 +828,10 @@ async function main(): Promise<void> {
   let pin: MapPin | null = null;
   /** O rumo da história: aonde ir agora (vai junto no save). */
   const objectives = new ObjectiveTracker((id) => MAPS[id]);
+  /** Os objetivos da história já cumpridos contam para as conquistas. */
+  const reportStory = (): void => {
+    for (const o of OBJECTIVES.slice(0, objectives.index)) feats.report(`goal:${o.id}` as FeatCounter, 1);
+  };
   /** O próximo "jogando" mostra o rumo (jogo novo ou continuado). */
   let announceGoal = false;
   /** Salva onde a Nagi está: o último lugar seco em que pisou, no mapa atual. */
@@ -812,7 +839,7 @@ async function main(): Promise<void> {
     const world = mapOf();
     if (!world || !canSave() || swapping) return;
     const safe = waterGuard.safe;
-    const ok = saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize() });
+    const ok = saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, quests: questLog.serialize(), ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize() });
     if (!ok && saveWarning === 'none') saveWarning = 'pending';
     warnSaveFailed();
   };
@@ -828,6 +855,20 @@ async function main(): Promise<void> {
   let mapData: MapData | null = null;
   let mapMarks: MapMarks | null = null;
   const menuSounds = new MenuSounds(audio.context, audio.channelInput('sfx'));
+  // A Nagi do inventário: uma cópia dela, com os mesmos itens na mão
+  const nagiStage = new NagiStage({
+    load: async () => {
+      const copy = await NagiModel.load(assets);
+      copy.useItemModels(itemModels);
+      return copy;
+    },
+    resolution: () => renderer.getPixelRatio(),
+    lantern: () => inventory.has('paper-lantern'),
+  });
+  feats.onUnlock((def) => {
+    featToast.show(def);
+    menuSounds.play('confirm');
+  });
   const menu = new GameMenu(
     uiRoot,
     {
@@ -846,6 +887,7 @@ async function main(): Promise<void> {
         freshVillage();
         if (mogu) mogu.dish = 1;
         objectives.reset();
+        questLog.clear();
         announceGoal = true;
         // Jogo novo: o tutorial começa do zero (as dicas só existem nele; continuar não mostra nenhuma)
         tips.reset();
@@ -912,6 +954,14 @@ async function main(): Promise<void> {
     new GenerativeMusic(audio.context, audio.channelInput('music'), MENU_SCORE),
     inventory,
     (stack) => dropAhead(stack.id, stack.count),
+    {
+      stage: nagiStage,
+      quests: {
+        story: () => questLog.storyEntries(OBJECTIVES, objectives.index, (id) => MAPS[id]?.name),
+        village: () => questLog.villageEntries(),
+      },
+      feats,
+    },
   );
   // Abertura: o pergaminho que conta a história, com a música dela
   const intro = new ScrollCutscene(uiRoot, { panels: INTRO, text: text.story, reducedMotion, sounds: menuSounds });
@@ -1324,6 +1374,12 @@ async function main(): Promise<void> {
       carried.lit = false;
       pickupLedger.restore(save.pickups ?? null);
       pin = save.pin ?? null;
+      questLog.load(save.quests);
+      // Um jogo salvo de antes das conquistas: o que ele já tem conta
+      reportStory();
+      reportBag();
+      feats.report('met', questLog.metCount);
+      feats.report('requests', questLog.doneCount);
       saveClock = 0;
     } catch (err) {
       console.error('O jogo salvo não carregou', err);
@@ -1443,7 +1499,9 @@ async function main(): Promise<void> {
           const perform = (use: PendingUse): void => {
             const toMogu = use.gesture === 'offer' && mogu ? mogu.feet : null;
             const run = () => {
-              if (use.run()) menuSounds.play('confirm');
+              if (!use.run()) return;
+              menuSounds.play('confirm');
+              if (toMogu) feats.bump('fedMogu');
             };
             // Sem gesto, o efeito é na hora; com gesto, só na deixa dele (uma vez)
             if (!use.gesture) {
@@ -1578,8 +1636,12 @@ async function main(): Promise<void> {
         healthStrokes.rest();
         saveNow();
       }
+      // Um selo de tinta aumentou a vida: conta para as conquistas
+      if (health.max > healthConfig.max) feats.report('inkSeal', 1);
       // Chegou aonde a história mandava: entra o rumo seguinte
-      if (game.playing && world && objectives.update(world.def.id, player.feet.x, player.feet.z)) {
+      const reached = game.playing && world ? objectives.update(world.def.id, player.feet.x, player.feet.z) : null;
+      if (reached) {
+        reportStory();
         if (objectives.current) waypoint.announce();
         menuSounds.play('confirm');
         saveNow();
@@ -1747,6 +1809,7 @@ async function main(): Promise<void> {
       watchFrame(frameDt);
       debug.update();
       menu.update(frameDt);
+      featToast.update(frameDt);
       if (debug.enabled) hud.setStatus(
         `${STATE_LABEL[player.state] ?? (player.grounded ? 'no chão' : 'no ar')}${player.crouching ? ' · agachada' : ''} · ${Math.hypot(player.velocity.x, player.velocity.z).toFixed(1)} m/s`,
       );
@@ -1772,7 +1835,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

@@ -143,7 +143,7 @@ export const text = {
   inventory: {
     title: 'Inventário',
     kanji: '持物',
-    tabs: { bag: 'Mochila', keys: 'Itens-chave' },
+    tabs: { bag: 'Mochila', keys: 'Itens-chave', quests: 'Missões', feats: 'Conquistas' },
     kinds: { tool: 'Ferramenta', consumable: 'Consumível', material: 'Material', key: 'Item-chave' },
     inHand: 'na mão',
     full: 'Mochila cheia',
@@ -158,10 +158,27 @@ export const text = {
     /** As moedas, fora dos espaços: "文 12". */
     mon: 'Mon',
     gourdFilled: 'Cabaça cheia',
+    quests: {
+      story: 'Rumo da história',
+      village: 'Pedidos da vila',
+      states: { done: 'Cumprida', current: 'Em andamento', open: 'Em aberto', unknown: 'Ainda não se sabe' },
+      unknownNote: 'Algo ainda está por vir. Siga o rumo e converse com a gente da vila.',
+      villageNote: 'Quem pediu',
+      storyNote: 'Onde',
+      empty: 'Nenhuma missão por enquanto.',
+    },
+    feats: {
+      count: 'desbloqueadas',
+      locked: 'Bloqueada',
+      unlocked: 'Desbloqueada',
+      hiddenNote: 'Uma conquista escondida. Ela aparece quando acontecer.',
+      progress: 'Andamento',
+    },
   },
 
   /** O navegador recusou o save (aparece uma vez, no lugar das dicas). */
   saveFailed: 'O navegador não deixou salvar (navegação privada ou sem espaço): o progresso vale só até fechar a aba.',
+  feat: { label: 'Conquista' },
 
   waypoint: { east: '東', south: '南', west: '西', via: 'Portão para' },
 
@@ -178,7 +195,10 @@ export const text = {
     scroll: '↑ ↓ rolar · Esc voltar',
     map: '↑ ↓ ← → mover · Q E zoom · Enter marcar · Esc voltar',
     /** {hotbar} e {drop}: as teclas escolhidas pelo jogador. */
-    inventory: 'Enter pegar · Shift mover · direito dividir · {hotbar} barra · {drop} largar · Q E abas · Esc voltar',
+    inventory: 'Enter pegar · Shift mover · direito dividir · {hotbar} barra · {drop} largar · Q E abas · arraste a Nagi para girar · Esc voltar',
+    inventoryKeys: 'Q E abas · Esc voltar',
+    inventoryQuests: '↑ ↓ escolher · Q E abas · Esc voltar',
+    inventoryFeats: '↑ ↓ ← → escolher · Q E abas · Esc voltar',
     back: 'Esc voltar',
   },
 } as const;
