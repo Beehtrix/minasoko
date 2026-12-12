@@ -20,7 +20,12 @@ export interface InventoryData {
   slots: (ItemStack | null)[];
   selected: number;
   keys: string[];
+  /** Moedas (mon), num contador à parte. */
+  mon?: number;
 }
+
+/** O máximo de moedas que um save aceita (só para não guardar lixo). */
+const MAX_MON = 999_999;
 
 export const isHotbar = (slot: number): boolean => slot >= 0 && slot < HOTBAR_SLOTS;
 
@@ -33,6 +38,8 @@ export const isHotbar = (slot: number): boolean => slot >= 0 && slot < HOTBAR_SL
 export class Inventory {
   readonly slots: (ItemStack | null)[] = new Array(TOTAL_SLOTS).fill(null);
   readonly keyItems: string[] = [];
+  /** Moedas (mon): fora dos espaços, num contador à parte. */
+  private coins = 0;
   /** A pilha na mão, na tela do inventário. */
   cursor: ItemStack | null = null;
   private chosen = 0;
@@ -77,7 +84,8 @@ export class Inventory {
    */
   add(id: string, n = 1): number {
     const def = this.catalog(id);
-    if (!def || n <= 0) return Math.max(0, n);
+    // Item que vale na hora (selo, moedas) não se guarda: o efeito é de quem o pega
+    if (!def || def.instant || n <= 0) return Math.max(0, n);
     if (def.kind === 'key') {
       if (this.keyItems.includes(id)) return n;
       this.keyItems.push(id);
@@ -124,6 +132,35 @@ export class Inventory {
     const taken = Math.floor(n) - left;
     if (taken > 0) this.changed();
     return taken;
+  }
+
+  /**
+   * Troca o item `from` por `to` no mesmo espaço (a cabaça cheia vira vazia, e de volta), mantendo a
+   * pilha onde está. Procura primeiro o espaço escolhido na barra. Devolve se trocou.
+   */
+  replace(from: string, to: string): boolean {
+    if (!this.catalog(to)) return false;
+    const order = [this.chosen, ...this.slots.keys()];
+    const i = order.find((k) => this.slots[k]?.id === from);
+    if (i === undefined) return false;
+    const stack = this.slots[i]!;
+    this.slots[i] = { id: to, count: Math.min(stack.count, this.maxOf(to)) };
+    this.changed();
+    return true;
+  }
+
+  // --- Moedas ---
+
+  get mon(): number {
+    return this.coins;
+  }
+
+  /** Soma (ou, negativo, gasta) moedas; nunca abaixo de zero. */
+  addMon(n: number): void {
+    const next = Math.max(0, Math.floor(this.coins + n));
+    if (next === this.coins) return;
+    this.coins = next;
+    this.changed();
   }
 
   /** Gasta `n` do espaço escolhido na barra. */
@@ -291,6 +328,7 @@ export class Inventory {
       slots: this.slots.map((s) => (s ? { ...s } : null)),
       selected: this.chosen,
       keys: [...this.keyItems],
+      mon: this.coins,
     };
   }
 
@@ -299,15 +337,17 @@ export class Inventory {
     this.keyItems.length = 0;
     this.cursor = null;
     this.chosen = 0;
+    this.coins = 0;
     if (data) {
       data.slots.forEach((s, i) => (this.slots[i] = s ? { ...s } : null));
       this.keyItems.push(...data.keys);
       this.chosen = data.selected;
+      this.coins = data.mon ?? 0;
     }
     this.changed();
   }
 
-  /** Jogo novo: nada na mão nem na mochila. */
+  /** Jogo novo: nada na mão nem na mochila, e a bolsa vazia. */
   clear(): void {
     this.load(null);
   }
@@ -348,7 +388,7 @@ export function sanitizeInventory(raw: unknown, catalog: Catalog = itemDef): Inv
     if (typeof s !== 'object' || s === null) return;
     const { id, count } = s as Record<string, unknown>;
     const def = typeof id === 'string' ? catalog(id) : undefined;
-    if (!def || def.kind === 'key' || typeof count !== 'number' || !Number.isFinite(count) || count < 1) return;
+    if (!def || def.kind === 'key' || def.instant || typeof count !== 'number' || !Number.isFinite(count) || count < 1) return;
     slots[i] = { id: def.id, count: Math.min(def.maxStack, Math.floor(count)) };
   });
   const keys: string[] = [];
@@ -356,5 +396,6 @@ export function sanitizeInventory(raw: unknown, catalog: Catalog = itemDef): Inv
     for (const k of r.keys) if (typeof k === 'string' && catalog(k)?.kind === 'key' && !keys.includes(k)) keys.push(k);
   }
   const selected = typeof r.selected === 'number' && isHotbar(r.selected) && Number.isInteger(r.selected) ? r.selected : 0;
-  return { slots, selected, keys };
+  const mon = typeof r.mon === 'number' && Number.isFinite(r.mon) ? Math.min(MAX_MON, Math.max(0, Math.floor(r.mon))) : 0;
+  return { slots, selected, keys, mon };
 }

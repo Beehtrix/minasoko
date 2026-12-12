@@ -125,10 +125,40 @@ function makeHeld(): { root: THREE.Group; pieces: Map<string, THREE.Object3D>; b
   const cucumber = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.13, 3, 6), mat(0x4d7a35));
   cucumber.rotation.x = Math.PI / 2;
   cucumber.position.z = 0.05;
+  // Peixe assado: o peixe no espeto, o espeto saindo da mão para cima
+  const fish = new THREE.Group();
+  const skewer = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.24, 4), mat(0xc9a66b));
+  skewer.position.y = 0.06;
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.1, 3, 6), mat(0x8a6a3a));
+  body.position.y = 0.1;
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.04, 3), mat(0x5c4426));
+  tail.position.y = 0.035;
+  tail.rotation.x = Math.PI;
+  fish.add(skewer, body, tail);
+  // Chá: a xícara sem alça (yunomi)
+  const tea = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.025, 0.06, 8), mat(0x6f7c6a));
+  // Água da fonte termal: o copo de gomo de bambu
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.08, 8), mat(0x8fa05a));
+  // Cabaça: duas bolas, a de baixo maior, e a tampa
+  const gourd = new THREE.Group();
+  const low = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), mat(0xb08a4a));
+  const high = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), mat(0xb08a4a));
+  high.position.y = 0.06;
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.025, 6), mat(0x5a3a22));
+  cap.position.y = 0.095;
+  gourd.add(low, high, cap);
+  gourd.position.y = 0.02;
+  const emptyGourd = gourd.clone();
+  emptyGourd.remove(emptyGourd.children[2]);
   const bundle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.06), mat(0x8a5a3c));
   const pieces = new Map<string, THREE.Object3D>([
     ['onigiri', onigiri],
     ['cucumber', cucumber],
+    ['grilled-fish', fish],
+    ['herb-tea', tea],
+    ['hot-spring-water', cup],
+    ['gourd', gourd],
+    ['gourd-empty', emptyGourd],
   ]);
   for (const piece of [...pieces.values(), bundle]) {
     piece.visible = false;
@@ -136,6 +166,33 @@ function makeHeld(): { root: THREE.Group; pieces: Map<string, THREE.Object3D>; b
   }
   root.visible = false;
   return { root, pieces, bundle };
+}
+
+/**
+ * A lanterna de papel (chōchin) presa à faixa, do lado esquerdo do quadril: aparece quando ela tem
+ * uma, e acesa ilumina em volta (uma luz pontual, sempre na cena para não recompilar os materiais).
+ */
+function makeHipLantern(): { root: THREE.Group; paper: THREE.MeshLambertMaterial; light: THREE.PointLight } {
+  const root = new THREE.Group();
+  root.position.set(0.17, -0.12, 0.06);
+  const paper = new THREE.MeshLambertMaterial({ color: 0xd9c9a3, emissive: 0x000000 });
+  const wood = new THREE.MeshLambertMaterial({ color: 0x2b211b });
+  const lantern = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.15, 10), paper);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.018, 10), wood);
+  top.position.y = 0.083;
+  const bottom = top.clone();
+  bottom.position.y = -0.083;
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.09, 4), wood);
+  cord.position.y = 0.13;
+  lantern.add(body, top, bottom, cord);
+  lantern.position.y = -0.14;
+  root.add(lantern);
+  const light = new THREE.PointLight(0xffc27a, 0, 7, 1.8);
+  light.position.y = -0.14;
+  root.add(light);
+  root.visible = false;
+  return { root, paper, light };
 }
 
 export class NagiModel {
@@ -158,6 +215,11 @@ export class NagiModel {
   readonly held: THREE.Object3D;
   private readonly heldPieces: Map<string, THREE.Object3D>;
   private readonly heldBundle: THREE.Object3D;
+  /** A lanterna de papel na faixa (`setLantern`). */
+  readonly hipLantern: THREE.Object3D;
+  private readonly lanternPaper: THREE.MeshLambertMaterial;
+  /** A luz da lanterna de papel: fica sempre na cena (apagada, intensidade zero). */
+  readonly lanternLight: THREE.PointLight;
 
   /** `rig` é a raiz do esqueleto (alvo do AnimationMixer). */
   private constructor(readonly rig: THREE.Object3D) {
@@ -183,6 +245,11 @@ export class NagiModel {
     this.heldPieces = held.pieces;
     this.heldBundle = held.bundle;
     this.bones.hand_R.add(this.held);
+    const hip = makeHipLantern();
+    this.hipLantern = hip.root;
+    this.lanternPaper = hip.paper;
+    this.lanternLight = hip.light;
+    this.bones.hips.add(this.hipLantern);
 
     const anchor = new THREE.Object3D();
     anchor.position.copy(SCARF_ANCHOR);
@@ -199,7 +266,7 @@ export class NagiModel {
       this.rig.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
         if (!mesh.isMesh) return;
-        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if ((m as THREE.MeshLambertMaterial).emissive) set.add(m as THREE.MeshLambertMaterial);
+        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if ((m as THREE.MeshLambertMaterial).emissive && m !== this.lanternPaper) set.add(m as THREE.MeshLambertMaterial);
       });
       this.materials = [...set];
     }
@@ -212,6 +279,17 @@ export class NagiModel {
   setHeld(item: string | null): void {
     const piece = item === null ? null : (this.heldPieces.get(item) ?? this.heldBundle);
     for (const p of [...this.heldPieces.values(), this.heldBundle]) p.visible = p === piece;
+  }
+
+  /**
+   * A lanterna de papel na faixa: `carried`, ela tem uma; `glow` (0 a 1), quanto está acesa, já com a
+   * tremulação da chama.
+   */
+  setLantern(carried: boolean, glow: number): void {
+    this.hipLantern.visible = carried;
+    const g = carried ? glow : 0;
+    this.lanternLight.intensity = 6 * g;
+    this.lanternPaper.emissive.setRGB(0.95 * g, 0.55 * g, 0.22 * g);
   }
 
   /** Carrega o modelo do Blender. */

@@ -5,6 +5,7 @@ import { gateSite } from '../gates';
 import { carveBasin, levelSites, smoothstep, type Basin } from '../site-leveling';
 import type { Site } from '../village-layout';
 import type { MapDefinition, Mood } from './map-definition';
+import { IWANE_PICKUPS } from './iwane-pickups';
 
 /**
  * Iwane, a província da terra (rascunho): um planalto em degraus, os terraços de plantio
@@ -109,6 +110,7 @@ export const IWANE: MapDefinition = {
   heightAt: ground.heightAt,
   siteHeight: ground.siteHeight,
   sites: SITES,
+  pickups: IWANE_PICKUPS,
   places: [
     { name: 'Vila', ...bank(14, 40) },
     { name: 'Leito seco', ...bank(-80, 0) },

@@ -67,7 +67,8 @@ import { PHYSICS_STEP, cameraConfig, healthConfig, playerConfig } from './data/c
 import { Health } from './player/health';
 import { CheckpointTracker } from './player/checkpoint';
 import { HOTBAR_SLOTS, Inventory } from './inventory/inventory';
-import { itemUseConfig, registerGameUses, useSelected, type MoguFeeding, type PendingUse } from './inventory/item-use';
+import { Perlin } from './core/noise';
+import { itemUseConfig, registerGameUses, takeInstant, useSelected, type CarriedLantern, type MoguFeeding, type PendingUse } from './inventory/item-use';
 import { Hotbar } from './ui/hotbar';
 import { PickupField, PickupLedger, PickupView, pickupConfig, placePickups, type Pickup } from './world/pickups';
 import { DEV_ITEMS, GAME_ITEMS, itemDef, registerItems } from './data/items';
@@ -160,6 +161,23 @@ async function main(): Promise<void> {
   if (import.meta.env.DEV) registerItems(DEV_ITEMS);
   /** O que a Nagi carrega: barra de atalhos, mochila e itens-chave (vai no save). */
   const inventory = new Inventory();
+  /**
+   * A lanterna de papel presa à faixa (item `paper-lantern`): Usar acende e apaga. Na água funda ou
+   * montada não acende (e apaga sozinha); o Mogu foge da luz dela como foge das lanternas de pedra.
+   */
+  const carried: CarriedLantern = {
+    lit: false,
+    get canLight() {
+      return !ride?.mounted && player.waterDepth < playerConfig.wadeDepth;
+    },
+  };
+  /** Os círculos de luz que o Mogu evita: as lanternas acesas do mapa e a da Nagi, se acesa. */
+  const moguLights = (lanterns: Parameters<typeof lightCircles>[0]): ReturnType<typeof lightCircles> => {
+    const circles = lightCircles(lanterns);
+    if (!carried.lit) return circles;
+    const f = player.feet;
+    return [...circles, { x: f.x, z: f.z, radius: itemUseConfig.lanternRadius }];
+  };
   // Na água rasa ela anda mais devagar
   player.waterDepthAt = (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0;
   // O Mogu acompanha a Nagi pelo mundo aberto; sem o modelo, o jogo segue sem ele
@@ -167,7 +185,7 @@ async function main(): Promise<void> {
     level instanceof WorldLevel
       ? await assets
           .loadGLTF(MOGU_MODEL_URL)
-          .then((gltf) => new Mogu(physics, { waterDepth: (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0, lights: () => lightCircles(mapOf()?.lanterns ?? []) }, level.spawn, gltf, player.collider))
+          .then((gltf) => new Mogu(physics, { waterDepth: (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0, lights: () => moguLights(mapOf()?.lanterns ?? []) }, level.spawn, gltf, player.collider))
           .catch((err) => (console.warn('O Mogu não carregou', err), null))
       : null;
   if (mogu) scene.add(mogu.object);
@@ -235,6 +253,9 @@ async function main(): Promise<void> {
   /** Segundos em que a animação fica parada (o impacto) e quanto do clarão ainda resta. */
   let hitStop = 0;
   let flash = 0;
+  /** A lanterna de papel na faixa: quanto está acesa (acende e apaga aos poucos) e a chama tremendo. */
+  let lanternGlow = 0;
+  const lanternFlicker = new Perlin(4471);
   /** Os acertos dos golpes dela até o passo anterior, e quantos golpes ela já começou. */
   let lastHits = 0;
   let lastAttacks = 0;
@@ -495,7 +516,7 @@ async function main(): Promise<void> {
           look: new THREE.Vector3(neighbor!.position.x, neighbor!.position.y + 1.5, neighbor!.position.z),
           run: () => {
             faceTarget(neighbor!.position);
-            for (const cue of village!.greet(neighbor!, health.current < health.max)) playVillage(cue);
+            for (const cue of village!.greet(neighbor!, health.current < health.max, (id) => inventory.has(id))) playVillage(cue);
           },
         };
       case 'bow':
@@ -760,7 +781,7 @@ async function main(): Promise<void> {
     const world = mapOf();
     if (!world || !canSave() || swapping) return;
     const safe = waterGuard.safe;
-    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize() });
+    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize() });
   };
   let saveClock = 0;
   // O mapa é amostrado do terreno na primeira vez que o jogador abre; só o mundo aberto tem
@@ -775,9 +796,11 @@ async function main(): Promise<void> {
       play: () => {
         saves.clear();
         pin = null;
+        health.restoreMax(healthConfig.max);
         health.fill();
         checkpoints.reset();
         inventory.clear();
+        carried.lit = false;
         pickupLedger.clear();
         objectives.reset();
         announceGoal = true;
@@ -1023,9 +1046,15 @@ async function main(): Promise<void> {
   ).name('Cair de joelhos e levantar');
   if (import.meta.env.DEV) {
     const gi = debug.gui.addFolder('Itens');
+    // Os itens do jogo, uma pilha de cada (pela metade); os que valem na hora aplicam o efeito
+    const games = gi.addFolder('Itens do jogo');
+    games.close();
+    for (const def of GAME_ITEMS) {
+      const n = def.id === 'mon' ? 10 : Math.max(1, Math.ceil(def.maxStack / 2));
+      const give = (): void => void (takeInstant({ health, inventory }, def.id, n) ?? inventory.add(def.id, n));
+      games.add({ give }, 'give').name(n > 1 ? `${def.name} ×${n}` : def.name);
+    }
     gi.add({ stone: () => inventory.add('dev-stone', 16) }, 'stone').name('Pedra de teste ×16');
-    gi.add({ onigiri: () => inventory.add('onigiri', 4) }, 'onigiri').name('Onigiri ×4');
-    gi.add({ cucumber: () => inventory.add('cucumber', 4) }, 'cucumber').name('Pepino ×4');
     gi.add({ charm: () => inventory.add('dev-charm', 1) }, 'charm').name('Amuleto de teste');
     gi.add({ key: () => inventory.add('dev-key', 1) }, 'key').name('Chave de teste');
     gi.add({ clear: () => inventory.clear() }, 'clear').name('Esvaziar');
@@ -1077,7 +1106,7 @@ async function main(): Promise<void> {
         player.teleport(next.spawn);
       }
       waterGuard.setLevel({ spawn: player.feet.clone(), waterDepthAt: (x, y, z) => next.waterDepthAt(x, y, z) });
-      mogu?.setWorld({ waterDepth: (x, y, z) => next.waterDepthAt(x, y, z), lights: () => lightCircles(next.lanterns) });
+      mogu?.setWorld({ waterDepth: (x, y, z) => next.waterDepthAt(x, y, z), lights: () => moguLights(next.lanterns) });
       ride?.setWorld({ waterDepth: (x, y, z) => next.waterDepthAt(x, y, z) });
       moguBeside();
       gates = new GateWatch(def);
@@ -1218,9 +1247,11 @@ async function main(): Promise<void> {
       // Depois da troca de estado: saindo do título o Mogu iria para o lago
       moguBeside();
       if (mogu) mogu.dish = save.dish;
+      health.restoreMax(save.maxHealth ?? healthConfig.max);
       health.restore(save.health ?? health.max);
       checkpoints.restore(save.checkpoint ?? null);
       inventory.load(save.inventory ?? null);
+      carried.lit = false;
       pickupLedger.restore(save.pickups ?? null);
       pin = save.pin ?? null;
       objectives.restore(save.objective);
@@ -1304,8 +1335,17 @@ async function main(): Promise<void> {
       }
       if (game.playing) {
         health.update(dt);
+        // A cabaça vazia enche quando ela entra na água
+        if (player.waterDepth >= itemUseConfig.gourdRefillDepth && inventory.replace('gourd-empty', 'gourd')) {
+          hotbar.notify(text.inventory.gourdFilled);
+          menuSounds.play('confirm');
+        }
+        // Sem a lanterna, na água funda ou montada, ela apaga
+        if (carried.lit && (!inventory.has('paper-lantern') || !carried.canLight)) carried.lit = false;
         // Itens no chão: passar por cima pega (o que não couber fica lá)
-        for (const e of pickups?.update(dt, player.feet, Date.now(), (item, count) => inventory.add(item, count)) ?? []) {
+        // O selo de tinta e as moedas valem na hora, sem ocupar espaço
+        const take = (item: string, count: number): number => takeInstant({ health, inventory }, item, count) ?? inventory.add(item, count);
+        for (const e of pickups?.update(dt, player.feet, Date.now(), take) ?? []) {
           if (e.kind === 'taken') {
             hotbar.notify(`+${e.got} ${itemDef(e.pickup.item)?.name ?? e.pickup.item}`);
             menuSounds.play('confirm');
@@ -1326,21 +1366,26 @@ async function main(): Promise<void> {
         const drop = input.consumeDrop();
         if (drop && inventory.dropFromSlot(inventory.selected, drop === 'all', (s) => canDrop() && (nagiAct('drop', null, () => dropAhead(s.id, s.count), s.id), true))) menuSounds.play('adjust');
         // Usar: a recusa é na hora; o efeito (e o som) vêm com o gesto. Um uso por vez
-        if (input.consume('useItem') && !acting.some((a) => a.gesture === 'eat' || a.gesture === 'offer')) {
+        if (input.consume('useItem') && !acting.some((a) => a.gesture === 'eat' || a.gesture === 'offer' || a.gesture === 'kindle')) {
           const feeding = moguToFeed();
           const perform = (use: PendingUse): void => {
             const toMogu = use.gesture === 'offer' && mogu ? mogu.feet : null;
             const run = () => {
               if (use.run()) menuSounds.play('confirm');
             };
-            if (use.gesture) nagiAct(use.gesture, toMogu, run, use.item);
+            // Sem gesto, o efeito é na hora; com gesto, só na deixa dele (uma vez)
+            if (!use.gesture) {
+              run();
+              return;
+            }
+            // A lanterna vai na faixa: o gesto de acender é com a mão vazia
+            nagiAct(use.gesture, toMogu, run, use.gesture === 'kindle' ? null : use.item);
             if (use.gesture === 'eat') {
               nagiEvents.push('eat');
               villageEvents.push({ kind: 'eat', item: use.item });
             }
-            else run();
           };
-          const result = useSelected({ health, inventory, mogu: feeding }, perform);
+          const result = useSelected({ health, inventory, mogu: feeding, lantern: inventory.has('paper-lantern') ? carried : null }, perform);
           if (result !== 'used' && result !== 'empty') hotbar.refuse();
         }
       }
@@ -1533,6 +1578,8 @@ async function main(): Promise<void> {
         hitStop = Math.max(0, hitStop - frameDt);
         flash = Math.max(0, flash - frameDt / FLASH_TIME);
         nagi.setFlash(flash * flash);
+        lanternGlow = THREE.MathUtils.damp(lanternGlow, carried.lit ? 1 : 0, 6, frameDt);
+        nagi.setLantern(inventory.has('paper-lantern'), lanternGlow * (0.85 + 0.15 * lanternFlicker.noise1(time * 3.1)));
         nagi.scarf.update(frameDt, time);
         if (mogu?.object.visible) {
           mogu.render(alpha, frameDt, time, player.object.position);
@@ -1653,7 +1700,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, inventory, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

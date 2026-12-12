@@ -25,15 +25,58 @@ export function strokes(hp: number, max: number): StrokeState[] {
  */
 export class Health {
   private value: number;
+  private top: number;
   private iframes = 0;
+  /** A cura aos poucos (o chá): pontos que faltam e segundos até o próximo. */
+  private soothePoints = 0;
+  private sootheEvery = 0;
+  private sootheClock = 0;
   private readonly changeListeners: ((hp: number, delta: number, source: DamageSource | null) => void)[] = [];
   private readonly deathListeners: ((source: DamageSource) => void)[] = [];
 
-  constructor(
-    readonly max = healthConfig.max,
-    current = max,
-  ) {
-    this.value = clampPoints(current, max);
+  constructor(max: number = healthConfig.max, current = max) {
+    this.top = clampMax(max);
+    this.value = clampPoints(current, this.top);
+  }
+
+  /** O máximo de pontos: começa em `healthConfig.max` e cresce com os selos de tinta. */
+  get max(): number {
+    return this.top;
+  }
+
+  /**
+   * Aumenta o máximo em `points` (até `healthConfig.maxCap`) e cura o que entrou. Devolve quanto
+   * aumentou (0 já no teto).
+   */
+  raiseMax(points: number): number {
+    const before = this.top;
+    this.top = clampMax(before + Math.max(0, points));
+    const grew = this.top - before;
+    if (grew > 0) {
+      if (this.dead) this.emit(0, null);
+      else this.set(this.value + grew);
+    }
+    return grew;
+  }
+
+  /** Volta a um máximo salvo (antes de `restore`), sem curar. */
+  restoreMax(max: number): void {
+    this.top = clampMax(max);
+    this.value = clampPoints(this.value, this.top);
+  }
+
+  /** Curando aos poucos agora (um chá por vez). */
+  get soothing(): boolean {
+    return this.soothePoints > 0;
+  }
+
+  /** Cura `points` aos poucos, um ponto a cada `seconds / points`. Morta ou já curando, não. */
+  soothe(points: number, seconds: number): boolean {
+    if (points <= 0 || this.dead || this.soothing) return false;
+    this.soothePoints = Math.floor(points);
+    this.sootheEvery = seconds / this.soothePoints;
+    this.sootheClock = this.sootheEvery;
+    return true;
   }
 
   get current(): number {
@@ -53,7 +96,7 @@ export class Health {
   damage(n: number, source: DamageSource): boolean {
     if (n <= 0 || this.dead || this.iframes > 0) return false;
     const before = this.value;
-    this.value = clampPoints(before - n, this.max);
+    this.value = clampPoints(before - n, this.top);
     this.iframes = healthConfig.iframes;
     this.emit(this.value - before, source);
     if (this.dead) for (const fn of this.deathListeners) fn(source);
@@ -76,12 +119,14 @@ export class Health {
   /** Vida cheia (o retorno à lanterna, um jogo novo). */
   fill(): void {
     this.iframes = 0;
+    this.soothePoints = 0;
     this.set(this.max);
   }
 
   /** Volta a um valor salvo, sem avisar dano nem morte. */
   restore(hp: number): void {
     this.iframes = 0;
+    this.soothePoints = 0;
     this.set(hp);
   }
 
@@ -92,6 +137,18 @@ export class Health {
 
   update(dt: number): void {
     this.iframes = Math.max(0, this.iframes - dt);
+    if (this.soothePoints <= 0) return;
+    // Morrer, ou encher a vida, acaba com o chá
+    if (this.dead || this.value >= this.top) {
+      this.soothePoints = 0;
+      return;
+    }
+    this.sootheClock -= dt;
+    while (this.sootheClock <= 0 && this.soothePoints > 0) {
+      this.sootheClock += this.sootheEvery;
+      this.soothePoints--;
+      this.heal(1);
+    }
   }
 
   onChange(fn: (hp: number, delta: number, source: DamageSource | null) => void): void {
@@ -104,13 +161,17 @@ export class Health {
 
   private set(hp: number): void {
     const before = this.value;
-    this.value = clampPoints(hp, this.max);
+    this.value = clampPoints(hp, this.top);
     if (this.value !== before) this.emit(this.value - before, null);
   }
 
   private emit(delta: number, source: DamageSource | null): void {
     for (const fn of this.changeListeners) fn(this.value, delta, source);
   }
+}
+
+function clampMax(max: number): number {
+  return Math.min(healthConfig.maxCap, Math.max(1, Math.round(max)));
 }
 
 function clampPoints(hp: number, max: number): number {

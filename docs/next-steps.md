@@ -135,8 +135,25 @@ Os primeiros itens de verdade já existem: **onigiri** (cura 1 pincelada) e **pe
 do prato do Mogu). Os aldeões os dão quando a Nagi os cumprimenta: o lavrador, pepino; quem seca o
 arroz e o velho sentado, onigiri. Também ficam no chão, pegos ao passar por cima: a merenda do
 acampamento, os pepinos da horta e onigiris na casa de chá e no armazém. E dá para largar itens da
-mochila no chão (G; Shift+G, a pilha toda). A lista completa de itens planejados está em
-[mecânicas](design/mechanics.md#lista-de-itens).
+mochila no chão (G; Shift+G, a pilha toda).
+
+Depois entraram **todos os itens da lista** ([mecânicas](design/mechanics.md#lista-de-itens)), com o
+efeito que dá para ter hoje:
+- funcionando: peixe assado (presente do pescador), chá de ervas (cura aos poucos, na casa de chá),
+  água da fonte termal (em Homura), selo de tinta (+1 pincelada no máximo, segredo atrás do
+  pagode), cabaça d'água (presente da aldeã do poço: enche o prato do Mogu e volta a encher na
+  água), lanterna de papel (na faixa da Nagi, o Mogu foge da luz; só no debug), corda, pérola e
+  minério (só se carregam) e as moedas *mon*, num contador à parte;
+- no catálogo, sem uso até a fase deles: kunai, bomba de fumaça, pedrinha, *makibishi*, dardo de
+  sono e os itens-chave (*mizugumo*, chave do templo, *kaginawa*, *tegata*, máscara Kawauso). O
+  inventário mostra "Ainda não dá para usar.".
+
+Junto saiu uma correção: dar o pepino ao Mogu rodava o efeito duas vezes e gastava dois.
+
+**Arte dos itens (próximo):** cada item ganha um modelo 3D pelo Blender, usado no chão (no lugar da
+plaquinha), na mão da Nagi e como ícone renderizado na barra e na mochila. Em lotes, com prévia para
+aprovar: comida (onigiri, pepino, peixe, chá, água termal); Mogu, luz e achados (cabaça, lanterna,
+selo, mon, corda, pérola, minério); ferramentas ninja; itens-chave.
 
 ## 5. Próximos passos
 

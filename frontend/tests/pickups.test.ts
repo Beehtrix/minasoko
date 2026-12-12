@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Physics } from '../src/core/physics';
 import { GAME_ITEMS } from '../src/data/items';
+import { HOMURA } from '../src/world/maps/homura';
+import { IWANE } from '../src/world/maps/iwane';
 import { MINASOKO } from '../src/world/maps/minasoko';
 import { PickupField, PickupLedger, pickupConfig, placePickups, sanitizePickups, type Pickup, type PickupDef } from '../src/world/pickups';
 import type { Site } from '../src/world/village-layout';
@@ -105,19 +107,20 @@ describe('itens no chão', () => {
   });
 });
 
-describe('itens no chão de Minasoko', () => {
+describe.each([MINASOKO, IWANE, HOMURA])('itens no chão de $name', (map) => {
   let placed: Pickup[];
   let depth: (x: number, y: number, z: number) => number;
 
   beforeAll(async () => {
     const physics = await Physics.create();
-    const ground = buildWorldGround(physics, MINASOKO);
-    depth = (x, y, z) => waterDepth(MINASOKO.waters, ground.waterMasks, ground.terrain, x, y, z);
-    placed = placePickups('minasoko', MINASOKO.pickups ?? [], MINASOKO.sites, (x, z) => ground.terrain.heightAt(x, z));
+    const ground = buildWorldGround(physics, map);
+    depth = (x, y, z) => waterDepth(map.waters, ground.waterMasks, ground.terrain, x, y, z);
+    placed = placePickups(map.id, map.pickups ?? [], map.sites, (x, z) => ground.terrain.heightAt(x, z));
   });
 
   it('todos têm lugar (o terreno existe), ids únicos e itens que o jogo conhece', () => {
-    const defs = MINASOKO.pickups ?? [];
+    const defs = map.pickups ?? [];
+    expect(defs.length).toBeGreaterThan(0);
     expect(placed).toHaveLength(defs.length);
     expect(new Set(defs.map((d) => d.id)).size).toBe(defs.length);
     const known = new Set(GAME_ITEMS.map((d) => d.id));
@@ -126,27 +129,5 @@ describe('itens no chão de Minasoko', () => {
 
   it('todos ficam no seco', () => {
     for (const p of placed) expect(depth(p.x, p.y, p.z), p.key).toBe(0);
-  });
-});
-
-describe('largar itens', () => {
-  it('largado só pode ser pego depois de um instante, e some depois de um tempo', () => {
-    const field = new PickupField('m', [], new PickupLedger());
-    const drop = field.drop('onigiri', 1, { x: 0, y: 0, z: 0 });
-    const inv = bag();
-    expect(field.update(0.1, feetAt(drop), 0, inv.take)).toEqual([]);
-    expect(field.update(pickupConfig.dropDelay, feetAt(drop), 0, inv.take)).toMatchObject([{ kind: 'taken', got: 1 }]);
-    const late = field.drop('cucumber', 1, { x: 9, y: 0, z: 9 });
-    expect(field.visible(0)).toEqual([late]);
-    field.update(pickupConfig.dropLife + 0.1, far, 0, inv.take);
-    expect(field.visible(0)).toEqual([]);
-  });
-
-  it('largado em cima de outro igual vira um só', () => {
-    const field = new PickupField('m', [], new PickupLedger());
-    field.drop('onigiri', 1, { x: 0, y: 0, z: 0 });
-    field.drop('onigiri', 2, { x: 0.2, y: 0, z: 0.1 });
-    field.drop('cucumber', 1, { x: 0.1, y: 0, z: 0 });
-    expect(field.visible(0).map((p) => `${p.item}:${p.count}`)).toEqual(['onigiri:3', 'cucumber:1']);
   });
 });

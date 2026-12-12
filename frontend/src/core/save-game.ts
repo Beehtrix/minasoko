@@ -1,3 +1,4 @@
+import { healthConfig } from '../data/config';
 import { sanitizeInventory, type Catalog, type InventoryData } from '../inventory/inventory';
 import { sanitizeCheckpoint, type Checkpoint } from '../player/checkpoint';
 import { sanitizePickups } from '../world/pickups';
@@ -26,6 +27,8 @@ export interface SaveGame {
   dish: number;
   /** Vida da Nagi, em pontos (player/health.ts); sem isto, cheia. */
   health?: number;
+  /** O máximo de vida, em pontos (cresce com os selos de tinta); sem isto, o do começo. */
+  maxHealth?: number;
   /** Onde ela volta se a vida acabar (a última lanterna); sem isto, a partida do mapa. */
   checkpoint?: Checkpoint;
   /** O inventário (barra, mochila e itens-chave); sem isto, vazio. */
@@ -66,6 +69,9 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, ca
     dish: num(r.dish) ? Math.min(1, Math.max(0, r.dish)) : 1,
     // Vida zerada ou estragada não vale: o jogo continua com a vida cheia
     ...(num(r.health) && r.health >= 1 ? { health: Math.min(MAX_HEALTH, Math.round(r.health)) } : {}),
+    ...(num(r.maxHealth) && r.maxHealth > healthConfig.max
+      ? { maxHealth: Math.min(healthConfig.maxCap, Math.round(r.maxHealth)) }
+      : {}),
     savedAt: num(r.savedAt) ? r.savedAt : 0,
     ...(pin ? { pin } : {}),
     ...(checkpoint ? { checkpoint } : {}),

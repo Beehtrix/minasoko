@@ -308,9 +308,12 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
 
 ### Lista de itens
 
-✅ = já no jogo (`data/items.ts`, com o uso em `inventory/item-use.ts`). Os outros entram na fase
-indicada. Os itens vêm do chão e dos aldeões (abaixo) e, em desenvolvimento, do painel de debug
-(pasta "Itens").
+Todos os itens da lista estão no catálogo (`data/items.ts`), com o uso em `inventory/item-use.ts`.
+✅ = funciona hoje. "Sem uso" = já existe (inventário, debug), mas o efeito chega com a fase
+indicada; o inventário mostra "Ainda não dá para usar." (`pending` no catálogo). Os itens vêm do
+chão e dos aldeões (abaixo) e, em desenvolvimento, do painel de debug (pasta "Itens" → "Itens do
+jogo", uma pilha de cada). Por enquanto cada item aparece como um kanji; a arte (modelo 3D e ícone
+renderizado dele, no chão, na mão e na barra) vem em lotes depois.
 
 **Itens no chão** (`world/pickups.ts`; os de cada mapa em `pickups` da definição, ex.
 `maps/minasoko-pickups.ts`):
@@ -320,36 +323,50 @@ indicada. Os itens vêm do chão e dos aldeões (abaixo) e, em desenvolvimento, 
   só parte, o resto fica.
 - Pego, cada ponto volta depois de um tempo (relógio de verdade: o pepino cresce mesmo com o jogo
   fechado) ou nunca mais. O que foi pego vai no save.
-- Em Minasoko:
+- Em Minasoko (`maps/minasoko-pickups.ts`):
   - a merenda ao lado de onde a Nagi dormiu: 1 onigiri, o primeiro item do jogo, que não volta;
   - 2 pepinos na horta da casa da estrada, que voltam em 5 min;
-  - 1 onigiri no banco da casa de chá e outro na frente do armazém, que voltam em 10 min.
+  - 1 onigiri no banco da casa de chá e outro na frente do armazém, que voltam em 10 min;
+  - 1 chá de ervas do outro lado do banco da casa de chá, que volta em 10 min;
+  - 2 cordas na frente da cabana dos pescadores (10 min) e pérolas do rio na areia dos pescadores e
+    na beira do lago, perto do quiosque (15 min);
+  - moedas perdidas, que não voltam: 3 na frente da loja do comerciante, 2 no portão da vila, 1 no
+    armazém;
+  - o segredo: um selo de tinta atrás do pagode, que não volta.
+- Em Iwane (`maps/iwane-pickups.ts`): minério de ferro na frente da casa dos canteiros (2) e da
+  oficina (1), que volta em 10 min.
+- Em Homura (`maps/homura-pickups.ts`): um copo de água da fonte termal em dois pontos da beira da
+  fonte, que volta em 10 min.
+- O selo de tinta e as moedas valem na hora em que são pegos (`instant` no catálogo): não entram na
+  mochila.
 - No painel de debug: largar um onigiri perto e trazer de volta todos os itens do chão.
 
 **Presentes dos aldeões:** cumprimentar (Interagir) quem tem o que dar faz o aldeão se curvar
 oferecendo, e o item vai para o inventário, com "+2 Pepino" acima da barra e o agradecimento da Nagi.
 - O lavrador da horta dá 2 pepinos.
 - Quem seca o arroz e o velho sentado dão 1 onigiri.
-- Cada um dá de novo depois de 4 minutos. Com a Nagi ferida, o onigiri vem depois de 1 minuto e
-  meio.
+- O pescador da rede dá 1 peixe assado.
+- A aldeã do poço dá uma cabaça d'água, só se a Nagi não tiver nenhuma (cheia ou vazia).
+- Cada um dá de novo depois de 4 minutos. Com a Nagi ferida, o que cura (onigiri, peixe) vem depois
+  de 1 minuto e meio.
 - Mochila cheia: ela agradece e não leva.
 
 **Ferramentas ninja** (ficam na barra, a maioria em pilha)
 
 | Item | Pilha | O que faz | Fase |
 |---|---|---|---|
-| Kunai | 16 | Arremesso com dano leve; corta a corda de uma lanterna de longe; distrai guardas | 5 |
-| Bomba de fumaça | 8 | Fumaça que corta a visão dos inimigos: fuga e volta à furtividade | 6 |
-| Pedrinha | 16 | Jogada longe, faz barulho e atrai o guarda para lá | 6 |
-| *Makibishi* (estrepes) | 8 | Espalhados no chão, deixam lento quem pisa | 6 |
-| Dardo de sono (zarabatana) | 16 | Derruba um inimigo sem barulho; raro | 6+ |
-| Lanterna de papel (*chōchin*) | 1 | Ilumina dungeons e cavernas, mas deixa a Nagi visível e o Mogu se afasta da luz | 7 |
+| Kunai | 16 | Arremesso com dano leve; corta a corda de uma lanterna de longe; distrai guardas | sem uso até a 5 |
+| Bomba de fumaça | 8 | Fumaça que corta a visão dos inimigos: fuga e volta à furtividade | sem uso até a 6 |
+| Pedrinha | 16 | Jogada longe, faz barulho e atrai o guarda para lá | sem uso até a 6 |
+| *Makibishi* (estrepes) | 8 | Espalhados no chão, deixam lento quem pisa | sem uso até a 6 |
+| Dardo de sono (zarabatana) | 16 | Derruba um inimigo sem barulho; raro | sem uso até a 6 |
+| ✅ Lanterna de papel (*chōchin*) | 1 | Presa à faixa da Nagi. Usar acende e apaga (gesto de acender): ilumina em volta e o Mogu foge da luz dela. Na água funda ou montada não acende, e apaga sozinha. Deixar a Nagi visível aos guardas vem com a fase 6. Por enquanto só no debug | ✅ |
 
 **Mogu e água**
 
 | Item | Pilha | O que faz | Fase |
 |---|---|---|---|
-| Cabaça d'água | 1 | Enche o prato do Mogu fora da água; recarrega em qualquer água (Iwane e Homura) | 7+ |
+| ✅ Cabaça d'água | 1 | Com o Mogu perto e o prato abaixo de 95%, enche o prato (gesto de dar) e vira "Cabaça vazia", no mesmo espaço; a vazia enche sozinha quando a Nagi entra na água (aviso "Cabaça cheia"). Presente da aldeã do poço | ✅ |
 | ✅ Pepino | 8 | O petisco do Mogu: com ele a até 4 m, enche 35% do prato e ele pula de alegria (mesmo de prato cheio); longe dele, não se gasta | ✅ |
 
 **Cura** (consumíveis)
@@ -357,30 +374,31 @@ oferecendo, e o item vai para o inventário, com "+2 Pepino" acima da barra e o 
 | Item | Pilha | O que faz | Fase |
 |---|---|---|---|
 | ✅ Onigiri | 16 | Cura 1 pincelada; com a vida cheia, não se gasta | ✅ |
-| Peixe assado | 8 | Cura 2 pinceladas (litoral, pescadores) | 5 |
-| Chá de ervas | 8 | Cura 2 pinceladas aos poucos, enquanto se anda | 5 |
-| Água da fonte termal | 4 | Vida cheia; só em Homura | 7+ |
-| Selo de tinta | — | Usado ao pegar: +1 pincelada no máximo de vida; raro (um por dungeon ou segredo) | 7 |
+| ✅ Peixe assado | 8 | Cura 2 pinceladas; presente do pescador da rede | ✅ |
+| ✅ Chá de ervas | 8 | Cura 2 pinceladas aos poucos (1 ponto a cada 3 s), e ela segue andando; um chá por vez | ✅ |
+| ✅ Água da fonte termal | 4 | Vida cheia; só na beira da fonte de Homura | ✅ |
+| ✅ Selo de tinta | — | Usado ao pegar: +1 pincelada (cheia) no máximo de vida, até 10 pinceladas; o máximo vai no save. Raro: um por dungeon ou segredo (o primeiro, atrás do pagode) | ✅ |
 
 **Materiais** (só se carregam: trocas e mecanismos)
 
 | Item | Pilha | Para quê | Fase |
 |---|---|---|---|
-| Corda | 16 | Consertar pontes de corda na Cidade-Castelo | 7+ |
-| Pérola do rio | 16 | Moeda de troca com os contrabandistas e o povo kappa | 8 |
-| Minério de ferro | 16 | De Iwane; os ferreiros de Homura melhoram a espada com ele | 8+ |
+| ✅ Corda | 16 | Consertar pontes de corda na Cidade-Castelo (7+); hoje só se carrega | ✅ |
+| ✅ Pérola do rio | 16 | Moeda de troca com os contrabandistas e o povo kappa (8); hoje só se carrega | ✅ |
+| ✅ Minério de ferro | 16 | De Iwane; os ferreiros de Homura melhoram a espada com ele (8+); hoje só se carrega | ✅ |
 
 **Itens-chave** (aba à parte, um de cada)
 
 | Item | Tipo | O que faz | Fase |
 |---|---|---|---|
-| Sapatos *mizugumo* | Passivo | Andar sobre a água por alguns segundos (Templo dos Sinos) | 7 |
-| Chave do templo | — | Abre a porta da dungeon | 7 |
-| Gancho *kaginawa* | Ativo, com atalho na barra | Alcançar telhados e atravessar vãos (Cidade-Castelo) | depois |
-| Salvo-conduto (*tegata*) | Passivo | Passar pelos postos de pedágio do clã Kurozumi sem lutar | 6+ |
-| Máscara Kawauso | Ativo | Disfarce: de longe, os guardas Kawauso não desconfiam; cai ao correr ou atacar | 6+ |
+| Sapatos *mizugumo* | Passivo | Andar sobre a água por alguns segundos (Templo dos Sinos) | sem uso até a 7 |
+| Chave do templo | — | Abre a porta da dungeon | sem uso até a 7 |
+| Gancho *kaginawa* | Ativo, com atalho na barra | Alcançar telhados e atravessar vãos (Cidade-Castelo) | sem uso, depois |
+| Salvo-conduto (*tegata*) | Passivo | Passar pelos postos de pedágio do clã Kurozumi sem lutar | sem uso até a 6 |
+| Máscara Kawauso | Ativo | Disfarce: de longe, os guardas Kawauso não desconfiam; cai ao correr ou atacar | sem uso até a 6 |
 
-**Fora dos espaços:** moedas (*mon*), num contador à parte.
+**Fora dos espaços:** ✅ moedas (*mon*, 文), num contador à parte, mostrado na ponta da fileira de abas
+do inventário e salvo com ele. Ainda não há em que gastar.
 
 **Largar itens:** **G** (ou d-pad ↑) larga um do espaço escolhido na barra; **Shift+G**, a pilha
 toda. Na mochila, G (ou o botão "Largar") larga do que está na mão ou do espaço em foco.
@@ -389,7 +407,7 @@ toda. Na mochila, G (ou o botão "Largar") larga do que está na mão ou do espa
 - Largado em cima de outro igual, viram um só.
 - Largados não vão no save: somem também ao sair do mapa.
 
-Ideias a decidir: peixe assado dos pescadores (a aldeã da rede), atalho na barra para um item-chave ativo (o gancho), dano de queda acima de cerca de 6 m e a
+Ideias a decidir: atalho na barra para um item-chave ativo (o gancho), dano de queda acima de cerca de 6 m e a
 lanterna como descanso (acender cura 1 pincelada).
 
 ## Mapa, marcador e rumo

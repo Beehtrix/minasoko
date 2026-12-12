@@ -31,6 +31,10 @@
 .inv-info-name { margin: 0 0 4px; font-size: 22px; font-weight: 400; }
 .inv-info-kind { margin: 0 0 10px; font-size: 14px; opacity: 0.65; }
 .inv-info-text { margin: 0; font-size: 15px; line-height: 1.5; }
+.inv-info-pending { margin: 8px 0 0; font-size: 14px; font-style: italic; opacity: 0.6; }
+.inv-info-pending[hidden] { display: none; }
+/* As moedas: na ponta direita da fileira de abas */
+.inv-purse { margin-left: auto; align-self: center; font-size: 17px; opacity: 0.85; }
 .inv-drop {
   margin-top: 14px; padding: 4px 12px 6px; font-size: 15px;
   border: 1.5px solid rgb(26 20 32 / 0.55); border-radius: 3px; background: rgb(255 250 235 / 0.35);

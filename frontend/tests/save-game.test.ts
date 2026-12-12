@@ -1,3 +1,4 @@
+import { healthConfig } from '../src/data/config';
 import { describe, expect, it } from 'vitest';
 import { SaveStore, sanitizeSave, type SaveGame } from '../src/core/save-game';
 import { MAPS } from '../src/world/maps';
@@ -110,6 +111,13 @@ describe('jogo salvo', () => {
     expect(save?.inventory?.slots[1]).toBeNull();
     expect(sanitizeSave(SAVE, known)).not.toHaveProperty('inventory');
     expect(sanitizeSave({ ...SAVE, inventory: 'mochila' }, known)).not.toHaveProperty('inventory');
+  });
+
+  it('guarda o máximo de vida dos selos de tinta, entre o do começo e o teto', () => {
+    expect(sanitizeSave({ ...SAVE, maxHealth: 14 }, known)?.maxHealth).toBe(14);
+    expect(sanitizeSave({ ...SAVE, maxHealth: 999 }, known)?.maxHealth).toBe(healthConfig.maxCap);
+    expect(sanitizeSave({ ...SAVE, maxHealth: 4 }, known)).not.toHaveProperty('maxHealth');
+    expect(sanitizeSave(SAVE, known)).not.toHaveProperty('maxHealth');
   });
 
   it('dado estragado no navegador não derruba o jogo', () => {
