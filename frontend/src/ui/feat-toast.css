@@ -1,11 +1,15 @@
-/* O aviso de conquista: papel com o selo vermelho, no alto à direita, acima até do menu */
+/*
+ * O aviso de conquista: papel com o selo vermelho, acima até do menu. Fica à esquerda, um pouco
+ * abaixo do alto: no jogo o canto está livre (a bússola é à direita, o rumo no meio); no inventário
+ * cai no vão acima da cabeça da Nagi, sem cobrir o título, as abas nem o kanji.
+ */
 .feat-toast {
-  position: absolute; right: clamp(12px, 2.4vw, 32px); top: clamp(12px, 3vh, 32px); z-index: 20;
+  position: absolute; left: clamp(14px, 2vw, 28px); top: clamp(84px, 13vh, 128px); z-index: 20;
   display: flex; align-items: center; gap: 14px; padding: 10px 22px 10px 12px;
   font-family: "Yuji Syuku", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif; color: var(--ink);
   background: var(--paper) var(--paper-img) 0 0 / 512px 512px; border-left: 6px solid var(--indigo);
   box-shadow: 0 8px 22px rgb(0 0 0 / 0.45), inset 0 0 18px rgb(120 84 40 / 0.3);
-  opacity: 0; transform: translateY(-10px); transition: opacity 0.35s ease, transform 0.35s ease; pointer-events: none;
+  opacity: 0; transform: translateX(-12px); transition: opacity 0.35s ease, transform 0.35s ease; pointer-events: none;
 }
 .feat-toast.visible { opacity: 1; transform: none; }
 .feat-toast-seal {

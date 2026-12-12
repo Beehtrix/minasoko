@@ -6,7 +6,7 @@ import { text } from './strings';
 const SHOW_SECONDS = 4.5;
 
 /**
- * O aviso de conquista: um selo vermelho com o kanji dela e o nome, no canto de cima à direita.
+ * O aviso de conquista: um selo vermelho com o kanji dela e o nome, à esquerda, perto do alto.
  * Entra, fica um tempo e sai; se saírem várias juntas, uma depois da outra. O relógio é o do quadro
  * (`update`), e na pausa o aviso continua (o menu fica por cima).
  */
