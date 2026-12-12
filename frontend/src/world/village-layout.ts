@@ -1,3 +1,4 @@
+import type { TrainingPiece } from '../combat/training-yard';
 import type { BuildingName } from './buildings';
 import { NORTH_GATE, northRoadX } from './road-north';
 
@@ -49,6 +50,8 @@ export interface Site {
   /** Nome no mapa do menu: sem isto, o próprio `name`; `false` = sem nome (já há um lugar com ele). */
   mapLabel?: string | false;
   pieces: SitePiece[];
+  /** Bonecos de treino que levam golpe (combat/training-yard.ts): não são peças do .glb. */
+  training?: TrainingPiece[];
 }
 
 const KEN = 1.82;
@@ -381,8 +384,13 @@ export const SITES: Site[] = [
     blend: 9,
     pieces: [
       { model: 'dojo', piece: 'dojo', dz: -3 },
-      ...[-6, -4.4, -2.8].map((dx): SitePiece => ({ model: 'dojo', piece: 'training-post', dx, dz: 6 })),
       { model: 'dojo', piece: 'weapon-rack', dx: 5.5, dz: 5.5, dyaw: 0.3 },
+    ],
+    // O pátio: dois bonecos de palha e o giratório, onde antes ficavam os postes de treino
+    training: [
+      { kind: 'dummy', dx: -6, dz: 5.6, dyaw: 0.15 },
+      { kind: 'dummy', dx: -3.4, dz: 6.3, dyaw: -0.1 },
+      { kind: 'spinner', dx: 1.2, dz: 5.8 },
     ],
   },
   { name: 'hospedaria', x: 24, z: -74.5, yaw: 0, halfX: 7.5, halfZ: 6, blend: 8, pieces: [{ model: 'inn', piece: 'inn' }, prop('cart', -9.5, 5, 0.6), prop('notice-board', -10.5, 9.5, 0.2)] },

@@ -23,6 +23,7 @@ import { MINASOKO } from './maps/minasoko';
 import { Terrain } from './terrain';
 import { createTerrainMesh, loadTerrainTextures, terrainTextureList, type TerrainTextures } from './terrain-mesh';
 import { yardOf } from './site-leveling';
+import { siteTraining, type TrainingSpot } from '../combat/training-yard';
 import { fromSite, type Site, type SitePiece } from './village-layout';
 import { LanternFlames, siteLanterns, type Lantern } from './lanterns';
 import { bellsOf, cascadesOf, shoreline, type SoundMap } from './soundscape';
@@ -194,6 +195,8 @@ export class WorldLevel implements Level {
   readonly villagers: Villagers;
   /** As lanternas com fogo (as de pedra dos terrenos): acesas, apagadas pelo jato do Mogu, reacesas pela Nagi. */
   readonly lanterns: Lantern[];
+  /** Onde ficam os bonecos de treino (o main monta o pátio: combat/training-yard.ts). */
+  readonly training: TrainingSpot[];
   /** A planta de cada peça colocada, para o mapa do menu. */
   readonly footprints: Footprint[] = [];
   private readonly flames: LanternFlames;
@@ -332,6 +335,7 @@ export class WorldLevel implements Level {
     this.colliders = physics.collidersSince(mark);
 
     this.lanterns = siteLanterns(def.sites, def.siteHeight);
+    this.training = siteTraining(def.sites, def.siteHeight);
     const streams = def.streams ?? [];
     const shoreOf = (pick: (w: WaterBody) => boolean): { x: number; z: number }[] =>
       def.waters.flatMap((w, i) => (pick(w) ? shoreline(this.terrain, ground.waterMasks[i]) : []));
@@ -388,7 +392,7 @@ export class WorldLevel implements Level {
       ...groundObstacles(ground),
       spawn: this.spawn,
       ...def.enemies,
-    });
+    }, physics);
     this.root.add(this.enemies.object);
 
     this.villagers = new Villagers(villagers, {
@@ -439,6 +443,7 @@ export class WorldLevel implements Level {
     this.flames.dispose();
     this.physics.remove(this.colliders);
     this.colliders.length = 0;
+    this.enemies.dispose();
     disposeObject(this.root);
     for (const texture of terrainTextureList(this.textures)) texture.dispose();
     this.sun.dispose();
@@ -467,7 +472,7 @@ export class WorldLevel implements Level {
     this.birds.update(frameDt, time, player ?? null, this.eye);
     this.animals.update(frameDt, time, player ?? null, this.eye);
     this.carps?.update(frameDt, time, player ?? null, this.eye);
-    this.enemies.update(frameDt, time, this.eye);
+    this.enemies.update(frameDt, time, this.eye, player ?? null);
     this.villagers.update(frameDt, time, player ?? null, this.eye);
     this.flames.update(frameDt, time);
   }

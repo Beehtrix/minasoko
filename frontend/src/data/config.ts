@@ -30,6 +30,9 @@ export const playerConfig = {
   rollEndSpeed: 4, // m/s ao levantar
   rollSteer: 1.5, // rad/s que dá para curvar durante o rolamento
   rollCooldown: 0.25, // s até poder rolar de novo
+  rollIframes: [0.12, 0.62] as [number, number], // trecho do rolamento (fração) em que nenhum golpe a acerta
+  // Levar um golpe: o empurrão some em `knockTime` s, e nesse tempo o controle não responde
+  knockTime: 0.32,
   // Pulo no ar: um segundo pulo, com mortal para a frente
   airJumps: 1,
   airJumpHeight: 1.1,
@@ -55,6 +58,9 @@ export const playerConfig = {
   brakeFrom: 1.5, // m/s: freando a partir disto, a pose de freada entra
   skidFrom: 5, // m/s: freando a partir disto, vira derrapagem
   turnStepAngle: 45, // graus girados parada para cada passinho
+  // Mira travada: a velocidade de quem anda de guarda (sem Shift) e o giro (s) para encarar o alvo
+  guardSpeed: 2.2,
+  guardTurnTime: 0.07,
 };
 
 export const cameraConfig = {
@@ -91,4 +97,83 @@ export const healthConfig = {
   // Quanto custa voltar sozinha da água funda (sem o Mogu) e cair no vazio
   drownCost: 2,
   voidCost: 2,
+};
+
+/** Os bonecos de treino do pátio do dojo (combat/training-dummy.ts e training-spinner.ts). */
+export const trainingConfig = {
+  // Boneco de palha: aguenta `toughness` pontos e desmonta; volta amarrado em `respawn` s
+  dummyToughness: 12,
+  dummyRespawn: 4,
+  // A mola do balanço: dureza (1/s²), amortecimento (1/s), quanto inclina (rad) por m/s de
+  // empurrão do golpe e a inclinação máxima (rad)
+  dummyStiffness: 70,
+  dummyDamping: 6,
+  dummyTiltPerKnock: 0.075,
+  dummyMaxTilt: 0.55,
+  // O giratório: os braços (altura do chão e comprimento, m), o giro à toa e o da volta rápida
+  // (rad/s), quanto dura cada parte do ritmo (s) e quantas voltas a rápida dá
+  spinnerHighArm: 1.3,
+  spinnerLowArm: 0.35,
+  spinnerArmLength: 1.15,
+  spinnerIdleSpeed: 0.7,
+  spinnerSwingSpeed: 8.5,
+  spinnerIdleTime: [2.2, 3.4] as [number, number],
+  spinnerWarnTime: 0.75,
+  spinnerSwingTurns: 1.5,
+  /** Bater nele no aviso adia a volta rápida por isto (s), uma vez por aviso. */
+  spinnerDelay: 0.6,
+  // O braço acerta a Nagi: dano (pontos), o empurrão (m/s) e o pulinho (m/s)
+  spinnerDamage: 1,
+  spinnerKnock: 6,
+  spinnerLift: 2.5,
+};
+
+/** Os inimigos apanhando (enemies/enemy-combat.ts). */
+export const enemyConfig = {
+  /** Pontos de vida de cada um. Um combo do chão (1 + 1 + 2) tira 4. */
+  hp: { kawauso: 6, 'kurozumi-soldier': 8, funayurei: 5, 'nure-onna': 10 },
+  /** O corpo que leva golpe e que a Nagi não atravessa: raio e altura (m). */
+  radius: { kawauso: 0.32, 'kurozumi-soldier': 0.36, funayurei: 0.34, 'nure-onna': 0.42 },
+  height: { kawauso: 1.65, 'kurozumi-soldier': 1.75, funayurei: 1.7, 'nure-onna': 1.9 },
+  /** Do empurrão do golpe (m/s), quanto vira recuo; e o freio do recuo (1/s). */
+  knockScale: 0.55,
+  knockDrag: 7,
+  /** O tranco: quanto dura (s) e a mola da inclinação (como a do boneco de treino). */
+  hurtTime: 0.35,
+  tiltPerKnock: 0.05,
+  maxTilt: 0.4,
+  stiffness: 60,
+  damping: 7,
+  /** Em guarda: quanto tempo sem apanhar até desistir (s), e a distância da Nagi (m) em que desiste antes. */
+  guardTime: 5,
+  guardDrop: 10,
+  /** Giro para encarar a Nagi (1/s). */
+  guardTurn: 8,
+  /** Desmaiado: quanto tempo no mínimo (s) e quão longe a Nagi precisa estar (m) para ele levantar. */
+  wakeAfter: 30,
+  wakeDistance: 15,
+  /** Cair (s) e levantar (s). */
+  fallTime: 0.5,
+  riseTime: 1.2,
+  /** Funayūrei: a partir de que fundura (m) a água o refaz, quantos pontos por segundo, depois de quanto tempo sem apanhar (s), e quanto fica afundado (s). */
+  deepWater: 1,
+  regen: 1,
+  regenDelay: 1.5,
+  sunkTime: 4,
+};
+
+/** A trava de mira (player/lock-on.ts). */
+export const lockOnConfig = {
+  /** Até onde (m) dá para travar, e a partir de quanto ela solta sozinha. */
+  range: 12,
+  release: 18,
+  /** Só trava o que estiver até este ângulo (graus) da frente da câmera (ou bem perto dela). */
+  cone: 75,
+  near: 3,
+  /** Mouse ou analógico direito: quanto giro (rad) de uma vez troca de alvo, e a espera (s) entre trocas. */
+  flick: 0.16,
+  flickCooldown: 0.35,
+  /** A câmera indo para trás dela: rapidez do giro (1/s) e a inclinação que ela procura (rad). */
+  cameraTurn: 6,
+  cameraPitch: 0.3,
 };

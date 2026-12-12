@@ -36,6 +36,8 @@ export interface AttackDef {
   reach: number;
   radius: number;
   height: number;
+  /** Pontos de dano em quem leva o golpe (cada instante de acerto conta: o giro tira duas vezes). */
+  damage: number;
   /** O empurrão no que for empurrável (m/s) e quanto dele vai para cima (fração). */
   knockback: number;
   lift: number;
@@ -58,6 +60,7 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     reach: 1,
     radius: 0.8,
     height: 0.1,
+    damage: 1,
     knockback: 4.5,
     lift: 0.35,
   },
@@ -74,6 +77,7 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     reach: 1,
     radius: 0.8,
     height: 0.1,
+    damage: 1,
     knockback: 4.5,
     lift: 0.35,
   },
@@ -89,6 +93,7 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     reach: 1.15,
     radius: 0.9,
     height: 0.05,
+    damage: 2,
     knockback: 6.5,
     lift: 0.45,
     finisher: true,
@@ -107,6 +112,7 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     reach: 1.2,
     radius: 0.9,
     height: 0.1,
+    damage: 2,
     knockback: 6,
     lift: 0.3,
   },
@@ -122,6 +128,7 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     reach: 0,
     radius: 1.75,
     height: 0.1,
+    damage: 1,
     knockback: 5,
     lift: 0.4,
     around: true,
@@ -140,6 +147,7 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     reach: 1,
     radius: 0.85,
     height: 0.2,
+    damage: 1,
     knockback: 4,
     lift: 1.1,
   },
@@ -156,6 +164,7 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     reach: 1,
     radius: 0.75,
     height: -0.35,
+    damage: 1,
     knockback: 4,
     lift: 0.6,
     crouched: true,
@@ -173,6 +182,7 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     reach: 1,
     radius: 0.85,
     height: 0,
+    damage: 1,
     knockback: 4.5,
     lift: 0.3,
     air: true,
@@ -189,6 +199,7 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     reach: 1,
     radius: 0.9,
     height: 0,
+    damage: 1,
     knockback: 5,
     lift: 0.35,
     air: true,
@@ -205,6 +216,7 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     reach: 0,
     radius: 2.2,
     height: -0.5,
+    damage: 2,
     knockback: 6,
     lift: 0.6,
     around: true,
@@ -224,6 +236,7 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     reach: 1,
     radius: 0.75,
     height: -0.35,
+    damage: 1,
     knockback: 4,
     lift: 0.6,
     crouched: true,

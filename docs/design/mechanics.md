@@ -241,9 +241,10 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
 
 - Base do plano original: hitbox da espada curta, combo leve, rolamento, trava de mira,
   knockback e invencibilidade temporária.
-- **Golpes da Nagi** (adiantados da fase 5; tabela em `player/attacks.ts`). Um botão só; o
-  contexto escolhe o golpe. Por enquanto só empurram o que é empurrável (caixas): o dano em inimigo
-  vem com a fase 5.
+- **Golpes da Nagi** (tabela em `player/attacks.ts`). Um botão só; o contexto escolhe o golpe.
+  Empurram o que é empurrável (caixas) e tiram vida de quem é alvo (`combat/targets.ts`: os bonecos
+  de treino e os inimigos): 1 ponto nos golpes comuns, 2 no finalizador, no corte em
+  avanço e no mergulho; o giro tira 1 em cada uma das duas passadas.
 
   | Golpe | Como sai | O que faz | Emenda |
   |---|---|---|---|
@@ -260,11 +261,49 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
   Rolar cancela qualquer golpe; depois do acerto, pular solta o golpe; no fim da recuperação, o
   direcional leva embora. O aperto fica guardado e emenda na hora certa. Cada acerto para a pose um
   instante e dá um tranco na câmera (maiores no finalizador).
+- **Trava de mira** (`player/lock-on.ts`; Q, LB ou o botão direito do mouse, trocável nas teclas):
+  trava o alvo mais perto do centro da tela, até 12 m (fora da frente da câmera, só quem estiver a
+  até 3 m). Apertar de novo solta; passou de 18 m, ou o alvo desmontou, solta sozinha. Um tranco do
+  mouse ou do analógico direito para o lado troca para o alvo vizinho daquele lado.
+  - Um losango vermelho fica em cima do alvo, e os olhos dela também.
+  - A câmera vai sozinha para trás dela, do lado oposto ao alvo; o mouse só mexe na inclinação.
+  - **De guarda** (travada, sem Shift): ela anda mais devagar (2,2 m/s) encarando o alvo, com passos
+    de lado (os pés abrem e fecham, sem cruzar) e para trás. Com Shift, corre solta.
+  - Os golpes e a mira do começo do golpe vão no alvo, não no direcional.
+- **Levar golpe:** tira vida (com a invencibilidade de sempre) e dá um empurrão que tira o golpe ou
+  o rolamento em curso e deixa a Nagi sem controle por 0,32 s.
+- **Esquiva:** o meio do rolamento (de 12% a 62% dele) não leva golpe nenhum.
+- **Pátio de treino** (`combat/`): no salão de treino de Minasoko e na fase de teste.
+  - **Boneco de palha** (wara-ningyō): balança para o lado do golpe numa mola, pisca e solta palha.
+    Aguenta 12 pontos; aí o corpo de palha cai do poste e volta amarrado 4 s depois. O poste tem
+    colisão.
+  - **Boneco giratório:** dois braços de bambu num eixo, um alto (1,3 m: passa agachada ou rolando)
+    e um baixo (0,35 m: passa pulando). Gira devagar, para, chacoalha (o aviso, com som) e dá uma
+    volta e meia rápida; só a rápida machuca (1 ponto e o empurrão). Bater nele durante o aviso adia
+    a volta rápida, uma vez por aviso.
+  - Os números ficam em `data/config.ts` (`trainingConfig`, `lockOnConfig`) e na pasta "Combate" do
+    painel de debug.
+- **Inimigos apanhando** (`enemies/enemy-combat.ts`; números em `enemyConfig`). Eles ainda não
+  atacam (fase 6); por enquanto levam golpe, reagem e caem.
+  - **Vida:** kawauso 6, soldado 8, funayūrei 5, nure-onna 10. Um combo do chão tira 4.
+  - **Tranco e recuo:** cada golpe pisca o corpo, joga o tronco para trás e o empurra para trás. O
+    recuo para em parede, tronco e pedra, e quem anda não entra na água. A nure-onna não sai do lugar.
+  - **Guarda:** depois do tranco ele se vira para a Nagi e fica em guarda (o soldado abaixa a lança, o
+    kawauso ergue as mãos, o funayūrei a concha). Desiste depois de 5 s sem apanhar, ou com ela a
+    mais de 10 m, e volta à ronda pelo caminho livre.
+  - **Desmaio:** com a vida em zero, cai para o lado do golpe e fica no chão, sem corpo na física e
+    fora da trava de mira e do aviso do Mogu. Levanta depois de 30 s, só com a Nagi a mais de 15 m, e
+    volta inteiro ao posto. Recarregar o mapa também os levanta.
+  - **Funayūrei:** sobre a água funda (mais de 1 m), recupera 1 ponto por segundo depois de 1,5 s sem
+    apanhar; se a vida zera lá, afunda e volta inteiro ao posto 4 s depois. Só desmaia em terra ou no
+    raso.
+  - **Corpo:** cada um tem uma cápsula na física; a Nagi não atravessa, e quem está de ronda espera
+    quando ela está no caminho.
 - **Ferramentas ninja:** kunai (dano leve ou distração) e bomba de fumaça (fuga e volta à
   furtividade).
 - **O Mogu no combate:** empurra inimigos para a água com o jato.
-- **Afogados:** dentro d'água se regeneram; só dá para derrotá-los em terra ou quando a maré baixa
-  os expõe. A maré vira estratégia de combate.
+- **Afogados:** dentro d'água se regeneram (já feito: o funayūrei, acima); só dá para derrotá-los em
+  terra ou quando a maré baixa os expõe. A maré vira estratégia de combate.
 - **Kawauso:** fortes em terra; empurrados para a água funda, ficam vulneráveis.
 
 ## Vida, checkpoints e itens

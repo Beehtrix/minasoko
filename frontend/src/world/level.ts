@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type GUI from 'lil-gui';
+import type { TrainingSpot } from '../combat/training-yard';
 
 /** Contrato comum das fases. */
 export interface Level {
@@ -10,6 +11,8 @@ export interface Level {
   /** Todo frame de render: animações, luzes, água. `player`: onde a Nagi está (os bichos reagem a ela). */
   update(frameDt: number, time: number, camera: THREE.Camera, player?: THREE.Vector3): void;
   addDebug?(gui: GUI): void;
+  /** Onde ficam os bonecos de treino (o pátio do dojo, o da fase de teste). */
+  readonly training?: readonly TrainingSpot[];
   /** Quanto de água tem acima do ponto (m); zero ou negativo = fora d'água. */
   waterDepthAt?(x: number, y: number, z: number): number;
   /** Tira do mundo o que a fase criou (colisores, malhas, texturas). Depois disso ela não serve mais. */

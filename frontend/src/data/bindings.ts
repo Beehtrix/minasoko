@@ -36,12 +36,9 @@ export const BIND_ACTIONS = [
 
 export type BindAction = (typeof BIND_ACTIONS)[number];
 
-/**
- * As ações que o jogador vê (Configurações → Teclas). A mira fica de fora até existir combate
- * (fase 5); o debug, fora das ferramentas de desenvolvimento.
- */
+/** As ações que o jogador vê (Configurações → Teclas); o debug, só nas ferramentas de desenvolvimento. */
 export function visibleActions(devTools: boolean): BindAction[] {
-  return BIND_ACTIONS.filter((a) => a !== 'lockOn' && (devTools || a !== 'debug'));
+  return BIND_ACTIONS.filter((a) => devTools || a !== 'debug');
 }
 export type Bindings = Record<BindAction, string>;
 
