@@ -157,6 +157,12 @@ export const text = {
 
   waypoint: { east: '東', south: '南', west: '西', via: 'Portão para' },
 
+  compass: {
+    label: 'Bússola',
+    cardinals: ['北', '東', '南', '西'],
+    points: ['北', '北東', '東', '南東', '南', '南西', '西', '北西'],
+  },
+
   hints: {
     list: '↑ ↓ escolher · Enter confirmar · Esc voltar',
     root: '↑ ↓ escolher · Enter confirmar',

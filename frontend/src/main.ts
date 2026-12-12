@@ -40,6 +40,7 @@ import { TIPS, TipBox, Tips, type TipId } from './ui/tips';
 import { INTERACTION_LABELS, InteractPrompt, chooseInteraction, type InteractionKind } from './ui/interaction';
 import { DishMeter } from './ui/dish-meter';
 import { Waypoint, objectiveTarget, pinTarget } from './ui/waypoint';
+import { Compass } from './ui/compass';
 import { ObjectiveTracker, objectivePoint } from './story/objectives';
 import { Ambience, type Hearing } from './core/ambience';
 import { VillageSounds } from './villagers/village-sounds';
@@ -599,6 +600,7 @@ async function main(): Promise<void> {
   const hotbar = new Hotbar(uiRoot, inventory);
   const HOTBAR_KEYS = ['hotbar1', 'hotbar2', 'hotbar3', 'hotbar4', 'hotbar5', 'hotbar6', 'hotbar7', 'hotbar8', 'hotbar9'] as const;
   const waypoint = new Waypoint(uiRoot);
+  const compass = new Compass(uiRoot);
   const prompt = new InteractPrompt(uiRoot);
   /** As teclas de uma dica: as do jogador no teclado, ou os botões do controle. */
   /** A tecla do jogador para uma ação (ou o botão do controle, jogando no controle). */
@@ -877,6 +879,7 @@ async function main(): Promise<void> {
     healthStrokes.setVisible(playing);
     hotbar.setVisible(playing);
     waypoint.setVisible(playing);
+    compass.setVisible(playing);
     prompt.setVisible(playing);
     const onTitle = game.mode === 'title';
     // O vento de fundo sopra durante o jogo e, mais fraco, no acampamento da tela de início
@@ -1610,6 +1613,7 @@ async function main(): Promise<void> {
           player.feet.z,
           cam.yaw,
         );
+        compass.update(cam.yaw);
         marker.update(game.playing ? commandTarget() : null, time);
         sounds.update(frameDt);
         music.update();

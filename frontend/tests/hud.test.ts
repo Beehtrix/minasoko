@@ -6,6 +6,7 @@ import { Inventory } from '../src/inventory/inventory';
 import type { ItemDef } from '../src/data/items';
 import { INTERACTION_LABELS, chooseInteraction } from '../src/ui/interaction';
 import { bearing, pinTarget } from '../src/ui/waypoint';
+import { compassHeading, headingName } from '../src/ui/compass';
 import { gateSiteOf } from '../src/world/gates';
 import { MAPS } from '../src/world/maps';
 
@@ -60,6 +61,25 @@ describe('faixa de rumo', () => {
     expect(pinTarget(minasoko, { map: 'iwane', x: 0, z: 0 }, name)).toEqual({ x: north.x, z: north.z, via: 'Iwane' });
     // Homura não tem portão direto a partir de Minasoko
     expect(pinTarget(minasoko, { map: 'homura', x: 0, z: 0 }, name)).toBeNull();
+  });
+});
+
+describe('bússola', () => {
+  it('o rumo segue a câmera: norte com yaw 0, leste olhando para +x', () => {
+    expect(compassHeading(0)).toBeCloseTo(0, 9);
+    expect(compassHeading(-Math.PI / 2)).toBeCloseTo(Math.PI / 2, 9);
+    expect(compassHeading(Math.PI / 2)).toBeCloseTo((3 * Math.PI) / 2, 9);
+    // Mesmo rumo para onde a faixa põe o leste à frente
+    expect(bearing(-Math.PI / 2, 0, 0, 10, 0)).toBeCloseTo(0, 9);
+  });
+
+  it('dá nome aos 8 pontos da rosa', () => {
+    expect(headingName(compassHeading(0))).toBe('北');
+    expect(headingName(compassHeading(-Math.PI / 4))).toBe('北東');
+    expect(headingName(compassHeading(Math.PI))).toBe('南');
+    expect(headingName(compassHeading(Math.PI / 2))).toBe('西');
+    // Quase uma volta inteira ainda é norte
+    expect(headingName(Math.PI * 2 - 0.1)).toBe('北');
   });
 });
 
