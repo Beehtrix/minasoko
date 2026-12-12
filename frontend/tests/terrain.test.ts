@@ -4,7 +4,8 @@ import { RAPIER } from '../src/core/physics';
 import { playerConfig } from '../src/data/config';
 import { DeepWaterGuard } from '../src/player/deep-water-guard';
 import { RetroWater } from '../src/render/retro-water';
-import { HILL, LAKE, SEA_LEVEL, WEST_STREAM_CHANNEL, WORLD_SIZE, lakeDistance, siteHeight } from '../src/world/terrain-shape';
+import { NORTH_GATE } from '../src/world/road-north';
+import { HILL, LAKE, SEA_LEVEL, VALLEY_HALF, WEST_STREAM_CHANNEL, WORLD_BOUNDS, lakeDistance, siteHeight } from '../src/world/terrain-shape';
 import { MINASOKO } from '../src/world/maps/minasoko';
 import { WEST_STREAM } from '../src/world/village-stream';
 import { FORT, SITES, VILLAGE_CENTER, distanceToSite, fromSite } from '../src/world/village-layout';
@@ -95,9 +96,18 @@ describe('terreno', () => {
     }
     expect(rim).toBeGreaterThan(7);
     expect(rim).toBeLessThan(16);
+    // No vale, nada alto (antes a serra passava de 80 m); as terras altas do norte sobem mais,
+    // mas continuam sendo morro de andar, não montanha
+    let valleyTop = 0;
     let highest = 0;
-    for (const h of terrain.heights) highest = Math.max(highest, h);
-    expect(highest).toBeLessThan(50); // antes a serra passava de 80 m
+    terrain.heights.forEach((h, i) => {
+      highest = Math.max(highest, h);
+      const x = terrain.coordX(i % terrain.side);
+      const z = terrain.coordZ(Math.floor(i / terrain.side));
+      if (Math.abs(x) <= VALLEY_HALF - 10 && z >= -VALLEY_HALF + 10) valleyTop = Math.max(valleyTop, h);
+    });
+    expect(valleyTop).toBeLessThan(32);
+    expect(highest).toBeLessThan(65);
     // O morro do santuário, visto da praça da vila
     const hill = terrain.heightAt(HILL.x, HILL.z) - terrain.heightAt(VILLAGE_CENTER.x, VILLAGE_CENTER.z);
     expect(hill).toBeGreaterThan(4);
@@ -177,18 +187,19 @@ describe('terreno', () => {
   });
 
   it('os barrancos das bordas seguram a Nagi dentro do mapa', () => {
-    const half = WORLD_SIZE / 2;
     for (const [x, z, mx, my] of [
-      [-80, 30, -1, 0], // oeste
-      [80, 30, 1, 0], // leste
-      [0, -70, 0, 1], // norte
+      [-230, -60, -1, 0], // oeste
+      [230, -220, 1, 0], // leste
+      [NORTH_GATE.x + 40, -380, 0, 1], // norte
     ]) {
       place(x, z);
       sim.move(mx, my);
       sim.input.sprint = true;
       sim.step(25);
       const f = sim.feet;
-      expect(Math.max(Math.abs(f.x), Math.abs(f.z))).toBeLessThan(half - 4);
+      expect(ground.terrain.inside(f.x, f.z, 4), `parou em (${f.x.toFixed(1)}, ${f.z.toFixed(1)})`).toBe(true);
+      // E chegou até o barranco: não ficou preso no caminho
+      expect(ground.terrain.inside(f.x, f.z, 40), `não chegou à borda: (${f.x.toFixed(1)}, ${f.z.toFixed(1)})`).toBe(false);
     }
   });
 });
@@ -210,8 +221,8 @@ describe('água', () => {
     const { terrain } = ground;
     // Segue para o sul a partir do spawn até molhar os pés e mede a inclinação ali
     let z = ground.spawn.z;
-    while (terrain.heightAt(ground.spawn.x, z) > SEA_LEVEL && z < WORLD_SIZE / 2) z += 0.5;
-    expect(z).toBeLessThan(WORLD_SIZE / 2 - 20);
+    while (terrain.heightAt(ground.spawn.x, z) > SEA_LEVEL && z < terrain.maxZ) z += 0.5;
+    expect(z).toBeLessThan(terrain.maxZ - 20);
     expect(terrain.slopeAt(ground.spawn.x, z)).toBeLessThan(12);
   });
 
@@ -263,7 +274,7 @@ describe('água', () => {
     expect(max).toBeLessThanOrEqual(SEA_LEVEL + 0.14);
     expect(min).toBeGreaterThanOrEqual(SEA_LEVEL - 0.14);
     expect(max - min).toBeGreaterThan(0.08); // tem onda de verdade
-    expect(sea.heightAt(0, WORLD_SIZE / 2, 5)).toBe(SEA_LEVEL);
+    expect(sea.heightAt(0, WORLD_BOUNDS.maxZ, 5)).toBe(SEA_LEVEL);
 
     // Cada vértice da água sabe a profundidade: nível menos a altura do terreno ali
     const pos = sea.mesh.geometry.getAttribute('position');
@@ -297,11 +308,11 @@ describe('riacho do oeste', () => {
 
   it('o açude segura o lago: a água dele não desce pelo canal', () => {
     const lake = ground.waterMasks[LAKE_WATER];
-    const { side, step, size } = ground.terrain;
+    const { side } = ground.terrain;
     for (let i = 0; i < lake.length; i++) {
       if (!lake[i]) continue;
-      const x = (i % side) * step - size / 2;
-      const z = Math.floor(i / side) * step - size / 2;
+      const x = ground.terrain.coordX(i % side);
+      const z = ground.terrain.coordZ(Math.floor(i / side));
       expect(lakeDistance(x, z), `lago em (${x}, ${z})`).toBeLessThan(1.3);
     }
   });

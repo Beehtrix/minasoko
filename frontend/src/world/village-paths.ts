@@ -1,4 +1,5 @@
 import { pathAt, type Path } from './paths';
+import { NORTH_GATE, northRoadX } from './road-north';
 
 /** Largura da estrada principal e das trilhas (m). */
 const ROAD = 2.6;
@@ -8,11 +9,16 @@ const TRAIL = 1.5;
  * Os caminhos de Minasoko. A estrada vai da vila ao portão do norte pela margem leste do lago; as
  * trilhas saem dela para cada bairro. Pontos em (x, z) do mundo: x = leste, z = sul.
  */
+/** A estrada depois do pouso: passa as colinas e sobe pelo vale das terras altas até o portão de Iwane. */
+const NORTH_ROAD: [number, number][] = [];
+for (let z = -84; z > NORTH_GATE.z + 6; z -= 16) NORTH_ROAD.push([northRoadX(z), z]);
+NORTH_ROAD.push([NORTH_GATE.x, NORTH_GATE.z + 7]);
+
 export const PATHS: Path[] = [
   {
     name: 'estrada do norte',
     width: ROAD,
-    points: [[13, 21], [11, 8], [9, -6], [12, -22], [17, -38], [13, -52], [9, -60], [8, -63], [8, -71]],
+    points: [[13, 21], [11, 8], [9, -6], [12, -22], [17, -38], [13, -52], [9, -60], [8, -63], [8, -71], ...NORTH_ROAD],
   },
   // Vila
   { name: 'rua da vila', width: ROAD, points: [[13, 21], [26, 22.5], [40, 24.5], [50.5, 28], [58, 28]] },
@@ -48,6 +54,11 @@ export const PATHS: Path[] = [
   { name: 'trilha do acampamento', width: TRAIL, points: [[-74, -17], [-70.5, -19]] },
   // Pouso do norte
   { name: 'rua do pouso', width: ROAD, points: [[-15, -63], [0, -63.5], [8, -63], [22, -63], [38, -63]] },
+  // Para fora do vale, pelas passagens das colinas
+  // Sai da trilha das oficinas e contorna o forno pelo sul
+  { name: 'caminho do alagado', width: TRAIL, points: [[72, 27], [75, 34], [84, 37.5], [96, 36.5], [110, 35], [130, 34], [150, 34.5], [164, 35.5], [174, 36]] },
+  { name: 'caminho do poente', width: TRAIL, points: [[-77, -30], [-92, -31], [-110, -30], [-130, -31.5], [-150, -34], [-175, -37], [-200, -41]] },
+  { name: 'trilha da nascente', width: TRAIL, points: [[northRoadX(-290), -290], [-12, -294], [-40, -297], [-64, -295], [-74, -293]] },
   // Forte
   { name: 'subida do forte', width: ROAD, points: [[38, -63], [50, -63], [57, -57], [66, -50.5], [74, -49], [78, -52], [78, -57.5]] },
 ];

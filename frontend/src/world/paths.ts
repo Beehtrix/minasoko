@@ -35,11 +35,14 @@ export function distanceToPath(path: Path, x: number, z: number): number {
  * por um ruído largo (o caminho serpenteia até ~0,8 m para cada lado) e a largura varia ao longo dele.
  */
 export function pathAt(paths: readonly Path[], x: number, z: number): number {
+  // Longe de todo caminho (o caso de quase todo o mapa), nem faz a conta do ruído
+  const near = nearbyPaths(paths, x, z);
+  if (!near) return 0;
   const wx = x + 0.8 * wobble.fbm2(x * 0.045 + 11, z * 0.045 + 3, 2);
   const wz = z + 0.8 * wobble.fbm2(x * 0.045 + 57, z * 0.045 + 29, 2);
   const ragged = 1 + 0.3 * wobble.fbm2(x * 0.16 + 80, z * 0.16 + 80, 2);
   let best = 0;
-  for (const path of paths) {
+  for (const path of near) {
     const core = (path.width / 2) * ragged;
     const d = distanceToPath(path, wx, wz);
     if (d >= core + path.width) continue;
@@ -47,6 +50,42 @@ export function pathAt(paths: readonly Path[], x: number, z: number): number {
     best = Math.max(best, t * t * (3 - 2 * t));
   }
   return best;
+}
+
+const NEAR_CELL = 16;
+const nearIndex = new WeakMap<readonly Path[], Map<number, Path[]>>();
+
+/**
+ * Os caminhos que podem alcançar (x, z), tirados de uma grade montada uma vez por lista: cada
+ * célula guarda os caminhos com algum trecho perto dela. A folga cobre com sobra o serpenteio e a
+ * borda irregular de `pathAt`, então quem fica de fora não mudaria o resultado.
+ */
+function nearbyPaths(paths: readonly Path[], x: number, z: number): Path[] | undefined {
+  let index = nearIndex.get(paths);
+  if (!index) {
+    index = new Map();
+    for (const path of paths) {
+      const reach = 1.75 * path.width + 2.5;
+      for (let i = 0; i + 1 < path.points.length; i++) {
+        const [ax, az] = path.points[i];
+        const [bx, bz] = path.points[i + 1];
+        const x0 = Math.floor((Math.min(ax, bx) - reach) / NEAR_CELL);
+        const x1 = Math.floor((Math.max(ax, bx) + reach) / NEAR_CELL);
+        const z0 = Math.floor((Math.min(az, bz) - reach) / NEAR_CELL);
+        const z1 = Math.floor((Math.max(az, bz) + reach) / NEAR_CELL);
+        for (let cz = z0; cz <= z1; cz++) {
+          for (let cx = x0; cx <= x1; cx++) {
+            const key = (cx + 4096) * 8192 + (cz + 4096);
+            const list = index.get(key);
+            if (!list) index.set(key, [path]);
+            else if (!list.includes(path)) list.push(path);
+          }
+        }
+      }
+    }
+    nearIndex.set(paths, index);
+  }
+  return index.get((Math.floor(x / NEAR_CELL) + 4096) * 8192 + (Math.floor(z / NEAR_CELL) + 4096));
 }
 
 /** Pontos ao longo de um caminho, a cada `step` metros (inclui as duas pontas). */

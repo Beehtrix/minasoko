@@ -13,8 +13,8 @@ export interface MapBounds {
 const GROUND_MAX = 13;
 /** Folga entre o chão distante e o ponto mais baixo da borda que ele encosta. */
 const GROUND_CLEARANCE = 3;
-/** Num mapa aberto ao sul, o chão distante para a esta fração do lado antes da borda sul. */
-const OPEN_SOUTH = 0.28;
+/** Num mapa aberto ao sul, o chão distante para a esta distância (m) da borda sul: dali em diante é mar. */
+const OPEN_SOUTH = 72;
 /** Nos metros finais de cada ponta (mapa aberto), o chão distante mergulha para baixo do mar. */
 const GROUND_TAPER = 40;
 const GROUND_SUNK = -2;
@@ -97,7 +97,7 @@ export function backdropGroundLevel(bounds: MapBounds, heightAt: (x: number, z: 
  * distância até a ponta mais próxima (infinita num mapa fechado, que não tem pontas).
  */
 function borderPath(b: MapBounds, closed: boolean, step: number): { x: number; z: number; along: number }[] {
-  const south = closed ? b.maxZ : b.maxZ - OPEN_SOUTH * (b.maxZ - b.minZ);
+  const south = closed ? b.maxZ : b.maxZ - OPEN_SOUTH;
   const corners: [number, number][] = [
     [b.minX, south],
     [b.minX, b.minZ],

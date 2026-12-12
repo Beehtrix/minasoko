@@ -101,7 +101,7 @@ describe('mata do recorte de mundo', () => {
       ...MINASOKO_TREES,
     });
     expect(again).toEqual(ground.trees);
-    const range: Record<TreeSpeciesId, [number, number]> = { pine: [40, 160], cedar: [160, 400], maple: [15, 90], bamboo: [150, 330] };
+    const range: Record<TreeSpeciesId, [number, number]> = { pine: [200, 600], cedar: [1500, 3500], maple: [30, 120], bamboo: [250, 600] };
     for (const species of TREE_SPECIES_IDS) {
       const mine = of(species);
       expect(mine.length, species).toBeGreaterThanOrEqual(range[species][0]);
@@ -173,7 +173,8 @@ describe('mata do recorte de mundo', () => {
   it('bordo é enfeite: quase todos junto de uma construção ou na beira do lago', () => {
     const maples = of('maple');
     const placed = maples.filter((t) => nearestSite(t) < 13 || lakeDistance(t.x, t.z) < 1.62).length;
-    expect(placed / maples.length).toBeGreaterThan(0.7);
+    // (o resto são os poucos bordos soltos pelo mapa, que cresceu em volta do vale)
+    expect(placed / maples.length).toBeGreaterThan(0.55);
     expect(maples.filter((t) => nearestSite(t) < 13).length).toBeGreaterThan(8);
   });
 
@@ -185,6 +186,8 @@ describe('mata do recorte de mundo', () => {
         (t) =>
           terrain.slopeAt(t.x, t.z) < 8 &&
           terrain.slopeAt(t.x, t.z + 3) < 10 &&
+          terrain.slopeAt(t.x, t.z + 1.5) < 10 &&
+          ground.rocks.every((r) => Math.hypot(r.x - t.x, r.z - (t.z + 2)) > 5) &&
           ground.trees.every((o) => o === t || Math.hypot(o.x - t.x, o.z - (t.z + 2)) > 2.6),
       )!;
       expect(tree, species).toBeDefined();

@@ -92,6 +92,10 @@ export const BAMBOO_GROVES = [
   { name: 'bambuzal do norte', x: -44, z: -73, radius: 17 },
   { name: 'bambuzal do lago', x: -37, z: -54, radius: 16 },
   { name: 'bambuzal da estrada', x: -2, z: 4, radius: 12 },
+  // Fora do vale: nas colinas do poente e à beira da estrada das terras altas
+  { name: 'bambuzal do poente', x: -206, z: -96, radius: 19 },
+  { name: 'bambuzal da enseada', x: -232, z: -14, radius: 15 },
+  { name: 'bambuzal da subida', x: -34, z: -214, radius: 16 },
 ] as const;
 
 /** Quanto um ponto está dentro de um bambuzal: 1 no miolo, 0 na borda e fora. */
@@ -105,8 +109,10 @@ export function bambooAt(x: number, z: number): number {
 }
 
 /** A mata de Minasoko: as quatro espécies, com as casas, o lago, o morro do santuário e os bambuzais. */
-export const MINASOKO_TREES: Pick<ScatterOptions, 'species' | 'local'> = {
+export const MINASOKO_TREES: Pick<ScatterOptions, 'species' | 'local' | 'treeline'> = {
   species: ['pine', 'cedar', 'maple', 'bamboo'],
+  // As terras altas do norte são de mata fechada até o alto
+  treeline: 70,
   local: { sites: SITES, lake: lakeDistance, hill: HILL, bamboo: bambooAt },
 };
 

@@ -12,8 +12,17 @@ import { buildWorldGround, type WorldGround } from '../src/world/world-level';
  * apagar o arquivo e rodar este teste.
  */
 const FIXTURE = fileURLToPath(new URL('./fixtures/valley-core.json', import.meta.url));
-/** O miolo: longe das colinas da borda antiga, onde abrimos passagens. */
+/** O miolo: o quadrado do mapa antigo, sem a faixa das colinas da borda. */
 const CORE = { x: 100, north: -100, south: 128 };
+/**
+ * Onde o vale mudou de propósito quando o mapa cresceu: as três passagens abertas nas colinas (com
+ * a trilha de cada uma) e a saída do pouso do norte, de onde o portão foi para o fim da estrada.
+ */
+const REWORKED = [
+  { name: 'estrada do norte', minX: -32, maxX: 48, minZ: -100, maxZ: -52 },
+  { name: 'passagem do leste', minX: 68, maxX: 100, minZ: 0, maxZ: 54 },
+  { name: 'passagem do oeste', minX: -100, maxX: -76, minZ: -56, maxZ: -4 },
+];
 
 interface Portrait {
   heights: [number, number, number][];
@@ -23,6 +32,7 @@ interface Portrait {
 
 const round = (v: number): number => Math.round(v * 1000) / 1000;
 const inCore = (p: { x: number; z: number }): boolean => Math.abs(p.x) < CORE.x && p.z > CORE.north && p.z < CORE.south;
+const untouched = (x: number, z: number): boolean => !REWORKED.some((r) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ);
 
 function portrait(ground: WorldGround): Portrait {
   const heights: [number, number, number][] = [];
@@ -43,11 +53,20 @@ describe('miolo do vale', () => {
   beforeAll(async () => {
     now = portrait(buildWorldGround(await Physics.create()));
     if (!existsSync(FIXTURE)) writeFileSync(FIXTURE, JSON.stringify(now));
-    then = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Portrait;
+    const all = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Portrait;
+    const keep = (p: Portrait): Portrait => ({
+      heights: p.heights.filter(([x, z]) => untouched(x, z)),
+      trees: p.trees.filter(([, x, z]) => untouched(x, z)),
+      rocks: p.rocks.filter(([, x, z]) => untouched(x, z)),
+    });
+    then = keep(all);
+    now = keep(now);
   });
 
   it('o chão é o mesmo', () => {
-    expect(now.heights).toEqual(then.heights);
+    expect(then.heights.length).toBeGreaterThan(550);
+    expect(now.heights.length).toBe(then.heights.length);
+    now.heights.forEach(([x, z, h], i) => expect(h, `(${x}, ${z})`).toBeCloseTo(then.heights[i][2], 2));
   });
 
   it('as árvores são as mesmas', () => {

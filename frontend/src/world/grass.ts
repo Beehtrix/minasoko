@@ -80,6 +80,7 @@ export function scatterGrass(terrain: Terrain, opts: GrassScatterOptions): Grass
   const salt = (opts.salt ?? 0) * 16 + 900;
   const across = anchoredCells(terrain.minX, terrain.maxX, GRASS_CELL);
   const down = anchoredCells(terrain.minZ, terrain.maxZ, GRASS_CELL);
+  const yards = opts.sites.map((site) => ({ site, reach: Math.hypot(site.halfX, site.halfZ) + 6 }));
   const weight = (x: number, z: number): number => {
     // Interpola o peso de grama entre os quatro vértices da célula do terreno
     const gx = Math.min(terrain.cells - 1e-6, Math.max(0, (x - terrain.minX) / terrain.step));
@@ -105,8 +106,12 @@ export function scatterGrass(terrain: Terrain, opts: GrassScatterOptions): Grass
       const path = trail(x, z);
       if (path > 0.1) continue;
       if (terrain.slopeAt(x, z) > 36) continue;
+      // Só os terrenos por perto entram na conta: além de 6 m, tanto faz a distância
       let yard = Infinity;
-      for (const site of opts.sites) yard = Math.min(yard, distanceToSite(site, x, z));
+      for (const { site, reach } of yards) {
+        if (Math.abs(x - site.x) > reach || Math.abs(z - site.z) > reach) continue;
+        yard = Math.min(yard, distanceToSite(site, x, z));
+      }
       if (yard < 0.7) continue;
       const y = terrain.heightAt(x, z);
       if (opts.waterDepth(x, y, z) > 0) continue;
@@ -139,35 +144,54 @@ interface Block {
   group: THREE.Group;
   x: number;
   z: number;
-  meshes: THREE.InstancedMesh[];
+  key: string;
+  /** Os tufos do bloco, por peça, já na ordem de corte. */
+  pieces: Map<GrassPieceId, GrassSpot[]>;
+  /** As malhas, só enquanto o bloco está perto da câmera. */
+  meshes: THREE.InstancedMesh[] | null;
 }
+
+/** Quantos blocos, no máximo, ganham malha num mesmo quadro (o resto fica para os seguintes). */
+const BUILDS_PER_FRAME = 3;
+/** Um bloco perde as malhas quando fica a mais disto (m) além do alcance. */
+const KEEP_BEYOND = GRASS_BLOCK * 2;
 
 /**
  * Desenha a grama em blocos: cada bloco tem uma malha instanciada por peça, com o seu contorno, e
- * só é desenhado se estiver na frente da câmera e perto dela. O vento é o do mundo; a cor de cada
- * tufo acompanha as manchas claras e escuras do chão (a mesma conta de terrain-mesh.ts).
+ * só é desenhado se estiver na frente da câmera e perto dela. As malhas de um bloco só existem
+ * enquanto ele está por perto: num mapa grande, a grama longe não ocupa memória de vídeo.
+ * O vento é o do mundo; a cor de cada tufo acompanha as manchas claras e escuras do chão (a mesma
+ * conta de terrain-mesh.ts).
  */
 export class Grass {
   readonly object = new THREE.Group();
   private readonly blocks: Block[] = [];
   private far = DENSITY.high.far;
+  private keep = DENSITY.high.keep;
   private readonly eye = new THREE.Vector3();
+  private readonly lastEye = new THREE.Vector3(Infinity, 0, 0);
+  private readonly sources = new Map<GrassPieceId, THREE.Mesh>();
+  private material: THREE.Material | null = null;
+  private readonly tone: THREE.Color;
+  private readonly total: number;
 
   constructor(gltf: GLTF | null, spots: GrassSpot[], tint: THREE.ColorRepresentation = '#ffffff') {
     this.object.name = 'grass';
+    this.tone = new THREE.Color(tint);
+    this.total = gltf ? spots.length : 0;
     if (!gltf || spots.length === 0) return;
     applyRetroMaterials(gltf.scene);
-    const sources = new Map<GrassPieceId, THREE.Mesh>();
     for (const piece of GRASS_PIECE_IDS) {
       const source = gltf.scene.getObjectByName(piece) as THREE.Mesh | undefined;
       if (!source?.isMesh) throw new Error(`Peça "${piece}" não encontrada em ${GRASS_MODEL_URL}`);
-      sources.set(piece, source);
+      this.sources.set(piece, source);
     }
-    const base = sources.get('tuft_a')!.material as THREE.MeshLambertMaterial;
+    const base = this.sources.get('tuft_a')!.material as THREE.MeshLambertMaterial;
     const material = applyGrassWind(lightBothSides(base.clone()));
     material.side = THREE.DoubleSide;
+    this.material = material;
 
-    // Separa por bloco e por peça; dentro de cada malha, na ordem de corte
+    // Separa por bloco e por peça; dentro de cada peça, na ordem de corte
     const byBlock = new Map<string, Map<GrassPieceId, GrassSpot[]>>();
     for (const s of spots) {
       const key = `${Math.floor(s.x / GRASS_BLOCK)},${Math.floor(s.z / GRASS_BLOCK)}`;
@@ -177,38 +201,11 @@ export class Grass {
       if (!list) pieces.set(s.piece, (list = []));
       list.push(s);
     }
-
-    const matrix = new THREE.Matrix4();
-    const position = new THREE.Vector3();
-    const quaternion = new THREE.Quaternion();
-    const scale = new THREE.Vector3();
-    const up = new THREE.Vector3(0, 1, 0);
-    const tone = new THREE.Color(tint);
-    const color = new THREE.Color();
     for (const [key, pieces] of byBlock) {
       const [bx, bz] = key.split(',').map(Number);
-      const block: Block = { group: new THREE.Group(), x: (bx + 0.5) * GRASS_BLOCK, z: (bz + 0.5) * GRASS_BLOCK, meshes: [] };
-      for (const [piece, list] of pieces) {
-        list.sort((a, b) => a.rank - b.rank);
-        const mesh = new THREE.InstancedMesh(sources.get(piece)!.geometry, material, list.length);
-        list.forEach((s, i) => {
-          position.set(s.x, s.y, s.z);
-          quaternion.setFromAxisAngle(up, s.yaw);
-          scale.set(s.scale, s.scale * (0.85 + 0.3 * s.rank), s.scale);
-          mesh.setMatrixAt(i, matrix.compose(position, quaternion, scale));
-          const m = 0.9 + 0.2 * cover.fbm2(s.x * 0.02 + 30, s.z * 0.02, 3) + 0.1 * (s.rank - 0.5);
-          const warm = 0.05 * cover.noise2(s.x * 0.012, s.z * 0.012 + 60);
-          mesh.setColorAt(i, color.setRGB(m * (1 + warm) * tone.r, m * tone.g, m * (1 - warm * 1.5) * tone.b));
-        });
-        mesh.instanceMatrix.needsUpdate = true;
-        mesh.computeBoundingSphere();
-        mesh.userData.total = list.length;
-        mesh.name = `grass-${piece}-${key}`;
-        mesh.castShadow = false;
-        mesh.receiveShadow = true;
-        block.meshes.push(mesh);
-        block.group.add(mesh);
-      }
+      for (const list of pieces.values()) list.sort((a, b) => a.rank - b.rank);
+      const block: Block = { group: new THREE.Group(), x: (bx + 0.5) * GRASS_BLOCK, z: (bz + 0.5) * GRASS_BLOCK, key, pieces, meshes: null };
+      block.group.visible = false;
       this.blocks.push(block);
       this.object.add(block.group);
     }
@@ -216,26 +213,99 @@ export class Grass {
 
   /** Quantos tufos existem (com a densidade no máximo). */
   get count(): number {
-    return this.blocks.reduce((n, b) => n + b.meshes.reduce((m, mesh) => m + (mesh.userData.total as number), 0), 0);
+    return this.total;
+  }
+
+  /** Quantos blocos estão com as malhas montadas agora. */
+  get builtBlocks(): number {
+    return this.blocks.reduce((n, b) => n + (b.meshes ? 1 : 0), 0);
   }
 
   /** Opção "Grama" das configurações. */
   setDensity(density: GrassDensity): void {
     const { keep, far } = DENSITY[density];
     this.far = far;
+    this.keep = keep;
     this.object.visible = keep > 0;
-    for (const block of this.blocks) for (const mesh of block.meshes) mesh.count = Math.ceil((mesh.userData.total as number) * keep);
+    for (const block of this.blocks) for (const mesh of block.meshes ?? []) mesh.count = Math.ceil((mesh.userData.total as number) * keep);
   }
 
-  /** Todo frame: esconde os blocos longe da câmera. */
+  /** Todo frame: esconde os blocos longe da câmera, monta os que chegaram perto e solta os que ficaram para trás. */
   update(camera: THREE.Camera): void {
     if (!this.object.visible) return;
     grassReach.uGrassFar.value = this.far;
     camera.getWorldPosition(this.eye);
+    // A câmera pulou (viagem, renascer): monta tudo em volta de uma vez, sem a grama surgir aos poucos
+    if (this.lastEye.distanceTo(this.eye) > GRASS_BLOCK) this.warm(this.eye);
+    this.lastEye.copy(this.eye);
     const reach = this.far + GRASS_BLOCK * 0.71;
-    for (const block of this.blocks) block.group.visible = Math.hypot(block.x - this.eye.x, block.z - this.eye.z) < reach;
+    // Os mais próximos primeiro: são os que a câmera vê antes
+    let budget = BUILDS_PER_FRAME;
+    const waiting: { block: Block; d: number }[] = [];
+    for (const block of this.blocks) {
+      const d = Math.hypot(block.x - this.eye.x, block.z - this.eye.z);
+      block.group.visible = d < reach && block.meshes !== null;
+      if (d < reach && !block.meshes) waiting.push({ block, d });
+      else if (d > reach + KEEP_BEYOND && block.meshes) this.drop(block);
+    }
+    if (waiting.length === 0) return;
+    waiting.sort((a, b) => a.d - b.d);
+    for (const { block } of waiting) {
+      if (budget-- <= 0) break;
+      this.build(block);
+      block.group.visible = true;
+    }
+  }
+
+  /** Monta de uma vez tudo o que está ao alcance de `eye` (ao carregar o mapa, para a grama não surgir aos poucos). */
+  warm(eye: THREE.Vector3): void {
+    const reach = this.far + GRASS_BLOCK * 0.71;
+    for (const block of this.blocks) {
+      if (!block.meshes && Math.hypot(block.x - eye.x, block.z - eye.z) < reach) this.build(block);
+    }
+  }
+
+  private build(block: Block): void {
+    block.meshes = [];
+    for (const [piece, list] of block.pieces) {
+      const mesh = new THREE.InstancedMesh(this.sources.get(piece)!.geometry, this.material!, list.length);
+      list.forEach((s, i) => {
+        position.set(s.x, s.y, s.z);
+        quaternion.setFromAxisAngle(up, s.yaw);
+        scale.set(s.scale, s.scale * (0.85 + 0.3 * s.rank), s.scale);
+        mesh.setMatrixAt(i, matrix.compose(position, quaternion, scale));
+        const m = 0.9 + 0.2 * cover.fbm2(s.x * 0.02 + 30, s.z * 0.02, 3) + 0.1 * (s.rank - 0.5);
+        const warm = 0.05 * cover.noise2(s.x * 0.012, s.z * 0.012 + 60);
+        mesh.setColorAt(i, color.setRGB(m * (1 + warm) * this.tone.r, m * this.tone.g, m * (1 - warm * 1.5) * this.tone.b));
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      mesh.userData.total = list.length;
+      mesh.count = Math.ceil(list.length * this.keep);
+      mesh.name = `grass-${piece}-${block.key}`;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      block.meshes.push(mesh);
+      block.group.add(mesh);
+    }
+  }
+
+  private drop(block: Block): void {
+    for (const mesh of block.meshes ?? []) {
+      block.group.remove(mesh);
+      mesh.dispose();
+    }
+    block.meshes = null;
+    block.group.visible = false;
   }
 }
+
+const matrix = new THREE.Matrix4();
+const position = new THREE.Vector3();
+const quaternion = new THREE.Quaternion();
+const scale = new THREE.Vector3();
+const up = new THREE.Vector3(0, 1, 0);
+const color = new THREE.Color();
 
 function smoothstep(e0: number, e1: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));

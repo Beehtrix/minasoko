@@ -121,7 +121,7 @@ async function main(): Promise<void> {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x9ec9e8);
   scene.fog = new THREE.Fog(0x9ec9e8, 40, 90);
-  const camera = new THREE.PerspectiveCamera(settings.value.camera.fov, innerWidth / innerHeight, 0.1, 1500);
+  const camera = new THREE.PerspectiveCamera(settings.value.camera.fov, innerWidth / innerHeight, 0.1, 2800);
   scene.add(camera);
 
   // Abertura: cobre a tela enquanto tudo carrega. ?notitle vai direto ao jogo, sem ela.

@@ -299,6 +299,7 @@ export class WorldLevel implements Level {
         : [],
       def.ground?.tint,
     );
+    this.grass.warm(ground.spawn);
     this.root.add(this.grass.object);
 
     // Construções: cada peça no chão nivelado do seu terreno

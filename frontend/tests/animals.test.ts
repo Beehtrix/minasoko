@@ -105,7 +105,7 @@ describe('animais do recorte de mundo', () => {
     expect(of('fox').length).toBeGreaterThanOrEqual(1);
     expect(of('tanuki').length).toBeGreaterThanOrEqual(2);
     expect(of('boar').length).toBeGreaterThanOrEqual(2);
-    expect(animals.animals.length).toBeLessThan(30);
+    expect(animals.animals.length).toBeLessThan(90);
   });
 
   it('cada um nasce no seu canto: longe do nascimento da Nagi, cervo no campo, javali na mata, tanuki perto da vila', () => {
