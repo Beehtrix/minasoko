@@ -18,7 +18,7 @@ import { TestLevel } from './world/test-level';
 import { ModelViewerLevel } from './world/model-viewer-level';
 import { WorldLevel } from './world/world-level';
 import type { Level } from './world/level';
-import { NagiModel } from './player/nagi-model';
+import { NAGI_HD_MODEL_URL, NagiModel } from './player/nagi-model';
 import { NagiAnimator } from './player/nagi-animator';
 import { STAND_GESTURES, type StandGesture } from './player/nagi-clips';
 import { EdgeSense, edgeConfig, edgeReaction } from './player/edge-sense';
@@ -892,18 +892,24 @@ async function main(): Promise<void> {
     tipBox.show([], text.saveFailed);
   };
   let saveClock = 0;
+  let hdNagiRequested = false;
   // O mapa é amostrado do terreno na primeira vez que o jogador abre; só o mundo aberto tem
   let mapData: MapData | null = null;
   let mapMarks: MapMarks | null = null;
   const menuSounds = new MenuSounds(audio.context, audio.channelInput('sfx'));
-  // A Nagi do inventário: uma cópia dela, com os mesmos itens na mão
+  // A Nagi do inventário: a versão HD (~90 mil triângulos e atlas de 8192 px, só para esta tela), com os
+  // mesmos itens na mão; sem ela, uma cópia da do jogo. O palco desenha na resolução da tela, não
+  // na da opção de gráficos: ali o detalhe é o que se quer ver
   const nagiStage = new NagiStage({
     load: async () => {
-      const copy = await NagiModel.load(assets);
+      const copy = await NagiModel.load(assets, NAGI_HD_MODEL_URL).catch((err) => {
+        console.warn('Sem a Nagi HD, o inventário usa a do jogo', err);
+        return NagiModel.load(assets);
+      });
       copy.useItemModels(itemModels);
       return copy;
     },
-    resolution: () => renderer.getPixelRatio(),
+    resolution: () => Math.min(window.devicePixelRatio || 1, 2),
     lantern: () => inventory.has('paper-lantern'),
   });
   feats.onUnlock((def) => {
@@ -1524,6 +1530,12 @@ async function main(): Promise<void> {
       let bondInteract = false;
       // Os efeitos dos gestos cuja deixa chegou; fora da partida, os que esperam acontecem já
       settleActs(!game.playing);
+      // A Nagi HD do inventário é pesada: baixa em segundo plano quando a partida começa, para a
+      // primeira abertura da mochila não esperar o download (o carregador guarda no cache)
+      if (game.playing && !hdNagiRequested) {
+        hdNagiRequested = true;
+        void assets.loadGLTF(NAGI_HD_MODEL_URL).catch(() => undefined);
+      }
       if (game.playing && player.state !== 'ride' && input.consume('interact') && !acting.length) {
         const choice = interactionNow();
         // Rolando, golpeando ou no ar o botão não faz nada (nem chama o Mogu, que viria à toa)

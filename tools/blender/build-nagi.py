@@ -10,6 +10,10 @@ Rodar:  blender -b -P tools/blender/build-nagi.py            (ou: npm run assets
 Gera:   assets-src/nagi.blend, assets-src/textures/nagi.png e nagi-normal.png, docs/previews/nagi*.png,
         frontend/public/assets/models/nagi.glb, frontend/src/data/nagi-skeleton.json
 Com "-- --clay" gera só as prévias em cinza (forma e normal map), sem tocar nos arquivos do jogo.
+Com "-- --hd" gera a Nagi do inventário, vista de perto: ~90 mil triângulos, atlas de 8192 px, o relevo
+fino também na malha e forma própria (anatomia sob a roupa, tecido com peso, juntas nas mãos, tabi com
+formato de pé; ver a seção "só na HD"), em arquivos com o sufixo -hd (nagi-hd.glb, nagi-hd.png...).
+Não mexe na Nagi do jogo nem no esqueleto.
 
 O esqueleto é o de sempre: as animações do jogo, escritas para estes ossos, não mudam.
 
@@ -33,8 +37,34 @@ from lib.mesh import ring  # noqa: E402
 from lib.surface import Surface, tube  # noqa: E402
 from lib.textures import band, fbm2, fold_field, mix, perlin2, smoothstep, srgb, weave  # noqa: E402
 
-TEX = 2048      # atlas de cor e de normais
-AO_TEX = 1024   # a oclusão é suave: metade da resolução basta
+ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+HD = '--hd' in ARGS     # a Nagi do inventário: só aparece de perto, numa tela própria
+
+TEX = 8192 if HD else 2048      # atlas de cor e de normais
+AO_TEX = TEX // 2               # a oclusão é suave: metade da resolução basta
+DENSITY = 2.75 if HD else 1.0   # colunas e fileiras de cada peça (2,75 nas duas direções: ~90 mil triângulos)
+MESH_MICRO = 1.0 if HD else 0.0  # na HD, camadas, costuras e vincos entram na malha (ver Surface.mesh_micro)
+NAME = 'nagi-hd' if HD else 'nagi'
+
+
+def dense(n):
+    """Colunas ou fileiras de uma peça na versão em curso."""
+    return max(n, int(round(n * DENSITY)))
+
+
+def dense_rows(values):
+    """Fileiras dadas uma a uma (a cabeça): na HD, mais fileiras entre as de sempre, que continuam lá."""
+    values = list(values)
+    if DENSITY == 1.0:
+        return values
+    total = values[-1] - values[0]
+    target = dense(len(values) - 1)
+    out = []
+    # Cada vão se divide em partes iguais, mais partes nos vãos maiores
+    for a, b in zip(values[:-1], values[1:]):
+        parts = max(1, int(round((b - a) / total * target)))
+        out.extend(a + (b - a) * k / parts for k in range(parts))
+    return out + [values[-1]]
 
 # ---------- esqueleto (posições absolutas) ----------
 BONES = [
@@ -436,6 +466,160 @@ def finger_micro(U, V, P):
     return -0.0005 * (band(V, 0.44, 0.02, 0.015) + band(V, 0.74, 0.02, 0.015))
 
 
+# ---------- só na HD: anatomia sob a roupa, tecido com peso, mãos e pés de gente ----------
+# A Nagi do jogo é de longe e de poucos triângulos; a do inventário é vista de perto. Na HD a roupa
+# murcha um pouco (cai em vez de inflar), ganha vincos fundos onde dobra e deixa ver o corpo
+# por baixo (ombro, escápula, cotovelo, joelho); mãos e pés ganham juntas, nós e o formato do pé.
+# Ângulo em volta de uma peça: U = 0,5 é a frente, 0 e 1 as costas.
+
+def front_of(U):
+    """1 na frente da peça, -1 atrás."""
+    return np.cos(2 * np.pi * (U - 0.5))
+
+
+def side_of(U):
+    """Nos membros esquerdos: -1 do lado de dentro (rumo ao corpo), 1 do lado de fora."""
+    return np.sin(2 * np.pi * (U - 0.5))
+
+
+def creases(U, along, cycles, freq, seed, skew=0.0):
+    """Vincos de tecido: sulcos marcados (-1) entre lombadas largas e baixas (até ~0,3)."""
+    x = (U + skew * along) * cycles
+    line = 1 - np.abs(perlin2(x, along * freq, (cycles, None), seed))
+    return 0.3 * (1 - line) - line ** 4
+
+
+def deflate(rings, scales):
+    """Anéis com o raio multiplicado (um fator por anel): a roupa menos estufada."""
+    out = []
+    for r, k in zip(rings, scales):
+        r = dict(r)
+        r['rx'] *= k
+        r['rz'] *= k
+        if r['rz_back'] is not None:
+            r['rz_back'] *= k
+        out.append(r)
+    return out
+
+
+def plus(*fns):
+    fns = [f for f in fns if f]
+    return (lambda U, V, P: sum(f(U, V, P) for f in fns)) if fns else None
+
+
+def gi_hd(U, V, P):
+    y = P[..., 1]
+    x = P[..., 0]
+    fr = front_of(U)
+    back = smoothstep(0.2, 0.7, -fr)
+    h = 0.0060 * back * (gauss(np.abs(x) - 0.060, 0.030) * gauss(y - 1.235, 0.045))      # escápulas
+    h = h - 0.0035 * back * gauss(x, 0.012) * smoothstep(1.00, 1.08, y) * (1 - smoothstep(1.28, 1.34, y))   # sulco da coluna
+    front = smoothstep(0.3, 0.8, fr)
+    h = h + 0.0070 * front * gauss(np.abs(x) - 0.058, 0.040) * gauss(y - 1.205, 0.040)   # peito sob o gi
+    h = h - 0.0030 * front * gauss(y - 1.155, 0.012) * gauss(np.abs(x) - 0.06, 0.05)    # dobra embaixo do peito
+    h = h + 0.0040 * gauss(np.abs(x) - 0.135, 0.020) * gauss(y - 1.300, 0.025)          # alto do ombro
+    # vincos que descem dos ombros e se juntam na faixa; dobras fundas acima da faixa
+    h = h + 0.0030 * creases(U, y, 7, 3, 101, skew=0.05) * smoothstep(1.00, 1.06, y) * (1 - smoothstep(1.24, 1.32, y))
+    h = h + 0.0030 * creases(U, y, 12, 18, 102) * gauss(y - 0.995, 0.030)
+    # a barra pesa: pregas verticais vivas abaixo da faixa
+    h = h + 0.0060 * creases(U, y, 10, 3, 103) * (1 - smoothstep(0.84, 0.93, y))
+    return h
+
+
+PANTS_HD = deflate(PANTS, [1.0, 0.90, 0.88, 0.90, 0.94, 0.97, 1.0, 1.0, 1.0])
+
+
+def pants_hd(U, V, P):
+    y = P[..., 1]
+    fr = front_of(U)
+    sd = side_of(U)
+    h = 0.0060 * creases(U, y, 7, 2.2, 111, skew=0.10) * smoothstep(0.44, 0.60, y) * (1 - smoothstep(0.84, 0.90, y))   # o tecido cai da anca
+    h = h + 0.0050 * gauss(fr - 1, 0.35) * gauss(y - 0.472, 0.030)                     # joelho por baixo
+    h = h + 0.0040 * creases(U, y, 3, 30, 112) * smoothstep(0.2, 0.8, -fr) * gauss(y - 0.470, 0.035)   # atrás do joelho
+    # vincos da virilha, em leque, do lado de dentro da coxa
+    inner = smoothstep(0.2, 0.8, -sd)
+    h = h + 0.0040 * creases(U, y, 5, 6, 113, skew=0.6) * inner * smoothstep(0.66, 0.78, y) * (1 - smoothstep(0.86, 0.90, y))
+    return h * smoothstep(0.322, 0.340, y)
+
+
+SLEEVE_HD = deflate(SLEEVE, [1, 1, 1, 0.97, 0.92, 0.90, 0.90, 0.92, 0.95, 1.0, 1.0])
+
+
+def sleeve_hd(U, V, P):
+    y = P[..., 1]
+    fr = front_of(U)
+    sd = side_of(U)
+    h = 0.0060 * smoothstep(0.2, 0.8, sd) * gauss(y - 1.285, 0.035)                     # deltoide
+    h = h + 0.0060 * smoothstep(0.3, 0.9, -fr) * gauss(y - 1.060, 0.020)                # ponta do cotovelo
+    h = h + 0.0040 * creases(U, y, 3, 28, 121) * smoothstep(0.1, 0.7, fr) * gauss(y - 1.065, 0.030)   # dobra de dentro do cotovelo
+    # o pano pendurado do ombro: vincos compridos, do lado de dentro e de trás (sovaco)
+    hang = smoothstep(0.0, 0.6, -sd)
+    h = h + 0.0040 * creases(U, y, 5, 3, 122, skew=0.3) * hang * smoothstep(1.10, 1.18, y) * (1 - smoothstep(1.28, 1.33, y))
+    return h
+
+
+def forearm_hd(U, V, P):
+    # o antebraço sob a faixa: mais largo perto do cotovelo, achatado no punho
+    y = P[..., 1]
+    return 0.0030 * gauss(y - 0.955, 0.035) * smoothstep(-0.3, 0.6, side_of(U))
+
+
+def hand_hd(U, V, P):
+    y, x, z = P[..., 1], P[..., 0], P[..., 2]
+    back = smoothstep(AX + 0.002, AX + 0.010, x)
+    palm = smoothstep(AX - 0.002, AX - 0.010, x)
+    h = np.zeros_like(y)
+    for fz in (0.035, 0.016, -0.003, -0.021):
+        h = h + 0.0040 * back * gauss(z - fz, 0.0065) * gauss(y - 0.752, 0.008)          # nós dos dedos
+        h = h + 0.0010 * back * gauss(z - fz * 0.8, 0.0030) * smoothstep(0.800, 0.770, y) * smoothstep(0.745, 0.770, y)   # tendões
+    h = h + 0.0060 * palm * gauss(z - 0.030, 0.012) * gauss(y - 0.795, 0.018)            # base do polegar
+    h = h + 0.0030 * palm * gauss(z + 0.018, 0.012) * gauss(y - 0.790, 0.022)            # lado do mindinho
+    h = h - 0.0020 * palm * gauss(y - 0.770, 0.006)                                      # vinco da palma
+    return h
+
+
+def finger_hd(spec):
+    """Um dedo de gente: falanges que afinam no meio, juntas mais grossas, ponta chata e a unha."""
+    z, length, radius, curl, fan = spec
+    p = Vector((AX, 0.750, z))
+    pts, radii, flats, angle = [p.copy()], [radius * 1.05], [radius * 0.90], math.radians(6)
+    for part, bend, taper in ((0.44, 20, 0.92), (0.30, 26, 0.84), (0.26, 0, 0.62)):
+        step = Vector((-math.sin(angle), -math.cos(angle), fan)).normalized() * (length * part)
+        mid = p + step * 0.5
+        p = p + step
+        pts += [mid.copy(), p.copy()]
+        last = taper == 0.62
+        radii += [radius * (taper + 0.04) * 0.90, radius * taper * (0.80 if last else 1.0)]
+        flats += [radius * (taper + 0.04) * 0.78, radius * taper * (0.70 if last else 0.88)]
+        angle += math.radians(bend * curl)
+    return tube(pts, radii, HW, flat=flats, ref=(0, 0, 1))
+
+
+def finger_hd_disp(U, V, P):
+    # unha: placa no dorso do último terço, com a borda saliente
+    back = gauss(np.mod(U - 0.25 + 0.5, 1.0) - 0.5, 0.09)
+    return 0.0007 * back * smoothstep(0.74, 0.80, V) * (1 - smoothstep(0.97, 1.0, V))
+
+
+FINGER_SPECS = [(0.035, 0.066, 0.0086, 0.8, 0.10), (0.016, 0.074, 0.0090, 1.1, 0.03), (-0.003, 0.069, 0.0086, 1.3, -0.04), (-0.021, 0.054, 0.0076, 1.5, -0.12)]
+FINGERS_HD = [finger_hd(f) for f in FINGER_SPECS]
+
+# Tabi: o peito do pé mais reto e firme, sola chata, calcanhar e o dedão marcados
+FOOT_HD = [dict(r, power=p, rz=r['rz'] * t) for r, p, t in zip(FOOT, [1.0, 0.95, 0.85, 0.80, 0.78, 0.78, 0.82, 0.9, 1.0],
+                                                             [1.0, 1.0, 1.0, 0.95, 0.85, 0.80, 0.80, 0.85, 1.0])]   # ponta mais baixa
+
+
+def foot_hd(U, V, P):
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    top = smoothstep(0.030, 0.045, y)
+    h = 0.0030 * creases(U, z, 6, 60, 131) * top * gauss(z + 0.005, 0.025)              # vincos no peito do pé, onde dobra
+    h = h + 0.0040 * gauss(x - (LX - 0.024), 0.010) * gauss(z - 0.150, 0.025) * top      # o dedão levanta o tecido
+    for k, dx in enumerate((-0.002, 0.012, 0.024, 0.034)):
+        h = h + 0.0018 * gauss(x - (LX + dx), 0.005) * gauss(z - (0.152 - 0.008 * k), 0.010) * top   # os outros dedos
+    h = h - 0.0030 * gauss(x - (LX - 0.040), 0.008) * gauss(z - 0.040, 0.035) * (1 - top)   # arco por dentro
+    return h
+
+
 # ---------- cabeça ----------
 HZ = 0.010  # a cabeça fica um pouco à frente do pescoço
 HL = {'headLook': 1}
@@ -814,41 +998,46 @@ PAINT = {
 # ---------- montagem ----------
 def surfaces():
     """Todas as peças: (superfície, espelhar?)."""
-    gi = Surface(GI, RECT['gi'], 32, 28, disp=gi_disp, micro=gi_micro, offset=gi_offset, lip_start=(0.010, 0.012))
-    head = Surface(HEAD, RECT['head'], 32, 1, disp=head_disp, micro=head_micro, u_warp=face_dense, cap_end=True)
-    head.v_rows = np.array([head.v_at(y) for y in HEAD_ROWS_Y])
+    def hd(normal, extra):
+        return extra if HD else normal
+    gi = Surface(GI, RECT['gi'], dense(32), dense(28), disp=plus(gi_disp, hd(None, gi_hd)), micro=gi_micro, offset=gi_offset, lip_start=(0.010, 0.012))
+    head = Surface(HEAD, RECT['head'], dense(32), dense(1), disp=head_disp, micro=head_micro, u_warp=face_dense, cap_end=True)
+    head.v_rows = np.array([head.v_at(y) for y in dense_rows(HEAD_ROWS_Y)])
 
     center = [
         gi,
-        Surface(OBI, RECT['obi'], 32, 6, disp=obi_disp, micro=cloth_micro(22, 0.7, girth=0.7), lip_start=(0.008, 0.004), lip_end=(0.008, 0.004)),
-        Surface(BELT, RECT['belt'], 32, v_rows=[0.0, 0.10, 0.90, 1.0], linear=True, micro=leather_micro(23)),
-        Surface(POUCH, RECT['pouch'], 12, 6, disp=pouch_disp, micro=leather_micro(24), cap_start=True, cap_end=True),
-        Surface(OBI_TAILS[0], RECT['tie'], 8, 5, cap_start=True, cap_end=True, micro=cloth_micro(26, 0.6, girth=0.1)),
-        Surface(OBI_TAILS[1], RECT['tie'], 8, 4, cap_start=True, cap_end=True, micro=cloth_micro(27, 0.6, girth=0.1)),
-        Surface(OBI_KNOT, RECT['tie'], 8, 4, cap_start=0.006, cap_end=0.006, micro=cloth_micro(25, 0.6, girth=0.1)),
+        Surface(OBI, RECT['obi'], dense(32), dense(6), disp=obi_disp, micro=cloth_micro(22, 0.7, girth=0.7), lip_start=(0.008, 0.004), lip_end=(0.008, 0.004)),
+        Surface(BELT, RECT['belt'], dense(32), v_rows=[0.0, 0.10, 0.90, 1.0], linear=True, micro=leather_micro(23)),
+        Surface(POUCH, RECT['pouch'], dense(12), dense(6), disp=pouch_disp, micro=leather_micro(24), cap_start=True, cap_end=True),
+        Surface(OBI_TAILS[0], RECT['tie'], dense(8), dense(5), cap_start=True, cap_end=True, micro=cloth_micro(26, 0.6, girth=0.1)),
+        Surface(OBI_TAILS[1], RECT['tie'], dense(8), dense(4), cap_start=True, cap_end=True, micro=cloth_micro(27, 0.6, girth=0.1)),
+        Surface(OBI_KNOT, RECT['tie'], dense(8), dense(4), cap_start=0.006, cap_end=0.006, micro=cloth_micro(25, 0.6, girth=0.1)),
         head,
-        Surface(COWL, RECT['cowl'], 24, 5, disp=cowl_disp, offset=cowl_offset, micro=cloth_micro(72, girth=0.7), lip_end=(0.004, 0.002)),
-        Surface(HOOD_KNOT, RECT['cowl'], 8, 4, cap_start=0.004, cap_end=0.004),
-        Surface(HOOD_TAILS[0], RECT['cowl'], 6, 4, cap_start=True, cap_end=True),
-        Surface(HOOD_TAILS[1], RECT['cowl'], 6, 3, cap_start=True, cap_end=True),
-        Surface(SCARF, RECT['scarf'], 24, 6, disp=scarf_disp, micro=cloth_micro(82, 0.8, girth=0.6), lip_start=(0.012, -0.004), lip_end=(0.016, -0.006)),
-        Surface(SCARF_KNOT, RECT['scarf'], 10, 5, cap_start=0.006, cap_end=0.006, micro=cloth_micro(83, 0.8, girth=0.15)),
-        Surface(PAULDRON, RECT['pauldron'], 16, 12, disp=pauldron_disp, micro=pauldron_micro, cap_start=True, lip_end=(0.006, 0.004)),
-        Surface(KATANA, RECT['katana'], 8, v_rows=KATANA_TS, linear=True, micro=katana_micro, cap_start=True, cap_end=True),
+        Surface(COWL, RECT['cowl'], dense(24), dense(5), disp=cowl_disp, offset=cowl_offset, micro=cloth_micro(72, girth=0.7), lip_end=(0.004, 0.002)),
+        Surface(HOOD_KNOT, RECT['cowl'], dense(8), dense(4), cap_start=0.004, cap_end=0.004),
+        Surface(HOOD_TAILS[0], RECT['cowl'], dense(6), dense(4), cap_start=True, cap_end=True),
+        Surface(HOOD_TAILS[1], RECT['cowl'], dense(6), dense(3), cap_start=True, cap_end=True),
+        Surface(SCARF, RECT['scarf'], dense(24), dense(6), disp=scarf_disp, micro=cloth_micro(82, 0.8, girth=0.6), lip_start=(0.012, -0.004), lip_end=(0.016, -0.006)),
+        Surface(SCARF_KNOT, RECT['scarf'], dense(10), dense(5), cap_start=0.006, cap_end=0.006, micro=cloth_micro(83, 0.8, girth=0.15)),
+        Surface(PAULDRON, RECT['pauldron'], dense(16), dense(12), disp=pauldron_disp, micro=pauldron_micro, cap_start=True, lip_end=(0.006, 0.004)),
+        Surface(KATANA, RECT['katana'], dense(8), v_rows=KATANA_TS, linear=True, micro=katana_micro, cap_start=True, cap_end=True),
     ]
     limbs = [
-        Surface(PANTS, RECT['pants'], 16, 20, disp=pants_disp, micro=cloth_micro(14, girth=0.5)),
-        Surface(SHIN, RECT['shin'], 12, 7, micro=wraps_micro(36.0, 15)),
-        Surface(FOOT, RECT['foot'], 14, 12, disp=foot_disp, micro=foot_micro, cap_start=True, cap_end=True),
-        Surface(SOLE, RECT['sole'], 10, 7, micro=sole_micro, cap_start=True, cap_end=True),
-        Surface(STRAPS[0], RECT['cord'], 5, 6, micro=rope_micro, cap_start=True, cap_end=True),
-        Surface(STRAPS[1], RECT['cord'], 5, 6, micro=rope_micro, cap_start=True, cap_end=True),
-        Surface(ANKLE_TIE, RECT['cord'], 12, 2, micro=rope_micro),
-        Surface(SLEEVE, RECT['sleeve'], 16, 20, disp=sleeve_disp, micro=cloth_micro(34, girth=0.33), cap_start=True, lip_end=(0.010, 0.016)),
-        Surface(FOREARM, RECT['forearm'], 12, 6, micro=wraps_micro(44.0, 35)),
-        Surface(HAND, RECT['hand'], 12, 6, micro=hand_micro, cap_end=True),
-        Surface(THUMB, RECT['finger'], 6, 5, micro=finger_micro, cap_start=True, cap_end=0.004),
-    ] + [Surface(f, RECT['finger'], 6, 5, micro=finger_micro, cap_start=True, cap_end=0.003) for f in FINGERS]
+        Surface(hd(PANTS, PANTS_HD), RECT['pants'], dense(16), dense(20), disp=plus(pants_disp, hd(None, pants_hd)), micro=cloth_micro(14, girth=0.5)),
+        Surface(SHIN, RECT['shin'], dense(12), dense(7), micro=wraps_micro(36.0, 15)),
+        Surface(hd(FOOT, FOOT_HD), RECT['foot'], dense(14), dense(12), disp=plus(foot_disp, hd(None, foot_hd)), micro=foot_micro, cap_start=True, cap_end=True),
+        Surface(SOLE, RECT['sole'], dense(10), dense(7), micro=sole_micro, cap_start=True, cap_end=True),
+        Surface(STRAPS[0], RECT['cord'], dense(5), dense(6), micro=rope_micro, cap_start=True, cap_end=True),
+        Surface(STRAPS[1], RECT['cord'], dense(5), dense(6), micro=rope_micro, cap_start=True, cap_end=True),
+        Surface(ANKLE_TIE, RECT['cord'], dense(12), dense(2), micro=rope_micro),
+        Surface(hd(SLEEVE, SLEEVE_HD), RECT['sleeve'], dense(16), dense(20), disp=plus(sleeve_disp, hd(None, sleeve_hd)), micro=cloth_micro(34, girth=0.33), cap_start=True, lip_end=(0.010, 0.016)),
+        Surface(FOREARM, RECT['forearm'], dense(12), dense(6), disp=hd(None, forearm_hd), micro=wraps_micro(44.0, 35)),
+        Surface(HAND, RECT['hand'], dense(12), dense(6), disp=hd(None, hand_hd), micro=hand_micro, cap_end=True),
+        Surface(THUMB, RECT['finger'], dense(6), dense(5), micro=finger_micro, cap_start=True, cap_end=0.004),
+    ] + [Surface(f, RECT['finger'], dense(6), dense(5) * (2 if HD else 1), disp=hd(None, finger_hd_disp), micro=finger_micro, cap_start=True, cap_end=0.003)
+         for f in hd(FINGERS, FINGERS_HD)]
+    for s in center + limbs:
+        s.mesh_micro = MESH_MICRO
     return center, limbs
 
 
@@ -868,19 +1057,18 @@ def render_sheets(arm_obj, prefix, closeups):
 
 
 def main():
-    args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    clay = '--clay' in args
+    clay = '--clay' in ARGS
 
     export.reset_scene()
     center, limbs = surfaces()
     owners = detailed.first_of_each_rect(center + limbs)
     builder, left_faces = detailed.build_mesh(center, limbs)
     textures = os.path.join(ROOT, 'assets-src', 'textures')
-    normal = detailed.bake_normals(owners, TEX, 'nagi-normal', os.path.join(textures, 'nagi-normal.png'))
+    normal = detailed.bake_normals(owners, TEX, f'{NAME}-normal', os.path.join(textures, f'{NAME}-normal.png'))
 
     work = preview.flat_material('nagi-clay', (0.42, 0.42, 0.44))
     bake.add_normal_map(work, normal)
-    mesh_obj = builder.to_object('nagi', work)
+    mesh_obj = builder.to_object(NAME, work)
     arm_obj = rig.build_armature('nagi-rig', BONES)
     rig.bind(mesh_obj, arm_obj)
     preview.setup_scene(height=1.7)
@@ -888,7 +1076,7 @@ def main():
     scene = bpy.context.scene
 
     if clay:
-        render_sheets(arm_obj, 'nagi-clay', [('head', 1.44, 0.44), ('torso', 1.12, 0.56), ('hands', 0.86, 0.52), ('feet', 0.20, 0.52)])
+        render_sheets(arm_obj, f'{NAME}-clay', [('head', 1.44, 0.44), ('torso', 1.12, 0.56), ('hands', 0.86, 0.52), ('feet', 0.20, 0.52)])
         print(f'NAGI_CLAY_OK triangulos={builder.triangles} vertices={len(builder.verts)} normal={TEX}px')
         return
 
@@ -899,21 +1087,23 @@ def main():
     scene.cycles.samples = 24
     color = detailed.paint_color(owners, RECT, PAINT, TEX, INDIGO)
     color.multiply(ao, 0.85)
-    image = color.to_image('nagi', os.path.join(textures, 'nagi.png'))
-    material = preview.make_material('nagi', image)
+    image = color.to_image(NAME, os.path.join(textures, f'{NAME}.png'))
+    del color
+    material = preview.make_material(NAME, image)
     bake.add_normal_map(material, normal)
     mesh_obj.data.materials.clear()
     mesh_obj.data.materials.append(material)
     bpy.data.materials.remove(work)
 
-    export.write_json(
-        os.path.join(ROOT, 'frontend', 'src', 'data', 'nagi-skeleton.json'),
-        {'generatedBy': 'tools/blender/build-nagi.py', 'bones': rig.local_positions(BONES)},
-    )
-    export.save_blend(os.path.join(ROOT, 'assets-src', 'nagi.blend'))
-    size = export.export_glb(os.path.join(ROOT, 'frontend', 'public', 'assets', 'models', 'nagi.glb'), [arm_obj, mesh_obj], tangents=True, webp=88)
+    if not HD:   # o esqueleto é o mesmo nas duas; quem manda nele é a Nagi do jogo
+        export.write_json(
+            os.path.join(ROOT, 'frontend', 'src', 'data', 'nagi-skeleton.json'),
+            {'generatedBy': 'tools/blender/build-nagi.py', 'bones': rig.local_positions(BONES)},
+        )
+    export.save_blend(os.path.join(ROOT, 'assets-src', f'{NAME}.blend'))
+    size = export.export_glb(os.path.join(ROOT, 'frontend', 'public', 'assets', 'models', f'{NAME}.glb'), [arm_obj, mesh_obj], tangents=True, webp=88)
 
-    render_sheets(arm_obj, 'nagi', [('closeup', 1.44, 0.44), ('torso', 1.12, 0.56), ('feet', 0.20, 0.52)])
+    render_sheets(arm_obj, NAME, [('closeup', 1.44, 0.44), ('torso', 1.12, 0.56), ('feet', 0.20, 0.52)])
     print(f'NAGI_OK triangulos={builder.triangles} vertices={len(builder.verts)} glb={size / 1024:.0f} KB textura={TEX}px')
 
 

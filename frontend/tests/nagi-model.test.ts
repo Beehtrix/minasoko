@@ -12,8 +12,18 @@ function readGlbJson(path: string): any {
   return JSON.parse(buf.toString('utf8', 20, 20 + length));
 }
 
-describe('nagi.glb (gerado por tools/blender/build-nagi.py)', () => {
-  const path = fileURLToPath(new URL('../public/assets/models/nagi.glb', import.meta.url));
+/**
+ * A Nagi do jogo e a HD do inventário (`build-nagi.py -- --hd`): mesmo esqueleto, orçamentos próprios.
+ * A HD leva ~90 mil triângulos (forma de perto: anatomia, vincos, juntas) e atlas de 8192 px; o teto do arquivo é o medido, com folga.
+ */
+const HD_MAX_MB = 12; // medido: 9,0 MB (87.144 triângulos, cor e normal em WebP de 8192 px)
+const VERSIONS = [
+  { file: 'nagi.glb', minTriangles: 0, maxTriangles: 12000, maxMB: 3 },
+  { file: 'nagi-hd.glb', minTriangles: 80000, maxTriangles: 100000, maxMB: HD_MAX_MB },
+];
+
+describe.each(VERSIONS)('$file (gerado por tools/blender/build-nagi.py)', ({ file, minTriangles, maxTriangles, maxMB }) => {
+  const path = fileURLToPath(new URL(`../public/assets/models/${file}`, import.meta.url));
   const gltf = readGlbJson(path);
   const nodes: any[] = gltf.nodes;
   const parentOf = new Map<number, number>();
@@ -36,11 +46,12 @@ describe('nagi.glb (gerado por tools/blender/build-nagi.py)', () => {
     }
   });
 
-  it('respeita o orçamento: até 12.000 triângulos e arquivo abaixo de 3 MB', () => {
+  it(`respeita o orçamento: ${minTriangles} a ${maxTriangles} triângulos e arquivo abaixo de ${maxMB} MB`, () => {
     const primitive = gltf.meshes[0].primitives[0];
     const triangles = gltf.accessors[primitive.indices].count / 3;
-    expect(triangles).toBeLessThanOrEqual(12000);
-    expect(readFileSync(path).length).toBeLessThan(3 * 1024 * 1024);
+    expect(triangles).toBeGreaterThanOrEqual(minTriangles);
+    expect(triangles).toBeLessThanOrEqual(maxTriangles);
+    expect(readFileSync(path).length).toBeLessThan(maxMB * 1024 * 1024);
   });
 
   it('leva o normal map e as tangentes que ele usa', () => {
