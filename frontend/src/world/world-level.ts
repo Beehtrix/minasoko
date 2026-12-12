@@ -28,7 +28,7 @@ import { LanternFlames, siteLanterns, type Lantern } from './lanterns';
 import { bellsOf, cascadesOf, shoreline, type SoundMap } from './soundscape';
 import { loadBuilding, placeBuilding, type BuildingModel } from './buildings';
 import type { Footprint } from './map-marks';
-import { DistantBackdrop } from '../render/distant-backdrop';
+import { DistantBackdrop, backdropGroundLevel } from '../render/distant-backdrop';
 
 /** Chão de um mapa: grade, colisão e onde cada água chega. Não desenha nada. */
 export interface WorldGround {
@@ -387,7 +387,10 @@ export class WorldLevel implements Level {
     });
     this.root.add(this.villagers.object);
 
-    this.backdrop = new DistantBackdrop({ ...def.backdrop, haze: day.fog, sunDir: day.sunDir });
+    const half = this.terrain.size / 2;
+    const bounds = { minX: -half, maxX: half, minZ: -half, maxZ: half };
+    const groundY = backdropGroundLevel(bounds, (x, z) => this.terrain.heightAt(x, z), def.backdrop?.closed ?? false);
+    this.backdrop = new DistantBackdrop({ ...def.backdrop, bounds, groundY, haze: day.fog, sunDir: day.sunDir });
     this.root.add(this.backdrop.object);
 
     this.sky = new RetroSky({
