@@ -80,7 +80,7 @@ Luz e hora do dia:
 | Bordo (*momiji*, vermelho de outono, 3 variações) | aprovado em 2026-12-11 | `tree-maple.png`, `world-trees.png` |
 | Touceira de bambu (3 variações) | aprovada em 2026-12-11 | `tree-bamboo.png`, `world-trees.png` |
 | Texturas de arquitetura (primeiras 8 + atlas de painéis) | aprovados em 2026-12-10 | `architecture-textures.png`, `arch-kit-test.png` |
-| Casa de fazenda (*minka*) | aprovada em 2026-12-10 | `house-minka.png` |
+| Casa de fazenda (*minka*) | aprovada em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `house-minka.png`, `house-minka-back.png`, `house-minka-engawa.png`, `house-minka-entrance.png`, `house-minka-far.png`, `house-minka-ridge.png`, `house-minka-side.png` |
 | Armazém (*kura*) | aprovado em 2026-12-10 | `storehouse-kura.png` |
 | Torre de vigia | aprovada em 2026-12-10 | `watchtower.png` |
 | Portão, muro e pilar de canto | aprovados em 2026-12-10 | `gate-wall.png` |
@@ -88,7 +88,7 @@ Luz e hora do dia:
 | Pagode de 3 andares | aprovado em 2026-12-10; versão detalhada (kit 2) aprovada em 2026-12-11 | `pagoda.png`, `pagoda-eave.png`, `pagoda-brackets.png`, `pagoda-spire.png`, `pagoda-far.png` |
 | Relevo de colinas, vila e pano de fundo | aprovados em 2026-12-10 | `world-village.png`, `world-village-details.png` |
 | Texturas de bronze, bambu e pedra lavrada | aprovadas em 2026-12-10 | `architecture-textures.png` (fileira de baixo) |
-| Casa do chefe da vila | aprovada em 2026-12-10 | `house-chief.png` |
+| Casa do chefe da vila | aprovada em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `house-chief.png`, `house-chief-back.png`, `house-chief-entrance.png`, `house-chief-far.png`, `house-chief-gable.png`, `house-chief-side-door.png`, `house-chief-veranda.png` |
 | Oficina (ferraria) | aprovada em 2026-12-10 | `workshop.png` |
 | Torre do sino | aprovada em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `bell-tower.png`, `bell-tower-bell.png`, `bell-tower-striker.png`, `bell-tower-under.png`, `bell-tower-eave.png`, `bell-tower-far.png` |
 | Torii | aprovado em 2026-12-10; versão detalhada (kit 2) aprovada em 2026-12-11 | `torii.png`, `torii-top.png`, `torii-base.png` |
@@ -96,8 +96,8 @@ Luz e hora do dia:
 | Cerca de bambu (módulo, mourão, porteira) | aprovada em 2026-12-10 | `fence.png` |
 | Poço | aprovado em 2026-12-10 | `well.png` |
 | Segundo lote no mundo | aprovado em 2026-12-10 | `world-second-batch.png`, `world-second-batch-shrine.png` |
-| Casa de chá | aprovada em 2026-12-11 | `teahouse.png` |
-| Hospedaria | aprovada em 2026-12-11 | `inn.png` |
+| Casa de chá | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `teahouse.png`, `teahouse-back.png`, `teahouse-benches.png`, `teahouse-eave.png`, `teahouse-far.png`, `teahouse-porch.png`, `teahouse-sign.png`, `teahouse-umbrella.png`, `teahouse-window.png` |
+| Hospedaria | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `inn.png`, `inn-back.png`, `inn-balcony.png`, `inn-eave.png`, `inn-entrance.png`, `inn-far.png`, `inn-gable.png`, `inn-side.png` |
 | Salão de treino (dojo), postes e cabide de armas | aprovado em 2026-12-11 | `dojo.png` |
 | Celeiro de arroz | aprovado em 2026-12-11 | `granary.png` |
 | Casa de banho | aprovada em 2026-12-11 | `bathhouse.png` |
@@ -112,7 +112,7 @@ Luz e hora do dia:
 | Muralha, canto e portão do castelo | aprovada em 2026-12-11 | `castle-wall.png` |
 | Torre principal do castelo | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `castle-keep.png`, `castle-keep-top.png`, `castle-keep-fish.png`, `castle-keep-gable.png`, `castle-keep-windows.png`, `castle-keep-door.png`, `castle-keep-balcony.png`, `castle-keep-base.png`, `castle-keep-eave.png`, `castle-keep-far.png` |
 | Casa geminada (*nagaya*) | aprovada em 2026-12-11 | `row-house.png` |
-| Loja de comerciante (*machiya*) | aprovada em 2026-12-11 | `merchant-house.png` |
+| Loja de comerciante (*machiya*) | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `merchant-house.png`, `merchant-house-back.png`, `merchant-house-entrance.png`, `merchant-house-far.png`, `merchant-house-front.png`, `merchant-house-shop.png`, `merchant-house-udatsu.png` |
 | Tralha da vila (carroça, barris, fardos, varal de arroz, monte de feno, quadro de avisos) | aprovada em 2026-12-11 | `village-props.png` |
 | Forno de cerâmica (*noborigama*) | aprovado em 2026-12-11 | `kiln.png` |
 | Mapa principal (Minasoko por bairros, caminhos de terra batida, vale plano) | aprovado em 2026-12-11 | [planta](../previews/world-map.png), [vista aérea](../previews/world-main-map.png), `world-main-map-districts.png` |

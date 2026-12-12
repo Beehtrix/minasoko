@@ -445,7 +445,7 @@ def tiled_roof(b, R):
         _rafters(b, R, waters)
 
         # --- beiradas da empena (telha redonda sobre a tábua) e enfeite no alto ---
-        if R.has_gable:
+        if R.has_gable and o.get('verges', True):  # verges=False: a empena tem muro (udatsu) por cima
             _verges(b, R, S.TILE, 0.1, lift=0.05)
             if o.get('gegyo', True):
                 _gegyo(b, R, o.get('fascia_mat', S.DARK))
@@ -467,7 +467,7 @@ def tiled_roof(b, R):
         k_oni = max(0.6, min(1.0, L / 2.2))
         rope(b, S.TILE, [R.W(-L, cap_y, 0), R.W(L, cap_y, 0)], rw * 0.3, n=6, caps=True)
         with b.details():
-            for sgn in (1, -1):
+            for sgn in (1, -1) if o.get('onigawara', True) else ():
                 onigawara(b, S.TILE, R.W(sgn * (L + 0.02), y0, 0), R.D(sgn, 0, 0), width=rw * 1.7 * k_oni,
                           height=rh * 1.9 * k_oni, depth=0.14)
         ridge_y += rh
