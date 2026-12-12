@@ -1,10 +1,10 @@
 {
   "generatedBy": "tools/blender/build-animal-fox.py",
   "measures": {
-    "length": 0.68,
-    "shoulder": 0.369,
-    "height": 0.48,
-    "width": 0.148,
+    "length": 0.689,
+    "shoulder": 0.37,
+    "height": 0.482,
+    "width": 0.146,
     "foreUpper": 0.16,
     "foreLower": 0.115,
     "hindUpper": 0.15,

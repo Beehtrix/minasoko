@@ -67,11 +67,18 @@ const qa = new THREE.Quaternion();
 const qb = new THREE.Quaternion();
 const qc = new THREE.Quaternion();
 
-/** Asa fechada: dobra para trás (em torno de y) e deixa a borda da frente cair junto ao corpo. */
-const FOLD = new THREE.Quaternion().setFromAxisAngle(Y, 80 * DEG).multiply(new THREE.Quaternion().setFromAxisAngle(X, 22 * DEG));
+/**
+ * Asa fechada: dobra para trás rente ao corpo (em torno de y) e gira a borda da frente para cima, até
+ * encostar na espinha, com a placa das rêmiges assentada no flanco (em torno de x).
+ * Os mesmos valores da prévia do Blender (tools/blender/lib/bird_detail.py, FOLD_*).
+ */
+const FOLD = new THREE.Quaternion().setFromAxisAngle(Y, 86 * DEG).multiply(new THREE.Quaternion().setFromAxisAngle(X, -100 * DEG));
 const TIP_FOLD = new THREE.Quaternion().setFromAxisAngle(Y, -6 * DEG);
-/** Com a asa fechada, a ponta encolhe: asa dobrada tem metade do comprimento. */
-const TIP_SHRINK = 0.4;
+/** Asa dobrada encolhe: o braço dobrado em Z tem metade do comprimento e a corda fica estreita. */
+const FOLD_SPAN = 0.55;
+const FOLD_CHORD = 0.62;
+/** A ponta encolhe mais um pouco por cima disso, para as rêmiges chegarem só até a cauda. */
+const TIP_SHRINK = 0.8;
 
 /** Espelha uma rotação do lado esquerdo (+x) para o direito. */
 function mirror(q: THREE.Quaternion): THREE.Quaternion {
@@ -114,6 +121,10 @@ export function poseBird(rig: BirdRig, species: BirdSpecies, p: BirdPose): numbe
   const shrink = 1 + (TIP_SHRINK - 1) * p.fold;
   b.wingtip_L.scale.x = shrink;
   b.wingtip_R.scale.x = shrink;
+  for (const wing of [b.wing_L, b.wing_R]) {
+    wing.scale.x = 1 + (FOLD_SPAN - 1) * p.fold;
+    wing.scale.z = 1 + (FOLD_CHORD - 1) * p.fold;
+  }
 
   // Com o corpo levantado o quadril muda de altura: a ave sobe ou desce para os pés ficarem no chão
   const a = -pitch * DEG;

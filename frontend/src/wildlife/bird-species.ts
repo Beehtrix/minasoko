@@ -76,7 +76,7 @@ export const BIRD_SPECIES = {
   /** Garça: parada na água rasa do lago; levanta voo devagar, com o pescoço recolhido. */
   heron: {
     skeleton: heronSkeleton as BirdSkeleton,
-    budget: 300,
+    budget: 2500,
     habitat: 'shallows',
     flocks: 3,
     flockSize: 1,

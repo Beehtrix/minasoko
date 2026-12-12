@@ -2,8 +2,8 @@
   "generatedBy": "tools/blender/build-bird-heron.py",
   "measures": {
     "span": 1.45,
-    "length": 0.685,
-    "height": 0.911,
+    "length": 0.688,
+    "height": 0.909,
     "legLength": 0.45
   },
   "bones": [

@@ -100,7 +100,7 @@ export const ANIMAL_SPECIES = {
   /** Raposa: sozinha, na mata perto dos caminhos; esquiva, some assim que vê a Nagi. */
   fox: {
     skeleton: foxSkeleton as AnimalSkeleton,
-    budget: 1200,
+    budget: 3500,
     herds: 2,
     herdSize: 1,
     sites: [18, 70],
