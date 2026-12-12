@@ -38,6 +38,9 @@ export const tipConfig = {
 
 const STORAGE_KEY = 'minasoko.tips.v1';
 
+/** Quanto a dica cumprida ainda fica na tela (s), para não sumir no susto. */
+export const TIP_DONE_LINGER = 0.6;
+
 /** Qual dica vale agora, na ordem em que se aprende: a primeira cuja condição bate. */
 const WHEN: [TipId, (c: TipContext) => boolean][] = [
   ['command', (c) => c.lanternAhead],
@@ -100,14 +103,19 @@ export class Tips {
     return null;
   }
 
-  /** O jogador já fez o que a dica ensina: ela sai antes do tempo. */
-  done(id: TipId): void {
-    if (this.current === id) this.left = Math.min(this.left, 0.6);
+  /**
+   * O jogador já fez o que a dica ensina: ela sai antes do tempo. True se era a dica na tela (quem
+   * desenha tira ela também: `TipBox.shorten(TIP_DONE_LINGER)`).
+   */
+  done(id: TipId): boolean {
+    const showing = this.current === id;
+    if (showing) this.left = Math.min(this.left, TIP_DONE_LINGER);
     // Aprendeu sem precisar da dica: ela nem aparece
     if (!this.seen.has(id)) {
       this.seen.add(id);
       this.save();
     }
+    return showing;
   }
 
   /** Esquece o que já mostrou (para testar, ou um "rever as dicas"). */
@@ -147,6 +155,11 @@ export class TipBox {
     this.text.textContent = text;
     this.left = tipConfig.show;
     this.root.classList.add('visible');
+  }
+
+  /** A dica sai em no máximo `s` segundos (o jogador já fez o que ela pedia). */
+  shorten(s: number): void {
+    if (this.left > 0) this.left = Math.min(this.left, s);
   }
 
   hide(): void {

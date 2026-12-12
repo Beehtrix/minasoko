@@ -190,6 +190,11 @@ export class PickupField {
     return events;
   }
 
+  /** Some com tudo o que foi largado (um jogo novo, ou o salvo, começa sem eles no chão). */
+  clearDropped(): void {
+    this.dropped.length = 0;
+  }
+
   /** Tira do chão um item largado (alguém o pegou para devolver). False se ele já não está lá. */
   remove(p: Pickup): boolean {
     const i = this.dropped.indexOf(p);

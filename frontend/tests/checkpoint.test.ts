@@ -60,6 +60,16 @@ describe('ponto de retorno nas lanternas', () => {
     expect(t.current).toEqual(saved);
   });
 
+  it('continuando o jogo ao lado da lanterna salva, ela não avisa de novo; outra lanterna avisa', () => {
+    const t = new CheckpointTracker();
+    const list = [lantern(10, 10), lantern(60, 10)];
+    t.restore({ map: 'minasoko', x: 12, y: 0.05, z: 10, facing: 0 });
+    expect(t.update('minasoko', list, { x: 11, z: 10 }, stand(11, 10), 0)).toBe(false);
+    expect(t.current?.x).toBe(12);
+    expect(t.update('minasoko', list, { x: 59, z: 10 }, stand(59, 10), 0)).toBe(true);
+    expect(t.current?.x).toBe(59);
+  });
+
   it('do save: mapa desconhecido, coordenada absurda ou lixo viram nada', () => {
     const ok = { map: 'minasoko', x: 1, y: 2, z: 3, facing: 0.4 };
     expect(sanitizeCheckpoint(ok, known)).toEqual(ok);

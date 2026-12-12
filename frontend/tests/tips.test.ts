@@ -52,6 +52,16 @@ describe('dicas dos primeiros minutos', () => {
     expect(run(again, 1, { lanternAhead: true })).toEqual([]);
   });
 
+  it('a dica na tela que acabou de ser cumprida avisa quem desenha, para sair logo', () => {
+    const tips = new Tips(storage());
+    expect(run(tips, 2, { played: 2 })).toEqual(['move']);
+    expect(tips.done('run')).toBe(false);
+    expect(tips.done('move')).toBe(true);
+    expect(tips.done('move')).toBe(true);
+    run(tips, 1, { played: 3 });
+    expect(tips.showing).toBeNull();
+  });
+
   it('dado estragado no navegador não derruba as dicas', () => {
     const store = storage();
     store.data.set('minasoko.tips.v1', '{nada disso');

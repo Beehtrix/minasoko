@@ -400,14 +400,14 @@ describe('trocas com a Nagi', () => {
     sense.nagi = { feet: before(v, 4.5), speed: 0, state: 'move' };
     run(0.2); // com ela perto, ele é desenhado e anda
     let taken = 0;
-    expect(director.itemDropped('onigiri', 1, at, () => (taken++, true))).toBe(true);
+    expect(director.itemDropped('onigiri', 1, at, () => (taken++, 1))).toBe(true);
     run(25);
     expect(taken).toBe(1);
     expect(cues.find((c) => c.kind === 'returned')).toMatchObject({ item: 'onigiri', count: 1 });
     // De novo, e ela vai embora
     run(5);
     cues = [];
-    director.itemDropped('cucumber', 2, before(v, 2.5), () => true);
+    director.itemDropped('cucumber', 2, before(v, 2.5), () => 2);
     run(3);
     sense.nagi = { feet: far.clone(), speed: 0, state: 'move' };
     run(25);
@@ -421,14 +421,33 @@ describe('trocas com a Nagi', () => {
     run(0.2);
     v.play('clap', before(v, 3));
     let taken = 0;
-    expect(director.itemDropped('onigiri', 1, before(v, 2.5), () => (taken++, true))).toBe(false);
+    expect(director.itemDropped('onigiri', 1, before(v, 2.5), () => (taken++, 1))).toBe(false);
     run(30);
     expect(taken).toBe(1);
     expect(cues.some((c) => c.kind === 'returned')).toBe(true);
   });
 
   it('ninguém por perto: o item fica no chão', () => {
-    expect(director.itemDropped('onigiri', 1, far.clone(), () => true)).toBe(false);
+    expect(director.itemDropped('onigiri', 1, far.clone(), () => 1)).toBe(false);
+  });
+
+  it('a pilha cresceu com outro largado em cima: ele devolve a pilha inteira, não só o último', () => {
+    const v = of('hoe');
+    sense.nagi = { feet: before(v, 4.5), speed: 0, state: 'move' };
+    run(0.2);
+    // Largou 1, depois mais 1 no mesmo lugar: no chão há 2, e quem pega leva os 2
+    expect(director.itemDropped('onigiri', 1, before(v, 2.5), () => 2)).toBe(true);
+    run(25);
+    expect(cues.find((c) => c.kind === 'returned')).toMatchObject({ item: 'onigiri', count: 2 });
+  });
+
+  it('ela pegou de volta antes: ele não traz nada', () => {
+    const v = of('hoe');
+    sense.nagi = { feet: before(v, 4.5), speed: 0, state: 'move' };
+    run(0.2);
+    expect(director.itemDropped('onigiri', 1, before(v, 2.5), () => 0)).toBe(true);
+    run(25);
+    expect(cues.some((c) => c.kind === 'returned' || c.kind === 'redrop')).toBe(false);
   });
 
   it('lanterna apagada perto dela e de alguém: ele aponta; ela acende, quem está perto acena', () => {

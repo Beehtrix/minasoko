@@ -42,6 +42,8 @@ export class Inventory {
   private coins = 0;
   /** A pilha na mão, na tela do inventário. */
   cursor: ItemStack | null = null;
+  /** De que espaço saiu o que está na mão (para voltar para lá ao fechar a tela). */
+  private cursorFrom: number | null = null;
   private chosen = 0;
   private readonly listeners: (() => void)[] = [];
 
@@ -228,6 +230,7 @@ export class Inventory {
     if (!hand && !here) return;
     if (!hand) {
       this.cursor = here;
+      this.cursorFrom = slot;
       this.slots[slot] = null;
     } else if (!here) {
       this.slots[slot] = hand;
@@ -241,6 +244,7 @@ export class Inventory {
     } else {
       this.slots[slot] = hand;
       this.cursor = here;
+      this.cursorFrom = slot;
     }
     this.changed();
   }
@@ -257,6 +261,7 @@ export class Inventory {
       if (!here) return;
       const take = Math.ceil(here.count / 2);
       this.cursor = { id: here.id, count: take };
+      this.cursorFrom = slot;
       here.count -= take;
       if (here.count === 0) this.slots[slot] = null;
     } else if (!here) {
@@ -269,6 +274,7 @@ export class Inventory {
     } else {
       this.slots[slot] = hand;
       this.cursor = here;
+      this.cursorFrom = slot;
     }
     this.changed();
   }
@@ -308,14 +314,28 @@ export class Inventory {
   }
 
   /**
-   * Fechando a tela, o que está na mão volta para o inventário. Sempre cabe: nada entra com a tela
+   * Fechando a tela, o que está na mão volta para o inventário: para o espaço de onde saiu, se ele
+   * estiver vazio ou com o mesmo item; senão, para onde couber. Sempre cabe: nada entra com a tela
    * aberta, então os espaços de onde a pilha saiu ainda estão lá.
    */
   returnCursor(): void {
     const hand = this.cursor;
     if (!hand) return;
     this.cursor = null;
-    const left = this.add(hand.id, hand.count);
+    const from = this.cursorFrom;
+    this.cursorFrom = null;
+    if (from !== null && this.valid(from)) {
+      const there = this.slots[from];
+      if (!there) {
+        this.slots[from] = { id: hand.id, count: hand.count };
+        hand.count = 0;
+      } else if (there.id === hand.id) {
+        const put = Math.min(this.maxOf(hand.id) - there.count, hand.count);
+        there.count += put;
+        hand.count -= put;
+      }
+    }
+    const left = hand.count > 0 ? this.add(hand.id, hand.count) : 0;
     // Item que saiu do catálogo (não deveria acontecer): some
     if (left > 0 && this.catalog(hand.id)) console.warn(`Sem espaço para ${left} ${hand.id}`);
     this.changed();

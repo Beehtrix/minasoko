@@ -151,7 +151,7 @@ export const text = {
     dropAll: 'Largar tudo',
     emptySlot: 'Vazio',
     emptyBag: 'Nada na mochila ainda.',
-    emptyBagNote: 'O que a Nagi encontrar pelo caminho vem para cá. Os 9 espaços de baixo são a barra de atalhos (teclas 1 a 9).',
+    emptyBagNote: 'O que a Nagi encontrar pelo caminho vem para cá. Os 9 espaços de baixo são a barra de atalhos (teclas {hotbar}).',
     noKeys: 'Nenhum item-chave ainda. Sapatos, ganchos e chaves aparecem aqui, sem ocupar espaço na mochila.',
     /** Item planejado cujo efeito ainda não existe no jogo. */
     pending: 'Ainda não dá para usar.',
@@ -176,6 +176,8 @@ export const text = {
     },
   },
 
+  /** O navegador recusou o save (aparece uma vez, no lugar das dicas). */
+  saveFailed: 'O navegador não deixou salvar (navegação privada ou sem espaço): o progresso vale só até fechar a aba.',
   feat: { label: 'Conquista' },
 
   waypoint: { east: '東', south: '南', west: '西', via: 'Portão para' },
@@ -192,7 +194,8 @@ export const text = {
     settings: '↑ ↓ escolher · ← → ajustar · Q E trocar de aba · Esc voltar',
     scroll: '↑ ↓ rolar · Esc voltar',
     map: '↑ ↓ ← → mover · Q E zoom · Enter marcar · Esc voltar',
-    inventory: 'Enter pegar · Shift mover · direito dividir · 1–9 barra · G largar · Q E abas · arraste a Nagi para girar · Esc voltar',
+    /** {hotbar} e {drop}: as teclas escolhidas pelo jogador. */
+    inventory: 'Enter pegar · Shift mover · direito dividir · {hotbar} barra · {drop} largar · Q E abas · arraste a Nagi para girar · Esc voltar',
     inventoryKeys: 'Q E abas · Esc voltar',
     inventoryQuests: '↑ ↓ escolher · Q E abas · Esc voltar',
     inventoryFeats: '↑ ↓ ← → escolher · Q E abas · Esc voltar',

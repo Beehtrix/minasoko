@@ -292,10 +292,11 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
     - Mouse: clique pega e solta (junta ou troca); botão direito pega metade ou solta um;
       Shift+clique manda entre mochila e barra; um número com o mouse em cima troca com aquele
       espaço da barra.
-    - Teclado e controle: setas movem, Enter (A) pega e solta, Shift+Enter manda entre mochila e
-      barra, Q/E (LB/RB) trocam de aba.
+    - Teclado e controle: setas movem, Enter (A) pega e solta, Shift+Enter (Y) manda entre mochila
+      e barra, G (X) larga, Q/E (LB/RB) trocam de aba. O rodapé mostra as teclas escolhidas pelo
+      jogador.
     - Ao lado, o nome, o tipo e a descrição do item em foco. Fechando, o que estava na mão volta
-      para o inventário;
+      para o espaço de onde saiu (ou, ocupado, para onde couber);
   - os itens-chave ficam numa aba à parte e não ocupam espaço.
   - Técnico: o catálogo fica em `data/items.ts`, o inventário em `inventory/inventory.ts` (36
     espaços: de 0 a 8 a barra, de 9 a 35 a mochila) e o que cada item faz ao ser usado em
@@ -411,8 +412,9 @@ oferecendo, e o item vai para o inventário, com "+2 Pepino" acima da barra e o 
 **Fora dos espaços:** ✅ moedas (*mon*, 文), num contador à parte, mostrado na ponta da fileira de abas
 do inventário e salvo com ele. Ainda não há em que gastar.
 
-**Largar itens:** **G** (ou d-pad ↑) larga um do espaço escolhido na barra; **Shift+G**, a pilha
-toda. Na mochila, G (ou o botão "Largar") larga do que está na mão ou do espaço em foco.
+**Largar itens:** **G** (ou d-pad ↑) larga um do espaço escolhido na barra; **Ctrl+G**, a pilha
+toda (Shift é de correr: correndo, o G larga um só). Na mochila, G (X no controle, ou o botão
+"Largar") larga do que está na mão ou do espaço em foco; com Ctrl ou Shift, a pilha toda.
 - O item cai 1,4 m à frente da Nagi (aos pés dela, se à frente for água funda).
 - Só pode ser pego de volta depois de 2 s, e some em 5 min, como no Minecraft.
 - Largado em cima de outro igual, viram um só.

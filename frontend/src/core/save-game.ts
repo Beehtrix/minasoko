@@ -119,11 +119,15 @@ export class SaveStore {
     return this.load() !== null;
   }
 
-  write(save: SaveGame): void {
+  /** Grava o jogo. False se o navegador não deixou (sem espaço, navegação privada, bloqueado). */
+  write(save: SaveGame): boolean {
+    if (!this.storage) return false;
     try {
-      this.storage?.setItem(STORAGE_KEY, JSON.stringify(save));
+      this.storage.setItem(STORAGE_KEY, JSON.stringify(save));
+      return true;
     } catch {
-      // Sem espaço ou navegação privada: o progresso vale só nesta sessão
+      // O progresso vale só nesta sessão (quem chamou avisa o jogador)
+      return false;
     }
   }
 

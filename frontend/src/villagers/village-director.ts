@@ -263,7 +263,15 @@ export class VillageDirector {
   /** Quem deu o último presente, o quê e quando (relógio do diretor). */
   private lastGift: { v: Villager; item: string; at: number } | null = null;
 
-  constructor(private readonly village: Villagers) {
+  /**
+   * `giftsAgo`: há quantos segundos cada aldeão (pelo índice) deu algo, de quando ela esteve neste
+   * mapa antes (`giftMemory()`); sem isso, sair e voltar pelo portão renderia presentes sem fim.
+   */
+  constructor(
+    private readonly village: Villagers,
+    giftsAgo?: ReadonlyMap<number, number>,
+  ) {
+    giftsAgo?.forEach((ago, index) => this.gifts.set(index, -ago));
     // Os primeiros passeios e enxugadas de testa ficam espalhados no tempo
     village.villagers.forEach((v) => {
       this.waits.set(`chat:${v.index}`, this.span(cfg.chatWait) * 0.5);
@@ -271,6 +279,11 @@ export class VillageDirector {
       this.waits.set(`break:${v.index}`, this.span(cfg.breakWait) * 0.6);
       this.waits.set(`hitch:${v.index}`, this.span(cfg.hitchWait) * 0.5);
     });
+  }
+
+  /** Há quantos segundos cada aldeão deu algo pela última vez (para o próximo diretor deste mapa). */
+  giftMemory(): Map<number, number> {
+    return new Map([...this.gifts].map(([index, at]) => [index, this.clock - at]));
   }
 
   get villagers(): readonly Villager[] {
@@ -354,10 +367,11 @@ export class VillageDirector {
 
   /**
    * Ela largou um item em `at`: o aldeão livre mais perto (a até `fetchReach`) vai até ele, pega
-   * (`take` tira do chão; false se ela já pegou de volta) e leva até onde ela estiver. Perto dela,
-   * entrega; se ela já foi, deixa no chão ali mesmo. Devolve se alguém foi.
+   * (`take` tira do chão e diz quantos pegou: a pilha pode ter crescido com outro largado em cima,
+   * ou ter sumido, 0, se ela já pegou de volta) e leva até onde ela estiver. Perto dela, entrega; se
+   * ela já foi, deixa no chão ali mesmo. Devolve se alguém foi.
    */
-  itemDropped(item: string, count: number, at: THREE.Vector3, take: () => boolean, tries = cfg.fetchTries): boolean {
+  itemDropped(item: string, count: number, at: THREE.Vector3, take: () => number, tries = cfg.fetchTries): boolean {
     // Quem está perto pode estar ocupado agora (recebendo, aplaudindo): tenta de novo daqui a pouco
     const later = (): void => {
       if (tries > 1) this.after(cfg.fetchRetry, () => void this.itemDropped(item, count, at, take, tries - 1));
@@ -386,7 +400,8 @@ export class VillageDirector {
     if (!there) return false;
     const fetch = { v, item, count, home, got: false };
     v.sendOnErrand(there, [{ ...stand, stop: false }], at.clone(), 'stoop', STOOP_AT, () => {
-      fetch.got = take();
+      fetch.count = take();
+      fetch.got = fetch.count > 0;
     });
     // Quando terminar de pegar, leva até ela (onde ela estiver nessa hora)
     this.fetching.push(fetch);

@@ -12,6 +12,13 @@ export interface TerrainTextures {
   normals?: { grass: THREE.Texture; dirt: THREE.Texture; rock: THREE.Texture; sand: THREE.Texture };
 }
 
+/** Todas as texturas do chão, normal maps inclusive (para descartar ao trocar de mapa). */
+export function terrainTextureList(t: TerrainTextures): THREE.Texture[] {
+  const list = [t.grass, t.dirt, t.rock, t.sand];
+  if (t.normals) list.push(t.normals.grass, t.normals.dirt, t.normals.rock, t.normals.sand);
+  return list;
+}
+
 /** Margem de um lago: perto da água o chão vira lama. */
 export interface LakeShore {
   mask: Uint8Array;

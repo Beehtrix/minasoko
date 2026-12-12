@@ -1,4 +1,5 @@
 /* Abertura: um pergaminho no meio da tela escura, com a pintura em cima e o texto embaixo */
+.story:focus { outline: none; }
 .story {
   /* A largura obedece também à altura da janela: pintura, texto e barra cabem sem rolar */
   --story-width: min(1100px, 92vw, 118vh);

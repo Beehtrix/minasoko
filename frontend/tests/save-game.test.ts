@@ -33,6 +33,22 @@ describe('jogo salvo', () => {
     expect(store.load()).toEqual(SAVE);
   });
 
+  it('avisa quando o navegador não deixa gravar', () => {
+    expect(new SaveStore(memoryStorage(), known).write(SAVE)).toBe(true);
+    expect(new SaveStore(null, known).write(SAVE)).toBe(false);
+    const full = memoryStorage();
+    full.setItem = () => {
+      throw new Error('QuotaExceededError');
+    };
+    expect(new SaveStore(full, known).write(SAVE)).toBe(false);
+  });
+
+  it('um mapa com nome de propriedade de objeto não passa por mapa conhecido', () => {
+    const store = new SaveStore(memoryStorage(), (id) => Object.hasOwn(MAPS, id));
+    store.write({ ...SAVE, map: 'constructor' });
+    expect(store.load()).toBeNull();
+  });
+
   it('novo jogo apaga o salvo', () => {
     const store = new SaveStore(memoryStorage(), known);
     store.write(SAVE);

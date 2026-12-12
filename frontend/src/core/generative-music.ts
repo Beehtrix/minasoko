@@ -200,7 +200,11 @@ export class GenerativeMusic {
 
   /** Todo frame, enquanto toca: agenda as próximas notas. */
   update(): void {
-    this.schedule(this.ctx.currentTime + LOOKAHEAD);
+    // Ficou sem agendar (aba escondida, quadro travado): as notas perdidas não saem todas de uma vez
+    const now = this.ctx.currentTime;
+    if (this.nextNote < now) this.nextNote = now + 0.1;
+    if (this.nextFlute < now) this.nextFlute = now + this.score.flute.first;
+    this.schedule(now + LOOKAHEAD);
   }
 
   /** Agenda tudo o que começa antes de `until` (tempo do contexto de áudio). */

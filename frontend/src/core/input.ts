@@ -52,6 +52,8 @@ const PAD_ACTIONS: Partial<Record<number, Action>> = {
 const MOUSE_LOOK = 0.0025; // radianos por pixel, antes da sensibilidade
 const BUFFER_TIME = 0.15; // segundos que um aperto fica válido
 const DEADZONE = 0.18;
+/** A roda anda no máximo uma casa a cada tanto (o touchpad manda dezenas de eventos por rolada). */
+const WHEEL_COOLDOWN_MS = 120;
 
 export class Input {
   readonly move = { x: 0, y: 0 }; // x = direita, y = frente
@@ -64,10 +66,11 @@ export class Input {
   usingGamepad = false;
 
   private keys = new Set<string>();
-  /** O último "largar" foi com Shift (a pilha toda). */
+  /** O último "largar" foi com Ctrl (a pilha toda). */
   private dropStack = false;
   /** Passos da roda do mouse desde o último consumeWheel() (para baixo é positivo). */
   private wheel = 0;
+  private lastWheel = -Infinity;
   private buffered = new Map<Action, number>();
   private padPrev: boolean[] = [];
   private time = 0;
@@ -84,11 +87,21 @@ export class Input {
     settings.subscribe(() => this.readBindings());
 
     window.addEventListener('keydown', (e) => {
-      if (!this.enabled || e.repeat) return;
+      if (!this.enabled) return;
+      if (e.repeat) {
+        // Tecla segurada desde antes de o jogo voltar (viagem, renascer): continua valendo como
+        // segurada, mas não vira um toque
+        this.keys.add(e.code);
+        return;
+      }
       this.keys.add(e.code);
       const a = this.keyActions.get(e.code);
       if (a && TAP_ACTIONS.has(a)) this.press(a as Action);
-      if (a === 'dropItem') this.dropStack = e.shiftKey;
+      if (a === 'dropItem') {
+        // Ctrl larga a pilha toda (Shift é de correr); o Ctrl+G do navegador fica de fora
+        this.dropStack = e.ctrlKey;
+        if (e.ctrlKey) e.preventDefault();
+      }
       this.usingGamepad = false;
       // Alt sozinho abriria o menu do navegador em alguns sistemas
       if (e.code === 'Space' || e.code === 'AltLeft' || e.code === 'AltRight') e.preventDefault();
@@ -108,6 +121,8 @@ export class Input {
     // A roda anda na barra de atalhos (com o mouse preso no jogo; no mapa ela é do zoom)
     window.addEventListener('wheel', (e) => {
       if (!this.enabled || !this.pointerLocked || e.deltaY === 0) return;
+      if (e.timeStamp - this.lastWheel < WHEEL_COOLDOWN_MS) return;
+      this.lastWheel = e.timeStamp;
       this.wheel += Math.sign(e.deltaY);
     });
     window.addEventListener('mousemove', (e) => {
@@ -221,7 +236,7 @@ export class Input {
     return this.time - t <= BUFFER_TIME;
   }
 
-  /** Largar foi apertado há pouco? 'all' com Shift (a pilha toda), 'one' sem; null se não. */
+  /** Largar foi apertado há pouco? 'all' com Ctrl (a pilha toda), 'one' sem; null se não. */
   consumeDrop(): 'one' | 'all' | null {
     if (!this.consume('dropItem')) return null;
     const all = this.dropStack;

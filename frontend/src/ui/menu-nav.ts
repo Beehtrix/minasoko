@@ -1,5 +1,6 @@
 /** Navegação do menu: comandos abstratos, foco numa lista, pilha de telas e leitura do controle. */
-export type NavCommand = 'up' | 'down' | 'left' | 'right' | 'prev' | 'next' | 'confirm' | 'back' | 'close';
+/** `drop` e `quick` são do inventário (X e Y no controle): largar, e mandar entre mochila e barra. */
+export type NavCommand = 'up' | 'down' | 'left' | 'right' | 'prev' | 'next' | 'confirm' | 'back' | 'close' | 'drop' | 'quick';
 
 /** Foco numa lista: sobe e desce dando a volta. */
 export class FocusList {
@@ -101,10 +102,12 @@ export interface PadSnapshot {
   readonly axes: readonly number[];
 }
 
-// Layout padrão: 0=A 1=B 4=LB 5=RB 8=Back 9=Start 12-15=direcional
+// Layout padrão: 0=A 1=B 2=X 3=Y 4=LB 5=RB 8=Back 9=Start 12-15=direcional
 const PAD_BUTTONS: Partial<Record<number, NavCommand>> = {
   0: 'confirm',
   1: 'back',
+  2: 'drop',
+  3: 'quick',
   4: 'prev',
   5: 'next',
   8: 'close',
