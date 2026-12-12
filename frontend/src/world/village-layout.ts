@@ -427,6 +427,17 @@ export const SITES: Site[] = [
   { name: 'poço da nascente', mapLabel: false, x: -67.5, z: -300.5, yaw: 0, halfX: 2.5, halfZ: 2.5, blend: 4, pieces: [{ model: 'well', piece: 'well' }, sacred('hokora', 5.5, -5.5, -0.5)] },
   { name: 'celeiro da nascente', mapLabel: false, x: -42, z: -288, yaw: NORTH, halfX: 4, halfZ: 4, blend: 5, pieces: [{ model: 'granary', piece: 'granary' }] },
   // No patamar da margem, aberto para a água
+  // Santuário da água: de frente para a aldeia, com a lagoa logo atrás da capela
+  {
+    name: 'santuário da água',
+    x: -78,
+    z: -302,
+    yaw: EAST,
+    halfX: 2.6,
+    halfZ: 3.6,
+    blend: 3,
+    pieces: [{ model: 'water-shrine', piece: 'water-shrine' }, { model: 'water-shrine', piece: 'offering-box', dz: -0.75 }],
+  },
   { name: 'quiosque da nascente', x: -73, z: -283, yaw: WEST, halfX: 4, halfZ: 4, blend: 4, pieces: [{ model: 'pavilion', piece: 'pavilion' }] },
 
   // ---- Pouso da Subida: parada na estrada do norte, a meio caminho do portão ----
@@ -455,6 +466,18 @@ export const SITES: Site[] = [
     ],
   },
 
+  // O quartel fica depois do muro, de frente para a estrada, com o tambor de alarme no pátio
+  {
+    name: 'quartel da guarda',
+    x: 13,
+    z: -410,
+    yaw: EAST,
+    halfX: 7.2,
+    halfZ: 6,
+    blend: 8,
+    pieces: [{ model: 'guardhouse', piece: 'guardhouse', dz: -1 }, { model: 'guardhouse', piece: 'alarm-drum', dx: 5.6, dz: 5.1, dyaw: -0.5 }],
+  },
+
   // ---- Santuário da Mata: num espigão a leste da estrada, olhando para ela ----
   { name: 'torii da mata', mapLabel: false, x: 56, z: -298, yaw: WEST, halfX: 4.5, halfZ: 3, blend: 6, pieces: [{ model: 'torii', piece: 'torii' }, ...lanternPair(3.5, 0.6)] },
   {
@@ -472,15 +495,32 @@ export const SITES: Site[] = [
   { name: 'sino da mata', x: 100, z: -278, yaw: WEST, halfX: 4.5, halfZ: 4.5, blend: 10, pieces: [{ model: 'bell-tower', piece: 'bell-tower' }] },
 
   // ---- Carvoaria: forno e oficina na mata a oeste da estrada ----
-  { name: 'forno da mata', x: -62, z: -232, yaw: EAST, halfX: 4.3, halfZ: 5.8, blend: 7, pieces: [{ model: 'kiln', piece: 'kiln' }] },
-  { name: 'oficina da mata', x: -50, z: -248, yaw: 0.15, halfX: 6.5, halfZ: 5.5, blend: 8, pieces: [{ model: 'workshop', piece: 'workshop' }, prop('cart', 8.5, 5.5, 2.2), prop('barrels', -8, 4, 0.5)] },
+  { name: 'forno da mata', x: -62, z: -232, yaw: EAST, halfX: 4.3, halfZ: 5.8, blend: 7, pieces: [{ model: 'kiln', piece: 'kiln' }, { model: 'charcoal-kiln', piece: 'woodpile', dx: -6.3, dz: 0.5, dyaw: Math.PI / 2, ground: [0, 0] }] },
+  // O forno de carvão de terra, que dá nome ao lugar, com a lenha de um lado e os fardos prontos do outro
+  {
+    name: 'forno de carvão',
+    x: -34,
+    z: -228,
+    yaw: 0,
+    halfX: 6.4,
+    halfZ: 4.2,
+    blend: 7,
+    pieces: [
+      { model: 'charcoal-kiln', piece: 'charcoal-kiln' },
+      { model: 'charcoal-kiln', piece: 'woodpile', dx: 5.3, dz: 1.6, dyaw: Math.PI / 2 },
+      { model: 'charcoal-kiln', piece: 'charcoal-bales', dx: -5.2, dz: 2.6, dyaw: 0.4 },
+    ],
+  },
+  { name: 'oficina da mata', x: -50, z: -248, yaw: 0.15, halfX: 6.5, halfZ: 5.5, blend: 8, pieces: [{ model: 'workshop', piece: 'workshop' }, prop('cart', 8.5, 5.5, 2.2), prop('barrels', -8, 4, 0.5), { model: 'charcoal-kiln', piece: 'charcoal-bales', dx: 8.3, dz: -2, dyaw: 1.3, ground: [0, 0] }] },
 
   // ---- Sítio do Poente: casas de lavoura dos dois lados da rua, nas colinas do oeste ----
   minka('casa do campo', -214, -55, 0, [...fenceLine(3, 1, 6.2), prop('rice-rack', -11.5, 3, 1.3)]),
-  minka('casa da colina', -236, -55, 0, [prop('rice-bales', 10, 1.5, 0.3)]),
+  minka('casa da colina', -236, -55, 0, [prop('rice-bales', 10, 1.5, 0.3), { model: 'fire-tower', piece: 'scarecrow', dx: -1, dz: -10.5, dyaw: 0.3, ground: [0, 0] }]),
   minka('casa do bambuzal', -212, -31, NORTH, [...fenceLine(3, 2, 6.2), prop('rice-rack', 12, 2, 1.45), prop('haystack', -11, 3)]),
-  minka('casa do poente', -256, -33, NORTH, [prop('haystack', 10.5, -3)]),
+  minka('casa do poente', -256, -33, NORTH, [prop('haystack', 10.5, -3), { model: 'fire-tower', piece: 'scarecrow', dx: 2, dz: -11, dyaw: -0.4, ground: [0, 0] }]),
   { name: 'poço do sítio', mapLabel: false, x: -234, z: -37.5, yaw: 0, halfX: 2.5, halfZ: 2.5, blend: 4, pieces: [{ model: 'well', piece: 'well' }, prop('cart', 6, 2.5, -0.9)] },
+  // A torre de incêndio, no meio do sítio: vê-se de toda a colina
+  { name: 'torre de incêndio', x: -242, z: -36, yaw: NORTH, halfX: 2.5, halfZ: 2.5, blend: 4, pieces: [{ model: 'fire-tower', piece: 'fire-tower' }] },
   { name: 'celeiro do sítio', mapLabel: false, x: -254, z: -54.5, yaw: 0, halfX: 4, halfZ: 4, blend: 5, pieces: [{ model: 'granary', piece: 'granary' }] },
   { name: 'armazém do sítio', x: -267, z: -48.5, yaw: EAST, halfX: 6.5, halfZ: 6, blend: 8, pieces: [{ model: 'storehouse-kura', piece: 'storehouse-kura' }, prop('rice-bales', -8, 3.5, 0.2)] },
   { name: 'estábulo do sítio', x: -190, z: -51, yaw: 0, halfX: 6.5, halfZ: 6, blend: 8, pieces: [{ model: 'stable', piece: 'stable' }, prop('haystack', 9, 2.5)] },
@@ -489,7 +529,19 @@ export const SITES: Site[] = [
 
   // ---- Enseada do Poente: pescadores no pé do barranco da costa sudoeste ----
   fishingHut('cabana da enseada', -222, 76, 0, 12.5, [prop('barrels', -6.5, -1, 1.2)]),
-  fishingHut('cabana da ponta', -244, 77, 0, 12.5),
+  fishingHut('cabana da ponta', -244, 77, 0, 12.5, [{ model: 'boathouse', piece: 'fish-rack', dx: -8.6, dz: 0.5, dyaw: 1.2, ground: [0, 0] }]),
+  // A casa de barcos, com a boca da garagem virada para o mar
+  {
+    name: 'casa de barcos',
+    x: -206,
+    z: 75.5,
+    yaw: 0,
+    halfX: 6.3,
+    halfZ: 5.2,
+    blend: 5,
+    height: 2.6,
+    pieces: [{ model: 'boathouse', piece: 'boathouse', dx: 1 }, { model: 'boathouse', piece: 'fish-rack', dx: -4.9, dz: 1, dyaw: Math.PI / 2 }],
+  },
   { name: 'torre da enseada', x: -262, z: 60, yaw: 0, halfX: 4.5, halfZ: 4.5, blend: 7, pieces: [{ model: 'watchtower', piece: 'watchtower' }] },
 
   // ---- Beira do Alagado: a margem seca, de frente para a água (a Vila das Palafitas vem depois) ----

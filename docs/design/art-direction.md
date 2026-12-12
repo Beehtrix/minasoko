@@ -119,6 +119,11 @@ Luz e hora do dia:
 | Loja de comerciante (*machiya*) | aprovada em 2026-12-11; versão detalhada (kit 2) aprovada em 2026-12-11 | `merchant-house.png`, `merchant-house-back.png`, `merchant-house-entrance.png`, `merchant-house-far.png`, `merchant-house-front.png`, `merchant-house-shop.png`, `merchant-house-udatsu.png` |
 | Tralha da vila (carroça, barris, fardos, varal de arroz, monte de feno, quadro de avisos) | aprovada em 2026-12-11; versão detalhada (kit 2) aprovada em 2026-12-11 | `village-props.png`, `village-props-bales.png`, `village-props-barrels.png`, `village-props-cart.png`, `village-props-far.png`, `village-props-haystack.png`, `village-props-notice.png`, `village-props-rack.png`, `village-props-wheel.png` |
 | Forno de cerâmica (*noborigama*) | aprovado em 2026-12-11; versão detalhada (kit 2) aprovada em 2026-12-11 | `kiln.png`, `kiln-far.png`, `kiln-front.png`, `kiln-side.png`, `kiln-woodpile.png`, `kiln-workshop.png` |
+| Forno de carvão de terra (*sumigama*), com pilha de lenha e fardos de carvão | aprovado em 2026-12-12 | `charcoal-kiln.png` e closes `charcoal-kiln-*.png` |
+| Casa de barcos (*funaya*), com secador de peixe | aprovada em 2026-12-12 | `boathouse.png` e closes `boathouse-*.png` |
+| Quartel da guarda (*bansho*), com tambor de alarme | aprovado em 2026-12-12 | `guardhouse.png` e closes `guardhouse-*.png` |
+| Torre de incêndio (*hinomi-yagura*), com espantalho | aprovada em 2026-12-12 | `fire-tower.png` e closes `fire-tower-*.png` |
+| Santuário da água (*suijin*), com caixa de oferendas | aprovado em 2026-12-12 | `water-shrine.png` e closes `water-shrine-*.png` |
 | Mapa principal (Minasoko por bairros, caminhos de terra batida, vale plano) | aprovado em 2026-12-11 | [planta](../previews/world-map.png), [vista aérea](../previews/world-main-map.png), `world-main-map-districts.png` |
 | Rochedos (3 variações) | aprovados em 2026-12-11; versão detalhada (lascas, normal map) em 2026-12-11 | `rock-boulder.png`, `rock-boulder-before-after.png`, `world-rocks-grass.png` |
 | Pedras de campo (3 variações) | aprovadas em 2026-12-11; versão detalhada (lascas, normal map) em 2026-12-11 | `rock-field.png`, `rock-field-before-after.png`, `world-rocks-grass.png` |
