@@ -1,6 +1,7 @@
 import { healthConfig } from '../data/config';
 import { sanitizeInventory, type Catalog, type InventoryData } from '../inventory/inventory';
 import { sanitizeCheckpoint, type Checkpoint } from '../player/checkpoint';
+import { sanitizeQuests, type QuestData } from '../story/quest-log';
 import { sanitizePickups } from '../world/pickups';
 import type { SettingsStorage } from './settings';
 
@@ -41,6 +42,8 @@ export interface SaveGame {
   pin?: MapPin;
   /** O objetivo da história em que se está (id, ou "fim"); sem isto, o primeiro. */
   objective?: string;
+  /** O diário de missões: os ofícios cumprimentados e os pedidos cumpridos; sem isto, vazio. */
+  quests?: QuestData;
 }
 
 const STORAGE_KEY = 'minasoko.save.v1';
@@ -60,6 +63,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, ca
   const checkpoint = sanitizeCheckpoint(r.checkpoint, knownMap);
   const inventory = sanitizeInventory(r.inventory, catalog);
   const pickups = sanitizePickups(r.pickups);
+  const quests = sanitizeQuests(r.quests);
   return {
     map: r.map,
     x: r.x as number,
@@ -78,6 +82,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, ca
     ...(inventory ? { inventory } : {}),
     ...(pickups ? { pickups } : {}),
     ...(typeof r.objective === 'string' && r.objective.length <= 64 ? { objective: r.objective } : {}),
+    ...(quests ? { quests } : {}),
   };
 }
 

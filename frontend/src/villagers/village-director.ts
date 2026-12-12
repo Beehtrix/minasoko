@@ -60,6 +60,20 @@ export const VILLAGER_WANTS: Partial<Record<VillagerAct, readonly string[]>> = {
   'mend-net': ['onigiri'],
   'tend-rack': ['cucumber'],
 };
+/**
+ * Quem é cada um, pelo ofício, como aparece nas missões: `name` sozinho, `to` depois de "levar algo".
+ * (Dois aldeões com o mesmo ofício contam como um só pedido.)
+ */
+export const VILLAGER_TITLES: Record<VillagerAct, { name: string; to: string }> = {
+  sweep: { name: 'Quem varre o quintal', to: 'a quem varre o quintal' },
+  'draw-water': { name: 'A aldeã do poço', to: 'à aldeã do poço' },
+  'tend-rack': { name: 'A aldeã do varal de arroz', to: 'à aldeã do varal de arroz' },
+  hoe: { name: 'O lavrador', to: 'ao lavrador' },
+  'mend-net': { name: 'O pescador', to: 'ao pescador' },
+  sit: { name: 'O velho da casa de chá', to: 'ao velho da casa de chá' },
+  carry: { name: 'O carregador do armazém', to: 'ao carregador do armazém' },
+  stroll: { name: 'Quem passeia pela vila', to: 'a quem passeia pela vila' },
+};
 /** O que ela diz ao dar, por item. */
 export const GIVE_LINES: Record<string, readonly string[]> = {
   cucumber: ['Para o seu chá.', 'Fresquinho, da horta.', 'Um pepino. O Mogu que não veja.'],
