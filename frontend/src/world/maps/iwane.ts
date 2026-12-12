@@ -3,7 +3,7 @@ import { GAME_SCORE, type Score } from '../../core/generative-music';
 import { Perlin } from '../../core/noise';
 import { gateSite } from '../gates';
 import { carveBasin, levelSites, smoothstep, type Basin } from '../site-leveling';
-import { distanceToSite, type Site } from '../village-layout';
+import { distanceToSite, type Site, type SitePiece } from '../village-layout';
 import { gradePaths, pathAt, type Path } from '../paths';
 import type { MapDefinition, Mood } from './map-definition';
 import { IWANE_PICKUPS } from './iwane-pickups';
@@ -62,6 +62,15 @@ function naturalHeight(x: number, z: number): number {
 
 /** Um ponto na margem do rio: `side` metros a leste (+) ou a oeste (-) do meio do leito. */
 const bank = (z: number, side: number): { x: number; z: number } => ({ x: riverX(z) + side, z });
+/** Como `bank`, mas medindo da margem num ponto fixo `cz`: as fileiras de uma vila saem retas. */
+const row =
+  (cz: number) =>
+  (z: number, side: number): { x: number; z: number } => ({ x: riverX(cz) + side, z });
+const vau = row(210);
+const pouso = row(-216);
+const lavras = row(146);
+/** Um ponto de trilha a partir de uma posição. */
+const on = (p: { x: number; z: number }): readonly [number, number] => [p.x, p.z];
 /** O mesmo, como ponto de trilha. */
 const at = (z: number, side: number): [number, number] => [riverX(z) + side, z];
 
@@ -69,7 +78,11 @@ const at = (z: number, side: number): [number, number] => [riverX(z) + side, z];
 const WEST = -Math.PI / 2;
 const EAST = Math.PI / 2;
 
-const stoneHouse = (name: string, p: { x: number; z: number }, yaw: number): Site => ({
+/** Tralha da vila, assentada no relevo. */
+const prop = (piece: string, dx = 0, dz = 0, dyaw = 0): SitePiece => ({ model: 'village-props', piece, dx, dz, dyaw, ground: [0, 0] });
+/** Coisas sagradas de beira de caminho (oratório, jizō). */
+const sacred = (piece: string, dx = 0, dz = 0, dyaw = 0): SitePiece => ({ model: 'roadside-shrine', piece, dx, dz, dyaw, ground: [0, 0] });
+const stoneHouse = (name: string, p: { x: number; z: number }, yaw: number, extra: SitePiece[] = []): Site => ({
   name,
   ...p,
   yaw,
@@ -80,8 +93,30 @@ const stoneHouse = (name: string, p: { x: number; z: number }, yaw: number): Sit
     { model: 'stone-house', piece: 'stone-house' },
     // O cercado de pedra encostado na empena da direita
     { model: 'stone-house', piece: 'stone-house-yard', dx: 6, dz: 0, dyaw: Math.PI / 2 },
+    ...extra,
   ],
 });
+
+/** Um terreno pequeno, só com tralha ou um oratório. */
+const yard = (name: string, p: { x: number; z: number }, yaw: number, pieces: SitePiece[], half = 3.5): Site => ({
+  name,
+  ...p,
+  yaw,
+  halfX: half,
+  halfZ: half,
+  blend: 5,
+  pieces,
+});
+const granary = (name: string, p: { x: number; z: number }, yaw: number): Site => ({
+  name,
+  ...p,
+  yaw,
+  halfX: 6,
+  halfZ: 6,
+  blend: 8,
+  pieces: [{ model: 'terrace-granary', piece: 'terrace-granary' }],
+});
+const well = (name: string, p: { x: number; z: number }): Site => ({ name, ...p, yaw: 0, halfX: 2.5, halfZ: 2.5, blend: 4, pieces: [{ model: 'well', piece: 'well' }] });
 
 const SITES: Site[] = [
   gateSite('portão do sul', riverX(GATE_Z), GATE_Z, Math.PI),
@@ -104,8 +139,48 @@ const SITES: Site[] = [
   // Os terraços dos lavradores, no alto do planalto do oeste, mais ao norte
   stoneHouse('casa dos terraços', bank(-206, -100), EAST + 0.2),
   { name: 'celeiro dos terraços', ...bank(-226, -92), yaw: EAST, halfX: 6, halfZ: 6, blend: 8, pieces: [{ model: 'terrace-granary', piece: 'terrace-granary' }] },
+  stoneHouse('casa do alto', bank(-184, -120), EAST + 0.3),
+  stoneHouse('casa dos degraus', bank(-236, -118), EAST - 0.1),
+  yard('eira dos terraços', bank(-172, -102), EAST, [prop('rice-rack', 0, 0, 0.2), prop('haystack', -0.5, -6)], 4.5),
+  well('poço dos terraços', bank(-218, -136)),
   // No planalto do leste, de olho no cânion
   { name: 'torre do cânion', ...bank(-70, 84), yaw: WEST, halfX: 5.5, halfZ: 5.5, blend: 9, pieces: [{ model: 'canyon-tower', piece: 'canyon-tower' }] },
+
+  // Aldeia do Vau: duas fileiras de casas na margem oeste, com uma viela entre elas
+  stoneHouse('casa do vau', vau(180, -32), EAST, [prop('barrels', -5.5, 2, 0.3)]),
+  stoneHouse('casa da curva', vau(200, -32), EAST + 0.05, [prop('haystack', -5.8, 3.5)]),
+  stoneHouse('casa do salgueiro', vau(220, -32), EAST - 0.05),
+  stoneHouse('casa do barqueiro', vau(240, -32), EAST, [prop('rice-bales', -5.6, 2.5, 0.5)]),
+  stoneHouse('casa de trás', vau(190, -54), EAST, [prop('cart', -5.6, 1, 1.4)]),
+  stoneHouse('casa do fundo', vau(230, -54), EAST + 0.1),
+  well('poço do vau', vau(210, -43)),
+  granary('celeiro do vau', vau(258, -40), EAST),
+  yard('eira do vau', vau(164, -30), EAST, [prop('haystack', 0, 0), prop('rice-rack', 3, 0, 1.5)]),
+  yard('oratório do vau', bank(276, -18), EAST, [sacred('hokora')], 2),
+
+  // Pouso do Norte: a última vila antes do portão de Homura, na margem leste
+  stoneHouse('casa do pouso', pouso(-186, 32), WEST, [prop('barrels', -5.5, 2, 0.4)]),
+  stoneHouse('casa do muro', pouso(-206, 32), WEST + 0.05),
+  stoneHouse('casa da subida', pouso(-226, 32), WEST - 0.05, [prop('haystack', -5.8, 3.5)]),
+  stoneHouse('casa da estalagem', pouso(-196, 54), WEST, [prop('rice-bales', -5.6, 2.5, 0.3)]),
+  stoneHouse('casa do arrieiro', pouso(-236, 54), WEST + 0.1, [prop('cart', -5.6, 1, 1.4)]),
+  yard('praça do pouso', pouso(-250, 30), WEST, [{ model: 'well', piece: 'well' }, prop('notice-board', -3.5, 2.5, 0.4), prop('barrels', 3.8, 2.8, 0.3)], 5),
+  granary('celeiro do pouso', pouso(-256, 56), WEST),
+  yard('jizōs do portão', pouso(-272, 14), WEST, [sacred('jizo-row')], 2.5),
+
+  // Lavras do Leste: casas de lavrador no alto do planalto, ao sul da torre
+  stoneHouse('casa do planalto', lavras(126, 122), WEST, [prop('haystack', -5.8, 3.5)]),
+  stoneHouse('casa do vento', lavras(146, 122), WEST + 0.05, [prop('barrels', -5.5, 2, 0.3)]),
+  stoneHouse('casa da lavra', lavras(166, 122), WEST - 0.05),
+  stoneHouse('casa do moinho de mão', lavras(136, 144), WEST, [prop('rice-bales', -5.6, 2.5, 0.4)]),
+  stoneHouse('casa do arado', lavras(156, 144), WEST + 0.1, [prop('cart', -5.6, 1, 1.4)]),
+  granary('celeiro do planalto', lavras(108, 136), WEST),
+  yard('eira do planalto', lavras(180, 140), WEST, [prop('haystack', 0, 0), prop('rice-rack', 0, 5.5, 1.5)], 4.5),
+  yard('oratório do planalto', lavras(110, 116), WEST, [sacred('hokora')], 2),
+
+  // Pelo leito: um jizō de cada lado do caminho
+  yard('jizō do leito', bank(104, -14), EAST, [sacred('jizo')], 1.6),
+  yard('jizō da pedreira', bank(-92, 14), WEST, [sacred('jizo')], 1.6),
 ];
 
 /** Trilhas que sobem do leito (a estrada) aos núcleos. O leito em si não precisa de trilha. */
@@ -117,6 +192,12 @@ export const IWANE_PATHS: Path[] = [
   { name: 'trilha dos canteiros', width: 1.5, points: [at(-116, -52), at(-132, -54), at(-146, -54)] },
   { name: 'subida dos terraços', width: 1.5, points: [at(-150, -6), at(-164, -24), at(-176, -46), at(-188, -68), at(-198, -86), at(-206, -92)] },
   { name: 'trilha da torre', width: 1.5, points: [at(-20, 26), at(-36, 40), at(-50, 56), at(-60, 70), at(-64, 78)] },
+  { name: 'subida do vau', width: 2.2, points: [on(vau(210, -6)), on(vau(210, -16)), on(vau(210, -26)), on(vau(210, -36))] },
+  { name: 'rua do vau', width: 1.5, points: [on(vau(174, -43)), on(vau(196, -43)), on(vau(224, -43)), on(vau(250, -43))] },
+  { name: 'subida do pouso', width: 2.2, points: [on(pouso(-216, 6)), on(pouso(-216, 16)), on(pouso(-216, 26)), on(pouso(-216, 36)), on(pouso(-216, 43))] },
+  { name: 'rua do pouso', width: 1.5, points: [on(pouso(-180, 43)), on(pouso(-200, 43)), on(pouso(-230, 43)), on(pouso(-246, 43)), on(pouso(-252, 38))] },
+  { name: 'subida do planalto', width: 1.5, points: [at(96, 8), at(104, 22), at(114, 36), at(126, 50), at(138, 62), at(148, 76), at(154, 92), at(156, 106), at(156, 120), at(156, 133)] },
+  { name: 'trilha dos degraus', width: 1.5, points: [at(-206, -92), at(-220, -104), at(-232, -110)] },
 ];
 
 // Nenhum terreno rebaixa a borda da poça
@@ -176,6 +257,9 @@ export const IWANE: MapDefinition = {
     { name: 'Pedreira', ...bank(-128, -76) },
     { name: 'Terraços', ...bank(-214, -112) },
     { name: 'Torre do cânion', ...bank(-70, 96) },
+    { name: 'Aldeia do Vau', ...bank(210, -66) },
+    { name: 'Pouso do Norte', ...bank(-212, 66) },
+    { name: 'Lavras do Leste', ...bank(150, 132) },
   ],
   trailAt: (x, z) => pathAt(IWANE_PATHS, x, z),
   paths: IWANE_PATHS,

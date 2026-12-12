@@ -3,7 +3,7 @@ import { GAME_SCORE, type Score } from '../../core/generative-music';
 import { Perlin } from '../../core/noise';
 import { gateSite } from '../gates';
 import { carveBasin, levelSites, smoothstep, type Basin } from '../site-leveling';
-import { distanceToSite, type Site } from '../village-layout';
+import { distanceToSite, type Site, type SitePiece } from '../village-layout';
 import { gradePaths, pathAt, type Path } from '../paths';
 import type { MapDefinition, Mood } from './map-definition';
 import { HOMURA_PICKUPS } from './homura-pickups';
@@ -57,6 +57,10 @@ function naturalHeight(x: number, z: number): number {
   return h;
 }
 
+/** Tralha da vila, assentada no relevo. */
+const prop = (piece: string, dx = 0, dz = 0, dyaw = 0): SitePiece => ({ model: 'village-props', piece, dx, dz, dyaw, ground: [0, 0] });
+/** Coisas sagradas de beira de caminho (oratório, jizō). */
+const sacred = (piece: string, dx = 0, dz = 0, dyaw = 0): SitePiece => ({ model: 'roadside-shrine', piece, dx, dz, dyaw, ground: [0, 0] });
 const smithy = (name: string, x: number, z: number, yaw: number): Site => ({
   name,
   x,
@@ -70,7 +74,7 @@ const smithy = (name: string, x: number, z: number, yaw: number): Site => ({
     { model: 'smithy', piece: 'quench-trough', dx: 5.9, dz: 2.2, dyaw: Math.PI / 2 },
   ],
 });
-const smithHouse = (name: string, x: number, z: number, yaw: number): Site => ({
+const smithHouse = (name: string, x: number, z: number, yaw: number, extra: SitePiece[] = []): Site => ({
   name,
   x,
   z,
@@ -78,8 +82,21 @@ const smithHouse = (name: string, x: number, z: number, yaw: number): Site => ({
   halfX: 8,
   halfZ: 7,
   blend: 10,
-  pieces: [{ model: 'smith-house', piece: 'smith-house' }],
+  pieces: [{ model: 'smith-house', piece: 'smith-house' }, ...extra],
 });
+/** Um terreno pequeno, só com tralha ou um oratório. */
+const yard = (name: string, x: number, z: number, yaw: number, pieces: SitePiece[], half = 3.5): Site => ({
+  name,
+  x,
+  z,
+  yaw,
+  halfX: half,
+  halfZ: half,
+  blend: 5,
+  pieces,
+});
+const well = (name: string, x: number, z: number): Site => ({ name, x, z, yaw: 0, halfX: 2.5, halfZ: 2.5, blend: 4, pieces: [{ model: 'well', piece: 'well' }] });
+
 /** Uma lanterna de pedra sozinha, marcando o caminho seguro. */
 const marker = (name: string, x: number, z: number): Site => ({
   name,
@@ -129,6 +146,47 @@ const SITES: Site[] = [
   marker('lanterna da encosta', 6, 0),
   marker('lanterna da cinza', -12, -44),
   marker('lanterna do alto', -24, -82),
+
+  // Aldeia da Cinza: carvoeiros e ferreiros no patamar do sudoeste, dos dois lados da trilha
+  smithHouse('casa da cinza', -140, 236, Math.PI, [prop('barrels', 5.4, 1.5, 0.3)]),
+  smithHouse('casa do carvão', -160, 236, Math.PI),
+  smithHouse('casa do portal', -180, 236, Math.PI, [prop('cart', 5.6, 1, 1.5)]),
+  smithHouse('casa do fole velho', -200, 236, Math.PI),
+  smithHouse('casa da encruzilhada', -150, 204, 0, [prop('rice-bales', -5.4, 1.5, 0.4)]),
+  smithy('forja da cinza', -172, 205, 0),
+  smithHouse('casa do martelo', -194, 204, 0, [prop('barrels', 5.4, 1.5, 0.2)]),
+  well('poço da cinza', -218, 220),
+  yard('pátio da cinza', -124, 204, 0, [prop('barrels', 0, -1.5, 0.3), prop('cart', 0, 2.5, 1.2)]),
+  yard('jizōs da cinza', -112, 238, Math.PI, [sacred('jizo-row')], 2.5),
+
+  // Vila da Fonte: duas fileiras de casas a oeste da fonte termal
+  smithHouse('casa da fonte', -214, 96, Math.PI / 2, [prop('barrels', -5.4, 1.5, 0.3)]),
+  smithHouse('casa do vapor', -214, 116, Math.PI / 2),
+  smithHouse('casa da banheira', -214, 156, Math.PI / 2, [prop('rice-bales', -5.4, 1.5, 0.4)]),
+  smithHouse('casa da lenha', -176, 106, -Math.PI / 2, [prop('cart', 5.6, 1, 1.5)]),
+  smithHouse('casa do balde', -176, 126, -Math.PI / 2),
+  smithHouse('casa das toalhas', -176, 146, -Math.PI / 2, [prop('barrels', 5.4, 1.5, 0.2)]),
+  well('poço da fonte', -195, 136),
+  yard('oratório da fonte', -128, 62, -2.4, [sacred('hokora'), { model: 'stone-lantern', piece: 'stone-lantern', dx: 1.6 }], 2.5),
+
+  // Forjas do Leste: a rua das forjas, a leste da vila
+  smithy('forja do leste', 150, 156, 0),
+  smithHouse('casa do leste', 172, 156, 0, [prop('barrels', -5.4, 1.5, 0.3)]),
+  smithy('forja do rio', 194, 156, 0),
+  smithHouse('casa do fole', 160, 184, Math.PI),
+  smithy('forja do aço', 182, 185, Math.PI),
+  smithHouse('casa da bigorna', 204, 184, Math.PI, [prop('rice-bales', 5.4, 1.5, 0.3)]),
+  well('poço do leste', 226, 170),
+  yard('pátio do leste', 222, 198, 0, [prop('barrels', 0, -2), prop('cart', 0, 2.2, 1.4)]),
+
+  // Pouso do Alto: as últimas casas antes do santuário, à beira do caminho
+  smithHouse('casa do alto', 40, -152, 0.3, [prop('barrels', 5.4, 1.5, 0.3)]),
+  smithHouse('casa da encosta', 76, -172, -0.4),
+  smithHouse('casa do peregrino', 8, -150, 0.6, [prop('rice-bales', -5.4, 1.5, 0.4)]),
+  smithy('forja do alto', 60, -186, -0.1),
+  well('poço do alto', 58, -134),
+  yard('jizōs do alto', 18, -128, 0.8, [sacred('jizo-row')], 2.5),
+  yard('oratório da lava', 84, -84, -0.9, [sacred('hokora'), { model: 'stone-lantern', piece: 'stone-lantern', dx: 1.6 }], 2.5),
 ];
 
 /** O caminho seguro: da vila à fornalha e ao santuário, e as trilhas para a fonte e a lava. */
@@ -140,6 +198,10 @@ export const HOMURA_PATHS: Path[] = [
   { name: 'trilha do sino', width: 1.5, points: [[-22, -74], [-44, -96], [-60, -114]] },
   { name: 'trilha da fonte', width: 1.5, points: [[28, 160], [-10, 150], [-50, 136], [-84, 122], [-106, 114]] },
   { name: 'trilha da vigia', width: 1.5, points: [[24, 40], [52, 18], [76, -10], [96, -40], [102, -44]] },
+  { name: 'trilha da cinza', width: 1.8, points: [[-12, 194], [-50, 204], [-90, 216], [-120, 220], [-160, 220], [-208, 220]] },
+  { name: 'trilha do vapor', width: 1.5, points: [[-106, 114], [-140, 128], [-166, 136], [-195, 136], [-195, 100]] },
+  { name: 'rua das forjas do leste', width: 2.2, points: [[70, 172], [110, 170], [140, 170], [180, 170], [216, 170]] },
+  { name: 'trilha do pouso do alto', width: 1.5, points: [[-16, -54], [4, -90], [22, -116], [44, -138], [60, -146]] },
 ];
 
 // Nenhum terreno nem trilha rebaixa a borda das bacias
@@ -203,6 +265,10 @@ export const HOMURA: MapDefinition = {
     { name: 'Lava', x: LAVA.x, z: LAVA.z },
     { name: 'Fonte termal', x: SPRING.x, z: SPRING.z },
     { name: 'Santuário', x: -30, z: -136 },
+    { name: 'Aldeia da Cinza', x: -176, z: 216 },
+    { name: 'Vila da Fonte', x: -200, z: 120 },
+    { name: 'Forjas do Leste', x: 176, z: 170 },
+    { name: 'Pouso do Alto', x: 56, z: -160 },
   ],
   trailAt: (x, z) => pathAt(HOMURA_PATHS, x, z),
   paths: HOMURA_PATHS,
