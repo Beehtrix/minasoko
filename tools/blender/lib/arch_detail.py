@@ -113,10 +113,11 @@ def column(b, mat, x, z, y0, y1, r0, r1=None, n=10, shape='round', lean=(0.0, 0.
         lathe(b, mat, x, z, [(r0, y0), (r1, y1)], n=n, smooth=True, base=lean)
 
 
-def rope(b, mat, pts, radius, n=6, smooth=True, caps=False, twist=0.0):
+def rope(b, mat, pts, radius, n=6, smooth=True, caps=False, twist=0.0, swap_uv=False):
     """
     Tubo ao longo de uma polilinha (corda, vara curva, rolo de cumeeira). `radius`: número ou lista
-    (um por ponto). `twist`: voltas da textura por metro (torção da palha).
+    (um por ponto). `twist`: voltas da textura por metro (torção da palha). `swap_uv`: o v da
+    textura dá a volta no tubo (as camadas da palha correm ao longo do rolo).
     """
     pts = [Vector(p) for p in pts]
     radii = radius if isinstance(radius, (list, tuple)) else [radius] * len(pts)
@@ -138,7 +139,8 @@ def rope(b, mat, pts, radius, n=6, smooth=True, caps=False, twist=0.0):
         ring_ = [p + (s * math.cos(2 * math.pi * j / n) + u * math.sin(2 * math.pi * j / n)) * radii[i] for j in range(n)]
         P.append(ring_)
         circ = 2 * math.pi * radii[i] / T
-        UV.append([(circ * j / n + twist * dist, dist / T) for j in range(n + 1)])
+        row = [(circ * j / n + twist * dist, dist / T) for j in range(n + 1)]
+        UV.append([(v, u) for u, v in row] if swap_uv else row)
     first = grid(b, mat, P, UV, smooth=smooth, closed=True)
     # Orientação: a primeira face olha para longe do eixo
     mb = b.mb(mat)
@@ -440,23 +442,13 @@ def tiled_roof(b, R):
                     if o.get('bells', False):
                         wind_bell(b, tip.x, tip.y - 0.08, tip.z)
 
-        # --- caibros sob o beiral ---
-        if o.get('rafters', True):
-            rafter_w, rafter_h, step = o.get('rafter', S.RAFTER)
-            mat = o.get('rafter_mat', S.DARK)
-            for P, half, t_lim, _out in waters:
-                wall_half = half(R.tw)
-                h0 = half(0.0)
-                n_r = max(1, int(2 * h0 / step))
-                for k in range(n_r + 1):
-                    l = -h0 + 0.12 + k * (2 * h0 - 0.24) / n_r
-                    t_in = R.tw if abs(l) <= wall_half else _solve_t(half, R.tw, abs(l) + 0.05)
-                    if t_in <= 0.02:
-                        continue
-                    _rafter(b, mat, P, l, t_in, R.th, rafter_w, rafter_h)
-                    if o.get('double_rafters', False) and k % 3 == 0:
-                        _rafter(b, mat, P, l, t_in * 0.55, R.th + rafter_h + 0.03, rafter_w * 0.9, rafter_h * 0.9,
-                                start=-0.06)
+        _rafters(b, R, waters)
+
+        # --- beiradas da empena (telha redonda sobre a tábua) e enfeite no alto ---
+        if R.has_gable:
+            _verges(b, R, S.TILE, 0.1, lift=0.05)
+            if o.get('gegyo', True):
+                _gegyo(b, R, o.get('fascia_mat', S.DARK))
 
     # --- cumeeira em camadas (noshi), com o rolo em cima e as telhas de demônio ---
     if R.cut is None and R.hx(1) > 0.15:
@@ -477,6 +469,127 @@ def tiled_roof(b, R):
                           depth=0.14)
         ridge_y += rh
     return ridge_y, tips
+
+
+def _rafters(b, R, waters):
+    """Caibros debaixo do forro de cada água, do pé da parede (ou do espigão) até o beiral."""
+    o = R.o
+    if not o.get('rafters', True):
+        return
+    rafter_w, rafter_h, step = o.get('rafter', S.RAFTER)
+    mat = o.get('rafter_mat', S.DARK)
+    for P, half, t_lim, _out in waters:
+        wall_half = half(R.tw)
+        h0 = half(0.0)
+        n_r = max(1, int(2 * h0 / step))
+        for k in range(n_r + 1):
+            l = -h0 + 0.12 + k * (2 * h0 - 0.24) / n_r
+            t_in = R.tw if abs(l) <= wall_half else _solve_t(half, R.tw, abs(l) + 0.05)
+            if t_in <= 0.02:
+                continue
+            _rafter(b, mat, P, l, t_in, R.th, rafter_w, rafter_h)
+            if o.get('double_rafters', False) and k % 3 == 0:
+                _rafter(b, mat, P, l, t_in * 0.55, R.th + rafter_h + 0.03, rafter_w * 0.9, rafter_h * 0.9, start=-0.06)
+
+
+def _verges(b, R, mat, radius, lift=0.0, drop=0.0, n=5, swap_uv=False):
+    """Rolo nas quatro beiradas da empena (da quebra do irimoya, ou do beiral, até a cumeeira)."""
+    ts = _t_stations(R, R.t_end, t0=R.v0, step=0.6, corner=False)
+    for sgn in (1, -1):
+        for zs in (1, -1):
+            pts = [R.PZ(zs, sgn, t, drop) + UP * lift for t in ts]
+            rope(b, mat, pts, radius, n=n, caps=True, swap_uv=swap_uv)
+
+
+def _gegyo(b, R, mat):
+    """Enfeite pendurado (gegyo) no alto de cada empena, logo abaixo da cumeeira."""
+    w = 0.32
+    prof = [(-w, 0.0), (-w * 0.7, -0.12), (-w * 0.35, -0.16), (0.0, -0.34), (w * 0.35, -0.16), (w * 0.7, -0.12), (w, 0.0)]
+    top = R.y(R.t_end) - 0.12
+    for sgn in (1, -1):
+        c = R.W(sgn * (R.xg + 0.03), top, 0.0)
+        extrude(b, mat, prof, c, R.D(0, 0, 1), UP, 0.06)
+
+
+def _eave_edges(R, waters, drop, step=0.5, inset=0.0):
+    """Polilinhas da borda do beiral de cada água (t = 0), a `drop` abaixo do topo."""
+    out = []
+    for P, half, _t_lim, _o in waters:
+        h0 = half(0.0) - inset
+        n = max(2, math.ceil(2 * h0 / step))
+        out.append([P(-h0 + 2 * h0 * k / n, 0.0, drop) for k in range(n + 1)])
+    return out
+
+
+def plain_roof(b, R, ridge_y):
+    """
+    Detalhe dos telhados que não são de telha (chamado por Building.roof com detail=True):
+      palha  rolo arredondado no beiral e um segundo, menor, um palmo acima (as camadas), rolo nas
+             beiradas da empena e nos espigões;
+      lasca  degraus das fiadas modelados nas águas;
+      tábua  ripas arredondadas descendo as águas.
+    Todos com caibros debaixo do beiral. Devolve as pontas do beiral (cantos).
+    """
+    o = R.o
+    mat = o['mat']
+    waters = _waters(R)
+    tips = []
+    with b.details():
+        _rafters(b, R, waters)
+        if mat == S.THATCH:
+            for edge in _eave_edges(R, waters, R.th * 0.5):
+                rope(b, S.THATCH, edge, R.th * 0.56, n=6, caps=True, swap_uv=True)
+            step_t = min(0.45 / R.ez, R.tw * 0.8)
+            for P, half, t_lim, _out in waters:
+                h0 = half(step_t) - 0.1
+                n = max(2, math.ceil(2 * h0 / 0.5))
+                rope(b, S.THATCH, [P(-h0 + 2 * h0 * k / n, step_t, -0.02) for k in range(n + 1)], R.th * 0.3, n=5,
+                     caps=True, swap_uv=True)
+            if R.has_gable:
+                _verges(b, R, S.THATCH, R.th * 0.45, drop=R.th * 0.45, swap_uv=True)
+            if R.ends:
+                for sx in (1, -1):
+                    for sz in (1, -1):
+                        ts = _t_stations(R, min(R.hip, R.t_end), step=0.5, corner=False)
+                        rope(b, S.THATCH, [R.PZ(sz, sx, t) + UP * 0.04 for t in ts], R.th * 0.4, n=6, caps=True, swap_uv=True)
+        elif mat == S.SHINGLE:
+            for P, half, t_lim, _out in waters:
+                n_c = max(1, int(R.ez * t_lim / 0.4))
+                for k in range(1, n_c):
+                    t = t_lim * k / n_c
+                    h = half(t) - 0.02
+                    if h < 0.15:
+                        continue
+                    _step_strip(b, S.SHINGLE, P, -h, h, t, 0.03)
+        elif mat == S.WOOD:
+            for P, half, t_lim, _out in waters:
+                h0 = half(0.0)
+                n_b = max(1, int(2 * h0 / 0.55))
+                for k in range(n_b + 1):
+                    l = -h0 + 0.1 + k * (2 * h0 - 0.2) / n_b
+                    t_max = _solve_t(half, t_lim, abs(l) + 0.05) if R.ends else t_lim
+                    if t_max < 0.05:
+                        continue
+                    stations = [_frame_at(P, l, t) for t in _t_stations(R, t_max, step=1.0, corner=False)]
+                    half_roll(b, S.DARK, stations, 0.035, raise_=0.0)
+        if R.ends:
+            tips = [R.PZ(sz, sx, 0.0) for sx in (1, -1) for sz in (1, -1)]
+    return tips
+
+
+def _step_strip(b, mat, P, l0, l1, t, h, n=None):
+    """Degrau de fiada (borda de uma camada de lasca) atravessando a água na altura t."""
+    n = n or max(1, math.ceil((l1 - l0) / 0.8))
+    mb = b.mb(mat)
+    for k in range(n):
+        la, lc = l0 + (l1 - l0) * k / n, l0 + (l1 - l0) * (k + 1) / n
+        pa, pc = P(la, t), P(lc, t)
+        _, along, _, nrm = _frame_at(P, (la + lc) / 2, t)
+        up = nrm * h
+        _emit(mb, [pa, pc, pc + up, pa + up], [(la / T, 0), (lc / T, 0), (lc / T, h / T), (la / T, h / T)], -along)
+        back = along * 0.06
+        _emit(mb, [pa + up, pc + up, pc + up + back, pa + up + back], [(la / T, 0), (lc / T, 0), (lc / T, 0.03), (la / T, 0.03)],
+              nrm)
 
 
 def _rafter(b, mat, P, l, t_in, drop, w, h, start=0.0):
