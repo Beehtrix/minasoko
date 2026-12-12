@@ -5,6 +5,8 @@ import { Physics } from '../src/core/physics';
 import { Enemies } from '../src/enemies';
 import { gateSiteOf } from '../src/world/gates';
 import { MAPS } from '../src/world/maps';
+import { HOMURA } from '../src/world/maps/homura';
+import { IWANE } from '../src/world/maps/iwane';
 import { MINASOKO } from '../src/world/maps/minasoko';
 import { fromSite } from '../src/world/village-layout';
 import { buildWorldGround, groundObstacles, waterDepth } from '../src/world/world-level';
@@ -78,14 +80,13 @@ describe('trabalhos', () => {
   });
 });
 
-describe.each(Object.values(MAPS).filter((def) => def !== MINASOKO))('aldeões de $name', (def) => {
-  it('ainda não há: o mapa não descreve nenhum', async () => {
-    expect(def.villagers ?? []).toHaveLength(0);
+describe('mapas', () => {
+  it('todo mapa tem aldeões', () => {
+    for (const def of Object.values(MAPS)) expect(def.villagers?.length ?? 0, def.name).toBeGreaterThan(0);
   });
 });
 
-describe('aldeões de Minasoko', () => {
-  const def = MINASOKO;
+describe.each([MINASOKO, IWANE, HOMURA])('aldeões de $name', (def) => {
   let world: VillagerWorld;
   let villagers: Villagers;
   let enemies: Enemies;
@@ -115,8 +116,10 @@ describe('aldeões de Minasoko', () => {
     expect(villagers.villagers.length).toBeGreaterThanOrEqual(8);
     expect(villagers.villagers.length).toBeLessThanOrEqual(24);
     for (const id of VILLAGER_KIND_IDS) expect(villagers.villagers.filter((v) => v.kind.id === id).length).toBeGreaterThanOrEqual(3);
-    // todo trabalho tem alguém
-    for (const act of VILLAGER_ACTS) expect(of(act).length, act).toBeGreaterThanOrEqual(1);
+    // Em Minasoko todo trabalho tem alguém; nas províncias secas não há rede nem casa de chá, e em
+    // Homura, de ferreiros, também não há roça
+    const acts: readonly VillagerAct[] = def === MINASOKO ? VILLAGER_ACTS : def === IWANE ? ['sweep', 'draw-water', 'tend-rack', 'hoe', 'carry', 'stroll'] : ['sweep', 'draw-water', 'carry', 'stroll'];
+    for (const act of acts) expect(of(act).length, act).toBeGreaterThanOrEqual(1);
   });
 
   it('quem trabalha parado está em chão seco, fora de parede, tralha, árvore e pedra, e longe das rondas', () => {
@@ -153,7 +156,7 @@ describe('aldeões de Minasoko', () => {
     }
   });
 
-  it('quem senta fica com o quadril na altura do banco e os pés no chão', () => {
+  it.runIf(def === MINASOKO)('quem senta fica com o quadril na altura do banco e os pés no chão', () => {
     const [sitter] = of('sit');
     sitter.object.updateMatrixWorld(true);
     const at = (name: string): THREE.Vector3 => sitter.figure.bones[name].getWorldPosition(new THREE.Vector3());
@@ -175,16 +178,18 @@ describe('aldeões de Minasoko', () => {
     const toolTip = new Map<Villager, { low: number; high: number }>();
     let worstTurn = 0;
     let worstAt = '';
-    let loaded = 0;
-    let swaps = 0;
-    const [carrier] = of('carry');
-    let carrying = carrier.carrying;
+    const carriers = of('carry');
+    const carrying = new Map(carriers.map((c) => [c, c.carrying]));
+    const swaps = new Map(carriers.map((c) => [c, 0]));
+    const loaded = new Map(carriers.map((c) => [c, 0]));
     for (let i = 0; i < 240 * 60; i++) {
       time += 1 / 60;
       villagers.update(1 / 60, time);
-      if (carrier.carrying !== carrying) swaps++;
-      carrying = carrier.carrying;
-      if (carrying) loaded++;
+      for (const c of carriers) {
+        if (c.carrying !== carrying.get(c)) swaps.set(c, swaps.get(c)! + 1);
+        carrying.set(c, c.carrying);
+        if (c.carrying) loaded.set(c, loaded.get(c)! + 1);
+      }
       for (const v of villagers.villagers) {
         const { x, y, z } = v.position;
         expect(y).toBeCloseTo(world.terrain.heightAt(x, z), 5);
@@ -222,9 +227,11 @@ describe('aldeões de Minasoko', () => {
       }
     }
     // o carregador leva fardos numa direção e volta de mãos vazias
-    expect(swaps).toBeGreaterThanOrEqual(4);
-    expect(loaded / (240 * 60)).toBeGreaterThan(0.25);
-    expect(loaded / (240 * 60)).toBeLessThan(0.75);
+    for (const c of carriers) {
+      expect(swaps.get(c)).toBeGreaterThanOrEqual(4);
+      expect(loaded.get(c)! / (240 * 60)).toBeGreaterThan(0.25);
+      expect(loaded.get(c)! / (240 * 60)).toBeLessThan(0.75);
+    }
     // a vassoura não sai do chão; a enxada sobe acima da cintura e volta a ele
     for (const v of of('sweep')) expect(toolTip.get(v)!.high).toBeLessThan(0.12);
     for (const v of of('hoe')) {
@@ -235,7 +242,7 @@ describe('aldeões de Minasoko', () => {
   });
 
   it('todo gesto entra, termina e sai sem estalo de pose', () => {
-    const [v] = of('mend-net');
+    const v = of('mend-net')[0] ?? of('sweep')[0];
     const target = v.position.clone().add(new THREE.Vector3(Math.sin(v.facing) * 3, 1.4, Math.cos(v.facing) * 3));
     const last = new Map<THREE.Object3D, THREE.Quaternion>();
     let worst = 0;

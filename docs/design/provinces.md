@@ -75,6 +75,12 @@ dos scripts do Blender, com dois materiais novos: a pedra seca clara de Iwane (`
 pedra de lava de Homura (`arch-basalt`). Poço, torii, lanternas de pedra e torre do sino continuam
 os mesmos de Minasoko.
 
+As vilas das duas províncias têm aldeões ([iwane-villagers.ts](../../frontend/src/world/maps/iwane-villagers.ts),
+[homura-villagers.ts](../../frontend/src/world/maps/homura-villagers.ts)), com os mesmos modelos e
+trabalhos de Minasoko: em Iwane varrem, tiram água, capinam, cuidam do varal de arroz e levam
+fardos do celeiro; em Homura, de ferreiros, varrem a cinza da porta, tiram água e levam carvão
+até as forjas. Em toda vila alguém anda pela rua.
+
 ### Iwane
 O leito seco é a estrada de um portão ao outro. Seis núcleos, ligados ao leito por trilhas:
 

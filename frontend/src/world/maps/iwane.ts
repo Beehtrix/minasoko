@@ -7,6 +7,7 @@ import { distanceToSite, type Site, type SitePiece } from '../village-layout';
 import { gradePaths, pathAt, type Path } from '../paths';
 import type { MapDefinition, Mood } from './map-definition';
 import { IWANE_PICKUPS } from './iwane-pickups';
+import { IWANE_VILLAGERS } from './iwane-villagers';
 
 /**
  * Iwane, a província da terra: um planalto em degraus, os terraços de plantio abandonados, cortado
@@ -250,6 +251,7 @@ export const IWANE: MapDefinition = {
   siteHeight: ground.siteHeight,
   sites: SITES,
   pickups: IWANE_PICKUPS,
+  villagers: IWANE_VILLAGERS,
   places: [
     { name: 'Vila', ...bank(30, 44) },
     { name: 'Leito seco', ...bank(-180, 0) },
