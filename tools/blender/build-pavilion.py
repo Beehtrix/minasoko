@@ -3,8 +3,16 @@ Quiosque à beira do lago (azumaya): abrigo aberto de descanso, de 2 x 2 ken. Pi
 uma base de pedra, quatro pilares de madeira escura, vigas cruzadas com mísulas nos cantos, banco
 corrido com encosto de ripas em três faces (a da frente, +z, é a entrada) e um telhado em pirâmide
 de lascas de madeira, de beiral largo e cantos levantados, com um remate de bronze no topo.
-Detalhes: lanterna de papel pendurada na viga da direita, mesinha baixa com tabuleiro de jogo e
-duas tigelas de pedras no centro, pedra de degrau na entrada.
+Detalhes: lanterna de papel pendurada no centro, bem no alto, mesinha baixa com tabuleiro de jogo e
+duas tigelas de pedras, pedra de degrau na entrada.
+
+Kit 2 (detalhado): telhado de lascas com as fiadas em degrau e os caibros aparentes no beiral,
+espigões arredondados com ponteira de bronze e remate de bronze torneado (flor de lótus e joia) no
+topo; pilares redondos de laca sobre pedrinhas de base, com anel de bronze no pé, na altura do
+encosto e no alto; mísulas recortadas em curva debaixo das vigas e pontas das vigas encapadas de
+bronze; assento de tábuas com fresta, encosto com corrimão de laca e um pilarete com giboshi no meio
+de cada face (na mesma linha e quase na mesma altura do encosto); viga de borda escura sob o piso.
+A colisão é a mesma de antes.
 
 Por onde a Nagi anda:
   - entra andando pela frente (a pedra de degrau tem colisão em rampa, porque fica debaixo do
@@ -21,8 +29,11 @@ import math
 import os
 import sys
 
+from mathutils import Vector
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from lib import arch_detail as AD  # noqa: E402
 from lib import arch_style as S  # noqa: E402
 from lib.architecture import FASCIA, Building, finish  # noqa: E402
 
@@ -45,27 +56,7 @@ SEAT_OUT = K - 0.04          # fundo do assento, encostado nas ripas
 RAIL = FLOOR + 0.88          # topo do encosto
 STEP_W, STEP_D, STEP_H = 2.6, 0.45, 0.18   # pedra de degrau da entrada
 TABLE = (0.24, 0.38, 0.25)   # mesinha: meia largura (x), meio comprimento (z) e altura
-LANTERN = (K, 0.95)          # lanterna, pendurada na viga da direita, sobre o banco
 
-
-def lathe(b, mat, x, z, profile, sides=6):
-    """Sólido de revolução facetado em torno do eixo vertical em (x, z). `profile` = [(raio, y), ...]."""
-    def ring(r, y):
-        return [(x + r * math.cos(2 * math.pi * (i + 0.5) / sides), y, z + r * math.sin(2 * math.pi * (i + 0.5) / sides))
-                for i in range(sides)]
-
-    v = 0.0
-    for (r0, y0), (r1, y1) in zip(profile, profile[1:]):
-        lo, hi = ring(r0, y0), ring(r1, y1)
-        slant = math.hypot(r1 - r0, y1 - y0)
-        w = 2 * max(r0, r1) * math.sin(math.pi / sides) / T
-        for i in range(sides):
-            j = (i + 1) % sides
-            mid = 2 * math.pi * (i + 1) / sides
-            out = (math.cos(mid) * (y1 - y0), r0 - r1, math.sin(mid) * (y1 - y0))
-            uvs = [(i * w, v / T), ((i + 1) * w, v / T), ((i + 1) * w, (v + slant) / T), (i * w, (v + slant) / T)]
-            b.quad(mat, [lo[i], lo[j], hi[j], hi[i]], uvs, out)
-        v += slant
 
 
 def col_only(b, make):
@@ -92,53 +83,88 @@ def base_and_floor(b):
     b.box(S.STONE, (-r, 0, -r), (r, FLOOR - 0.1, r), faces='xXzZ')
     b.deck((-DECK, -DECK, DECK, DECK), y=FLOOR, along='z', supports=False)
     b.box(S.GRANITE, (-STEP_W / 2, 0, DECK), (STEP_W / 2, STEP_H, DECK + STEP_D), along='x', faces='xXZY')
+    # Viga de borda escura logo abaixo do piso, por cima da pedra (1 cm para dentro da borda)
+    e, h0, h1 = DECK - 0.01, FLOOR - 0.24, FLOOR - 0.1
+    for sgn in (1, -1):
+        za, zb = sorted((sgn * e, sgn * (e - 0.09)))
+        b.box(S.DARK, (-e, h0, za), (e, h1, zb), along='x', faces='y' + ('Z' if sgn > 0 else 'z'))
+        b.box(S.DARK, (za, h0, -e), (zb, h1, e), along='z', faces='y' + ('X' if sgn > 0 else 'x'))
     # Debaixo do beiral ela não sobe degrau sozinha: rampa em toda a largura da entrada
     b.col_ramp((0, FLOOR, DECK), '+z', STEP_W + 0.4, 0.75)
 
-
 def structure(b):
-    """Pilares de canto, vigas cruzadas no topo (as pontas passam dos pilares) e mísulas."""
+    """
+    Pilares redondos de laca nos cantos (pedrinha de base e anéis de bronze), vigas cruzadas no topo
+    com as pontas encapadas de bronze (passam dos pilares) e mísulas recortadas em curva.
+    """
     s = POST / 2
+    r = s * 1.08                      # raio do pilar redondo do kit
+    y0, e, w, drop = PLATE - BEAM_H, K + BEAM_EXT, 0.07, 0.03
     for sx in (1, -1):
         for sz in (1, -1):
-            b.post(sx * K, sz * K, FLOOR, PLATE - BEAM_H, size=POST, col=False)
+            x, z = sx * K, sz * K
+            b.post(x, z, FLOOR, y0, size=POST, mat=S.LACQUER, col=False, shape='round')
+            AD.stone_base(b, x, z, FLOOR, FLOOR + 0.07, 0.125, 0.112, n=10)
+            with b.details():
+                AD.lathe(b, S.BRONZE, x, z, [(r + 0.013, FLOOR + 0.07), (r + 0.013, FLOOR + 0.19), (r, FLOOR + 0.2)],
+                         n=10, sharp=(1,))
+                for yc, hh in ((RAIL - 0.04, 0.08), (y0 - 0.1, 0.1)):
+                    AD.lathe(b, S.BRONZE, x, z, [(r, yc - hh / 2 - 0.005), (r + 0.013, yc - hh / 2),
+                                                 (r + 0.013, yc + hh / 2), (r, yc + hh / 2 + 0.005)], n=10, sharp=(1, 2))
     # Colisão só nos pilares da frente: os de trás ficam atrás do banco e debaixo da aba do beiral
     for sx in (1, -1):
         b.col_box((sx * K - s, 0, K - s), (sx * K + s, PLATE, K + s))
-    y0, e, w, drop = PLATE - BEAM_H, K + BEAM_EXT, 0.07, 0.03
     for sgn in (1, -1):
         # as que correm em z ficam 3 cm abaixo das que correm em x (encaixe; as faces não coincidem)
         b.box(S.DARK, (-e, y0, sgn * K - w), (e, PLATE, sgn * K + w), along='x', faces='xXzZy')
         b.box(S.DARK, (sgn * K - w, y0 - drop, -e), (sgn * K + w, PLATE - drop, e), along='z', faces='xXzZy')
-    # Mísulas: um braço curto debaixo de cada viga, de cada lado do canto
-    arm, h, t = 0.46, 0.1, 0.05
-    for sx in (1, -1):
-        for sz in (1, -1):
-            xa, xb = sorted((sx * (K - s), sx * (K - s - arm)))
-            b.box(S.DARK, (xa, y0 - h, sz * K - t), (xb, y0, sz * K + t), along='x',
-                  faces='zZy' + ('x' if sx > 0 else 'X'))
-            za, zb = sorted((sz * (K - s), sz * (K - s - arm)))
-            b.box(S.DARK, (sx * K - t, y0 - drop - h, za), (sx * K + t, y0 - drop, zb), along='z',
-                  faces='xXy' + ('z' if sz > 0 else 'Z'))
-
+    with b.details():
+        # Pontas das vigas encapadas de bronze
+        c, L = 0.012, 0.07
+        for sgn in (1, -1):
+            for end in (1, -1):
+                xa, xb = sorted((end * (e + c), end * (e - L)))
+                b.box(S.BRONZE, (xa, y0 - c, sgn * K - w - c), (xb, PLATE + c, sgn * K + w + c), along='x',
+                      faces='yYzZ' + ('X' if end > 0 else 'x'))
+                za, zb = sorted((end * (e + c), end * (e - L)))
+                b.box(S.BRONZE, (sgn * K - w - c, y0 - drop - c, za), (sgn * K + w + c, PLATE - drop + c, zb), along='z',
+                      faces='xXyY' + ('Z' if end > 0 else 'z'))
+        # Mísulas: um braço recortado em curva debaixo de cada viga, de cada lado do canto
+        arm = [(0.0, 0.0), (0.5, 0.0), (0.5, -0.045), (0.42, -0.056), (0.31, -0.083), (0.19, -0.122),
+               (0.08, -0.158), (0.0, -0.175)]
+        for sx in (1, -1):
+            for sz in (1, -1):
+                AD.extrude(b, S.DARK, arm, (sx * (K - s), y0, sz * K), (-sx, 0, 0), (0, 1, 0), 2 * 0.05)
+                AD.extrude(b, S.DARK, arm, (sx * K, y0 - drop, sz * (K - s)), (0, 0, -sz), (0, 1, 0), 2 * 0.05)
 
 def benches(b):
-    """Banco corrido em três faces (trás e lados), com encosto baixo de ripas entre os pilares."""
+    """
+    Banco corrido em três faces (trás e lados): assento de três tábuas com fresta, pés em tábua,
+    encosto de ripas com corrimão de laca e, no meio de cada face, um pilarete com giboshi.
+    """
     th = 0.06
     a, o, front = SEAT_IN, SEAT_OUT, K - POST / 2
+    gap = 0.012
     # Assentos: o de trás vai de lado a lado; os dos lados vêm dele até os pilares da frente
-    b.box(S.WOOD, (-o, SEAT - th, -o), (o, SEAT, -a), along='x', faces='yYZ')
+    for i in range(3):
+        z0 = -o + (o - a) * i / 3 + gap / 2
+        z1 = -o + (o - a) * (i + 1) / 3 - gap / 2
+        b.box(S.WOOD, (-o, SEAT - th, z0), (o, SEAT, z1), along='x', faces='xXyYzZ')
     for sx in (1, -1):
-        xa, xb = sorted((sx * a, sx * o))
-        b.box(S.WOOD, (xa, SEAT - th, -a), (xb, SEAT, front), along='z', faces='yYZ' + ('x' if sx > 0 else 'X'))
-    # Pés em tábua
+        for i in range(3):
+            xa, xb = sorted((sx * (a + (o - a) * i / 3 + gap / 2), sx * (a + (o - a) * (i + 1) / 3 - gap / 2)))
+            b.box(S.WOOD, (xa, SEAT - th, -a), (xb, SEAT, front), along='z', faces='xXyYZ')
+    # Pés em tábua e uma travessa sob o assento (as frestas mostram escuro, não o piso)
     for x in (-0.95, 0.95):
         b.box(S.DARK, (x - 0.03, FLOOR, -o + 0.04), (x + 0.03, SEAT - th, -a - 0.05), faces='xXZ')
+    b.box(S.DARK, (-o, SEAT - th - 0.04, -o + 0.02), (o, SEAT - th, -a - 0.02), along='x', faces='Y')
     for sx in (1, -1):
         xa, xb = sorted((sx * (a + 0.05), sx * (o - 0.04)))
         for z in (-0.55, 0.55, front - 0.1):
             b.box(S.DARK, (xa, FLOOR, z - 0.03), (xb, SEAT - th, z + 0.03), faces='zZ' + ('x' if sx > 0 else 'X'))
-    # Encosto: travessa de cima e ripas em pé (vistas dos dois lados), do assento para cima
+        xa, xb = sorted((sx * (a + 0.02), sx * (o - 0.02)))
+        b.box(S.DARK, (xa, SEAT - th - 0.04, -a), (xb, SEAT - th, front), along='z', faces='Y')
+    # Encosto: corrimão de laca e ripas em pé (vistas dos dois lados), do assento para cima
     r = K - POST / 2
     slats = [-r + (2 * r) * (i + 0.5) / 9 for i in range(9)]
     y_low = SEAT - th
@@ -147,20 +173,30 @@ def benches(b):
             """Ponto na face: u ao longo dela, d para fora do eixo dos pilares."""
             return (u, y, sgn * (K + d)) if axis == 'z' else (sgn * (K + d), y, u)
 
-        def bar(u0, u1, y0, y1, half, faces):
+        def bar(u0, u1, y0, y1, half, faces, mat=S.DARK):
             lo, hi = P(u0, y0, -half), P(u1, y1, half)
-            b.box(S.DARK, lo, hi, along='x' if axis == 'z' else 'z', faces=faces)
+            b.box(mat, lo, hi, along='x' if axis == 'z' else 'z', faces=faces)
 
         side = 'zZ' if axis == 'z' else 'xX'
-        bar(-r, r, RAIL - 0.07, RAIL, 0.035, side + 'yY')
+        AD.chamfer_beam(b, S.LACQUER, P(-r, RAIL - 0.035, 0), P(r, RAIL - 0.035, 0), 0.08, 0.07, cut=0.22, ends=False)
+        bar(-r, r, y_low - 0.0, y_low + 0.05, 0.025, side + 'Y')          # travessa de baixo das ripas
         for u in slats:
-            bar(u - 0.035, u + 0.035, y_low, RAIL - 0.07, 0.012, side)
+            if abs(u) < 1e-6:
+                continue
+            bar(u - 0.035, u + 0.035, y_low + 0.05, RAIL - 0.07, 0.012, side)
+        # Pilarete do meio, redondo, com giboshi de bronze pouco acima do corrimão
+        x, _, z = P(0, 0, 0)
+        AD.column(b, S.LACQUER, x, z, FLOOR, RAIL + 0.02, 0.045, n=8)
+        with b.details():
+            y = RAIL + 0.02
+            AD.lathe(b, S.BRONZE, x, z, [(0.045, y - 0.07), (0.056, y - 0.065), (0.056, y - 0.005), (0.032, y),
+                                         (0.03, y + 0.02), (0.045, y + 0.03), (0.052, y + 0.06), (0.043, y + 0.09),
+                                         (0.018, y + 0.12), (0.0, y + 0.145)], n=8, sharp=(1, 2, 3))
     # Colisão: um bloco por banco, do piso ao assento, até a face de fora do encosto
     b.col_box((-K - 0.04, FLOOR - 0.1, -K - 0.04), (K + 0.04, SEAT, -a))
     for sx in (1, -1):
         xa, xb = sorted((sx * a, sx * (K + 0.04)))
         b.col_box((xa, FLOOR - 0.1, -a), (xb, SEAT, front))
-
 
 def roof_collision(b, roof):
     """
@@ -186,47 +222,70 @@ def roof_collision(b, roof):
     return lip - th, math.degrees(math.atan(tan))
 
 
+def hip_line(roof, sx, sz, t):
+    """Ponto da quina (espigão) do telhado em pirâmide na fração t da subida (0 = beiral, 1 = bico)."""
+    ez = roof['half'][0]
+    rise = math.tan(ROOF['pitch']) * ez
+    sag, tw = ROOF['sag'], ROOF['overhang'] / ez
+    y = roof['eave_y'] + rise * ((1 - sag) * t + sag * t * t)
+    if t < tw:
+        y += ROOF['lift'] * (1 - t / tw) ** 2
+    return (sx * ez * (1 - t), y, sz * ez * (1 - t))
+
+
 def roof_and_ceiling(b):
-    """Telhado em pirâmide de lascas, forro escuro por baixo, caibros de canto e o remate de bronze."""
-    roof = b.roof((-K, -K, K, K), PLATE, ROOF, hip=1.0, col=False)
+    """
+    Telhado em pirâmide de lascas (kit 2: fiadas em degrau e caibros), espigões arredondados com
+    ponteira de bronze, forro escuro por baixo, caibros de canto e o remate de bronze torneado.
+    """
+    roof = b.roof((-K, -K, K, K), PLATE, ROOF, hip=1.0, col=False, detail=True, double_rafters=True)
     top = roof['ridge_y']                      # bico das lascas
     peak = top - ROOF['thickness']             # face de baixo das lascas no bico
     # Forro: quatro panos da linha das vigas até o bico (o kit só fecha os beirais)
     corners = [(-K, PLATE, K), (K, PLATE, K), (K, PLATE, -K), (-K, PLATE, -K)]
     for p, q in zip(corners, corners[1:] + corners[:1]):
         b.quad(S.DARK, [p, q, (0, peak, 0)], out=(0, -1, 0))
-    # Caibros de canto, por baixo do forro, e o pendural do meio
+    # Caibros de canto, por baixo do forro, e o pendural do meio (segura a lanterna)
     for sx in (1, -1):
         for sz in (1, -1):
             b.beam(S.WOOD, (sx * (K - 0.05), PLATE - 0.07, sz * (K - 0.05)), (sx * 0.05, peak - 0.1, sz * 0.05),
                    0.09, 0.1, ends=False)
     b.box(S.DARK, (-0.07, peak - 0.42, -0.07), (0.07, peak - 0.02, 0.07), faces='xXzZy')
 
-    # Remate: base de madeira sobre o bico, gola e a gota de bronze
+    # Espigões: rolo de madeira escura em cada quina, do beiral até o remate, com a ponteira de bronze
+    ez = roof['half'][0]
+    t_end = 1 - 0.24 / ez
+    ts = [0.0, 0.05, 0.11, 0.18, 0.25, 0.33, 0.45, 0.6, 0.75, t_end]
+    lift = Vector((0, 0.035, 0))
+    for sx in (1, -1):
+        for sz in (1, -1):
+            pts = [Vector(hip_line(roof, sx, sz, t)) + lift for t in ts]
+            AD.rope(b, S.DARK, pts, 0.055, n=6, caps=True)
+            with b.details():
+                tip = [Vector(hip_line(roof, sx, sz, t)) + lift for t in (-0.012, 0.03)]
+                AD.rope(b, S.BRONZE, tip, 0.064, n=6, caps=True)
+
+    # Remate: base de madeira sobre o bico, gola, flor de lótus e a joia de bronze
     b.box(S.DARK, (-0.27, top - 0.2, -0.27), (0.27, top + 0.05, 0.27), along='x', faces='xXzZY')
     b.box(S.WOOD, (-0.17, top + 0.05, -0.17), (0.17, top + 0.13, 0.17), along='x', faces='xXzZY')
     y = top + 0.13
-    lathe(b, S.BRONZE, 0, 0, [(0.07, y), (0.16, y + 0.07), (0.18, y + 0.17), (0.11, y + 0.3), (0.035, y + 0.42),
-                              (0.0, y + 0.5)])
+    AD.lathe(b, S.BRONZE, 0, 0, [(0.1, y), (0.19, y + 0.05), (0.23, y + 0.11), (0.2, y + 0.125), (0.07, y + 0.125)],
+             n=12, sharp=(2, 3))
+    AD.column(b, S.BRONZE, 0, 0, y + 0.12, y + 0.27, 0.045, n=8)
+    AD.lathe(b, S.BRONZE, 0, 0, [(0.03, y + 0.26), (0.1, y + 0.31), (0.12, y + 0.38), (0.095, y + 0.46), (0.045, y + 0.53),
+                                 (0.0, y + 0.6)], n=12)
+    with b.details():
+        AD.lathe(b, S.BRONZE, 0, 0, [(0.045, y + 0.19), (0.1, y + 0.21), (0.045, y + 0.23)], n=12, sharp=(1,))
     return roof
 
-
-def lantern(b):
-    """Lanterna de papel pendurada na viga da direita, sobre o banco (fora do caminho dela)."""
-    x, z = LANTERN
-    hang = PLATE - BEAM_H - 0.03
-    r, ya, yb = 0.13, hang - 0.52, hang - 0.14
-    b.beam(S.THATCH, (x, hang, z), (x, yb + 0.04, z), 0.025, 0.025, ends=False)
-    corners = [(x - r, z + r), (x + r, z + r), (x + r, z - r), (x - r, z - r)]
-    outs = [(0, 0, 1), (1, 0, 0), (0, 0, -1), (-1, 0, 0)]
-    for (p, q), out in zip(zip(corners, corners[1:] + corners[:1]), outs):
-        # só os quadros de papel do shoji (sem a saia de madeira do painel)
-        b.quad(S.PANELS, [(p[0], ya, p[1]), (q[0], ya, q[1]), (q[0], yb, q[1]), (p[0], yb, p[1])],
-               [(0.03, 0.26), (0.5, 0.26), (0.5, 0.97), (0.03, 0.97)], out, rect=S.PANEL['shoji'])
-    e = r + 0.035
-    b.box(S.DARK, (x - e, yb, z - e), (x + e, yb + 0.04, z + e), along='x')
-    b.box(S.DARK, (x - e, ya - 0.04, z - e), (x + e, ya, z + e), along='x')
-
+def lantern(b, roof):
+    """Lanterna de papel pendurada no pendural, no centro e bem no alto (o fundo fica a mais de 2,2 m do piso)."""
+    peak = roof['ridge_y'] - ROOF['thickness']
+    hang = peak - 0.42
+    with b.details():
+        AD.paper_lantern(b, 0.0, hang, 0.0, r=0.19, h=0.44, cord=0.3, n=10)
+    bottom = hang - 0.3 - 0.06 - 0.44 - 0.05
+    assert bottom - FLOOR >= 2.2, f'lanterna baixa demais: {bottom - FLOOR:.2f} m acima do piso'
 
 def table(b):
     """Mesinha baixa no centro, com um tabuleiro de jogo e duas tigelas de pedras."""
@@ -249,7 +308,7 @@ def build():
     benches(b)
     roof = roof_and_ceiling(b)
     ceiling, slope = roof_collision(b, roof)
-    lantern(b)
+    lantern(b, roof)
     table(b)
 
     # Conferência das medidas de jogo
@@ -265,4 +324,10 @@ def build():
     return b
 
 
-finish(build(), budget=900)
+CLOSE = [
+    ('eave', dict(az=35, el=8, center=(2.2, 2.9, 2.2), size=2.6)),
+    ('inside', dict(az=10, el=6, center=(0.0, 1.7, 0.6), size=4.2)),
+    ('top', dict(az=25, el=12, center=(0.0, 4.35, 0.0), size=1.6)),
+    ('lantern', dict(az=15, el=-22, center=(0.0, 3.0, 0.0), size=2.4)),
+]
+finish(build(), budget=8000, closeups=CLOSE)

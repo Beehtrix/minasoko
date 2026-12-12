@@ -3,12 +3,25 @@ Muralha de castelo com portão: base de pedra inclinada (ishigaki), muro de rebo
 seteiras e capa de telha, canto em L com cunhal e portão pesado de madeira (kōraimon). São três
 peças no mesmo .glb, cada uma com a própria origem; o jogo monta a muralha repetindo as peças.
 
+Kit 2 (detalhado), no estilo da torre do castelo: capa de pedra lavrada no alto da base; rodapé de
+tábuas escuras deitadas e sobrepostas, com ripas e régua por cima; seteiras com moldura de reboco
+em relevo; capa de telha modelada (fiadas de telha redonda com disco na ponta, cumeeira em duas
+camadas com o rolo em cima) sobre beiral e caibros rebocados. No canto, cunhal de blocos de pedra
+lavrada alternados (compridos e curtos, trançados de uma face para a outra), espigão de telha na
+quina da capa e telha de demônio no encontro das cumeeiras. No portão, pilares chanfrados, pontas
+das vigas encapadas de bronze, cobre-pregos de flor na viga principal, folhas com cintas, cravos e
+argolas, os telhados de telha do kit 2 e cantos de pedra lavrada nas pontas da base, junto da
+passagem. A colisão é a mesma da versão anterior.
+
 Encaixe: a muralha corre no eixo x, com o eixo do muro de reboco em z = 0 e o lado de FORA em +z.
   castle-wall         x de -1,82 a +1,82 (2 ken); pontas retas e abertas.
   castle-gate         x de -1,82 a +1,82 (2 ken); as pontas têm a mesma seção do módulo.
   castle-wall-corner  origem no cruzamento dos eixos dos dois muros; um braço vai até x = -1,82
                       (fora = +z) e o outro até z = -1,82 (fora = +x). O módulo vizinho fica com o
                       centro a 3,64 m (2 ken) da origem do canto.
+Tudo o que se repete ao longo da muralha (fiadas, caibros, ripas) fica numa grade contada a partir
+das pontas das peças, com meio passo em cada ponta: peças encostadas continuam a grade sem sobra
+nem falta na emenda.
 Seção (z): pé da base em +1,35, quina de cima da base em +1,05 (a 1,80 m), reboco de -0,175 a
 +0,175, face de dentro da base em -0,22, passadiço de tábuas por dentro até -1,20 (a 2,95 m).
 
@@ -25,10 +38,13 @@ import math
 import os
 import sys
 
+from mathutils import Vector
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from lib import arch_detail as AD  # noqa: E402
 from lib import arch_style as S  # noqa: E402
-from lib.architecture import Building, finish  # noqa: E402
+from lib.architecture import Building, _bounds, finish  # noqa: E402
 
 K = S.KEN
 T = S.TILE_M
@@ -49,7 +65,7 @@ WALL_HALF = 0.175     # meia espessura do reboco (0,35 m)
 SKIRT_HALF = 0.2      # rodapé de tábuas escuras, por fora
 SKIRT_Y = BASE_H + 0.55
 PLASTER_TOP = BASE_H + 2.1   # 2,1 m de muro sobre a base
-FILLET_HALF, FILLET_Y = 0.22, PLASTER_TOP + 0.08   # filete de madeira onde a capa assenta
+FILLET_HALF, FILLET_Y = 0.22, PLASTER_TOP + 0.08   # filete onde a capa assenta
 CAP_HALF = 0.40       # meia largura da capa de telha
 EAVE_Y = PLASTER_TOP + 0.06  # topo do beiral da capa
 CAP_T = 0.07
@@ -71,6 +87,30 @@ DECK_FASCIA = 0.45    # altura da face de colisão na borda do passadiço, para 
 DECK_IN = -1.2        # borda de dentro do passadiço
 POST_D = -1.08        # linha dos pés-direitos do passadiço
 LOOP_Y = PLASTER_TOP - 0.7   # base das seteiras
+
+# Detalhe da seção (só malha visível)
+COPE, COPE_H = 0.06, 0.22    # capa de pedra lavrada no alto da base: quanto sai da face e altura
+COPE_Y = BASE_H - COPE_H
+CLAP = 0.03                  # quanto cada tábua do rodapé sai embaixo (sobreposição)
+CLAP_ROWS = 3
+RAIL_OUT, RAIL_TOP = SKIRT_HALF + 0.05, SKIRT_Y + 0.07   # régua sobre as tábuas
+SKIRT_TOP = RAIL_TOP          # onde o reboco de fora começa
+EAVE_BOTTOM = EAVE_Y - CAP_T
+# Cumeeira da capa: duas camadas de telha chata (noshi) e o rolo em cima, até a altura de antes
+NOSHI = [(0.09, RIDGE_Y - 0.02, RIDGE_Y + 0.045), (0.075, RIDGE_Y + 0.045, RIDGE_Y + 0.075)]
+ROLL_R = 0.04
+ROLL_Y = NOSHI[-1][2] + ROLL_R * 0.4
+GRID = K / 6                  # passo das fiadas e dos caibros
+TILE_R = 0.065
+
+
+def base_d(y):
+    """Distância da face de fora da base ao eixo, na altura y (a face inclinada, com a quebra)."""
+    my = BASE_MID[1]
+    if y <= my:
+        return BASE_FOOT + (BASE_MID[0] - BASE_FOOT) * y / my
+    return BASE_MID[0] + (BASE_TOP - BASE_MID[0]) * (y - my) / (BASE_H - my)
+
 
 # ---------- portão ----------
 PASS_HALF = 1.15      # meia largura livre da passagem, entre as folhas abertas
@@ -95,6 +135,11 @@ QUOIN_BOTTOM = (0.5, BASE_FOOT + 0.17)   # planta do cunhal no chão (em x e em 
 QUOIN_TOP = (0.6, BASE_TOP + 0.2)     # e no topo
 
 
+def quoin_out(y):
+    """Face de fora do cunhal na altura y (a mesma inclinação de antes: do pé ao topo, em reta)."""
+    return QUOIN_BOTTOM[1] + (QUOIN_TOP[1] - QUOIN_BOTTOM[1]) * y / QUOIN_H
+
+
 class Run:
     """Um trecho reto da muralha em planta: a(d) e b(d) dão as duas pontas da linha à distância d
     do eixo; n é o lado de fora; u(x, z) é a coordenada de textura ao longo do trecho (1 por ken)."""
@@ -110,28 +155,44 @@ def straight(x0, x1, u0):
 def section(inside=True):
     """Perfil da muralha: lista de (nome, material, (d, y), (d, y), lado para onde olha (d, y), veio)."""
     rw = RIDGE[0] / 2
-    eb = EAVE_Y - CAP_T
+    eb = EAVE_BOTTOM
+    dc = base_d(COPE_Y)
     segs = [
         ('base', S.STONE, (BASE_FOOT, 0), BASE_MID, (1, 0.3), False),
-        ('base', S.STONE, BASE_MID, (BASE_TOP, BASE_H), (1, 0.15), False),
-        ('ledge', S.STONE, (BASE_TOP, BASE_H), (SKIRT_HALF, BASE_H), (0, 1), False),
-        ('skirt', S.DARK, (SKIRT_HALF, BASE_H), (SKIRT_HALF, SKIRT_Y), (1, 0), True),
-        ('skirt', S.DARK, (SKIRT_HALF, SKIRT_Y), (WALL_HALF, SKIRT_Y), (0, 1), True),
-        ('plaster-out', S.PLASTER, (WALL_HALF, SKIRT_Y), (WALL_HALF, PLASTER_TOP), (1, 0), False),
+        ('base', S.STONE, BASE_MID, (dc, COPE_Y), (1, 0.15), False),
+        # capa de pedra lavrada no alto da base, com o topo rente à saliência
+        ('cope', S.GRANITE, (dc, COPE_Y), (BASE_TOP + COPE, COPE_Y), (0, -1), False),
+        ('cope', S.GRANITE, (BASE_TOP + COPE, COPE_Y), (BASE_TOP + COPE, BASE_H), (1, 0), False),
+        ('cope', S.GRANITE, (BASE_TOP + COPE, BASE_H), (BASE_TOP - 0.25, BASE_H), (0, 1), False),
+        ('ledge', S.STONE, (BASE_TOP - 0.25, BASE_H), (SKIRT_HALF, BASE_H), (0, 1), False),
+        # régua sobre as tábuas do rodapé
+        ('skirt', S.DARK, (SKIRT_HALF, SKIRT_Y - 0.02), (RAIL_OUT, SKIRT_Y - 0.02), (0, -1), True),
+        ('skirt', S.DARK, (RAIL_OUT, SKIRT_Y - 0.02), (RAIL_OUT, RAIL_TOP), (1, 0), True),
+        ('skirt', S.DARK, (RAIL_OUT, RAIL_TOP), (WALL_HALF, RAIL_TOP), (0, 1), True),
+        ('plaster-out', S.PLASTER, (WALL_HALF, SKIRT_TOP), (WALL_HALF, PLASTER_TOP), (1, 0), False),
         ('base-in', S.STONE, (BASE_IN, 0), (BASE_IN, BASE_H), (-1, 0), False),
         ('base-in', S.STONE, (BASE_IN, BASE_H), (-WALL_HALF, BASE_H), (0, 1), False),
         ('plaster-in', S.PLASTER, (-WALL_HALF, BASE_H), (-WALL_HALF, PLASTER_TOP), (-1, 0), False),
-        ('cap', S.KAWARA, (rw, CAP_TOP), (-rw, CAP_TOP), (0, 1), True),
     ]
+    # Tábuas deitadas e sobrepostas: cada fiada sai CLAP embaixo e encosta em cima
+    rh = (SKIRT_Y - 0.02 - BASE_H) / CLAP_ROWS
+    for i in range(CLAP_ROWS):
+        ya, yb = BASE_H + i * rh, BASE_H + (i + 1) * rh
+        segs.append(('skirt', S.DARK, (SKIRT_HALF + CLAP, ya), (SKIRT_HALF, yb), (1, 0.1), True))
+        segs.append(('skirt', S.DARK, (SKIRT_HALF, ya), (SKIRT_HALF + CLAP, ya), (0, -1), True))
+    # Capa: filete, forro e tábua do beiral rebocados (como nos castelos), águas de telha e cumeeira
     for s in (1, -1):
         segs += [
-            ('cap', S.DARK, (s * WALL_HALF, PLASTER_TOP), (s * FILLET_HALF, PLASTER_TOP), (0, -1), True),
-            ('cap', S.DARK, (s * FILLET_HALF, PLASTER_TOP), (s * FILLET_HALF, FILLET_Y), (s, 0), True),
-            ('cap', S.DARK, (s * FILLET_HALF, FILLET_Y), (s * CAP_HALF, eb), (0, -1), True),
-            ('cap', S.KAWARA, (s * CAP_HALF, eb), (s * CAP_HALF, EAVE_Y), (s, 0), False),
-            ('cap', S.KAWARA, (s * CAP_HALF, EAVE_Y), (s * rw, RIDGE_Y), (s * 0.3, 1), False),
-            ('cap', S.KAWARA, (s * rw, RIDGE_Y), (s * rw, CAP_TOP), (s, 0), True),
+            ('cap', S.PLASTER, (s * WALL_HALF, PLASTER_TOP), (s * FILLET_HALF, PLASTER_TOP), (0, -1), True),
+            ('cap', S.PLASTER, (s * FILLET_HALF, PLASTER_TOP), (s * FILLET_HALF, FILLET_Y), (s, 0), True),
+            ('cap', S.PLASTER, (s * FILLET_HALF, FILLET_Y), (s * CAP_HALF, eb), (0, -1), True),
+            ('cap', S.PLASTER, (s * CAP_HALF, eb), (s * CAP_HALF, EAVE_Y), (s, 0), False),
+            ('cap', S.TILE, (s * CAP_HALF, EAVE_Y), (s * rw, RIDGE_Y), (s * 0.3, 1), False),
         ]
+        for w, ya, yb in NOSHI:
+            segs.append(('cap', S.TILE, (s * w, ya), (s * w, yb), (s, 0), True))
+    for w, ya, yb in NOSHI:
+        segs.append(('cap', S.TILE, (w, yb), (-w, yb), (0, 1), True))
     return segs
 
 
@@ -158,25 +219,138 @@ def section_end(b, x, sign):
         b.quad(mat, [(x + sign * dx, y, d) for d, y in prof], out=out)
 
     my = BASE_MID[1]
+    dc = base_d(COPE_Y)
     face(S.STONE, [(BASE_IN, 0), (BASE_FOOT, 0), BASE_MID, (BASE_IN, my)])
-    face(S.STONE, [(BASE_IN, my), BASE_MID, (BASE_TOP, BASE_H), (BASE_IN, BASE_H)])
-    face(S.DARK, [(WALL_HALF, BASE_H), (SKIRT_HALF, BASE_H), (SKIRT_HALF, SKIRT_Y), (WALL_HALF, SKIRT_Y)])
+    face(S.STONE, [(BASE_IN, my), BASE_MID, (dc, COPE_Y), (BASE_IN, COPE_Y)])
+    face(S.STONE, [(BASE_IN, COPE_Y), (BASE_TOP - 0.25, COPE_Y), (BASE_TOP - 0.25, BASE_H), (BASE_IN, BASE_H)])
+    face(S.GRANITE, [(BASE_TOP - 0.25, COPE_Y), (BASE_TOP + COPE, COPE_Y), (BASE_TOP + COPE, BASE_H),
+                     (BASE_TOP - 0.25, BASE_H)])
+    face(S.DARK, [(WALL_HALF, BASE_H), (SKIRT_HALF + CLAP, BASE_H), (SKIRT_HALF, SKIRT_Y - 0.02), (WALL_HALF, SKIRT_Y - 0.02)])
+    face(S.DARK, [(WALL_HALF, SKIRT_Y - 0.02), (RAIL_OUT, SKIRT_Y - 0.02), (RAIL_OUT, RAIL_TOP), (WALL_HALF, RAIL_TOP)])
     face(S.PLASTER, [(-WALL_HALF, BASE_H), (WALL_HALF, BASE_H), (WALL_HALF, PLASTER_TOP), (-WALL_HALF, PLASTER_TOP)])
-    face(S.DARK, [(-FILLET_HALF, PLASTER_TOP), (FILLET_HALF, PLASTER_TOP), (FILLET_HALF, FILLET_Y),
-                  (-FILLET_HALF, FILLET_Y)])
-    eb = EAVE_Y - CAP_T
+    face(S.PLASTER, [(-FILLET_HALF, PLASTER_TOP), (FILLET_HALF, PLASTER_TOP), (FILLET_HALF, FILLET_Y),
+                     (-FILLET_HALF, FILLET_Y)])
+    eb = EAVE_BOTTOM
     for s in (1, -1):
-        face(S.KAWARA, [(s * CAP_HALF, eb), (s * CAP_HALF, EAVE_Y), (s * FILLET_HALF, FILLET_Y)])
-        face(S.KAWARA, [(s * CAP_HALF, EAVE_Y), (0, PEAK), (0, FILLET_Y), (s * FILLET_HALF, FILLET_Y)])
-    rw = RIDGE[0] / 2
-    face(S.KAWARA, [(-rw, RIDGE_Y), (rw, RIDGE_Y), (rw, CAP_TOP), (-rw, CAP_TOP)], dx=0.006)
+        face(S.PLASTER, [(s * CAP_HALF, eb), (s * CAP_HALF, EAVE_Y), (s * FILLET_HALF, FILLET_Y)])
+        face(S.TILE, [(s * CAP_HALF, EAVE_Y), (0, PEAK), (0, FILLET_Y), (s * FILLET_HALF, FILLET_Y)])
+    for w, ya, yb in NOSHI:
+        face(S.TILE, [(-w, ya), (w, ya), (w, yb), (-w, yb)], dx=0.004)
+
+
+def ridge_roll(b, a, c, caps=True):
+    """Rolo de telha em cima da cumeeira da capa, de `a` a `c` (pontos de planta)."""
+    AD.rope(b, S.TILE, [(a[0], ROLL_Y, a[1]), (c[0], ROLL_Y, c[1])], ROLL_R, n=6, caps=caps)
+
+
+# ---------- peças miúdas ao longo de um trecho ----------
+def arm_X(s, y, d):
+    """Trecho ao longo de x (fora = +z): s = x."""
+    return Vector((s, y, d))
+
+
+def arm_Z(s, y, d):
+    """Trecho ao longo de z (fora = +x), espelho do de x pela diagonal: s = z."""
+    return Vector((d, y, s))
+
+
+def grid_points(s0, s1, u0, step=GRID, half=True, margin=0.0):
+    """Posições da grade de `step` entre s0 e s1, contada a partir de u0 (meio passo se `half`)."""
+    k0 = math.floor((s0 - u0) / step) - 1
+    k1 = math.ceil((s1 - u0) / step) + 1
+    out = []
+    for k in range(k0, k1 + 1):
+        s = u0 + step * (k + (0.5 if half else 0.0))
+        if s0 + margin - 1e-6 <= s <= s1 - margin + 1e-6:
+            out.append(s)
+    return out
+
+
+def run_details(b, M, s0, s1, u0, miter=False):
+    """
+    Fiadas de telha redonda da capa, caibros rebocados sob o beiral e ripas no rodapé de tábuas,
+    no trecho s0..s1 de um braço (M leva (s, y, d) ao espaço da peça). Com `miter`, o braço termina
+    na esquadria do canto (pontos com s > d ficam no outro braço): as fiadas de fora param no
+    espigão e as de dentro começam no rincão.
+    """
+    tan = math.tan(CAP_PITCH)
+    d_top = NOSHI[0][0] + 0.01          # as fiadas param 1 cm antes das camadas da cumeeira
+    d_eave = CAP_HALF + 0.015
+    m = TILE_R * 1.3
+
+    def y_at(ad):
+        return EAVE_Y + (CAP_HALF - ad) * tan
+
+    for sd in (1, -1):
+        along = (M(0, y_at(d_top), sd * d_top) - M(0, y_at(d_eave), sd * d_eave)).normalized()
+        n = M(0, math.cos(CAP_PITCH), sd * math.sin(CAP_PITCH))
+        across = along.cross(n)
+        for s in grid_points(s0, s1, u0, margin=TILE_R):
+            lo, hi = d_top, d_eave            # |d| de cima e de baixo da fiada
+            if miter:
+                if sd > 0:
+                    lo = max(lo, s + m)
+                else:
+                    hi = min(hi, -(s + m))
+            if hi - lo < 0.06:
+                continue
+            stations = [(M(s, y_at(ad), sd * ad), along, across, n) for ad in (hi, (hi + lo) / 2, lo)]
+            AD.half_roll(b, S.TILE, stations, TILE_R, segs=3, raise_=0.005,
+                         end_disc=TILE_R * 1.2 if hi >= d_eave - 1e-6 else None)
+        # Caibros rebocados sob o beiral (o forro desce do filete até a tábua do beiral)
+        da, db = FILLET_HALF - 0.01, CAP_HALF - 0.025
+
+        def soffit_y(ad):
+            return FILLET_Y + (EAVE_BOTTOM - FILLET_Y) * (ad - FILLET_HALF) / (CAP_HALF - FILLET_HALF)
+
+        for s in grid_points(s0, s1, u0, margin=0.03):
+            if miter and s + 0.03 > (da if sd > 0 else -CAP_HALF):
+                continue
+            b.beam(S.PLASTER, M(s, soffit_y(da) - 0.0225, sd * da), M(s, soffit_y(db) - 0.0225, sd * db), 0.045, 0.045)
+    # Ripas (oshibuchi) prendendo as tábuas do rodapé, por fora
+    for s in grid_points(s0, s1, u0, step=K / 2, margin=0.04):
+        if miter and s + 0.04 > SKIRT_HALF:
+            continue
+        a, c = M(s - 0.03, BASE_H, SKIRT_HALF), M(s + 0.03, SKIRT_Y - 0.02, SKIRT_HALF + CLAP + 0.012)
+        lo = (min(a.x, c.x), a.y, min(a.z, c.z))
+        hi = (max(a.x, c.x), c.y, max(a.z, c.z))
+        faces = 'xXZ' if M is arm_X else 'zZX'
+        b.box(S.DARK, lo, hi, faces=faces)
+
+
+def loophole_frame(b, prof, bar=0.06, depth=0.035):
+    """
+    Moldura de reboco em relevo em volta de uma seteira de perfil [(x, y), ...] (convexo), por fora,
+    como na torre: a borda de fora é o perfil afastado `bar` com os cantos em esquadria.
+    """
+    z0, z1 = WALL_HALF, WALL_HALF + depth
+    P = [Vector((x, y, 0)) for x, y in prof]
+    c = sum(P, Vector()) / len(P)
+    k = len(P)
+    nrm = []
+    for i in range(k):
+        e = (P[(i + 1) % k] - P[i]).normalized()
+        n = Vector((e.y, -e.x, 0))
+        if n.dot((P[i] + P[(i + 1) % k]) / 2 - c) < 0:
+            n = -n
+        nrm.append(n)
+    Q = [P[i] + (nrm[i - 1] + nrm[i]) * bar / (1 + nrm[i - 1].dot(nrm[i])) for i in range(k)]
+
+    def at(p, z):
+        return (p.x, p.y, z)
+
+    for i in range(k):
+        j = (i + 1) % k
+        b.quad(S.PLASTER, [at(P[i], z1), at(P[j], z1), at(Q[j], z1), at(Q[i], z1)], out=(0, 0, 1))
+        b.quad(S.PLASTER, [at(Q[i], z0), at(Q[j], z0), at(Q[j], z1), at(Q[i], z1)], out=tuple(nrm[i]))
+        b.quad(S.PLASTER, [at(P[i], z0), at(P[j], z0), at(P[j], z1), at(P[i], z1)], out=tuple(-nrm[i]))
 
 
 def plaster_with_loopholes(b):
     """Face de fora do reboco do módulo, com duas seteiras de verdade (recuadas): uma retangular
-    e uma triangular, na altura de quem está no passadiço."""
+    e uma triangular, na altura de quem está no passadiço, com moldura em relevo."""
     z, zr = WALL_HALF, WALL_HALF - 0.11
-    y0, y1 = SKIRT_Y, PLASTER_TOP
+    y0, y1 = SKIRT_TOP, PLASTER_TOP
     out = (0, 0, 1)
 
     def wall(x0, xa, ya, yb, x1=None):
@@ -206,6 +380,8 @@ def plaster_with_loopholes(b):
     wall(tx1, HALF, y0, y1)
     recess([(rx0, ry0), (rx1, ry0), (rx1, ry1), (rx0, ry1)])
     recess([(tx0, ty0), (tx1, ty0), (txm, ty1)])
+    loophole_frame(b, [(rx0, ry0), (rx1, ry0), (rx1, ry1), (rx0, ry1)])
+    loophole_frame(b, [(tx0, ty0), (tx1, ty0), (txm, ty1)], bar=0.05)
     # Por dentro, as mesmas seteiras como quadrinhos escuros rentes ao reboco
     zi = -WALL_HALF - 0.008
     b.quad(S.DARK, [(rx0, ry0, zi), (rx1, ry0, zi), (rx1, ry1, zi), (rx0, ry1, zi)], out=(0, 0, -1))
@@ -215,7 +391,7 @@ def plaster_with_loopholes(b):
 def trestle(b, x):
     """Cavalete do passadiço: pé-direito, travessa presa no muro e mão-francesa."""
     under = DECK_Y - DECK_T
-    b.post(x, POST_D, 0, under - 0.14, size=0.14)
+    b.post(x, POST_D, 0, under - 0.14, size=0.14, shape='chamfer')
     b.box(S.DARK, (x - 0.06, under - 0.14, DECK_IN + 0.03), (x + 0.06, under, -WALL_HALF), along='z', faces='xXyz')
     b.beam(S.DARK, (x, under - 0.2, POST_D + 0.07), (x, under - 0.85, -WALL_HALF - 0.02), 0.09, 0.09, ends=False)
 
@@ -224,6 +400,9 @@ def build_wall():
     b = Building('castle-wall')
     sweep(b, straight(-HALF, HALF, -HALF), skip=('plaster-out',))
     plaster_with_loopholes(b)
+    ridge_roll(b, (-HALF, 0), (HALF, 0), caps=False)
+    with b.details():
+        run_details(b, arm_X, -HALF, HALF, -HALF)
     # Passadiço de tábuas por dentro, sobre dois cavaletes e uma longarina
     b.box(S.WOOD, (-HALF, DECK_Y - DECK_T, DECK_IN), (HALF, DECK_Y, -WALL_HALF), along='x', faces='xXzyY')
     b.box(S.DARK, (-HALF, DECK_Y - DECK_T - 0.14, POST_D - 0.05), (HALF, DECK_Y - DECK_T, POST_D + 0.05), along='x',
@@ -238,22 +417,77 @@ def build_wall():
     return b
 
 
+def corner_stones(b, edge, dir1, dir2, n1, n2, courses, out_of, mat=S.GRANITE):
+    """
+    Cantos de pedra lavrada em fiadas alternadas (sangi-zumi): em cada fiada (y0, y1, l1, l2) um
+    bloco corre `l1` metros pela face 1 (direção dir1, normal n1) e outro `l2` pela face 2, a
+    partir da quina edge(y) = (x, z). Os blocos saem out_of(y) metros das faces. Cada fiada recua
+    2 cm no alto, para as juntas aparecerem. Planta: vetores (x, z).
+    """
+    def P(y, along, l, side, depth):
+        ex, ez = edge(y)
+        return (ex + along[0] * l + side[0] * depth, y, ez + along[1] * l + side[1] * depth)
+
+    for y0, y1, l1, l2 in courses:
+        c0, c1 = out_of(y0), out_of(y1) - 0.02
+        for (dv, nv, dv2, l) in ((dir1, n1, n2, l1), (dir2, n2, n1, l2)):
+            # frente: da quina (já fora da outra face) até a ponta do bloco
+            pts = [P(y0, dv, -c0, nv, c0), P(y0, dv, l, nv, c0), P(y1, dv, l, nv, c1), P(y1, dv, -c1, nv, c1)]
+            b.quad(mat, pts, out=(nv[0], 0.1, nv[1]))
+            # ponta do bloco (da face da base até a frente)
+            pts = [P(y0, dv, l, nv, 0.0), P(y0, dv, l, nv, c0), P(y1, dv, l, nv, c1), P(y1, dv, l, nv, 0.0)]
+            b.quad(mat, pts, out=(dv[0], 0, dv[1]))
+            # topo e fundo
+            for y, c, up in ((y1, c1, 1), (y0, c0, -1)):
+                pts = [P(y, dv, 0.0, nv, 0.0), P(y, dv, l, nv, 0.0), P(y, dv, l, nv, c), P(y, dv, -c, nv, c)]
+                b.quad(mat, pts, out=(0, up, 0))
+
+
 def build_corner():
     b = Building('castle-wall-corner')
     # Dois braços em esquadria: um ao longo de x (fora = +z), outro ao longo de z (fora = +x)
     sweep(b, Run(lambda d: (-HALF, d), lambda d: (d, d), (0, 1), lambda x, z: x / K))
     sweep(b, Run(lambda d: (d, d), lambda d: (d, -HALF), (1, 0), lambda x, z: -z / K))
+    ridge_roll(b, (-HALF, 0), (0, 0))
+    ridge_roll(b, (0, -HALF), (0, 0))
 
-    # Cunhal: bloco de pedra mais largo e 0,2 m mais alto, na quina de fora
-    (b0, b1), (t0, t1) = QUOIN_BOTTOM, QUOIN_TOP
-    low = [(b0, b0), (b1, b0), (b1, b1), (b0, b1)]
-    top = [(t0, t0), (t1, t0), (t1, t1), (t0, t1)]
-    for i in range(4):
-        j = (i + 1) % 4
-        mid = ((low[i][0] + low[j][0]) / 2 - (b0 + b1) / 2, 0.2, (low[i][1] + low[j][1]) / 2 - (b0 + b1) / 2)
-        b.quad(S.STONE, [(low[i][0], 0, low[i][1]), (low[j][0], 0, low[j][1]),
-                         (top[j][0], QUOIN_H, top[j][1]), (top[i][0], QUOIN_H, top[i][1])], out=mid)
+    # Cunhal: blocos de pedra lavrada alternados na quina de fora, do chão até 0,2 m acima da base
+    # (o mesmo volume de antes: sai 0,17 m da face no pé e 0,2 m no alto)
+    (t0, t1) = QUOIN_TOP
+    ys = [0.0, 0.48, 0.92, 1.36, BASE_H]
+    courses = [(ya, yb, 1.05 if i % 2 == 0 else 0.55, 0.55 if i % 2 == 0 else 1.05) for i, (ya, yb) in enumerate(zip(ys, ys[1:]))]
+    corner_stones(b, lambda y: (base_d(y), base_d(y)), (-1, 0), (0, -1), (0, 1), (1, 0), courses,
+                  lambda y: quoin_out(y) - base_d(y))
+    # Bloco de cima (0,2 m acima da saliência): é onde a Nagi pisa, quadrado de t0 até a face
+    top = [(t0, t0), (quoin_out(QUOIN_H), t0), (quoin_out(QUOIN_H), quoin_out(QUOIN_H)), (t0, quoin_out(QUOIN_H))]
     b.quad(S.GRANITE, [(x, QUOIN_H, z) for x, z in top], out=(0, 1, 0))
+    ob, ot = quoin_out(BASE_H) - 0.02, quoin_out(QUOIN_H)
+    for (pa, pb, qa, qb, out) in (((t0, ob), (ob, ob), (t0, ot), (ot, ot), (0, 0, 1)),
+                                  ((ob, t0), (ob, ob), (ot, t0), (ot, ot), (1, 0, 0))):
+        b.quad(S.GRANITE, [(pa[0], BASE_H, pa[1]), (pb[0], BASE_H, pb[1]), (qb[0], QUOIN_H, qb[1]), (qa[0], QUOIN_H, qa[1])],
+               out=out)
+    b.quad(S.GRANITE, [(t0, BASE_H, t0), (t0, BASE_H, ob), (t0, QUOIN_H, ot), (t0, QUOIN_H, t0)], out=(-1, 0, 0))
+    b.quad(S.GRANITE, [(t0, BASE_H, t0), (ob, BASE_H, t0), (ot, QUOIN_H, t0), (t0, QUOIN_H, t0)], out=(0, 0, -1))
+
+    with b.details():
+        run_details(b, arm_X, -HALF, CAP_HALF, -HALF, miter=True)
+        run_details(b, arm_Z, -HALF, CAP_HALF, -HALF, miter=True)
+        # Espigão de telha na quina de fora da capa, com a ponta virada, e caibro na diagonal
+        e = CAP_HALF + 0.02
+        c0 = Vector((e, EAVE_Y + 0.03, e))
+        tip = c0 + Vector((0.07, 0.06, 0.07))
+        top_c = Vector((NOSHI[0][0], NOSHI[0][2] - 0.01, NOSHI[0][0]))
+        AD.rope(b, S.TILE, [tip, c0, top_c], [0.04, 0.055, 0.055], n=5, caps=True)
+        da, db = FILLET_HALF - 0.01, CAP_HALF - 0.03
+        ya = FILLET_Y - 0.03
+        yb = EAVE_BOTTOM - 0.03
+        b.beam(S.PLASTER, (da, ya, da), (db, yb, db), 0.05, 0.05)
+        # Ripa de quina cobrindo o encontro das tábuas do rodapé
+        q0, q1 = SKIRT_HALF - 0.06, SKIRT_HALF + CLAP + 0.015
+        b.box(S.DARK, (q0, BASE_H, q1 - 0.075), (q1, SKIRT_Y - 0.02, q1), faces='xXZ')
+        b.box(S.DARK, (q1 - 0.075, BASE_H, q0), (q1, SKIRT_Y - 0.02, q1 - 0.075), faces='zX')
+    # Telha de demônio no encontro das cumeeiras, olhando para a quina
+    AD.onigawara(b, S.TILE, (0.02, NOSHI[0][1], 0.02), (1, 0, 1), width=0.3, height=0.3, depth=0.1)
 
     # Passadiço em L por dentro, com um pé-direito na quina
     under = DECK_Y - DECK_T
@@ -261,7 +495,7 @@ def build_corner():
     b.box(S.WOOD, (DECK_IN, under, -HALF), (-WALL_HALF, DECK_Y, DECK_IN), along='z', faces='xzyY')
     b.box(S.DARK, (-HALF, under - 0.14, POST_D - 0.05), (POST_D + 0.05, under, POST_D + 0.05), along='x', faces='zZy')
     b.box(S.DARK, (POST_D - 0.05, under - 0.14, -HALF), (POST_D + 0.05, under, POST_D - 0.05), along='z', faces='xXy')
-    b.post(POST_D, POST_D, 0, under - 0.14, size=0.14)
+    b.post(POST_D, POST_D, 0, under - 0.14, size=0.14, shape='chamfer')
     b.beam(S.DARK, (POST_D + 0.05, under - 0.2, POST_D + 0.05), (-WALL_HALF - 0.02, under - 0.85, -WALL_HALF - 0.02),
            0.09, 0.09, ends=False)
 
@@ -278,6 +512,7 @@ def build_corner():
     return b
 
 
+# ---------- portão ----------
 def stud(b, x, y, z, sign, r=0.04, h=0.03):
     """Prego de bronze de cabeça em pirâmide, numa face que olha para `sign` em x."""
     tip = (x + sign * h, y, z)
@@ -302,8 +537,22 @@ def door_leaf(b, sign):
     for y in (0.5, 1.6, 2.7):
         b.box(S.BRONZE, (x_in - sign * 0.015, y - 0.07, z1 + 0.02), (x_in, y + 0.07, z0), along='z',
               faces='xXyYz'.replace(hidden, ''))
-        for i in range(4):
-            stud(b, x_in - sign * 0.015, y, z0 - 0.16 - i * 0.28, -sign)
+        with b.details():
+            for i in range(4):
+                stud(b, x_in - sign * 0.015, y, z0 - 0.16 - i * 0.28, -sign)
+    with b.details():
+        # Argola com espelho de flor, perto da borda solta, e cantoneiras de bronze nos cantos
+        zr, yr = z1 + 0.3, 1.15
+        petals = [((0.1 if k % 2 == 0 else 0.07) * math.cos(math.pi * k / 6), (0.1 if k % 2 == 0 else 0.07) * math.sin(math.pi * k / 6))
+                  for k in range(12)]
+        AD.extrude(b, S.BRONZE, petals, (x_in - sign * 0.01, yr, zr), (0, 0, 1), (0, 1, 0), 0.02)
+        ring = [Vector((x_in - sign * 0.04, yr - 0.11 + 0.09 * math.cos(2 * math.pi * k / 10),
+                        zr + 0.09 * math.sin(2 * math.pi * k / 10))) for k in range(11)]
+        AD.rope(b, S.BRONZE, ring, 0.014, n=4)
+        for yc, dy in ((y0, 1), (y1, -1)):
+            ya, yb = sorted((yc, yc + dy * 0.3))
+            b.box(S.BRONZE, (min(x_in, x_in - sign * 0.012), ya, z1), (max(x_in, x_in - sign * 0.012), yb, z1 + 0.06),
+                  faces='xXyYz'.replace(hidden, ''))
     # Travessas escuras por trás (lado do muro)
     hidden = 'x' if sign > 0 else 'X'
     for y in (1.05, 2.15):
@@ -311,15 +560,13 @@ def door_leaf(b, sign):
               faces='xXyY'.replace(hidden, ''))
 
 
-def ridge_end(b, x, sign, ridge, zc=0.0):
-    """Remate de telha na ponta da cumeeira: uma placa em bico, rente à borda da empena."""
-    xa, xb = x - sign * 0.14, x + sign * 0.02
-    prof = [(-0.22, ridge - 0.36), (0.22, ridge - 0.36), (0.22, ridge - 0.04), (0, ridge + 0.13), (-0.22, ridge - 0.04)]
-    for xf, out in ((xa, -sign), (xb, sign)):
-        b.quad(S.KAWARA, [(xf, y, zc + z) for z, y in prof], out=(out, 0, 0))
-    for (za, ya), (zb, yb) in zip(prof[1:], prof[2:] + prof[:1]):
-        mid = (0, (ya + yb) / 2 - (ridge - 0.2), (za + zb) / 2)
-        b.quad(S.KAWARA, [(xa, ya, zc + za), (xb, ya, zc + za), (xb, yb, zc + zb), (xa, yb, zc + zb)], out=mid)
+def rosette(b, x, y, z, out_z, r=0.08):
+    """Cobre-prego (kugi-kakushi) de bronze: flor de seis pétalas e um botão, numa face que olha para z."""
+    petals = [((r if k % 2 == 0 else r * 0.68) * math.cos(math.pi * k / 6),
+               (r if k % 2 == 0 else r * 0.68) * math.sin(math.pi * k / 6)) for k in range(12)]
+    AD.extrude(b, S.BRONZE, petals, (x, y, z + out_z * 0.01), (1, 0, 0), (0, 1, 0), 0.02)
+    knob = [(r * 0.35 * math.cos(math.pi * k / 3), r * 0.35 * math.sin(math.pi * k / 3)) for k in range(6)]
+    AD.extrude(b, S.BRONZE, knob, (x, y, z + out_z * 0.03), (1, 0, 0), (0, 1, 0), 0.02)
 
 
 def build_gate():
@@ -335,24 +582,36 @@ def build_gate():
         xa, xb = sign * CHEEK_X, sign * HALF
         sweep(b, straight(min(xa, xb), max(xa, xb), xb))
         section_end(b, xa, -sign)
+        ridge_roll(b, (xa, 0), (xb, 0))
+        with b.details():
+            run_details(b, arm_X, min(xa, xb), max(xa, xb), xb)
+        # Cantos de pedra lavrada na ponta da base, junto da passagem
+        ys = [0.0, 0.46, 0.9, 1.34, COPE_Y]
+        courses = [(ya, yb, 0.3 if i % 2 == 0 else 0.18, 0.45 if i % 2 == 0 else 0.85)
+                   for i, (ya, yb) in enumerate(zip(ys, ys[1:]))]
+        corner_stones(b, lambda y: (xa, base_d(y)), (sign, 0), (0, -1), (0, 1), (-sign, 0), courses, lambda y: 0.035)
 
-        # Pilar principal com sapata e cinta de bronze; pilar de escora atrás, sobre pedra
-        b.post(x, 0, 0, CLEAR, size=MAIN, col=False)
+        # Pilar principal chanfrado com sapata e cinta de bronze; pilar de escora atrás, sobre pedra
+        AD.chamfer_beam(b, S.DARK, (x, 0.3, 0), (x, CLEAR, 0), MAIN, MAIN, cut=0.12, ends=False)
         b.box(S.BRONZE, (x - hm - 0.02, 0, -hm - 0.02), (x + hm + 0.02, 0.32, hm + 0.02), faces='xXzZY')
         b.box(S.BRONZE, (x - hm - 0.015, CLEAR - 0.5, -hm - 0.015), (x + hm + 0.015, CLEAR - 0.34, hm + 0.015),
               faces='xXzZyY')
-        b.post(x, REAR_Z, 0.12, SMALL_PLATE, size=REAR, col=False)
-        b.box(S.STONE, (x - 0.2, 0, REAR_Z - 0.2), (x + 0.2, 0.14, REAR_Z + 0.2), faces='xXzZY')
+        AD.chamfer_beam(b, S.DARK, (x, 0.14, REAR_Z), (x, SMALL_PLATE, REAR_Z), REAR, REAR, cut=0.12, ends=False)
+        rc = 0.2 * math.sqrt(2)
+        AD.lathe(b, S.GRANITE, x, REAR_Z, [(rc * 1.03, 0.0), (rc, 0.09), (rc * 0.8, 0.14)], n=4, smooth=False,
+                 caps='Y', turn=0.5)
         # Travessa do pilar principal ao de escora (leva o telhadinho) e viga que avança sobre a principal
         b.box(S.DARK, (x - 0.07, SMALL_PLATE - 0.16, REAR_Z - 0.3), (x + 0.07, SMALL_PLATE, -hm), along='z',
               faces='xXyz')
         ax = sign * 1.25
         b.box(S.DARK, (ax - 0.09, LINTEL_TOP, -0.85), (ax + 0.09, ARM_TOP, 0.85), along='z', faces='xXyzZ')
+        for za, zb, f in ((0.73, 0.86, 'Z'), (-0.86, -0.73, 'z')):   # pontas encapadas de bronze
+            b.box(S.BRONZE, (ax - 0.1, LINTEL_TOP - 0.01, za), (ax + 0.1, ARM_TOP + 0.01, zb), faces='xXyY' + f)
         door_leaf(b, sign)
 
         # Telhadinho de duas águas sobre a folha aberta, da viga principal até depois do pilar de escora
         b.roof((x - 0.22, REAR_Z - 0.15, x + 0.22, -hm - 0.12), SMALL_PLATE, SMALL_ROOF, axis='z',
-               gable_mat=S.WOOD, col=False)
+               gable_mat=S.WOOD, col=False, detail=True, fascia_mat=S.DARK)
         b.col_box((x - 0.4, SMALL_PLATE - 0.12, REAR_Z - 0.25), (x + 0.4, SMALL_PLATE + 0.2, -hm))
 
         # Colisão: pilares + folha num bloco; ponta da muralha (base, muro)
@@ -363,36 +622,68 @@ def build_gate():
 
     # Viga principal (kabuki) entre as pontas da muralha, com cobre-pregos de bronze
     b.box(S.DARK, (-CHEEK_X, CLEAR, -hm), (CHEEK_X, LINTEL_TOP, hm), along='x', faces='yYzZ', col=True)
-    for sx in (-0.9, -0.3, 0.3, 0.9):
-        for z, out in ((hm + 0.006, 1), (-hm - 0.006, -1)):
-            y = (CLEAR + LINTEL_TOP) / 2
-            b.quad(S.BRONZE, [(sx - 0.07, y, z), (sx, y - 0.07, z), (sx + 0.07, y, z), (sx, y + 0.07, z)], out=(0, 0, out))
+    with b.details():
+        for sx in (-0.9, -0.3, 0.3, 0.9):
+            for z, out in ((hm, 1), (-hm, -1)):
+                rosette(b, sx, (CLEAR + LINTEL_TOP) / 2, z, out)
     # Terças que levam o telhado: passam por fora da capa do muro e por cima dela
     for z in (-0.44, 0.44):
         b.box(S.DARK, (-CHEEK_X - 0.22, ARM_TOP, z - 0.07), (CHEEK_X + 0.22, PLATE, z + 0.07), along='x',
               faces='xXyzZ')
+        for sign in (1, -1):   # pontas encapadas de bronze
+            xe = sign * (CHEEK_X + 0.22)
+            x0, x1 = sorted((xe + sign * 0.01, xe - sign * 0.12))
+            b.box(S.BRONZE, (x0, ARM_TOP - 0.01, z - 0.08), (x1, PLATE, z + 0.08), faces=('X' if sign > 0 else 'x') + 'yzZ')
     # Fecho de tábuas entre a viga principal e o telhado
     for out in (1, -1):
         b.quad(S.WOOD, [(-CHEEK_X, LINTEL_TOP, out * 0.03), (CHEEK_X, LINTEL_TOP, out * 0.03),
                         (CHEEK_X, PLATE + 0.3, out * 0.03), (-CHEEK_X, PLATE + 0.3, out * 0.03)], out=(0, 0, out))
 
     # Telhado principal de duas águas, cumeeira ao longo da muralha
-    roof = b.roof((-CHEEK_X, -0.5, CHEEK_X, 0.5), PLATE, GATE_ROOF, axis='x', gable_mat=S.WOOD)
+    roof = b.roof((-CHEEK_X, -0.5, CHEEK_X, 0.5), PLATE, GATE_ROOF, axis='x', gable_mat=S.WOOD, detail=True,
+                  fascia_mat=S.DARK, gegyo=False)
     ridge = roof['ridge_y']
     peak = ridge - GATE_ROOF['ridge'][1] - GATE_ROOF['thickness']
     for z in (-0.5, 0.5):  # forro de tábuas por baixo das águas
         b.quad(S.WOOD, [(-CHEEK_X, PLATE, z), (CHEEK_X, PLATE, z), (CHEEK_X, peak, 0), (-CHEEK_X, peak, 0)],
                out=(0, -1, 0))
-    for sign in (1, -1):
-        ridge_end(b, sign * roof['half'][0], sign, ridge)
+    # Enfeite de bronze (gegyo) no bico das tábuas de empena (o do kit fica escondido na empena recuada)
+    with b.details():
+        t, gw = math.tan(GATE_ROOF['pitch']), 0.22
+        prof = [(0.0, 0.0), (gw, -t * gw), (gw * 0.8, -t * gw - 0.06), (gw * 0.4, -0.15), (0.0, -0.28),
+                (-gw * 0.4, -0.15), (-gw * 0.8, -t * gw - 0.06), (-gw, -t * gw)]
+        for sign in (1, -1):
+            AD.extrude(b, S.BRONZE, prof, (sign * (roof['half'][0] - 0.05), peak + 0.005, 0.0), (0, 0, 1), (0, 1, 0), 0.04)
     return b
 
 
-BUDGETS = {'castle-wall': 350, 'castle-wall-corner': 450, 'castle-gate': 1000}
+# Orçamento por peça: os módulos de muro e o canto se repetem muito no mundo
+BUDGETS = {'castle-wall': 2500, 'castle-wall-corner': 2500, 'castle-gate': 8000}
+
+
+def closeups(pieces, shots):
+    """Closes de qualquer peça: `shots` = [(rótulo, índice da peça, dict(center=...))] -> centros
+    relativos à primeira peça, como finish() espera (repete a arrumação lado a lado de finish)."""
+    x, offs = 0.0, []
+    for b in pieces:
+        lo, hi = _bounds([b], [Vector()])
+        offs.append(Vector((x - lo.x, 0, -hi.z)))
+        x += hi.x - lo.x + 2.0
+    return [(label, dict(shot, center=tuple(Vector(shot['center']) + offs[i] - offs[0]))) for label, i, shot in shots]
+
 
 if __name__ == '__main__':
     pieces = [build_wall(), build_corner(), build_gate()]
-    finish(pieces, name='castle-wall', budget=1000)
+    shots = closeups(pieces, [
+        ('wall', 0, dict(az=25, el=12, center=(0.0, 2.9, 0.6), size=3.6)),
+        ('cap', 0, dict(az=30, el=25, center=(0.4, 4.0, 0.3), size=1.6)),
+        ('corner', 1, dict(az=45, el=14, center=(0.3, 2.2, 0.3), size=4.2)),
+        ('corner-top', 1, dict(az=45, el=35, center=(0.1, 4.0, 0.1), size=1.6)),
+        ('gate', 2, dict(az=20, el=8, center=(0.0, 2.4, 0.6), size=4.6)),
+        ('gate-inside', 2, dict(az=200, el=10, center=(0.0, 2.5, -0.8), size=4.4)),
+        ('gable', 2, dict(az=70, el=12, center=(1.6, 4.5, 0.0), size=2.2)),
+    ])
+    finish(pieces, name='castle-wall', budget=8000, closeups=shots)
     for piece in pieces:
         if piece.triangles > BUDGETS[piece.name]:
             print(f'CASTLE_WALL AVISO peca={piece.name} passou do orcamento da tarefa: '

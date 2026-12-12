@@ -1,8 +1,15 @@
 """
-Lanterna de pedra (tōrō, do tipo de pedestal que ladeia o caminho dos santuários): toda de pedra
-lavrada, de planta hexagonal. De baixo para cima: base em dois degraus, fuste, plataforma, caixa de
-fogo com seis janelinhas de papel recuadas na pedra, chapéu largo com as quinas viradas para cima e
-a joia no topo. Tem 2,05 m de altura.
+Lanterna de pedra (tōrō, do tipo de pedestal que ladeia o caminho dos santuários): toda de granito
+lavrado, de planta hexagonal com as peças redondas torneadas. De baixo para cima: degrau hexagonal,
+base redonda com as pétalas de lótus viradas para baixo (kaeribana), fuste roliço com o anel do
+meio (fushi), pétalas viradas para cima (ukebana) sob a plataforma hexagonal, caixa de fogo com
+janelas de papel recuadas e o sol e a lua lavrados nas faces da frente, chapéu de águas côncavas com
+nervuras nas quinas e as pontas enroladas para cima (warabite), e em cima a flor de lótus e a joia
+(hōju). Tem 2,06 m de altura.
+
+Kit 2 (detalhado): tudo torneado ou de seis lados, com as quinas lascadas de leve (ruído fBm no
+raio, o mesmo em toda volta, para a peça não parecer de máquina). Nervuras, warabite e os relevos
+do sol e da lua vão para o nó `_detail`. A colisão é a mesma de antes.
 
 Jogo: é um obstáculo. A colisão é um prisma do tamanho da base, do chão ao topo do chapéu (a Nagi
 esbarra e contorna; não alcança o topo com um pulo), e outro fino no lugar da joia, que impede que
@@ -16,85 +23,127 @@ import math
 import os
 import sys
 
+import numpy as np
+from mathutils import Vector
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from lib import arch_detail as AD  # noqa: E402
 from lib import arch_style as S  # noqa: E402
 from lib.architecture import Building, finish  # noqa: E402
+from lib.textures import fbm2  # noqa: E402
 
 T = S.TILE_M
 N = 6                            # planta hexagonal, com uma face olhando para a frente
+STEP = 2 * math.pi / N
 
 # Apótemas (meia distância entre faces opostas) e alturas, de baixo para cima
-BASE1_R, BASE1_Y = 0.44, 0.14    # degrau de baixo da base
-BASE2_R, BASE2_Y = 0.31, 0.30    # degrau de cima
-SHAFT_R, SHAFT_Y = 0.12, 1.00    # fuste (topo)
-PLAT_R, PLAT_Y0, PLAT_Y = 0.33, 1.12, 1.22   # plataforma: abre até PLAT_Y0, borda reta até PLAT_Y
+BASE1_R, BASE1_Y = 0.44, 0.14    # degrau de baixo da base (a colisão tem esse apótema)
+BASE2_Y = 0.30                   # topo da base de lótus
+SHAFT_R, SHAFT_Y = 0.11, 1.00    # fuste (topo)
+PLAT_R, PLAT_Y0, PLAT_Y = 0.33, 1.12, 1.22   # plataforma: lótus até PLAT_Y0, laje até PLAT_Y
 BOX_R, BOX_Y = 0.215, 1.58       # caixa de fogo (topo)
-WIN_W, WIN_H, WIN_IN = 0.15, 0.24, 0.03      # janelinha: largura, altura e recuo na pedra
+WIN_W, WIN_H, WIN_IN = 0.15, 0.24, 0.035     # janelinha: largura, altura e recuo na pedra
 EAVE_R, EAVE_Y, EAVE_T = 0.47, 1.61, 0.05    # beiral do chapéu: meio de cada lado (topo) e espessura
 CURL, CURL_OUT = 0.09, 0.03      # quanto as quinas do chapéu sobem e avançam
-ROOF_MID = (0.17, 1.75)          # onde o chapéu muda de inclinação (apótema, altura)
+ROOF_MID = (0.17, 1.76)          # onde as águas do chapéu terminam (apótema, altura)
 ROOF_TOP = (0.05, 1.86)          # pescoço, onde a joia assenta
-JEWEL = [(0.105, 1.93), (0.07, 1.99), (0.0, 2.05)]   # bojo, ombro e ponta da joia
 COL_JEWEL = 0.11                 # colisão: apótema do prisma da joia (menos de 0,25 m de face a face)
+TOP_Y = 2.06                     # ponta da joia
 # Só o miolo do painel 'shoji' (papel com uma cruz de ripas), sem a moldura nem a saia de madeira
 PAPER = (0.26, 0.345, 0.74, 0.655)
+CHIP = 0.012                     # lascado: variação relativa do raio
 
 
-def ring(c, r, n, turn=0.5):
+def chip(j, n, y, seed):
+    """Ruído fBm do lascado no vértice j de n de um anel na altura y; fecha a volta sem emenda."""
+    v = fbm2(np.array([4.0 * j / n]), np.array([y * 9.0]), 3, period=(4, None), seed=seed)
+    return float(v[0])
+
+
+def ring_xyz(r, y, n, apo=False, wave=None, rough=0.0, seed=0, turn=0.5):
+    """Anel horizontal em volta do eixo vertical. `apo`: r é apótema. `wave`: (pétalas, fundo)."""
+    pts = []
+    for j in range(n):
+        a = (j + turn) * 2 * math.pi / n
+        rr = r / math.cos(math.pi / n) if apo else r
+        if wave:
+            count, amt = wave
+            rr *= 1 - amt * (1 - abs(math.cos(count * a / 2)))
+        if rough:
+            rr *= 1 + rough * chip(j, n, y, seed)
+        pts.append(Vector((rr * math.sin(a), y, rr * math.cos(a))))
+    return pts
+
+
+def turn_(b, mat, prof, n=12, sharp=(), caps='', smooth=True, apo=False, wave=None, rough=CHIP, seed=0):
     """
-    Pontos de um polígono regular horizontal de `n` lados: centro c = (x, y, z), apótema r (meia
-    distância entre faces opostas). `turn`: giro em frações de lado; com 0,5 uma face olha para +z.
+    Sólido de revolução (como AD.lathe) com três coisas a mais: planta de `n` lados medida pelo
+    apótema (`apo`, para os sólidos hexagonais), pétalas (`wave`) e o lascado (`rough`).
+    O perfil [(raio, y), ...] sobe por fora; as faces saem viradas para fora do eixo.
     """
-    x, y, z = c
-    rc = r / math.cos(math.pi / n)
-    step = 2 * math.pi / n
-    return [(x + rc * math.sin((i + turn) * step), y, z + rc * math.cos((i + turn) * step)) for i in range(n)]
+    rmax = max(r for r, _ in prof) or 0.01
+    du = 2 * math.pi * rmax / n / T
+    dist = [0.0]
+    for (ra, ya), (rb, yb) in zip(prof, prof[1:]):
+        dist.append(dist[-1] + math.hypot(rb - ra, yb - ya))
+    cuts = [0] + sorted(i for i in sharp if 0 < i < len(prof) - 1) + [len(prof) - 1]
+    for s0, s1 in zip(cuts, cuts[1:]):
+        seg = prof[s0:s1 + 1]
+        P = [ring_xyz(max(r, 1e-4), y, n, apo, wave, rough, seed) for r, y in seg]
+        UV = [[(j * du, dist[s0 + i] / T) for j in range(n + 1)] for i in range(len(seg))]
+        mid_y = sum(y for _, y in seg) / len(seg)
+        AD.grid(b, mat, P, UV, smooth=smooth, closed=True, inside=(0.0, mid_y, 0.0))
+    for key, k, out in (('y', 0, (0, -1, 0)), ('Y', len(prof) - 1, (0, 1, 0))):
+        r, y = prof[k]
+        if key in caps and r > 1e-4:
+            rim = ring_xyz(r, y, n, apo, wave, rough, seed)
+            b.quad(mat, rim, [(p.x / T, p.z / T) for p in rim], out=out)
 
 
-def prism(b, mat, c0, c1, r0, r1=None, n=8, turn=0.5, caps=''):
-    """
-    Tronco de prisma de `n` lados (o kit não tem cilindro): do anel de centro c0 e apótema r0 ao de
-    centro c1 e apótema r1. Os centros podem estar desalinhados (pilar inclinado) e os apótemas
-    podem diferir (peça que afina ou abre). `caps`: 'y' fecha embaixo, 'Y' fecha em cima.
-    A textura dá a volta na peça em metros, como no resto do kit.
-    """
-    r1 = r0 if r1 is None else r1
-    lo, hi = ring(c0, r0, n, turn), ring(c1, r1, n, turn)
-    side = (r0 + r1) * math.tan(math.pi / n)   # largura média de uma face
-    dy = c1[1] - c0[1]
-    v0 = c0[1] / T
-    v1 = v0 + math.hypot(dy, r1 - r0) / T
-    step = 2 * math.pi / n
-    for i in range(n):
-        j = (i + 1) % n
-        a = (i + 0.5 + turn) * step            # direção para onde a face olha
-        out = (math.sin(a) * dy, r0 - r1, math.cos(a) * dy)
-        u0, u1 = i * side / T, (i + 1) * side / T
-        b.quad(mat, [lo[i], lo[j], hi[j], hi[i]], [(u0, v0), (u1, v0), (u1, v1), (u0, v1)], out=out)
-    if 'Y' in caps:
-        b.quad(mat, hi, out=(0, 1, 0))
-    if 'y' in caps:
-        b.quad(mat, lo, out=(0, -1, 0))
+def base(b):
+    """Degrau hexagonal com a borda lascada e, em cima, a base redonda de pétalas viradas para baixo."""
+    turn_(b, S.GRANITE, [(BASE1_R - 0.01, 0.0), (BASE1_R - 0.012, 0.1), (BASE1_R - 0.03, BASE1_Y)], n=N,
+          sharp=(1,), caps='Y', smooth=False, apo=True, seed=1)
+    # lótus: o bojo das pétalas (oito, de ponta redonda) e o colar que recebe o fuste
+    turn_(b, S.GRANITE, [(0.34, BASE1_Y), (0.35, BASE1_Y + 0.03), (0.31, BASE1_Y + 0.08), (0.22, BASE1_Y + 0.13),
+                         (0.17, BASE2_Y - 0.01)], n=24, wave=(8, 0.12), seed=2)
+    turn_(b, S.GRANITE, [(0.17, BASE2_Y - 0.01), (0.165, BASE2_Y + 0.02), (SHAFT_R + 0.005, BASE2_Y + 0.02)], n=12,
+          sharp=(1,), seed=3)
 
 
-def at(y):
-    return (0.0, y, 0.0)
+def shaft(b):
+    """Fuste roliço que afina um pouco, com o anel saliente do meio (fushi) em três frisos."""
+    yb, ym = BASE2_Y + 0.02, (BASE2_Y + SHAFT_Y) / 2
+    turn_(b, S.GRANITE, [(SHAFT_R + 0.012, yb), (SHAFT_R + 0.005, ym - 0.06), (SHAFT_R + 0.025, ym - 0.04),
+                         (SHAFT_R + 0.025, ym - 0.025), (SHAFT_R + 0.008, ym - 0.015), (SHAFT_R + 0.03, ym),
+                         (SHAFT_R + 0.008, ym + 0.015), (SHAFT_R + 0.025, ym + 0.025), (SHAFT_R + 0.025, ym + 0.04),
+                         (SHAFT_R, ym + 0.06), (SHAFT_R - 0.005, SHAFT_Y)], n=12,
+          sharp=(1, 2, 3, 4, 5, 6, 7, 8, 9), seed=4)
+
+
+def platform(b):
+    """Pétalas viradas para cima (ukebana) abrindo do fuste até a laje hexagonal da plataforma."""
+    turn_(b, S.GRANITE, [(SHAFT_R + 0.01, SHAFT_Y - 0.02), (SHAFT_R + 0.06, SHAFT_Y + 0.02),
+                         (PLAT_R - 0.06, PLAT_Y0 - 0.04), (PLAT_R - 0.02, PLAT_Y0 + 0.005)], n=24,
+          wave=(8, 0.1), seed=5)
+    turn_(b, S.GRANITE, [(PLAT_R - 0.015, PLAT_Y0), (PLAT_R, PLAT_Y0 + 0.02), (PLAT_R, PLAT_Y - 0.015),
+                         (PLAT_R - 0.02, PLAT_Y)], n=N, sharp=(1, 2), caps='Y', smooth=False, apo=True, seed=6)
 
 
 def firebox(b):
     """
-    Caixa de fogo: em cada face, uma moldura de pedra (dois montantes e duas travessas), o vão
-    recuado e o papel no fundo.
+    Caixa de fogo: nas faces da frente, de trás e nas duas de trás dos lados, uma moldura de pedra
+    em volta do vão recuado, com o papel no fundo; nas duas faces da frente dos lados, a pedra cheia
+    com o sol (disco) e a lua (crescente) lavrados em relevo.
     """
     side = 2 * BOX_R * math.tan(math.pi / N)
     half, w = side / 2, WIN_W / 2
     y0, y1 = PLAT_Y, BOX_Y
     wy0 = (y0 + y1 - WIN_H) / 2
     wy1 = wy0 + WIN_H
-    step = 2 * math.pi / N
     for i in range(N):
-        a = (i + 1) * step                       # direção para onde a face olha
+        a = (i + 1) * STEP                       # direção para onde a face olha
         nx, nz = math.sin(a), math.cos(a)        # para fora
         dx, dz = math.cos(a), -math.sin(a)       # ao longo da face
 
@@ -106,6 +155,21 @@ def firebox(b):
             b.quad(S.GRANITE, pts, [((i * side + half + u) / T, v / T) for u, v in zip(us, vs)], out=out)
 
         front = (nx, 0, nz)
+        if i in (0, 4):                          # faces de 60 e 300 graus: sol e lua em relevo
+            stone([p(-half, y0), p(half, y0), p(half, y1), p(-half, y1)], front, (-half, half, half, -half),
+                  (y0, y0, y1, y1))
+            cy = (y0 + y1) / 2
+            with b.details():
+                if i == 0:
+                    shape = [(0.05 * math.cos(2 * math.pi * k / 10), 0.05 * math.sin(2 * math.pi * k / 10)) for k in range(10)]
+                else:
+                    outer = [(0.055 * math.cos(math.radians(d)), 0.055 * math.sin(math.radians(d)))
+                             for d in range(60, 301, 40)]
+                    inner = [(0.02 + 0.045 * math.cos(math.radians(d)), 0.045 * math.sin(math.radians(d)))
+                             for d in range(270, 89, -45)]
+                    shape = outer + inner
+                AD.extrude(b, S.GRANITE, shape, p(0, cy, -0.006), (dx, 0, dz), (0, 1, 0), 0.024)
+            continue
         for ua, ub, ya, yb in ((-half, -w, y0, y1), (w, half, y0, y1), (-w, w, y0, wy0), (-w, w, wy1, y1)):
             stone([p(ua, ya), p(ub, ya), p(ub, yb), p(ua, yb)], front, (ua, ub, ub, ua), (ya, ya, yb, yb))
         d = WIN_IN
@@ -120,66 +184,109 @@ def firebox(b):
                [(u0, v0), (u1, v0), (u1, v1), (u0, v1)], out=front, rect=S.PANEL['shoji'])
 
 
+def hat_ring(t):
+    """
+    Anel de doze pontos do chapéu na fração t da subida (0 = beiral, 1 = topo das águas): as seis
+    quinas (que sobem e avançam perto do beiral) alternadas com o meio de cada lado. As águas são
+    côncavas: rasas no beiral e mais íngremes perto do topo.
+    """
+    apo = EAVE_R + (ROOF_MID[0] - EAVE_R) * t
+    y = EAVE_Y + (ROOF_MID[1] - EAVE_Y) * t ** 1.7
+    k = (1 - t) ** 2
+    pts = []
+    for j in range(N):
+        a = (j + 0.5) * STEP                                     # quina
+        rc = apo / math.cos(math.pi / N) + CURL_OUT * k
+        rc *= 1 + CHIP * chip(j, N, 3.0 + t, 7)
+        pts.append(Vector((rc * math.sin(a), y + CURL * k, rc * math.cos(a))))
+        a = (j + 1) * STEP                                       # meio do lado
+        pts.append(Vector((apo * math.sin(a), y, apo * math.cos(a))))
+    return pts
+
+
 def hat(b):
     """
-    Chapéu (kasa): beiral de doze pontos (as seis quinas mais altas e mais para fora que o meio de
-    cada lado), uma saia rasa até ROOF_MID e um cone mais íngreme até o pescoço da joia.
+    Chapéu (kasa): três faixas côncavas de doze pontos, a borda do beiral, a face de baixo até a
+    caixa de fogo; nervuras nas quinas e as pontas enroladas (warabite) no `_detail`.
     """
-    corner = ring(at(EAVE_Y + CURL), EAVE_R + CURL_OUT, N)
-    flat = ring(at(EAVE_Y), EAVE_R, N)
-    mid = ring(at(ROOF_MID[1]), ROOF_MID[0], N)
-    box = ring(at(BOX_Y), BOX_R, N)
-    step = 2 * math.pi / N
+    ts = [0.0, 0.3, 0.62, 1.0]
+    rings = [hat_ring(t) for t in ts]
+    n = 2 * N
+    for ra, rb in zip(rings, rings[1:]):
+        for j in range(n):
+            k = (j + 1) % n
+            mid = (ra[j] + ra[k]) / 2
+            out = (mid.x, 1.2, mid.z)
+            b.quad(S.GRANITE, [ra[j], ra[k], rb[k], rb[j]], out=out)
+    eave = rings[0]
+    low = [p - Vector((0, EAVE_T, 0)) for p in eave]
+    for j in range(n):
+        k = (j + 1) % n
+        mid = (eave[j] + eave[k]) / 2
+        b.quad(S.GRANITE, [low[j], low[k], eave[k], eave[j]], out=(mid.x, 0, mid.z))
+    # face de baixo: do beiral até o topo da caixa de fogo (seis quinas e seis meios de lado)
+    box = []
+    for j in range(N):
+        a = (j + 0.5) * STEP
+        rc = BOX_R / math.cos(math.pi / N)
+        box.append(Vector((rc * math.sin(a), BOX_Y, rc * math.cos(a))))
+        a = (j + 1) * STEP
+        box.append(Vector((BOX_R * math.sin(a), BOX_Y, BOX_R * math.cos(a))))
+    for j in range(n):
+        k = (j + 1) % n
+        b.quad(S.GRANITE, [box[j], box[k], low[k], low[j]], out=(0, -1, 0))
+    # tampa do topo das águas, sob a lótus
+    top = rings[-1]
+    b.quad(S.GRANITE, top, out=(0, 1, 0))
 
-    def low(pt):
-        return (pt[0], pt[1] - EAVE_T, pt[2])
+    with b.details():
+        for j in range(N):   # nervuras nas quinas
+            pts = [r[2 * j] + Vector((0, 0.014, 0)) for r in rings]
+            pts[0] = pts[0] - Vector((pts[0].x, 0, pts[0].z)).normalized() * 0.03
+            AD.rope(b, S.GRANITE, pts, [0.016, 0.018, 0.018, 0.02], n=4, caps=False)
+        # warabite: a ponta de cada quina se enrola para cima e para dentro
+        curl = [(-0.08, -0.01), (0.0, -0.012), (0.03, 0.015), (0.045, 0.05), (0.04, 0.085), (0.015, 0.105),
+                (-0.012, 0.1), (-0.025, 0.08), (-0.015, 0.06), (0.005, 0.065), (0.015, 0.05), (0.0, 0.03),
+                (-0.04, 0.02)]
+        for j in range(N):
+            tip = eave[2 * j]
+            out = Vector((tip.x, 0, tip.z)).normalized()
+            AD.extrude(b, S.GRANITE, curl, tip - out * 0.035, out, (0, 1, 0), 0.065)
 
-    for i in range(N):
-        j = (i + 1) % N
-        a = (i + 1) * step
-        face = (math.sin(a), 0, math.cos(a))
-        up = (face[0], 2.0, face[2])
-        e = ((flat[i][0] + flat[j][0]) / 2, EAVE_Y, (flat[i][2] + flat[j][2]) / 2)   # meio do lado
-        ci, cj = corner[i], corner[j]
-        # Saia de cima: três triângulos por lado, para a quina poder subir
-        b.quad(S.GRANITE, [mid[i], ci, e], out=up)
-        b.quad(S.GRANITE, [mid[i], e, mid[j]], out=up)
-        b.quad(S.GRANITE, [mid[j], e, cj], out=up)
-        # Borda do beiral
-        b.quad(S.GRANITE, [low(ci), low(e), e, ci], out=face)
-        b.quad(S.GRANITE, [low(e), low(cj), cj, e], out=face)
-        # Face de baixo, do beiral até o topo da caixa de fogo
-        down = (0, -1, 0)
-        b.quad(S.GRANITE, [box[i], low(ci), low(e)], out=down)
-        b.quad(S.GRANITE, [box[i], low(e), box[j]], out=down)
-        b.quad(S.GRANITE, [box[j], low(e), low(cj)], out=down)
-    prism(b, S.GRANITE, at(ROOF_MID[1]), at(ROOF_TOP[1]), ROOF_MID[0], ROOF_TOP[0], n=N)
-    # Joia (hōju): bojo, ombro e ponta
-    r, y = ROOF_TOP
-    for r1, y1 in JEWEL:
-        prism(b, S.GRANITE, at(y), at(y1), r, r1, n=N)
-        r, y = r1, y1
+
+def crown(b):
+    """Lótus virada para baixo sobre o chapéu, a flor que recebe a joia e a joia (hōju) em ponta."""
+    r, y = ROOF_MID
+    turn_(b, S.GRANITE, [(r + 0.02, y - 0.01), (r + 0.015, y + 0.02), (0.13, y + 0.06), (0.07, ROOF_TOP[1] - 0.01)],
+          n=16, wave=(8, 0.1), seed=8)
+    y0 = ROOF_TOP[1]
+    turn_(b, S.GRANITE, [(0.05, y0 - 0.02), (0.06, y0), (0.11, y0 + 0.035), (0.115, y0 + 0.045), (0.09, y0 + 0.05),
+                         (0.1, y0 + 0.07), (0.115, y0 + 0.1), (0.1, y0 + 0.14), (0.06, y0 + 0.17), (0.025, TOP_Y - 0.02),
+                         (0.0, TOP_Y)], n=12, sharp=(3, 4), seed=9)
 
 
 def build():
     b = Building('stone-lantern')
-    # Base em dois degraus, fuste e plataforma
-    prism(b, S.GRANITE, at(0), at(BASE1_Y), BASE1_R, BASE1_R - 0.015, n=N, caps='Y')
-    prism(b, S.GRANITE, at(BASE1_Y), at(BASE2_Y), BASE2_R + 0.02, BASE2_R - 0.02, n=N, caps='Y')
-    prism(b, S.GRANITE, at(BASE2_Y), at(SHAFT_Y), SHAFT_R + 0.01, SHAFT_R - 0.005, n=N)
-    prism(b, S.GRANITE, at(SHAFT_Y), at(PLAT_Y0), SHAFT_R + 0.01, PLAT_R - 0.015, n=N)
-    prism(b, S.GRANITE, at(PLAT_Y0), at(PLAT_Y), PLAT_R - 0.015, PLAT_R, n=N, caps='Y')
+    base(b)
+    shaft(b)
+    platform(b)
     firebox(b)
     hat(b)
+    crown(b)
 
     # Colisão: dois prismas. O de baixo tem o tamanho da base e vai até o topo do chapéu: é nele
     # que a Nagi esbarra, e é alto demais para ela subir pulando (o pulo dela, mais o degrau que
     # ela vence no ar, chega a 1,77 m). O de cima é a joia: fina demais para servir de borda, ela
     # ocupa o lugar onde a Nagi ficaria de pé depois de subir, e por isso ela não se pendura no
     # chapéu. (Com um prisma só, de topo plano, ela se pendurava e subia.)
-    b.col_prism([(x, z) for x, _, z in ring(at(0), BASE1_R, N)], 0, ROOF_TOP[1])
-    b.col_prism([(x, z) for x, _, z in ring(at(0), COL_JEWEL, N)], ROOF_TOP[1], JEWEL[-1][1])
+    b.col_prism([(p.x, p.z) for p in ring_xyz(BASE1_R, 0, N, apo=True)], 0, ROOF_TOP[1])
+    b.col_prism([(p.x, p.z) for p in ring_xyz(COL_JEWEL, 0, N, apo=True)], ROOF_TOP[1], JEWEL_TOP)
     return b
 
 
-finish(build(), budget=350)
+JEWEL_TOP = 2.05                 # topo do prisma de colisão da joia
+CLOSE = [
+    ('top', dict(az=30, el=15, center=(0.0, 1.7, 0.0), size=1.2)),
+    ('base', dict(az=30, el=20, center=(0.0, 0.35, 0.0), size=1.1)),
+]
+finish(build(), budget=3000, closeups=CLOSE)
