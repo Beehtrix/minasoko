@@ -90,14 +90,17 @@ describe('grama do recorte de mundo', () => {
 
   it('não nasce em caminho, terreno de construção, água, areia nem ladeira forte', () => {
     const { terrain } = ground;
-    for (const s of grass) {
-      expect(s.y).toBeCloseTo(terrain.heightAt(s.x, s.z), 5);
-      expect(villageTrailAt(s.x, s.z)).toBeLessThanOrEqual(0.1);
-      expect(Math.min(...SITES.map((site) => distanceToSite(site, s.x, s.z)))).toBeGreaterThanOrEqual(0.7);
-      expect(worldWaterDepth(terrain, s.x, s.y, s.z)).toBeLessThanOrEqual(0);
-      expect(s.y - MINASOKO.seaLevel).toBeGreaterThan(0.9);
-      expect(terrain.slopeAt(s.x, s.z)).toBeLessThanOrEqual(36);
-    }
+    // São centenas de milhares de tufos: junta os errados e confere uma vez só (um expect por tufo estoura o tempo)
+    const wrong = grass.filter(
+      (s) =>
+        Math.abs(s.y - terrain.heightAt(s.x, s.z)) > 1e-5 ||
+        villageTrailAt(s.x, s.z) > 0.1 ||
+        SITES.some((site) => distanceToSite(site, s.x, s.z) < 0.7) ||
+        worldWaterDepth(terrain, s.x, s.y, s.z) > 0 ||
+        s.y - MINASOKO.seaLevel <= 0.9 ||
+        terrain.slopeAt(s.x, s.z) > 36,
+    );
+    expect(wrong.slice(0, 5)).toEqual([]);
   });
 
   it('o capim alto nasce em manchas nos campos, longe das casas, e é minoria', () => {

@@ -23,7 +23,7 @@ function over(px: Float32Array, c: readonly number[], alpha: number): void {
  * Lados do relevo pintado (px): um para o mapa inteiro, com o traço de sempre, e um maior para o
  * zoom, com hachura, tracejado e curvas mais finas (vistos ampliados, voltam ao tamanho de sempre).
  */
-export const MAP_PAINT_SIZE = { overview: 640, detail: 1280 } as const;
+export const MAP_PAINT_SIZE = { overview: 960, detail: 1280 } as const;
 
 /** O papel de zoom de um mundo: cresce com ele, para o traço de perto não borrar. */
 export function detailPaintSize(worldSize: number): number {

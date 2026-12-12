@@ -49,7 +49,8 @@ export interface MapProvider {
 }
 
 /**
- * Mapa pintado da região, com o marcador da Nagi. O norte fica em cima. Tem três níveis de
+ * Mapa pintado da região, com o marcador da Nagi. O norte fica em cima. Ocupa a janela de borda a
+ * borda, no mesmo biombo de papel do inventário: o mapa grande à esquerda, o rumo e a legenda ao lado. Tem três níveis de
  * zoom (Q/E, LB/RB ou a roda do mouse) e abre centrado na Nagi; setas, analógico ou arrastar
  * com o mouse movem a janela. Enter (ou um clique) põe o marcador do jogador; de novo em cima
  * dele, tira.
@@ -58,6 +59,7 @@ export class MapScreen implements MenuScreen {
   readonly title = t.title;
   readonly kanji = t.kanji;
   readonly hint = text.hints.map;
+  readonly layout = 'full' as const;
   readonly el = el('div', 'map');
   private readonly marker = el('div', 'map-marker');
   private view = new MapView();
