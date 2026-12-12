@@ -68,7 +68,8 @@ import { Veil, wait } from './ui/veil';
 import { INTRO } from './story/intro-script';
 import { ScrollCutscene } from './story/scroll-cutscene';
 import { groveAt, trailAt } from './world/ground-cover';
-import { PHYSICS_STEP, cameraConfig, healthConfig, lockOnConfig, playerConfig, trainingConfig } from './data/config';
+import { PHYSICS_STEP, cameraConfig, enemyConfig, healthConfig, lockOnConfig, playerConfig, trainingConfig } from './data/config';
+import { CombatTargets } from './combat/targets';
 import { TrainingYard, loadTrainingModels } from './combat/training-yard';
 import { LockMarker, LockOn } from './player/lock-on';
 import { Health } from './player/health';
@@ -170,15 +171,18 @@ async function main(): Promise<void> {
   const cam = new CameraRig(camera, physics, player.body);
   // O pátio de treino (bonecos que levam golpe e o giratório que revida) e a trava de mira
   const trainingModels = await loadTrainingModels(assets);
+  // Os alvos dos golpes e da trava de mira, do mapa de agora: bonecos de treino e inimigos
+  const targets = new CombatTargets();
+  player.combatTargets = targets;
   const makeYard = (): TrainingYard | null => {
     const spots = level.training ?? [];
     if (spots.length === 0) return null;
-    const made = new TrainingYard(spots, physics, trainingModels);
+    const made = new TrainingYard(spots, physics, trainingModels, targets);
     scene.add(made.object);
     return made;
   };
   let yard = makeYard();
-  player.combatTargets = yard?.targets ?? null;
+  if (level instanceof WorldLevel) level.enemies.addTo(targets);
   const lock = new LockOn();
   const lockMarker = new LockMarker();
   scene.add(lockMarker.object);
@@ -788,6 +792,7 @@ async function main(): Promise<void> {
     let best: THREE.Vector3 | null = null;
     let bestDist = Infinity;
     for (const enemy of mapOf()?.enemies.enemies ?? []) {
+      if (!enemy.alive) continue;
       const d = enemy.position.distanceToSquared(player.feet);
       if (d < bestDist) [best, bestDist] = [enemy.position, d];
     }
@@ -1167,6 +1172,14 @@ async function main(): Promise<void> {
   gt.add(playerConfig, 'guardSpeed', 1, 6, 0.1).name('De guarda (m/s)');
   gt.add(lockOnConfig, 'range', 4, 25, 0.5).name('Trava: alcance (m)');
   gt.add(lockOnConfig, 'cameraTurn', 1, 15, 0.5).name('Trava: giro da câmera');
+  gt.add(enemyConfig.hp, 'kurozumi-soldier', 1, 30, 1).name('Soldado: vida');
+  gt.add(enemyConfig.hp, 'kawauso', 1, 30, 1).name('Kawauso: vida');
+  gt.add(enemyConfig.hp, 'funayurei', 1, 30, 1).name('Funayūrei: vida');
+  gt.add(enemyConfig.hp, 'nure-onna', 1, 30, 1).name('Nure-onna: vida');
+  gt.add(enemyConfig, 'knockScale', 0, 1.5, 0.05).name('Inimigo: recuo');
+  gt.add(enemyConfig, 'guardTime', 1, 15, 0.5).name('Inimigo: guarda (s)');
+  gt.add(enemyConfig, 'wakeAfter', 2, 120, 1).name('Inimigo: desmaio (s)');
+  gt.add(enemyConfig, 'wakeDistance', 0, 40, 1).name('Inimigo: levanta longe (m)');
   const gh = debug.gui.addFolder('Vida');
   gh.add({ hit: () => health.damage(1, 'debug') }, 'hit').name('Dano 1');
   gh.add({ hit2: () => health.damage(2, 'debug') }, 'hit2').name('Dano 2');
@@ -1243,13 +1256,13 @@ async function main(): Promise<void> {
       lock.release();
       yard?.dispose();
       yard = null;
-      player.combatTargets = null;
+      targets.clear();
       const def = getMap(id);
       const next = await WorldLevel.load(def, physics, scene, assets);
       level = next;
       scene.add(next.root);
       yard = makeYard();
-      player.combatTargets = yard?.targets ?? null;
+      next.enemies.addTo(targets);
 
       const gate = def.gates.find((g) => g.id === gateId);
       if (gate) {
@@ -1672,6 +1685,24 @@ async function main(): Promise<void> {
           else if (e.kind === 'strike') sounds.training('thwack');
         }
       }
+      // Os inimigos apanhando: o recuo, a guarda virado para ela, o desmaio e o levantar
+      const foes = mapOf()?.enemies;
+      if (foes) {
+        const f = player.feet;
+        foes.fixedUpdate(dt, game.playing ? f : null);
+        for (const e of foes.takeEvents()) {
+          const d = Math.hypot(e.x - f.x, e.z - f.z);
+          if (d > 30) continue;
+          if (e.kind === 'hit') footFx.dustAt(e.x, e.y, e.z, 0.4 + 0.4 * e.strength);
+          else if (e.water) footFx.splashAt(e.x, e.y, e.z, e.kind === 'rise' ? 0.4 : 1, true);
+          else if (e.kind === 'down') footFx.dustAt(e.x, e.y, e.z, 1);
+          if (!game.playing) continue;
+          if (e.kind === 'hit') sounds.enemy('hit', e.strength);
+          else if (e.kind === 'down') sounds.enemy(e.water ? 'splash' : 'fall');
+          else if (e.kind === 'sink' || e.kind === 'surface') sounds.enemy('splash', e.kind === 'sink' ? 1 : 0.5);
+          else if (e.kind === 'rise' && d < 20) sounds.enemy('rise');
+        }
+      }
       const water = waterGuard.fixedUpdate();
       if (water === 'returned') shakeIn = 0.3;
       if (water === 'rescued') rescuedRide = true;
@@ -1944,7 +1975,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, enemies: () => mapOf()?.enemies ?? null, targets, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

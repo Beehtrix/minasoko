@@ -243,7 +243,7 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
   knockback e invencibilidade temporária.
 - **Golpes da Nagi** (tabela em `player/attacks.ts`). Um botão só; o contexto escolhe o golpe.
   Empurram o que é empurrável (caixas) e tiram vida de quem é alvo (`combat/targets.ts`: os bonecos
-  de treino hoje, os inimigos depois): 1 ponto nos golpes comuns, 2 no finalizador, no corte em
+  de treino e os inimigos): 1 ponto nos golpes comuns, 2 no finalizador, no corte em
   avanço e no mergulho; o giro tira 1 em cada uma das duas passadas.
 
   | Golpe | Como sai | O que faz | Emenda |
@@ -283,11 +283,27 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
     a volta rápida, uma vez por aviso.
   - Os números ficam em `data/config.ts` (`trainingConfig`, `lockOnConfig`) e na pasta "Combate" do
     painel de debug.
+- **Inimigos apanhando** (`enemies/enemy-combat.ts`; números em `enemyConfig`). Eles ainda não
+  atacam (fase 6); por enquanto levam golpe, reagem e caem.
+  - **Vida:** kawauso 6, soldado 8, funayūrei 5, nure-onna 10. Um combo do chão tira 4.
+  - **Tranco e recuo:** cada golpe pisca o corpo, joga o tronco para trás e o empurra para trás. O
+    recuo para em parede, tronco e pedra, e quem anda não entra na água. A nure-onna não sai do lugar.
+  - **Guarda:** depois do tranco ele se vira para a Nagi e fica em guarda (o soldado abaixa a lança, o
+    kawauso ergue as mãos, o funayūrei a concha). Desiste depois de 5 s sem apanhar, ou com ela a
+    mais de 10 m, e volta à ronda pelo caminho livre.
+  - **Desmaio:** com a vida em zero, cai para o lado do golpe e fica no chão, sem corpo na física e
+    fora da trava de mira e do aviso do Mogu. Levanta depois de 30 s, só com a Nagi a mais de 15 m, e
+    volta inteiro ao posto. Recarregar o mapa também os levanta.
+  - **Funayūrei:** sobre a água funda (mais de 1 m), recupera 1 ponto por segundo depois de 1,5 s sem
+    apanhar; se a vida zera lá, afunda e volta inteiro ao posto 4 s depois. Só desmaia em terra ou no
+    raso.
+  - **Corpo:** cada um tem uma cápsula na física; a Nagi não atravessa, e quem está de ronda espera
+    quando ela está no caminho.
 - **Ferramentas ninja:** kunai (dano leve ou distração) e bomba de fumaça (fuga e volta à
   furtividade).
 - **O Mogu no combate:** empurra inimigos para a água com o jato.
-- **Afogados:** dentro d'água se regeneram; só dá para derrotá-los em terra ou quando a maré baixa
-  os expõe. A maré vira estratégia de combate.
+- **Afogados:** dentro d'água se regeneram (já feito: o funayūrei, acima); só dá para derrotá-los em
+  terra ou quando a maré baixa os expõe. A maré vira estratégia de combate.
 - **Kawauso:** fortes em terra; empurrados para a água funda, ficam vulneráveis.
 
 ## Vida, checkpoints e itens

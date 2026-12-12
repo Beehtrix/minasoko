@@ -171,6 +171,30 @@ export class GameSounds {
     }
   }
 
+  /**
+   * Os inimigos apanhando: o golpe num corpo (baque surdo de pano), o corpo caindo no chão, um
+   * respingo (caindo ou afundando na água) e o arrastar de quem levanta.
+   */
+  enemy(kind: 'hit' | 'fall' | 'splash' | 'rise', strength = 1): void {
+    if (this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = 0.9 + Math.random() * 0.2;
+    switch (kind) {
+      case 'hit':
+        this.thump(t, 180 * vary, 65, 0.12, 0.3 + 0.18 * strength);
+        return this.burst(t, 0.09, { type: 'lowpass', from: 1400 * vary, to: 500, volume: 0.2 + 0.1 * strength, attack: 0.002 });
+      case 'fall':
+        this.burst(t, 0.12, { type: 'bandpass', from: 900, to: 400, q: 0.8, volume: 0.12, attack: 0.01 });
+        this.thump(t + 0.32, 95 * vary, 45, 0.2, 0.42);
+        return this.burst(t + 0.32, 0.35, { type: 'lowpass', from: 700, to: 200, volume: 0.22, attack: 0.005 });
+      case 'splash':
+        this.thump(t, 120 * vary, 60, 0.12, 0.2 * strength);
+        return this.burst(t, 0.6, { type: 'bandpass', from: 2600 * vary, to: 700, q: 0.6, volume: 0.3 * strength, attack: 0.01 });
+      case 'rise':
+        return this.burst(t, 0.6, { type: 'bandpass', from: 500, to: 1100 * vary, q: 0.9, volume: 0.1, attack: 0.15 });
+    }
+  }
+
   /** Tinido leve do aço ao erguer a lâmina: dois tons agudos que somem devagar. */
   ring(): void {
     if (this.ctx.state !== 'running') return;
