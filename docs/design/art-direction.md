@@ -43,11 +43,11 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
 | Animais | 300 a 1.200 | 128 px |
 | Pássaros | 100 a 300 | 64 a 128 px |
 | Peixes | 100 a 250 | 1 atlas de 128 px para todas as pelagens |
-| Árvores | 200 a 600 | 128 a 256 px |
-| Pedras | rochedo até 200, pedra até 120, pedrinhas até 60 | 64 a 128 px |
-| Grama | 4 a 12 por tufo, até 24 no capim alto | 1 atlas de 128 px para tudo |
+| Árvores | 1.000 a 1.200 (touceira de bambu: até 900) | atlas de 512 px de cor + normal map, arquivo abaixo de 300 KB |
+| Pedras | rochedo até 800, pedra de campo e da margem até 450, pedrinhas até 250 (lascas e quinas na malha) | 256 px de cor + 256 px de normal map (pedrinhas: 128 px) |
+| Grama | até 20 por tufo, até 30 no capim alto (placas dobradas em gomos) | 1 atlas de 256 px para tudo |
 | Construções (kit 2, malha + detalhe) | pequenas (torii, poço, lanterna, cerca, oratório) até 3.000; casas e oficinas 5.000 a 8.000; marcos (pagode, santuário, portão do templo, castelo, estalagem) 10.000 a 15.000. Arquivo até 300 KB comprimido (gzip) | 15 texturas de 256 px que se repetem + 15 normal maps de 256 px + atlas de painéis de 512 px (e o normal dele), divididos por todas; oclusão na cor de vértice |
-| Terreno | células de 2 m (recorte de 256 m: 32 mil) | 4 texturas de 256 px que se repetem |
+| Terreno | células de 2 m (recorte de 256 m: 32 mil) | 4 texturas de 512 px que se repetem, cada uma com normal map de 256 px |
 
 ## Paleta e clima
 
@@ -79,10 +79,10 @@ Luz e hora do dia:
 |---|---|---|
 | Nagi (versão detalhada, 2026-12-11) | forma aprovada em 2026-12-11; cor em aprovação | `nagi.png`, `nagi-closeup.png`, `nagi-in-game.png`, `nagi-clay.png` |
 | Terreno e água | aprovados em 2026-12-10 | `world-views.png`, [mapa](../previews/world-map.png), `terrain-textures.png` |
-| Pinheiro-negro (3 variações) | aprovado em 2026-12-11 | `tree-pine.png`, `world-pines.png` |
-| Cedro japonês (*sugi*, 3 variações) | aprovado em 2026-12-11 | `tree-cedar.png`, `world-trees.png` |
-| Bordo (*momiji*, vermelho de outono, 3 variações) | aprovado em 2026-12-11 | `tree-maple.png`, `world-trees.png` |
-| Touceira de bambu (3 variações) | aprovada em 2026-12-11 | `tree-bamboo.png`, `world-trees.png` |
+| Pinheiro-negro (3 variações) | aprovado em 2026-12-11; versão detalhada (normal map) em 2026-12-11 | `tree-pine.png`, `tree-pine-before-after.png`, `details-in-game.png`, `world-pines.png` |
+| Cedro japonês (*sugi*, 3 variações) | aprovado em 2026-12-11; versão detalhada (normal map) em 2026-12-11 | `tree-cedar.png`, `tree-cedar-before-after.png`, `details-in-game.png`, `world-trees.png` |
+| Bordo (*momiji*, vermelho de outono, 3 variações) | aprovado em 2026-12-11; versão detalhada (normal map) em 2026-12-11 | `tree-maple.png`, `tree-maple-before-after.png`, `details-in-game.png`, `world-trees.png` |
+| Touceira de bambu (3 variações) | aprovada em 2026-12-11; versão detalhada (normal map) em 2026-12-11 | `tree-bamboo.png`, `tree-bamboo-before-after.png`, `details-in-game.png`, `world-trees.png` |
 | Texturas de arquitetura (primeiras 8 + atlas de painéis) | aprovados em 2026-12-10 | `architecture-textures.png`, `arch-kit-test.png` |
 | Casa de fazenda (*minka*) | aprovada em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `house-minka.png`, `house-minka-back.png`, `house-minka-engawa.png`, `house-minka-entrance.png`, `house-minka-far.png`, `house-minka-ridge.png`, `house-minka-side.png` |
 | Armazém (*kura*) | aprovado em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `storehouse-kura.png`, `storehouse-kura-entrance.png`, `storehouse-kura-far.png`, `storehouse-kura-gable.png`, `storehouse-kura-namako.png`, `storehouse-kura-window.png` |
@@ -120,11 +120,11 @@ Luz e hora do dia:
 | Tralha da vila (carroça, barris, fardos, varal de arroz, monte de feno, quadro de avisos) | aprovada em 2026-12-11 | `village-props.png` |
 | Forno de cerâmica (*noborigama*) | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `kiln.png`, `kiln-far.png`, `kiln-front.png`, `kiln-side.png`, `kiln-woodpile.png`, `kiln-workshop.png` |
 | Mapa principal (Minasoko por bairros, caminhos de terra batida, vale plano) | aprovado em 2026-12-11 | [planta](../previews/world-map.png), [vista aérea](../previews/world-main-map.png), `world-main-map-districts.png` |
-| Rochedos (3 variações) | aprovados em 2026-12-11 | `rock-boulder.png`, `world-rocks-grass.png` |
-| Pedras de campo (3 variações) | aprovadas em 2026-12-11 | `rock-field.png`, `world-rocks-grass.png` |
-| Pedras da margem (3 variações) | aprovadas em 2026-12-11 | `rock-shore.png`, `world-rocks-grass.png` |
-| Pedrinhas (3 grupos) | aprovadas em 2026-12-11 | `rock-pebbles.png`, `world-rocks-grass.png` |
-| Grama (3 tufos) e capim alto (2) | aprovada em 2026-12-11 | `grass.png`, `world-rocks-grass.png` |
+| Rochedos (3 variações) | aprovados em 2026-12-11; versão detalhada (lascas, normal map) em 2026-12-11 | `rock-boulder.png`, `rock-boulder-before-after.png`, `world-rocks-grass.png` |
+| Pedras de campo (3 variações) | aprovadas em 2026-12-11; versão detalhada (lascas, normal map) em 2026-12-11 | `rock-field.png`, `rock-field-before-after.png`, `world-rocks-grass.png` |
+| Pedras da margem (3 variações) | aprovadas em 2026-12-11; versão detalhada (lascas, normal map) em 2026-12-11 | `rock-shore.png`, `rock-shore-before-after.png`, `world-rocks-grass.png` |
+| Pedrinhas (3 grupos) | aprovadas em 2026-12-11; versão detalhada (lascas, normal map) em 2026-12-11 | `rock-pebbles.png`, `rock-pebbles-before-after.png`, `world-rocks-grass.png` |
+| Grama (3 tufos) e capim alto (2) | aprovada em 2026-12-11; versão detalhada em 2026-12-11 | `grass.png`, `grass-before-after.png`, `world-rocks-grass.png` |
 | Corvo | aprovado em 2026-12-11 | `bird-crow.png`, `world-birds.png` |
 | Garça-branca | aprovada em 2026-12-11 | `bird-heron.png`, `world-birds.png` |
 | Pardal | aprovado em 2026-12-11 | `bird-sparrow.png`, `world-birds.png` |
@@ -164,17 +164,23 @@ As carpas já nadam no lago de Minasoko (14, em cardumes no raso, onde a água a
   pela distância (`render/distant-backdrop.ts`). Não se chega lá: é só o horizonte.
 - **Chão:** quatro texturas pintadas (grama, terra, rocha, areia) misturadas por altura e
   inclinação; rocha no que é íngreme, areia na praia, lama na margem do lago, trilhas de terra.
+  Cada textura nasce de um mapa de altura, que vira também um normal map: o sol desenha o relevo
+  pequeno do chão (pedrinhas e placas rachadas da terra, degraus e rachaduras da rocha, ondas da
+  areia, fios da grama). O shader do terreno mistura as normais como mistura as cores.
 - **Água:** superfície quase plana, transparente no raso e opaca no fundo, com espuma na margem e
   reflexo do céu ao longe. Mar índigo com ondas; lago azul-esverdeado e calmo.
 - **Céu:** degradê com sol e nuvens de Perlin noise; a névoa tem a cor do horizonte.
 
 ### Árvores (como são feitas)
 
-- **Modelo:** tronco e galhos com poucos lados; folhagem em placas recortadas pelo alfa da textura
-  (uma cúpula rasa vista de cima e duas placas em cruz vistas de lado). As normais da folhagem são
-  puxadas para cima e para fora, e a luz bate igual na frente e no verso, para a copa parecer um
-  volume e não ficar preta vista por baixo.
-- **Textura:** um atlas de 256 px: casca que repete na vertical e agulhas pintadas tufo a tufo.
+- **Modelo:** tronco de 8 a 12 lados com o pé alargado em raízes, galhos com forquilhas; folhagem
+  em placas recortadas pelo alfa da textura (cúpulas rasas em camadas vistas de cima e placas vistas
+  de lado). As normais da folhagem são puxadas para cima e para fora, e a luz bate igual na frente e
+  no verso, para a copa parecer um volume e não ficar preta vista por baixo.
+- **Textura:** um atlas de 512 px (casca que repete na vertical e folhas pintadas tufo a tufo) e um
+  normal map do mesmo atlas (`HeightAtlas` em `lib/tree.py`): placas e sulcos da casca, relevo dos
+  tufos e nervuras. O jogo refaz as tangentes que o exportador grava nulas
+  (`repairTangents` em `render/retro-material.ts`); sem isso a placa sai preta.
 - **Variações:** cada espécie sai do script em três formas, com a mesma textura.
 - **No mundo:** a posição depende só do lugar (sorteio por célula + Perlin noise para os bosques),
   então o bosque é sempre o mesmo. O pinheiro-negro é de litoral: denso atrás da praia, solto no vale.

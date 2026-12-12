@@ -13,6 +13,12 @@ Uma pedra é feita de um ou mais blocos: uma esfera de poucos lados, amassada co
 por planos (as faces lascadas) e achatada. Nas laterais a textura dá a volta na pedra (u) e sobe com
 a altura (v): por isso o musgo fica em cima e a umidade embaixo, pintados na própria textura. As
 faces viradas para cima usam a faixa de cima da textura, projetada de cima.
+
+Versão detalhada: a malha do jogo não é mais o bloco cru. Cada triângulo dele se divide em quatro
+(`detail` vezes) e a pedra ganha, na malha, os degraus das camadas (estratos inclinados), lascas
+nas quinas e calombos miúdos; o relevo fino (veios, rachaduras, grão, líquen) vai num normal map
+de 256 px tirado da própria pintura. A colisão continua a do bloco cru: o detalhe só entra na pedra
+(no máximo ~1 cm para fora), e a altura e o raio do .json são os da malha detalhada.
 """
 import fcntl
 import math
@@ -22,10 +28,11 @@ import tempfile
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils import noise as mnoise
 
-from . import export, preview
+from . import bake, export, preview
 from .architecture import _scale_figure
-from .mesh import MeshBuilder, to_bl
+from .mesh import MeshBuilder, in_rect, to_bl
 from .textures import Canvas, fbm2, mix, smoothstep, srgb
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -68,10 +75,14 @@ def icosphere(level=1):
 class Rock:
     """Uma variação de pedra: a malha e os blocos da colisão."""
 
-    def __init__(self, seed, wraps=2):
+    def __init__(self, seed, wraps=2, detail=1):
         self.rng = np.random.default_rng(seed)
+        self.seed = seed
         self.wraps = wraps  # quantas vezes a textura dá a volta na pedra
-        self.blobs = []     # (pontos, faces) de cada bloco, no espaço do jogo
+        self.detail = detail  # quantas vezes cada triângulo do bloco se divide em quatro
+        self.blobs = []     # (pontos, faces) de cada bloco cru, no espaço do jogo: a colisão
+        self.sizes = []     # meio-tamanho e laje de cada bloco, para o detalhe
+        self._fine = None
 
     def blob(self, size, center=(0, 0, 0), level=1, rough=0.16, lumps=3, cuts=5, sink=0.22, flat_top=None, turn=None):
         """
@@ -115,14 +126,26 @@ class Rock:
             y = (p.y - low) / (high - low) * 2 * size[1] * (1 - sink) - 2 * size[1] * sink * (1 - (p.y - low) / (high - low))
             placed.append(Vector((center[0] + x * co - z * si, center[1] + y, center[2] + x * si + z * co)))
         self.blobs.append((placed, faces))
+        self.sizes.append((size, flat_top))
+        self._fine = None
         return self
 
     @property
     def triangles(self):
-        return sum(len(f) for _, f in self.blobs)
+        return sum(len(f) for _, f, _ in self.fine())
+
+    def fine(self):
+        """Blocos detalhados: (pontos, faces, face do bloco cru de onde cada uma saiu)."""
+        if self._fine is None:
+            self._fine = []
+            for i, ((points, faces), (size, flat_top)) in enumerate(zip(self.blobs, self.sizes)):
+                pts, fs, parent = _subdivide(points, faces, self.detail)
+                rng = np.random.default_rng(self.seed * 31 + i)   # à parte: o bloco cru não muda
+                self._fine.append((_carve(pts, points, size, flat_top, rng), fs, parent))
+        return self._fine
 
     def measure(self):
-        pts = [p for points, _ in self.blobs for p in points]
+        pts = [p for points, _, _ in self.fine() for p in points]
         return dict(
             height=max(p.y for p in pts),
             below=-min(p.y for p in pts),
@@ -136,45 +159,48 @@ class Rock:
     def to_mesh(self):
         """
         Malha com quinas vivas onde as faces se dobram e luz suave no resto. Cada face leva os seus
-        próprios vértices, com a normal média das vizinhas que estão quase no mesmo plano.
+        próprios vértices, com a normal média das vizinhas que estão quase no mesmo plano. O topo
+        (projetado de cima) e a lateral são decididos pela face do bloco cru, para o detalhe não
+        retalhar o mapeamento.
         """
         mb = MeshBuilder()
+        shared = {}
         size = self.measure()
         low, high = -size['below'], size['height']
-        every = [p for points, _ in self.blobs for p in points]
+        every = [p for points, _, _ in self.fine() for p in points]
         span = max(max(p.z for p in every) - min(p.z for p in every), 1e-6)
         back = min(p.z for p in every)
-        for points, faces in self.blobs:
-            normals = []
-            for a, b, c in faces:
-                n = (points[b] - points[a]).cross(points[c] - points[a])
-                normals.append(n)  # o comprimento é o dobro da área: serve de peso
+        for (raw, raw_faces), (points, faces, parent) in zip(self.blobs, self.fine()):
+            middle = sum(raw, Vector()) / len(raw)
+            raw_n = [(raw[b] - raw[a]).cross(raw[c] - raw[a]) for a, b, c in raw_faces]
+            raw_flip = [n.dot(sum((raw[v] for v in f), Vector()) / 3 - middle) < 0 for n, f in zip(raw_n, raw_faces)]
+            raw_top = [n.length > 1e-9 and (-n if fl else n).normalized().y > 0.72 for n, fl in zip(raw_n, raw_flip)]
+            normals = [(points[b] - points[a]).cross(points[c] - points[a]) for a, b, c in faces]
             around = {}
             for fi, f in enumerate(faces):
                 for v in f:
                     around.setdefault(v, []).append(fi)
-            middle = sum(points, Vector()) / len(points)
+            # Normal de vértice única (o .glb junta os vértices iguais); onde a face foge dela, quina viva
+            vnorm = {v: sum((normals[o].normalized() * min(normals[o].length, 1e-2) for o in fs_ if normals[o].length > 1e-12), Vector())
+                     for v, fs_ in around.items()}
             for fi, f in enumerate(faces):
-                if normals[fi].length < 1e-9:
+                if normals[fi].length < 1e-12:
                     continue  # face esmagada por um corte
-                flip = normals[fi].dot(sum((points[v] for v in f), Vector()) / 3 - middle) < 0
+                flip = raw_flip[parent[fi]]
                 order = tuple(reversed(f)) if flip else f
                 unit = normals[fi].normalized()
                 ns = []
                 for v in order:
-                    total = Vector()
-                    for other in around[v]:
-                        if normals[other].length > 1e-9 and unit.angle(normals[other]) < SHARP:
-                            total += normals[other]
-                    ns.append(-total if flip else total)
+                    n = vnorm[v] if vnorm[v].length > 1e-12 and unit.angle(vnorm[v]) < SHARP * 0.55 else unit
+                    ns.append(-n if flip else n)
                 pts = [points[v] for v in order]
-                if (-unit if flip else unit).y > 0.72:
+                if raw_top[parent[fi]]:
                     # visto de cima: a faixa do topo cobre a pedra inteira de trás para a frente
                     k = (1 - TOP_V) / span
                     uvs = [(p.x * k, TOP_V + 0.02 + (1 - TOP_V - 0.04) * (p.z - back) / span) for p in pts]
                 else:
                     uvs = self._uvs(pts, low, high)
-                mb.add_face(pts, uvs, smooth=True, normals=ns)
+                _shared_face(mb, shared, pts, uvs, ns)
         return mb
 
     def _uvs(self, pts, low, high):
@@ -190,60 +216,189 @@ class Rock:
         return uvs
 
 
+def _shared_face(mb, shared, pts, uvs, normals):
+    """Como `MeshBuilder.add_face`, mas reaproveita o vértice de mesma posição e mesma normal: o .glb
+    fica com um vértice por canto liso, não um por face."""
+    idx = []
+    for p, n in zip(pts, normals):
+        n = n.normalized()
+        key = (round(p.x, 5), round(p.y, 5), round(p.z, 5), round(n.x, 3), round(n.y, 3), round(n.z, 3))
+        if key not in shared:
+            shared[key] = len(mb.verts)
+            mb.normals[len(mb.verts)] = n
+            mb.verts.append(Vector(p))
+            mb.weights.append({})
+        idx.append(shared[key])
+    mb.faces.append(tuple(idx))
+    mb.uvs.append([in_rect((0, 0, 1, 1), u, v) for u, v in uvs])
+    mb.smooth.append(True)
+
+
+def _subdivide(points, faces, levels):
+    """Cada triângulo vira quatro, `levels` vezes, sem mexer na forma. Devolve também a face de origem."""
+    pts = list(points)
+    parent = list(range(len(faces)))
+    for _ in range(levels):
+        middle = {}
+
+        def mid(a, b):
+            key = (min(a, b), max(a, b))
+            if key not in middle:
+                pts.append((pts[a] + pts[b]) / 2)
+                middle[key] = len(pts) - 1
+            return middle[key]
+
+        split, origin = [], []
+        for (a, b, c), o in zip(faces, parent):
+            ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+            split += [(a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)]
+            origin += [o] * 4
+        faces, parent = split, origin
+    return pts, faces, parent
+
+
+def _smooth01(e0, e1, x):
+    t = min(1.0, max(0.0, (x - e0) / (e1 - e0)))
+    return t * t * (3 - 2 * t)
+
+
+def _carve(pts, raw, size, flat_top, rng):
+    """
+    O detalhe grande na malha: degraus de estratos inclinados, calombos miúdos e lascas nas quinas.
+    Quase tudo para dentro do bloco cru (a colisão), nunca mais que ~1 cm para fora.
+    """
+    r = (size[0] + size[1] + size[2]) / 3
+    center = sum(raw, Vector()) / len(raw)
+    axis = Vector((rng.normal() * 0.35, 1.0, rng.normal() * 0.35)).normalized()
+    period = r * rng.uniform(0.22, 0.32)
+    phase = rng.uniform(0, 1)
+    seed = Vector(rng.uniform(-50, 50, 3))
+    top = max(p.y for p in raw)
+    freq = 2.4 / r
+    out = []
+    for p in pts:
+        d = p - center
+        dn = d.normalized() if d.length > 1e-9 else Vector((0, 1, 0))
+        t = p.dot(axis) / period + phase
+        groove = _smooth01(0.55, 0.96, t - math.floor(t))
+        q = p * freq + seed
+        bumps = mnoise.noise(q) + 0.5 * mnoise.noise(q * 2.1) + 0.25 * mnoise.noise(q * 4.3)
+        h = -0.030 * r * groove + 0.012 * r * bumps - 0.006 * r
+        if flat_top is not None and dn.y > 0.75 and p.y > top - 0.02:
+            h *= 0.3   # a laje de subir fica quase lisa
+        if dn.y > 0.6:
+            h = max(h, -0.006)   # no alto a pedra fica rente à colisão: a Nagi não flutua em cima dela
+        out.append(p + dn * min(h, 0.01))
+    # lascas: planos que cortam as quinas mais salientes
+    for _ in range(28):
+        n = Vector(rng.normal(size=3)).normalized()
+        n.y = abs(n.y) * 0.7 - 0.1
+        n.normalize()
+        if n.y > 0.45:
+            continue   # nada de lasca no topo
+        reach = max((p - center).dot(n) for p in out)
+        cut = reach - r * rng.uniform(0.03, 0.11) * (1 - 0.85 * max(0.0, n.y))   # o topo (onde se pisa) quase não perde altura
+        out = [p - n * ((p - center).dot(n) - cut) if (p - center).dot(n) > cut else p for p in out]
+    return out
+
+
 def _random_dir(rng):
     v = Vector(rng.normal(size=3))
     return v.normalized()
 
 
-def paint(name, path, size=128, dark='#55554f', light='#8c8a80', vein='#2e2f33', lichen='#a8a898', moss='#55603a',
-          moss_amount=0.7, moss_from=0.55, damp='#3c3a33', damp_to=0.24, seed=0):
+def paint(name, path, size=256, dark='#55554f', light='#8c8a80', vein='#2e2f33', lichen='#a8a898', moss='#55603a',
+          moss_amount=0.7, moss_from=0.55, damp='#3c3a33', damp_to=0.24, seed=0, relief=1.0):
     """
     Textura de pedra, que repete em u. Faixa de baixo (lateral, v = altura): úmida e escura junto ao
     chão, pedra com veios, rachaduras e líquen, musgo chegando ao topo. Faixa de cima: o topo da
     pedra visto de cima, tomado pelo musgo.
+
+    Junto com a cor sai a altura de cada texel (rachaduras fundas, veios e camadas em degrau, grão,
+    líquen e musgo por cima), que vira o normal map `<nome>-normal.png`. Devolve (cor, normal).
     """
-    canvas = Canvas(size)
     stone, moss_c = (srgb(dark), srgb(light)), srgb(moss)
+    s = size
+    split = int(round((SIDE_V + 0.015) * s))
 
     def base(tile):
-        col = mix(stone[0], stone[1], smoothstep(-0.45, 0.45, tile(3, 3, 4, 1)))
-        # camadas inclinadas, mais claras
-        col = mix(col, stone[1] * 1.08, smoothstep(0.2, 0.55, tile(2, 7, 3, 5)) * 0.3)
-        # poucas rachaduras, finas e compridas
-        crack = np.abs(tile(2, 3, 2, 9))
-        col = mix(col, srgb(vein), (1 - smoothstep(0.0, 0.022, crack)) * 0.55)
-        # manchas de líquen
-        return mix(col, srgb(lichen), smoothstep(0.4, 0.6, tile(8, 8, 2, 13)) * 0.45)
+        layers = tile(3, 3, 4, 1)
+        col = mix(stone[0], stone[1], smoothstep(-0.45, 0.45, layers))
+        # camadas inclinadas, mais claras, com degrau na borda
+        band = tile(2, 7, 3, 5)
+        col = mix(col, stone[1] * 1.08, smoothstep(0.2, 0.55, band) * 0.3)
+        # poucas rachaduras, finas, compridas e quebradas, e uma rede de fissuras miúdas
+        crack = np.abs(tile(2, 3, 3, 9) + 0.12 * tile(7, 7, 2, 10))
+        fine = np.abs(tile(9, 9, 2, 11) + 0.4 * tile(19, 19, 1, 12))
+        deep = (1 - smoothstep(0.004, 0.018, crack)) * smoothstep(-0.05, 0.25, tile(2, 2, 2, 15))   # só em parte da pedra
+        hair = (1 - smoothstep(0.0, 0.03, fine)) * 0.5
+        col = mix(col, srgb(vein), deep * 0.45 + hair * 0.15)
+        # grão do granito: pintas escuras e claras
+        speck = tile(40, 40, 1, 14)
+        col = mix(col, srgb(vein), smoothstep(0.35, 0.6, speck) * 0.35)
+        col = mix(col, stone[1] * 1.2, smoothstep(0.35, 0.6, -speck) * 0.25)
+        # manchas de líquen, um pouco em relevo
+        spots = smoothstep(0.4, 0.6, tile(8, 8, 2, 13))
+        col = mix(col, srgb(lichen), spots * 0.45)
+        height = 0.35 * layers + 0.25 * smoothstep(0.2, 0.55, band) - 1.2 * deep - 0.5 * hair + 0.15 * spots + 0.12 * speck
+        return col, height
 
-    def grain(shape, s):
-        return (np.random.default_rng(seed + s).random(shape) - 0.5)[..., None] * 0.045
+    def grain(shape, k):
+        return np.random.default_rng(seed + k).random(shape) - 0.5
 
     def side(U, V):
-        def tile(fx, fy, octaves, s):
-            return fbm2(U * fx, V * fy, octaves, (fx, None), seed + s)
+        def tile(fx, fy, octaves, k):
+            return fbm2(U * fx, V * fy, octaves, (fx, None), seed + k)
 
-        col = base(tile)
+        col, height = base(tile)
         wobble = tile(6, 3, 3, 17)
         col = mix(col, srgb(damp), (1 - smoothstep(damp_to * 0.3, damp_to, V + wobble * 0.08)) * 0.8)
         patchy = smoothstep(-0.3, 0.25, tile(6, 5, 3, 21))
-        col = mix(col, moss_c, smoothstep(moss_from, moss_from + 0.25, V + wobble * 0.25) * patchy * moss_amount)
+        moss = smoothstep(moss_from, moss_from + 0.25, V + wobble * 0.25) * patchy * moss_amount
+        col = mix(col, moss_c, moss)
         col = col * (0.8 + 0.26 * V)[..., None]  # mais luz em cima, sombra junto ao chão
-        return col + grain(U.shape, 3)
+        g = grain(U.shape, 3)
+        return col + g[..., None] * 0.045, height + 0.35 * moss * (1 + tile(24, 24, 2, 23)) + 0.25 * g
 
     def top(U, V):
-        def tile(fx, fy, octaves, s):
-            return fbm2(U * fx, V * fy, octaves, (fx, None), seed + 40 + s)
+        def tile(fx, fy, octaves, k):
+            return fbm2(U * fx, V * fy, octaves, (fx, None), seed + 40 + k)
 
-        col = base(tile) * 1.06
+        col, height = base(tile)
+        col = col * 1.06
         patchy = smoothstep(-0.35, 0.15, tile(5, 2, 3, 21))
         col = mix(col, moss_c, patchy * min(1.0, moss_amount * 1.25))
-        col = mix(col, moss_c * 1.3, smoothstep(0.2, 0.6, tile(12, 5, 2, 25)) * patchy * moss_amount * 0.6)
-        return col + grain(U.shape, 4)
+        tufts = smoothstep(0.2, 0.6, tile(12, 5, 2, 25)) * patchy * moss_amount
+        col = mix(col, moss_c * 1.3, tufts * 0.6)
+        g = grain(U.shape, 4)
+        moss = patchy * min(1.0, moss_amount * 1.25)
+        return col + g[..., None] * 0.045, height * (1 - 0.6 * moss) + 0.4 * moss + 0.5 * tufts + 0.25 * g
 
-    canvas.paint((0, 0, 1, SIDE_V + 0.015), side)
-    canvas.paint((0, SIDE_V + 0.015, 1, 1), top)
+    u = (np.arange(s) + 0.5) / s
+    v_side = (np.arange(split) + 0.5) / split
+    v_top = (np.arange(s - split) + 0.5) / (s - split)
+    col_s, h_s = side(*np.meshgrid(u, v_side))
+    col_t, h_t = top(*np.meshgrid(u, v_top))
+    color = np.concatenate([col_s, col_t], axis=0)
+    height = np.concatenate([h_s, h_t], axis=0)
+
+    canvas = Canvas(s)
+    canvas.px[:] = np.clip(color, 0, 1)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    return canvas.to_image(name, path)
+    image = canvas.to_image(name, path)
+
+    # Normal map: a altura em metros de texel (escala ajustada à mão), u repete, v não
+    k = 0.9 * relief
+    du = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 0.5
+    dv = np.gradient(height, axis=0)
+    n = np.stack([-du * k, -dv * k, np.ones_like(height)], axis=-1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    normal = bpy.data.images.new(f'{name}-normal', s, s, alpha=False, is_data=True)
+    normal.pixels.foreach_set(np.concatenate([n * 0.5 + 0.5, np.ones((s, s, 1))], axis=2).astype(np.float32).ravel())
+    normal.filepath_raw = path.replace('.png', '-normal.png')
+    normal.file_format = 'PNG'
+    normal.save()
+    return image, normal
 
 
 def finish(kind, variants, image, budget, height, solid=True, spacing=None, frame=None):
@@ -259,7 +414,10 @@ def finish(kind, variants, image, budget, height, solid=True, spacing=None, fram
     name = f'rock-{kind}'
     tag = name.upper().replace('-', '_')
     bpy.context.preferences.filepaths.save_version = 0  # sem .blend1
+    image, normal = image if isinstance(image, tuple) else (image, None)
     material = preview.make_material(name, image)
+    if normal is not None:
+        bake.add_normal_map(material, normal)
 
     sizes = {key: rock.measure() for key, rock in variants.items()}
     widest = max(s['radius'] for s in sizes.values())
@@ -272,7 +430,8 @@ def finish(kind, variants, image, budget, height, solid=True, spacing=None, fram
         objects.append(obj)
 
     export.save_blend(os.path.join(ROOT, 'assets-src', f'{name}.blend'))
-    size = export.export_glb(os.path.join(ROOT, 'frontend', 'public', 'assets', 'models', f'{name}.glb'), objects)
+    size = export.export_glb(os.path.join(ROOT, 'frontend', 'public', 'assets', 'models', f'{name}.glb'), objects,
+                             tangents=normal is not None, webp=88)
     export.write_json(
         os.path.join(ROOT, 'frontend', 'src', 'data', f'{name}.json'),
         {key: dict(height=round(sizes[key]['height'], 3), radius=round(sizes[key]['radius'], 3),

@@ -8,6 +8,8 @@ export interface TerrainTextures {
   dirt: THREE.Texture;
   rock: THREE.Texture;
   sand: THREE.Texture;
+  /** Normal maps das quatro (o relevo pequeno do chão). Sem eles, o chão é liso. */
+  normals?: { grass: THREE.Texture; dirt: THREE.Texture; rock: THREE.Texture; sand: THREE.Texture };
 }
 
 /** Margem de um lago: perto da água o chão vira lama. */
@@ -28,18 +30,22 @@ export interface GroundLook {
 /** Quantos metros cada textura cobre antes de repetir. */
 const TILE = { grass: 5, dirt: 4, rock: 7, sand: 5 };
 
-/** Carrega as quatro texturas geradas por tools/blender/build-terrain-textures.py. */
+/** Carrega as quatro texturas e os normal maps gerados por tools/blender/build-terrain-textures.py. */
 export async function loadTerrainTextures(): Promise<TerrainTextures> {
   const loader = new THREE.TextureLoader();
-  const load = async (name: string): Promise<THREE.Texture> => {
-    const t = await loader.loadAsync(`/assets/textures/terrain-${name}.png`);
+  const load = async (file: string, color: boolean): Promise<THREE.Texture> => {
+    const t = await loader.loadAsync(`/assets/textures/terrain-${file}.png`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.colorSpace = THREE.SRGBColorSpace;
+    if (color) t.colorSpace = THREE.SRGBColorSpace; // o normal map é dado, não cor
     t.anisotropy = 4; // sem isto o chão vira um borrão quando visto rasante
     return t;
   };
-  const [grass, dirt, rock, sand] = await Promise.all(['grass', 'dirt', 'rock', 'sand'].map(load));
-  return { grass, dirt, rock, sand };
+  const names = ['grass', 'dirt', 'rock', 'sand'];
+  const [grass, dirt, rock, sand, gN, dN, rN, sN] = await Promise.all([
+    ...names.map((n) => load(n, true)),
+    ...names.map((n) => load(`${n}-normal`, false)),
+  ]);
+  return { grass, dirt, rock, sand, normals: { grass: gN, dirt: dN, rock: rN, sand: sN } };
 }
 
 /**
@@ -161,10 +167,25 @@ export function createTerrainMesh(
   return mesh;
 }
 
-/** Material difuso (Lambert) com a mistura das quatro texturas no lugar do mapa de cor. */
+/** Quanto o normal map inclina a luz do chão (1 = o relevo da textura como foi gerado). */
+const BUMP = 1;
+
+/**
+ * Material difuso (Lambert) com a mistura das quatro texturas no lugar do mapa de cor. Com os normal
+ * maps, a normal do chão também é a mistura das quatro: a grama, a terra e a areia projetadas de
+ * cima (x e z do mundo são o U e o V da textura) e a rocha dos três lados, como a cor dela.
+ */
 function terrainMaterial(tex: TerrainTextures): THREE.Material {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  if (tex.normals) mat.defines = { TERRAIN_NORMALS: '' };
   mat.onBeforeCompile = (shader) => {
+    if (tex.normals) {
+      shader.uniforms.nGrass = { value: tex.normals.grass };
+      shader.uniforms.nDirt = { value: tex.normals.dirt };
+      shader.uniforms.nRock = { value: tex.normals.rock };
+      shader.uniforms.nSand = { value: tex.normals.sand };
+      shader.uniforms.uBump = { value: BUMP };
+    }
     shader.uniforms.tGrass = { value: tex.grass };
     shader.uniforms.tDirt = { value: tex.dirt };
     shader.uniforms.tRock = { value: tex.rock };
@@ -194,7 +215,19 @@ function terrainMaterial(tex: TerrainTextures): THREE.Material {
         uniform vec4 uTile;
         varying vec4 vSplat;
         varying vec3 vTerrainPos;
-        varying vec3 vTerrainNormal;`,
+        varying vec3 vTerrainNormal;
+        #ifdef TERRAIN_NORMALS
+        uniform sampler2D nGrass, nDirt, nRock, nSand;
+        uniform float uBump;
+        vec2 terrainBump(sampler2D s, vec2 uv) { return texture2D(s, uv).xy * 2.0 - 1.0; }
+        #endif`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `#include <normal_fragment_maps>
+        #ifdef TERRAIN_NORMALS
+        normal = normalize((viewMatrix * vec4(terrainN, 0.0)).xyz);
+        #endif`,
       )
       .replace(
         '#include <map_fragment>',
@@ -211,7 +244,18 @@ function terrainMaterial(tex: TerrainTextures): THREE.Material {
         vec3 rp = vTerrainPos * uTile.z;
         vec3 rock = texture2D(tRock, rp.zy).rgb * w.x + texture2D(tRock, rp.xz).rgb * w.y + texture2D(tRock, rp.xy).rgb * w.z;
         rock = mix(rock, texture2D(tRock, rp.xz * 0.21 + rp.y * 0.13).rgb, 0.35);
-        diffuseColor.rgb *= grass * vSplat.x + dirt * vSplat.y + rock * vSplat.z + sand * vSplat.w;`,
+        diffuseColor.rgb *= grass * vSplat.x + dirt * vSplat.y + rock * vSplat.z + sand * vSplat.w;
+        #ifdef TERRAIN_NORMALS
+        // O relevo de cada textura soma à normal da malha (mistura UDN): nas duas escalas, como a cor
+        vec2 flatBump = mix(terrainBump(nGrass, tp * uTile.x), terrainBump(nGrass, far * uTile.x), 0.35) * vSplat.x
+          + mix(terrainBump(nDirt, tp * uTile.y), terrainBump(nDirt, far * uTile.y), 0.4) * vSplat.y
+          + mix(terrainBump(nSand, tp * uTile.w), terrainBump(nSand, far * uTile.w), 0.3) * vSplat.w;
+        vec2 bx = terrainBump(nRock, rp.zy);
+        vec2 by = terrainBump(nRock, rp.xz);
+        vec2 bz = terrainBump(nRock, rp.xy);
+        vec3 rockBump = vec3(0.0, bx.y, bx.x) * w.x + vec3(by.x, 0.0, by.y) * w.y + vec3(bz.x, bz.y, 0.0) * w.z;
+        vec3 terrainN = normalize(normalize(vTerrainNormal) + uBump * (vec3(flatBump.x, 0.0, flatBump.y) + rockBump * vSplat.z));
+        #endif`,
       );
   };
   return mat;

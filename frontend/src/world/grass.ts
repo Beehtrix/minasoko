@@ -16,11 +16,11 @@ export const GRASS_MODEL_URL = '/assets/models/grass.glb';
  * capim alto, que nasce em manchas nos campos abertos. `budget`: triângulos por peça.
  */
 export const GRASS_PIECES = {
-  tuft_a: { tall: false, budget: 12 },
-  tuft_b: { tall: false, budget: 12 },
-  tuft_c: { tall: false, budget: 12 },
-  tall_a: { tall: true, budget: 24 },
-  tall_b: { tall: true, budget: 24 },
+  tuft_a: { tall: false, budget: 20 },
+  tuft_b: { tall: false, budget: 20 },
+  tuft_c: { tall: false, budget: 20 },
+  tall_a: { tall: true, budget: 30 },
+  tall_b: { tall: true, budget: 30 },
 } as const;
 
 export type GrassPieceId = keyof typeof GRASS_PIECES;

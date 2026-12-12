@@ -18,13 +18,13 @@ import { SITES, distanceToSite, type Site } from './village-layout';
  */
 export const TREE_SPECIES = {
   /** Pinheiro-negro: torto, de litoral. */
-  pine: { budget: 600, height: [4.5, 10], trunk: { radius: 0.26, height: 4 }, flex: 1 },
+  pine: { budget: 1200, height: [4.5, 10], trunk: { radius: 0.26, height: 4 }, flex: 1 },
   /** Cedro japonês (sugi): alto e reto, das encostas e do entorno do santuário. */
-  cedar: { budget: 600, height: [8, 16], trunk: { radius: 0.34, height: 6 }, flex: 0.45 },
+  cedar: { budget: 1200, height: [8, 16], trunk: { radius: 0.34, height: 6 }, flex: 0.45 },
   /** Bordo (momiji): baixo, copa larga e vermelha, perto das casas e do santuário. */
-  maple: { budget: 600, height: [4, 7.5], trunk: { radius: 0.2, height: 1.7 }, flex: 1 },
+  maple: { budget: 1200, height: [4, 7.5], trunk: { radius: 0.2, height: 1.7 }, flex: 1 },
   /** Bambu: touceira de colmos, em moitas fechadas na parte baixa do vale. */
-  bamboo: { budget: 450, height: [5, 11], trunk: { radius: 0.45, height: 5 }, flex: 1.6 },
+  bamboo: { budget: 900, height: [5, 11], trunk: { radius: 0.45, height: 5 }, flex: 1.6 },
 } as const satisfies Record<string, { budget: number; height: readonly [number, number]; trunk: { radius: number; height: number }; flex: number }>;
 
 export type TreeSpeciesId = keyof typeof TREE_SPECIES;

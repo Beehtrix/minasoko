@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 from lib import export, rock  # noqa: E402
 from lib.rock import Rock  # noqa: E402
 
-BUDGET = 200
+BUDGET = 800
 HEIGHT = (1.7, 3.2)
 
 
