@@ -1437,7 +1437,10 @@ async function main(): Promise<void> {
     if (auto && game.mode !== 'paused' && !swapping && governor.sample(frameDt)) {
       // Trocar de nível mexe em sombras, grama e névoa; a resolução dinâmica, só no tamanho do quadro
       if (governor.level !== g.autoLevel) settings.update('graphics', { autoLevel: governor.level });
-      else renderer.setPixelRatio(resolveGraphics(g, governor.scale).resolution);
+      else {
+        const resolution = resolveGraphics(g, governor.scale).resolution;
+        if (renderer.getPixelRatio() !== resolution) renderer.setPixelRatio(resolution);
+      }
     }
     if (!g.showFps) return;
     fpsTime += frameDt;
@@ -1827,12 +1830,13 @@ async function main(): Promise<void> {
         storyMusic.update();
       }
       physics.updateDebug();
+      // Antes do render: mudar a resolução apaga o canvas, e depois dele o quadro iria preto para a tela
+      watchFrame(frameDt);
       renderer.render(scene, camera);
       if (strain.ms > 0) {
         const until = performance.now() + strain.ms * (renderer.getPixelRatio() / deviceResolution()) ** 2;
         while (performance.now() < until);
       }
-      watchFrame(frameDt);
       debug.update();
       menu.update(frameDt);
       featToast.update(frameDt);
