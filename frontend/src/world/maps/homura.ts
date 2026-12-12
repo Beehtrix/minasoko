@@ -217,7 +217,7 @@ export const HOMURA: MapDefinition = {
     far: '#3f383c',
     closed: true,
     // O vulcão, logo ao norte: o cume em brasa
-    mount: { x: 24, z: -520, radius: 430, height: 380, rock: '#3b3236', cap: '#e0562a' },
+    mount: { x: 24, z: -520, radius: 430, height: 380, rock: '#3b3236', cap: '#e0562a', model: 'mount-fire' },
   },
   score: SCORE,
   wind: 0.35,

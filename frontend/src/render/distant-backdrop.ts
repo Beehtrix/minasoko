@@ -35,7 +35,11 @@ export interface DistantBackdropOptions {
   /** Fecha o horizonte também ao sul. Sem isto, o sul é mar aberto. */
   closed?: boolean;
   /** O monte ao longe: onde fica, o tamanho e as cores da encosta e do cume. `null` = nenhum. */
-  mount?: { x: number; z: number; radius: number; height: number; rock?: string; cap?: string; model?: string } | null;
+  /**
+   * `model`: o monte modelado que entra no lugar da malha simples. `haze`: quanto da névoa cobre o
+   * cume do modelo (0 a 1; o pé some nela de qualquer jeito). Um monte mais distante leva mais.
+   */
+  mount?: { x: number; z: number; radius: number; height: number; rock?: string; cap?: string; model?: string; haze?: number } | null;
   /**
    * O modelo do monte (`mount.model`), já carregado. Sem ele o monte é a malha simples feita aqui
    * (mapas sem modelo próprio, e os testes).
@@ -50,6 +54,8 @@ export interface MountModel {
   map: THREE.Texture;
   /** Normais no espaço do modelo unitário. */
   normalMap: THREE.Texture;
+  /** Brilho próprio (a lava de um vulcão), somado por cima da luz e da névoa. */
+  glowMap?: THREE.Texture | null;
 }
 
 /** O .glb de um monte modelado. */
@@ -64,7 +70,7 @@ export function mountModelOf(root: THREE.Object3D): MountModel | null {
     const mesh = obj as THREE.Mesh;
     if (found || !mesh.isMesh) return;
     const material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
-    if (material.map && material.normalMap) found = { geometry: mesh.geometry, map: material.map, normalMap: material.normalMap };
+    if (material.map && material.normalMap) found = { geometry: mesh.geometry, map: material.map, normalMap: material.normalMap, glowMap: material.emissiveMap };
   });
   return found;
 }
@@ -275,13 +281,15 @@ const MOUNT_SUNK = -8;
  */
 function mountMaterial(
   model: MountModel,
-  mount: { radius: number; height: number },
+  mount: { radius: number; height: number; haze?: number },
   haze: THREE.Color,
   sun: THREE.Vector3,
 ): THREE.ShaderMaterial {
   model.map.colorSpace = THREE.SRGBColorSpace;
   model.normalMap.colorSpace = THREE.NoColorSpace;
-  for (const tex of [model.map, model.normalMap]) {
+  if (model.glowMap) model.glowMap.colorSpace = THREE.SRGBColorSpace;
+  for (const tex of [model.map, model.normalMap, model.glowMap]) {
+    if (!tex) continue;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.anisotropy = 4; // as encostas são vistas de raspão
@@ -290,6 +298,7 @@ function mountMaterial(
   return new THREE.ShaderMaterial({
     name: 'mount',
     fog: false,
+    defines: model.glowMap ? { USE_GLOW: '' } : {},
     uniforms: {
       uMap: { value: model.map },
       uNormalMap: { value: model.normalMap },
@@ -298,6 +307,8 @@ function mountMaterial(
       uTint: { value: new THREE.Color(1, 1, 1) },
       uSize: { value: new THREE.Vector3(mount.radius, mount.height, mount.radius) },
       uBase: { value: MOUNT_SUNK },
+      uGlowMap: { value: model.glowMap ?? null },
+      uHazeTop: { value: mount.haze ?? 0.2 },
     },
     vertexShader: /* glsl */ `
       uniform vec3 uSize;
@@ -317,6 +328,10 @@ function mountMaterial(
       uniform vec3 uHaze;
       uniform vec3 uTint;
       uniform vec3 uSize;
+      uniform float uHazeTop;
+      #ifdef USE_GLOW
+        uniform sampler2D uGlowMap;
+      #endif
       varying vec2 vUv;
       varying float vHeight;
       const vec3 SHADE = vec3(0.36, 0.43, 0.56);
@@ -327,8 +342,13 @@ function mountMaterial(
         vec3 color = texture2D(uMap, vUv).rgb * mix(SHADE, SUNLIT, clamp(dot(n, uSun), 0.0, 1.0));
         float t = clamp(vHeight, 0.0, 1.0);
         // Menos névoa que nas colinas: é o relevo do monte que dá o horizonte
-        color = mix(color, uHaze, 0.2 + 0.8 * pow(1.0 - t, 2.6));
-        gl_FragColor = vec4(color * uTint, 1.0);
+        float haze = uHazeTop + (1.0 - uHazeTop) * pow(1.0 - t, 2.6);
+        color = mix(color, uHaze, haze) * uTint;
+        #ifdef USE_GLOW
+          // A lava fura a névoa, mas não toda
+          color += texture2D(uGlowMap, vUv).rgb * (1.0 - 0.7 * haze);
+        #endif
+        gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
       }
     `,
