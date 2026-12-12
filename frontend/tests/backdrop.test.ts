@@ -6,7 +6,8 @@ import type { MapDefinition } from '../src/world/maps/map-definition';
 
 function boundsOf(def: MapDefinition): MapBounds {
   const half = def.size / 2;
-  return { minX: -half, maxX: half, minZ: -half, maxZ: half };
+  const mid = def.center ?? { x: 0, z: 0 };
+  return { minX: mid.x - half, maxX: mid.x + half, minZ: mid.z - half, maxZ: mid.z + half };
 }
 
 function backdropOf(def: MapDefinition): { bounds: MapBounds; groundY: number; backdrop: DistantBackdrop } {
@@ -44,7 +45,7 @@ describe('pano de fundo', () => {
       it('o chão distante fica escondido atrás da borda', () => {
         expect(groundY).toBeLessThanOrEqual(13);
         const onBorder = positionsOf(ground).filter(
-          (p) => Math.min(p.x - bounds.minX, bounds.maxX - p.x, p.z - bounds.minZ, bounds.maxZ - p.z) < 1e-3,
+          (p) => Math.abs(Math.min(p.x - bounds.minX, bounds.maxX - p.x, p.z - bounds.minZ, bounds.maxZ - p.z)) < 1e-3,
         );
         expect(onBorder.length).toBeGreaterThan(20);
         for (const p of onBorder) {
@@ -56,8 +57,8 @@ describe('pano de fundo', () => {
 
   it('em Minasoko o chão distante não existe ao sul, onde é mar', () => {
     const { bounds, backdrop } = backdropOf(MAPS.minasoko);
-    const south = bounds.maxZ - 0.25 * (bounds.maxZ - bounds.minZ);
+    const south = bounds.maxZ - 64;
     const ground = positionsOf(backdrop.object.getObjectByName('far-ground')!);
-    expect(ground.filter((p) => p.z > south && Math.abs(p.x) <= bounds.maxX)).toEqual([]);
+    expect(ground.filter((p) => p.z > south && p.x >= bounds.minX && p.x <= bounds.maxX)).toEqual([]);
   });
 });

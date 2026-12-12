@@ -42,7 +42,7 @@ export interface WorldGround {
 
 /** Monta o chão de um mapa: terreno, árvores e pedras, com os colisores. Sem `def`, o de Minasoko. */
 export function buildWorldGround(physics: Physics, def: MapDefinition = MINASOKO): WorldGround {
-  const terrain = new Terrain(def.size, def.cells, def.heightAt);
+  const terrain = new Terrain(def.size, def.cells, def.heightAt, def.center);
   terrain.addCollider(physics);
   const spawn = flattestSpot(terrain, def.spawnNear.x, def.spawnNear.z, 2);
   spawn.y = terrain.heightAt(spawn.x, spawn.z) + 0.05;
@@ -78,7 +78,7 @@ function waterMask(terrain: Terrain, water: WaterBody): Uint8Array {
     if (!mask[i]) continue;
     const ix = i % (terrain.cells + 1);
     const iz = (i - ix) / (terrain.cells + 1);
-    if (!water.covers(ix * terrain.step - terrain.size / 2, iz * terrain.step - terrain.size / 2)) mask[i] = 0;
+    if (!water.covers(terrain.coordX(ix), terrain.coordZ(iz))) mask[i] = 0;
   }
   return mask;
 }
@@ -142,8 +142,8 @@ export function waterDepth(waters: WaterBody[], masks: Uint8Array[] | null, terr
 
 /** A inundação desta máscara chega à célula de (x, z)? */
 function floods(terrain: Terrain, mask: Uint8Array, x: number, z: number): boolean {
-  const ix = Math.min(terrain.cells - 1, Math.max(0, Math.floor((x + terrain.size / 2) / terrain.step)));
-  const iz = Math.min(terrain.cells - 1, Math.max(0, Math.floor((z + terrain.size / 2) / terrain.step)));
+  const ix = Math.min(terrain.cells - 1, Math.max(0, Math.floor((x - terrain.minX) / terrain.step)));
+  const iz = Math.min(terrain.cells - 1, Math.max(0, Math.floor((z - terrain.minZ) / terrain.step)));
   return (
     mask[terrain.index(ix, iz)] + mask[terrain.index(ix + 1, iz)] + mask[terrain.index(ix, iz + 1)] + mask[terrain.index(ix + 1, iz + 1)] > 0
   );
@@ -299,6 +299,7 @@ export class WorldLevel implements Level {
         : [],
       def.ground?.tint,
     );
+    this.grass.warm(ground.spawn);
     this.root.add(this.grass.object);
 
     // Construções: cada peça no chão nivelado do seu terreno
@@ -387,8 +388,7 @@ export class WorldLevel implements Level {
     });
     this.root.add(this.villagers.object);
 
-    const half = this.terrain.size / 2;
-    const bounds = { minX: -half, maxX: half, minZ: -half, maxZ: half };
+    const bounds = this.terrain.bounds;
     const groundY = backdropGroundLevel(bounds, (x, z) => this.terrain.heightAt(x, z), def.backdrop?.closed ?? false);
     this.backdrop = new DistantBackdrop({ ...def.backdrop, bounds, groundY, haze: day.fog, sunDir: day.sunDir });
     this.root.add(this.backdrop.object);

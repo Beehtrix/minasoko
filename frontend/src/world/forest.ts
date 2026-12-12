@@ -6,6 +6,7 @@ import { applyRetroMaterials, lightBothSides } from '../render/retro-material';
 import { applyWind } from '../render/wind';
 import { cover, groveAt, trailAt } from './ground-cover';
 import { boundInstances, groupByBlock, hideBeyond } from './instance-blocks';
+import { SpotGrid, anchoredCells, cellStart } from './scatter-grid';
 import type { Terrain } from './terrain';
 import { HILL, lakeDistance } from './terrain-shape';
 import { SITES, distanceToSite, type Site } from './village-layout';
@@ -91,6 +92,10 @@ export const BAMBOO_GROVES = [
   { name: 'bambuzal do norte', x: -44, z: -73, radius: 17 },
   { name: 'bambuzal do lago', x: -37, z: -54, radius: 16 },
   { name: 'bambuzal da estrada', x: -2, z: 4, radius: 12 },
+  // Fora do vale: nas colinas do poente e à beira da estrada das terras altas
+  { name: 'bambuzal do poente', x: -206, z: -96, radius: 19 },
+  { name: 'bambuzal da enseada', x: -232, z: -14, radius: 15 },
+  { name: 'bambuzal da subida', x: -34, z: -214, radius: 16 },
 ] as const;
 
 /** Quanto um ponto está dentro de um bambuzal: 1 no miolo, 0 na borda e fora. */
@@ -104,8 +109,10 @@ export function bambooAt(x: number, z: number): number {
 }
 
 /** A mata de Minasoko: as quatro espécies, com as casas, o lago, o morro do santuário e os bambuzais. */
-export const MINASOKO_TREES: Pick<ScatterOptions, 'species' | 'local'> = {
+export const MINASOKO_TREES: Pick<ScatterOptions, 'species' | 'local' | 'treeline'> = {
   species: ['pine', 'cedar', 'maple', 'bamboo'],
+  // As terras altas do norte são de mata fechada até o alto
+  treeline: 70,
   local: { sites: SITES, lake: lakeDistance, hill: HILL, bamboo: bambooAt },
 };
 
@@ -223,20 +230,23 @@ const SALT: Record<TreeSpeciesId, number> = { pine: 0, cedar: 10, maple: 20, bam
  */
 export function scatterTrees(terrain: Terrain, opts: ScatterOptions): TreeSpot[] {
   const spots: TreeSpot[] = [];
-  const half = terrain.size / 2;
   const amount = opts.density ?? 1;
   if (amount <= 0) return spots;
   const wanted = opts.species ?? ['pine'];
   const trail = opts.trailAt ?? trailAt;
   const local = opts.local;
+  // Vizinhas por célula: a conta de "colado em outra árvore" não varre a mata inteira
+  const widest = Math.max(...Object.values(HABITATS).map((h) => h.room));
+  const planted = new SpotGrid<TreeSpot>(8);
   for (const species of (Object.keys(HABITATS) as TreeSpeciesId[]).filter((s) => wanted.includes(s))) {
     const habitat = HABITATS[species];
     const salt = (opts.salt ?? 0) * 16 + SALT[species];
-    const cells = Math.floor(terrain.size / habitat.cell);
-    for (let cz = 0; cz < cells; cz++) {
-      for (let cx = 0; cx < cells; cx++) {
-        const x = -half + (cx + 0.5 + (cellRandom(cx, cz, salt + 1) - 0.5) * 0.6) * habitat.cell;
-        const z = -half + (cz + 0.5 + (cellRandom(cx, cz, salt + 2) - 0.5) * 0.6) * habitat.cell;
+    const across = anchoredCells(terrain.minX, terrain.maxX, habitat.cell);
+    const down = anchoredCells(terrain.minZ, terrain.maxZ, habitat.cell);
+    for (let cz = down.from; cz < down.to; cz++) {
+      for (let cx = across.from; cx < across.to; cx++) {
+        const x = cellStart(cx + 0.5 + (cellRandom(cx, cz, salt + 1) - 0.5) * 0.6, habitat.cell);
+        const z = cellStart(cz + 0.5 + (cellRandom(cx, cz, salt + 2) - 0.5) * 0.6, habitat.cell);
         const y = terrain.heightAt(x, z);
         if (terrain.slopeAt(x, z) > habitat.slope) continue;
         if (opts.waterDepth(x, y - 0.6, z) > 0) continue;
@@ -257,10 +267,10 @@ export function scatterTrees(terrain: Terrain, opts: ScatterOptions): TreeSpot[]
           treeline: opts.treeline ?? 34,
         };
         if (cellRandom(cx, cz, salt + 3) > amount * habitat.density(place)) continue;
-        if (spots.some((o) => Math.hypot(o.x - x, o.z - z) < habitat.room + HABITATS[o.species].room)) continue;
+        if (planted.some(x, z, habitat.room + widest, (o) => Math.hypot(o.x - x, o.z - z) < habitat.room + HABITATS[o.species].room)) continue;
 
         const [small, large] = habitat.scale;
-        spots.push({
+        const spot: TreeSpot = {
           species,
           x,
           y,
@@ -268,7 +278,9 @@ export function scatterTrees(terrain: Terrain, opts: ScatterOptions): TreeSpot[]
           yaw: cellRandom(cx, cz, salt + 5) * Math.PI * 2,
           scale: small + (large - small) * cellRandom(cx, cz, salt + 6),
           variant: habitat.variant(cellRandom(cx, cz, salt + 4), place),
-        });
+        };
+        spots.push(spot);
+        planted.add(spot);
       }
     }
   }

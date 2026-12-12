@@ -1,4 +1,5 @@
 import type { BuildingName } from './buildings';
+import { NORTH_GATE } from './road-north';
 
 /**
  * Onde ficam as construções do recorte de mundo. Só dados e contas de planta: o relevo
@@ -295,12 +296,12 @@ export const SITES: Site[] = [
   // Quiosque num aterro da margem, aberto para a água
   { name: 'quiosque', x: -19.4, z: -30.6, yaw: (3 * Math.PI) / 4, halfX: 4, halfZ: 4, blend: 3, height: 7.05, shore: true, pieces: [{ model: 'pavilion', piece: 'pavilion' }] },
 
-  // ---- Pouso do norte: a rua corre leste–oeste em z = -63, com o portão do norte no meio ----
-  // Ao pé das colinas do norte: a passagem para Iwane. A frente olha para o vale.
+  // ---- O portão do norte: a passagem para Iwane, no fim da estrada, ao pé do paredão da borda.
+  // A frente olha para o sul, de onde a estrada chega. ----
   {
     name: 'portão do norte',
-    x: 8,
-    z: -78,
+    x: NORTH_GATE.x,
+    z: NORTH_GATE.z,
     yaw: 0,
     halfX: 5.5,
     halfZ: 6.5,

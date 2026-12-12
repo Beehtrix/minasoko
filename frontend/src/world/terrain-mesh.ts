@@ -90,8 +90,8 @@ export function createTerrainMesh(
   for (let iz = 0; iz < side; iz++) {
     for (let ix = 0; ix < side; ix++) {
       const i = terrain.index(ix, iz);
-      const x = terrain.coord(ix);
-      const z = terrain.coord(iz);
+      const x = terrain.coordX(ix);
+      const z = terrain.coordZ(iz);
       const h = terrain.heights[i];
       positions.set([x, h, z], i * 3);
       const n = terrain.vertexNormal(ix, iz);
@@ -147,32 +147,64 @@ export function createTerrainMesh(
   }
 
   // Dois triângulos por célula, cortados pela mesma diagonal da colisão
-  const index = new Uint32Array(cells * cells * 6);
-  let k = 0;
-  for (let iz = 0; iz < cells; iz++) {
-    for (let ix = 0; ix < cells; ix++) {
-      const a = terrain.index(ix, iz);
-      const b = terrain.index(ix + 1, iz);
-      const c = terrain.index(ix, iz + 1);
-      const d = terrain.index(ix + 1, iz + 1);
-      index.set([a, c, b, b, c, d], k);
-      k += 6;
+  const attributes = {
+    position: new THREE.BufferAttribute(positions, 3),
+    normal: new THREE.BufferAttribute(normals, 3),
+    color: new THREE.BufferAttribute(colors, 3),
+    splat: new THREE.BufferAttribute(splat, 4),
+  };
+  // A malha "terrain" guarda os dados do chão inteiro (quem espalha a grama lê os pesos dela), mas
+  // não desenha nada: quem desenha são os pedaços, um por quadra, para a câmera só pagar pelo chão
+  // que está na frente dela.
+  const geo = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(attributes)) geo.setAttribute(name, attribute);
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ visible: false }));
+  mesh.name = 'terrain';
+
+  const material = terrainMaterial(textures);
+  for (let cz = 0; cz < cells; cz += TERRAIN_CHUNK) {
+    for (let cx = 0; cx < cells; cx += TERRAIN_CHUNK) {
+      const x1 = Math.min(cells, cx + TERRAIN_CHUNK);
+      const z1 = Math.min(cells, cz + TERRAIN_CHUNK);
+      const index = new Uint32Array((x1 - cx) * (z1 - cz) * 6);
+      let k = 0;
+      let low = Infinity;
+      let high = -Infinity;
+      for (let iz = cz; iz < z1; iz++) {
+        for (let ix = cx; ix < x1; ix++) {
+          const a = terrain.index(ix, iz);
+          const b = terrain.index(ix + 1, iz);
+          const c = terrain.index(ix, iz + 1);
+          const d = terrain.index(ix + 1, iz + 1);
+          index.set([a, c, b, b, c, d], k);
+          k += 6;
+          for (const v of [a, b, c, d]) {
+            low = Math.min(low, terrain.heights[v]);
+            high = Math.max(high, terrain.heights[v]);
+          }
+        }
+      }
+      const part = new THREE.BufferGeometry();
+      for (const [name, attribute] of Object.entries(attributes)) part.setAttribute(name, attribute);
+      part.setIndex(new THREE.BufferAttribute(index, 1));
+      // O contorno é só o do pedaço (o padrão mediria todos os vértices, que são os do mapa inteiro)
+      part.boundingBox = new THREE.Box3(
+        new THREE.Vector3(terrain.coordX(cx), low, terrain.coordZ(cz)),
+        new THREE.Vector3(terrain.coordX(x1), high, terrain.coordZ(z1)),
+      );
+      part.boundingSphere = part.boundingBox.getBoundingSphere(new THREE.Sphere());
+      const chunk = new THREE.Mesh(part, material);
+      chunk.name = `terrain-${cx / TERRAIN_CHUNK}-${cz / TERRAIN_CHUNK}`;
+      chunk.receiveShadow = true;
+      mesh.add(chunk);
     }
   }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.setAttribute('splat', new THREE.BufferAttribute(splat, 4));
-  geo.setIndex(new THREE.BufferAttribute(index, 1));
-  geo.computeBoundingSphere();
-
-  const mesh = new THREE.Mesh(geo, terrainMaterial(textures));
-  mesh.name = 'terrain';
-  mesh.receiveShadow = true;
   return mesh;
 }
+
+/** Lado de um pedaço do chão, em células da grade (32 células de 2 m = 64 m). */
+const TERRAIN_CHUNK = 32;
 
 /** Quanto o normal map inclina a luz do chão (1 = o relevo da textura como foi gerado). */
 const BUMP = 1;

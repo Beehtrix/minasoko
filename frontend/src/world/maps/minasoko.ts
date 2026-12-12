@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { palette } from '../../data/palette';
 import { MINASOKO_TREES } from '../forest';
-import { LAKE, SEA_LEVEL, WEST_STREAM_CHANNEL, WORLD_SIZE, lakeDistance, siteHeight, terrainHeight } from '../terrain-shape';
+import { LAKE, MARSH, POND, SEA_LEVEL, WEST_STREAM_CHANNEL, WORLD_BOUNDS, WORLD_CENTER, WORLD_SIZE, lakeDistance, pondDistance, siteHeight, terrainHeight } from '../terrain-shape';
+import { NORTH_GATE } from '../road-north';
 import { CAMP, FORT, SITES, VILLAGE_CENTER } from '../village-layout';
 import { PATHS, villageTrailAt } from '../village-paths';
 import type { MapDefinition, Mood, WaterBody } from './map-definition';
@@ -55,7 +56,8 @@ export const MINASOKO: MapDefinition = {
   kanji: '水底',
   element: 'water',
   size: WORLD_SIZE,
-  cells: 128,
+  cells: WORLD_SIZE / 2,
+  center: WORLD_CENTER,
   heightAt: terrainHeight,
   siteHeight,
   sites: SITES,
@@ -70,6 +72,11 @@ export const MINASOKO: MapDefinition = {
     { name: 'Pouso do norte', x: 12, z: -64 },
     { name: 'Forte', x: FORT.x, z: FORT.z - 23 },
     { name: 'Mar', x: -10, z: 100 },
+    { name: 'Terras altas', x: -40, z: -360 },
+    { name: 'Nascente', x: POND.x, z: POND.z },
+    { name: 'Portão de Iwane', x: NORTH_GATE.x + 26, z: NORTH_GATE.z + 12 },
+    { name: 'Colinas do poente', x: -215, z: -70 },
+    { name: 'Alagado', x: MARSH.west + 75, z: 20 },
   ],
   trailAt: villageTrailAt,
   paths: PATHS,
@@ -96,6 +103,27 @@ export const MINASOKO: MapDefinition = {
         foam: 0.05,
         foamStrength: 0.3,
         seed: 777,
+      },
+    },
+    // Lagoa da nascente, nas terras altas: fria e escura
+    {
+      name: 'nascente',
+      level: POND.level,
+      source: { x: POND.x, z: POND.z },
+      muddy: true,
+      covers: (x, z) => pondDistance(x, z) < 1.2,
+      look: {
+        shallow: '#4a8a86',
+        deep: '#1c4450',
+        reflect: 0.45,
+        deepAt: 2,
+        waveHeight: 0.02,
+        waveLength: 8,
+        waveSpeed: 0.3,
+        rippleSize: 0.9,
+        foam: 0.04,
+        foamStrength: 0.25,
+        seed: 778,
       },
     },
     // Riacho do oeste: um poço por degrau, cada um um palmo abaixo do anterior (o último é a foz,
@@ -125,7 +153,7 @@ export const MINASOKO: MapDefinition = {
     {
       name: 'mar',
       level: SEA_LEVEL,
-      source: { x: 0, z: WORLD_SIZE / 2 - 4 },
+      source: { x: 0, z: WORLD_BOUNDS.maxZ - 4 },
       open: true,
       covers: () => true,
       look: {
@@ -144,11 +172,17 @@ export const MINASOKO: MapDefinition = {
   ],
   streams: [WEST_STREAM_CHANNEL],
   fog: { near: 45, far: 330 },
+  // O monte nevado, bem para lá das terras altas
+  backdrop: { mount: { x: -340, z: -1750, radius: 640, height: 900 } },
   mood: { day: DAY, dusk: DUSK },
   trees: MINASOKO_TREES,
   gates: [{ id: 'norte', site: 'portão do norte', to: { map: 'iwane', gate: 'sul' } }],
   // O lago é a casa do Mogu e o fundo da tela de início: os Afogados ficam no mar
-  enemies: { avoid: [{ x: LAKE.x, z: LAKE.z, radius: LAKE.radius + 14 }] },
+  // (o mapa é grande: mais Afogados do que o padrão, espalhados pelo mar e pelo alagado)
+  enemies: { avoid: [{ x: LAKE.x, z: LAKE.z, radius: LAKE.radius + 14 }], counts: { funayurei: 4, 'nure-onna': 3 } },
+  // Bichos e aves na medida do mapa: o vale continua povoado e a terra em volta não fica vazia
+  animals: { herds: { deer: 8, fox: 5, tanuki: 5, boar: 6 } },
+  birds: { flocks: { crow: 14, heron: 6, sparrow: 7, kite: 4 } },
   // Carpas selvagens e algumas ornamentais, fugidas dos tanques da vila
   carps: { water: 'lago', count: 14 },
   villagers: MINASOKO_VILLAGERS,

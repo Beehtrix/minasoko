@@ -120,8 +120,8 @@ describe('rumo da história', () => {
       expect(def, goal.id).toBeDefined();
       const at = objectivePoint(goal, def);
       expect(at, goal.id).not.toBeNull();
-      expect(Math.abs(at!.x), goal.id).toBeLessThan(def.size / 2);
-      expect(Math.abs(at!.z), goal.id).toBeLessThan(def.size / 2);
+      expect(Math.abs(at!.x - (def.center?.x ?? 0)), goal.id).toBeLessThan(def.size / 2);
+      expect(Math.abs(at!.z - (def.center?.z ?? 0)), goal.id).toBeLessThan(def.size / 2);
       expect(goal.id).not.toBe(OBJECTIVES_DONE);
     }
   });

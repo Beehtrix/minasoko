@@ -34,11 +34,19 @@ Minasoko desce das montanhas até o mar:
 - **Litoral e mar** (extremo sul): praias, rochedos, vilas de pescadores, porto. O mar é a saída
   da província e o caminho dos contrabandistas.
 
-O primeiro recorte jogável (`?scene=world`) é **Minasoko, o mapa principal**: um vale do litoral de
-fundo quase plano, fechado por colinas verdes baixas só na borda, com o mar ao sul. As montanhas de
-verdade ficam longe: delas só se vê um monte nevado no horizonte. O vale é arrumado em bairros,
-ligados por caminhos de terra batida ([planta](../previews/world-map.png),
-[vista aérea](../previews/world-main-map.png)):
+O primeiro recorte jogável (`?scene=world`) é **Minasoko, o mapa principal**, com 576 m de lado
+([planta](../previews/world-map.png)). No meio-sul fica **o vale** (256 m): fundo quase plano,
+cercado de colinas verdes baixas, com o mar ao sul. Em volta do vale, a terra de fora, a que se chega
+por três passagens nas colinas:
+
+- **Terras altas** (norte): morros de mata fechada de cedro. A estrada sobe por um vale até o
+  **portão de Iwane**, ao pé do paredão da borda; no caminho, a trilha da **lagoa da nascente**.
+- **Colinas do poente** (oeste): lombadas largas de campo, com bambuzais.
+- **Alagado** (leste e sudeste): terra baixa coberta por um palmo de água do mar, com ilhotas de
+  lama. É o chão da futura Vila das Palafitas.
+
+As montanhas de verdade ficam longe: delas só se vê um monte nevado no horizonte. O vale é arrumado
+em bairros, ligados por caminhos de terra batida ([vista aérea do vale](../previews/world-main-map.png)):
 
 - **Vila** (centro-sul): casas de palha em volta da praça do poço, armazém, portão na saída leste.
 - **Pescadores** (praia oeste): cabana, píer e barco; perto, o celeiro, a torre de vigia e, na ponta
@@ -50,10 +58,11 @@ ligados por caminhos de terra batida ([planta](../previews/world-map.png),
 - **Margem do lago**: o moinho com a roda na água (sul), o quiosque (norte) e a casa de chá na
   estrada.
 - **Pouso do norte**: uma rua com hospedaria, loja, salão de treino, estábulo, casa de banho e casa
-  geminada, antes do portão que leva a Iwane.
+  geminada, na saída da estrada que leva ao portão de Iwane.
 - **Forte** (colina a nordeste): muralha com portão ao sul, duas torres e a torre principal.
 
-A **estrada** liga a praça da vila ao portão do norte pela margem leste do lago; dela saem as
+A **estrada** liga a praça da vila ao pouso do norte pela margem leste do lago e segue, pela
+passagem das colinas, até o portão de Iwane; dela saem as
 trilhas de cada bairro, e a **volta do lago** fecha o circuito pelo oeste, passando pelo
 acampamento. Os caminhos serpenteiam de leve e têm borda irregular (não são avenidas); onde o
 relevo é íngreme, viram rampa.

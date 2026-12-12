@@ -4,6 +4,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { Perlin } from '../core/noise';
 import { cellRandom } from '../core/random';
 import { applyRetroMaterials, lightBothSides } from '../render/retro-material';
+import { anchoredSteps } from '../world/scatter-grid';
 import type { Terrain } from '../world/terrain';
 import { distanceToSite, type Site } from '../world/village-layout';
 import { poseAnimal, referenceRig, restPose, rigOf, type AnimalPose, type AnimalRig } from './animal-pose';
@@ -82,8 +83,7 @@ export class AnimalGround {
   /** Um animal desta espécie pode estar em (x, z)? Chão seco, ladeira que ele sobe, nada no caminho. */
   walkable(x: number, z: number, species: AnimalSpecies): boolean {
     const { terrain } = this.world;
-    const edge = terrain.size / 2 - 10;
-    if (Math.abs(x) > edge || Math.abs(z) > edge) return false;
+    if (!terrain.inside(x, z, 10)) return false;
     if (terrain.slopeAt(x, z) > species.slope) return false;
     if (this.world.waterDepth(x, terrain.heightAt(x, z), z) > species.wade) return false;
     const body = species.skeleton.measures.width * 0.5 + 0.25;
@@ -533,10 +533,9 @@ function findHomes(species: AnimalSpecies, ground: AnimalGround, salt: number, w
   if (wanted <= 0) return [];
   const { terrain } = ground.world;
   // Longe da borda: quem foge precisa de chão para onde correr
-  const half = terrain.size / 2 - 28;
   const spots: { x: number; z: number; order: number }[] = [];
-  for (let z = -half; z <= half; z += 6) {
-    for (let x = -half; x <= half; x += 6) {
+  for (const { at: z } of anchoredSteps(terrain.minZ + 28, terrain.maxZ - 28, -100, 6)) {
+    for (const { at: x } of anchoredSteps(terrain.minX + 28, terrain.maxX - 28, -100, 6)) {
       if (!ground.walkable(x, z, species) || terrain.slopeAt(x, z) > species.slope * 0.6) continue;
       if (ground.world.seaLevel !== undefined && terrain.heightAt(x, z) < ground.world.seaLevel + 2.5) continue;
       const sites = ground.siteDistance(x, z);

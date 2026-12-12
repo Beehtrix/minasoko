@@ -84,6 +84,8 @@ export interface MapDefinition {
   /** Lado do mapa (m) e células por lado. */
   size: number;
   cells: number;
+  /** O meio do mapa (m). Sem isto, a origem. */
+  center?: { x: number; z: number };
   /** Altura do chão em (x, z), já com os terrenos das construções nivelados. */
   heightAt: HeightFn;
   /** Altura do chão nivelado de um terreno. */

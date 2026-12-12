@@ -72,7 +72,7 @@ describe('pedras do recorte de mundo', () => {
       trailAt: villageTrailAt,
     });
     expect(again).toEqual(ground.rocks);
-    const range: Record<RockKindId, [number, number]> = { boulder: [10, 60], shore: [12, 80], field: [50, 220], pebbles: [200, 800] };
+    const range: Record<RockKindId, [number, number]> = { boulder: [150, 450], shore: [120, 400], field: [500, 1300], pebbles: [1500, 3500] };
     for (const kind of ROCK_KIND_IDS) {
       expect(of(kind).length, kind).toBeGreaterThanOrEqual(range[kind][0]);
       expect(of(kind).length, kind).toBeLessThanOrEqual(range[kind][1]);

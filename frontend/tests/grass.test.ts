@@ -77,8 +77,8 @@ describe('grama do recorte de mundo', () => {
 
   it('é sempre a mesma e cabe no orçamento do mapa', () => {
     expect(scatter()).toEqual(grass);
-    expect(grass.length).toBeGreaterThan(25_000);
-    expect(grass.length).toBeLessThan(90_000);
+    expect(grass.length).toBeGreaterThan(350_000);
+    expect(grass.length).toBeLessThan(750_000);
     // Nenhum bloco concentra tufos demais (cada bloco é desenhado por inteiro)
     const blocks = new Map<string, number>();
     for (const s of grass) {

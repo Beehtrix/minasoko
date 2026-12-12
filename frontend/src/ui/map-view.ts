@@ -14,6 +14,17 @@ export interface MapWindow {
 
 /** Ampliação de cada nível: a região inteira, um bairro, de perto. */
 export const MAP_ZOOM_LEVELS = [1, 2.5, 5] as const;
+/** O lado de mundo (m) para o qual os níveis acima foram pensados. */
+export const MAP_REFERENCE_SIZE = 256;
+
+/**
+ * Os níveis de zoom de um mundo de lado `size`: de perto mostram sempre os mesmos metros. Um mundo
+ * maior ganha um nível a mais no começo (ele inteiro).
+ */
+export function zoomLevelsFor(size: number): readonly number[] {
+  const grow = size / MAP_REFERENCE_SIZE;
+  return grow <= 1.2 ? MAP_ZOOM_LEVELS : [1, ...MAP_ZOOM_LEVELS.map((z) => z * grow)];
+}
 /** Quanto uma seta move: uma fração da janela visível. */
 const PAN_STEP = 0.25;
 

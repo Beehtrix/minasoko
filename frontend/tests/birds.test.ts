@@ -102,8 +102,8 @@ describe('pássaros do recorte de mundo', () => {
     expect(of('crow').length).toBeGreaterThanOrEqual(4);
     expect(of('heron').length).toBeGreaterThanOrEqual(2);
     expect(of('sparrow').length).toBeGreaterThanOrEqual(12);
-    expect(of('kite').length).toBe(2);
-    expect(birds.birds.length).toBeLessThan(40);
+    expect(of('kite').length).toBeGreaterThanOrEqual(2);
+    expect(birds.birds.length).toBeLessThan(90);
   });
 
   it('corvo pousa no alto, garça na água rasa e pardal no chão seco', () => {
@@ -125,7 +125,6 @@ describe('pássaros do recorte de mundo', () => {
   });
 
   it('em dois minutos ninguém atravessa o chão, sai do mapa nem dá estalo de pose', () => {
-    const half = ground.terrain.size / 2;
     const last = new Map<THREE.Object3D, THREE.Quaternion>();
     const lastPos = new Map<Bird, THREE.Vector3>();
     let worstBody = 0;
@@ -135,8 +134,7 @@ describe('pássaros do recorte de mundo', () => {
     run(120, far, () => {
       for (const b of birds.birds) {
         expect(above(b), `${b.state}`).toBeGreaterThan(-0.01);
-        expect(Math.abs(b.position.x)).toBeLessThan(half);
-        expect(Math.abs(b.position.z)).toBeLessThan(half);
+        expect(ground.terrain.inside(b.position.x, b.position.z)).toBe(true);
         if (b.state === 'fly' && b.airtime > 0) flew++;
         const before = lastPos.get(b);
         if (before) worstJump = Math.max(worstJump, before.distanceTo(b.position));

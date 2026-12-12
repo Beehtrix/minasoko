@@ -1,8 +1,8 @@
-import { worldToMap, type MapData } from '../../world/map-data';
+import { mapPoint, mapToWorld, worldToMap, type MapData } from '../../world/map-data';
 import type { MapMarks } from '../../world/map-marks';
 import { paintMapCrosshair, paintMapGoal, paintMapMarks, paintMapPin } from '../map-marks-painter';
-import { MAP_PAINT_SIZE, paintMap, paintMapFrame, paintMapLater, paintMapPaths } from '../map-painter';
-import { MapView, lerpWindow, toMap, toView, type MapWindow } from '../map-view';
+import { MAP_PAINT_SIZE, detailPaintSize, paintMap, paintMapFrame, paintMapLater, paintMapPaths } from '../map-painter';
+import { MapView, zoomLevelsFor, lerpWindow, toMap, toView, type MapWindow } from '../map-view';
 import type { NavCommand } from '../menu-nav';
 import type { MenuSound } from '../menu-sounds';
 import { text } from '../strings';
@@ -60,7 +60,7 @@ export class MapScreen implements MenuScreen {
   readonly hint = text.hints.map;
   readonly el = el('div', 'map');
   private readonly marker = el('div', 'map-marker');
-  private readonly view = new MapView();
+  private view = new MapView();
   private painted: MapData | null = null;
   private marks: MapMarks | null = null;
   private pin: MapPinState = { here: null, elsewhere: null };
@@ -105,7 +105,7 @@ export class MapScreen implements MenuScreen {
     this.goalNote.hidden = !this.goal;
     if (this.goal) this.goalNote.textContent = `${t.goal}: ${this.goal.text}${this.goal.elsewhere ? ` (${this.goal.elsewhere})` : ''}`;
     const p = this.provider.player();
-    this.nagi = worldToMap(data.size, p.x, p.z);
+    this.nagi = worldToMap(data, p.x, p.z);
     // A ponta do marcador nasce apontando para cima (norte, -z)
     this.marker.style.setProperty('--turn', `${Math.PI - p.facing}rad`);
     this.view.focus(this.nagi.u, this.nagi.v);
@@ -151,8 +151,7 @@ export class MapScreen implements MenuScreen {
   private togglePin(u: number, v: number): 'placed' | 'removed' | null {
     const data = this.painted;
     if (!data || !this.provider.setPin || !this.frame) return null;
-    const x = (u - 0.5) * data.size;
-    const z = (v - 0.5) * data.size;
+    const { x, z } = mapToWorld(data, u, v);
     const here = this.pin.here;
     const metersPerPx = (data.size * this.shown.size) / this.frame.clientWidth;
     const reach = Math.max(PIN_REACH_M, PIN_REACH_PX * metersPerPx);
@@ -165,12 +164,13 @@ export class MapScreen implements MenuScreen {
 
   private build(data: MapData): void {
     this.painted = data;
+    this.view = new MapView(zoomLevelsFor(data.size));
     const frame = el('div', 'map-frame');
     const clip = el('div', 'map-clip');
     const terrain = paintMap(data, MAP_PAINT_SIZE.overview);
     this.cancelDetail?.();
     this.detailReady = false;
-    const later = paintMapLater(data, MAP_PAINT_SIZE.detail, () => {
+    const later = paintMapLater(data, detailPaintSize(data.size), () => {
       this.cancelDetail = null;
       this.detailReady = true;
       this.render();
@@ -308,18 +308,20 @@ export class MapScreen implements MenuScreen {
     if (data) {
       const trails = (): void => paintMapPaths(ctx, data, this.shown, side);
       const dpr = side / this.frame.clientWidth;
-      if (this.marks) paintMapMarks(ctx, this.marks, { worldSize: data.size, win: this.shown, side, dpr }, trails);
+      if (this.marks) paintMapMarks(ctx, this.marks, { worldSize: data.size, center: data.center, win: this.shown, side, dpr }, trails);
       else trails();
       // Com zoom, a mira no meio mostra onde o Enter marca
       if (this.provider.setPin && this.shown.size < 0.95) paintMapCrosshair(ctx, side / 2, side / 2, dpr);
       const goal = this.goal?.here;
       if (goal) {
-        const g = toView(this.shown, goal.x / data.size + 0.5, goal.z / data.size + 0.5);
+        const at = mapPoint(data, goal.x, goal.z);
+        const g = toView(this.shown, at.u, at.v);
         if (g.x > -0.05 && g.x < 1.05 && g.y > -0.05 && g.y < 1.05) paintMapGoal(ctx, g.x * side, g.y * side, dpr);
       }
       const pin = this.pin.here;
       if (pin) {
-        const p = toView(this.shown, pin.x / data.size + 0.5, pin.z / data.size + 0.5);
+        const at = mapPoint(data, pin.x, pin.z);
+        const p = toView(this.shown, at.u, at.v);
         if (p.x > -0.05 && p.x < 1.05 && p.y > -0.05 && p.y < 1.05) paintMapPin(ctx, p.x * side, p.y * side, dpr);
       }
     }

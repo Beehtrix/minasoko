@@ -243,13 +243,14 @@ describe('marcas do mapa do menu', () => {
         expect(Object.values(MAPS).some((m) => m.name === gate.name && m.kanji === gate.kanji)).toBe(true);
         expect(Math.hypot(gate.out.x, gate.out.z)).toBeCloseTo(1, 6);
         // Sair leva para mais perto da borda do mapa
-        const edge = (x: number, z: number): number => def.size / 2 - Math.max(Math.abs(x), Math.abs(z));
+        const mid = def.center ?? { x: 0, z: 0 };
+        const edge = (x: number, z: number): number => def.size / 2 - Math.max(Math.abs(x - mid.x), Math.abs(z - mid.z));
         expect(edge(gate.x + gate.out.x * 5, gate.z + gate.out.z * 5)).toBeLessThan(edge(gate.x, gate.z));
       }
       expect(def.places?.length).toBeGreaterThan(0);
       for (const label of marks.labels) {
-        expect(Math.abs(label.x), label.text).toBeLessThan(def.size / 2);
-        expect(Math.abs(label.z), label.text).toBeLessThan(def.size / 2);
+        expect(Math.abs(label.x - (def.center?.x ?? 0)), label.text).toBeLessThan(def.size / 2);
+        expect(Math.abs(label.z - (def.center?.z ?? 0)), label.text).toBeLessThan(def.size / 2);
       }
       // O terreno do portão não leva nome próprio: o portão já mostra o destino
       const gateSites = new Set(def.gates.map((g) => g.site));

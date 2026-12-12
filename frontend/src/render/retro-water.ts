@@ -44,12 +44,12 @@ export class RetroWater {
   readonly level: number;
   readonly uniforms;
   private readonly perlin: Perlin;
-  private readonly half: number;
+  private readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   private readonly fadesAtBorder: boolean;
 
   constructor(terrain: Terrain, opts: RetroWaterOptions) {
     this.level = opts.level;
-    this.half = terrain.size / 2;
+    this.bounds = terrain.bounds;
     this.fadesAtBorder = opts.horizon !== undefined;
     const seed = opts.seed ?? 4242;
     this.perlin = new Perlin(seed);
@@ -160,7 +160,8 @@ export class RetroWater {
   /** No mar, a onda some perto da borda do mapa, para emendar com a faixa plana até o horizonte. */
   private borderFade(x: number, z: number): number {
     if (!this.fadesAtBorder) return 1;
-    const t = Math.min(1, Math.max(0, (this.half - Math.max(Math.abs(x), Math.abs(z))) / 24));
+    const b = this.bounds;
+    const t = Math.min(1, Math.max(0, Math.min(x - b.minX, b.maxX - x, z - b.minZ, b.maxZ - z) / 24));
     return t * t * (3 - 2 * t);
   }
 
@@ -175,8 +176,8 @@ export class RetroWater {
       let v = remap.get(i);
       if (v === undefined) {
         v = positions.length / 3;
-        const x = terrain.coord(ix);
-        const z = terrain.coord(iz);
+        const x = terrain.coordX(ix);
+        const z = terrain.coordZ(iz);
         positions.push(x, this.level, z);
         // Vértice fora da água (no fim de um poço de riacho o chão segue mais baixo que o nível):
         // conta como seco, para a borda esmaecer em vez de a água flutuar no ar
@@ -205,8 +206,11 @@ export class RetroWater {
     }
     if (horizon !== undefined) {
       // Moldura plana em volta do terreno, até o horizonte (a névoa esconde o fim)
-      const h = this.half;
-      const far = horizon;
+      const b = this.bounds;
+      const west = b.minX - horizon;
+      const east = b.maxX + horizon;
+      const north = b.minZ - horizon;
+      const south = b.maxZ + horizon;
       const quad = (x0: number, z0: number, x1: number, z1: number): void => {
         const v = positions.length / 3;
         positions.push(x0, this.level, z0, x1, this.level, z0, x0, this.level, z1, x1, this.level, z1);
@@ -214,10 +218,10 @@ export class RetroWater {
         wave.push(0, 0, 0, 0);
         index.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
       };
-      quad(-far, h, far, far); // sul
-      quad(-far, -far, far, -h); // norte
-      quad(-far, -h, -h, h); // oeste
-      quad(h, -h, far, h); // leste
+      quad(west, b.maxZ, east, south); // sul
+      quad(west, north, east, b.minZ); // norte
+      quad(west, b.minZ, b.minX, b.maxZ); // oeste
+      quad(b.maxX, b.minZ, east, b.maxZ); // leste
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));

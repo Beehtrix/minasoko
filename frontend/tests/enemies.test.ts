@@ -77,7 +77,7 @@ describe.each(Object.values(MAPS))('inimigos de $name', (def: MapDefinition) => 
   it('são sempre os mesmos, nos mesmos lugares, longe de onde a Nagi nasce', () => {
     expect(make().enemies.map((e) => [e.kind.id, ...e.position.toArray()])).toEqual(enemies.enemies.map((e) => [e.kind.id, ...e.position.toArray()]));
     expect(enemies.enemies.length).toBeGreaterThanOrEqual(3);
-    expect(enemies.enemies.length).toBeLessThanOrEqual(13);
+    expect(enemies.enemies.length).toBeLessThanOrEqual(18);
     for (const e of enemies.enemies) {
       if (e.kind.id !== 'kurozumi-soldier') expect(Math.hypot(e.position.x - world.spawn.x, e.position.z - world.spawn.z)).toBeGreaterThan(25);
     }

@@ -4,9 +4,14 @@
  */
 import type { Path } from './paths';
 
-/** De onde o mapa lê o mundo. Mundo quadrado de lado `size` (m), centrado na origem. */
-export interface MapSource {
+/** O quadrado do mundo que o mapa mostra: lado (m) e meio (a origem, se não for dito). */
+export interface MapFrame {
   readonly size: number;
+  readonly center?: { readonly x: number; readonly z: number };
+}
+
+/** De onde o mapa lê o mundo. Mundo quadrado de lado `size` (m), centrado em `center`. */
+export interface MapSource extends MapFrame {
   heightAt(x: number, z: number): number;
   /** Tem água cobrindo o chão neste ponto? */
   waterAt(x: number, z: number): boolean;
@@ -20,11 +25,13 @@ export interface MapSource {
 export const MapCell = { water: 0, shore: 1, field: 2, grove: 3, trail: 4, slope: 5 } as const;
 export type MapCellKind = (typeof MapCell)[keyof typeof MapCell];
 
-export interface MapData {
+export interface MapData extends MapFrame {
   /** Amostras por lado. */
   readonly res: number;
   /** Lado do mundo (m). */
   readonly size: number;
+  /** Meio do mundo (m). */
+  readonly center: { readonly x: number; readonly z: number };
   /** Índice = ix + iz * res. Linha 0 é o norte (z mínimo), coluna 0 é o oeste. */
   readonly heights: Float32Array;
   readonly cells: Uint8Array;
@@ -41,13 +48,15 @@ export function buildMapData(src: MapSource, res = 160): MapData {
   const heights = new Float32Array(n);
   const cells = new Uint8Array(n);
   const step = src.size / (res - 1);
-  const coord = (i: number): number => -src.size / 2 + i * step;
+  const center = src.center ?? { x: 0, z: 0 };
+  const coordX = (i: number): number => center.x - src.size / 2 + i * step;
+  const coordZ = (i: number): number => center.z - src.size / 2 + i * step;
   let minHeight = Infinity;
   let maxHeight = -Infinity;
 
   for (let iz = 0; iz < res; iz++) {
     for (let ix = 0; ix < res; ix++) {
-      const h = src.heightAt(coord(ix), coord(iz));
+      const h = src.heightAt(coordX(ix), coordZ(iz));
       heights[ix + iz * res] = h;
       minHeight = Math.min(minHeight, h);
       maxHeight = Math.max(maxHeight, h);
@@ -58,8 +67,8 @@ export function buildMapData(src: MapSource, res = 160): MapData {
     heights[Math.min(res - 1, Math.max(0, ix)) + Math.min(res - 1, Math.max(0, iz)) * res];
   for (let iz = 0; iz < res; iz++) {
     for (let ix = 0; ix < res; ix++) {
-      const x = coord(ix);
-      const z = coord(iz);
+      const x = coordX(ix);
+      const z = coordZ(iz);
       let kind: MapCellKind = MapCell.field;
       if (src.waterAt(x, z)) kind = MapCell.water;
       else {
@@ -94,21 +103,32 @@ export function buildMapData(src: MapSource, res = 160): MapData {
   }
   for (const i of shore) cells[i] = MapCell.shore;
 
-  return { res, size: src.size, heights, cells, minHeight, maxHeight, paths: src.paths ?? [] };
+  return { res, size: src.size, center, heights, cells, minHeight, maxHeight, paths: src.paths ?? [] };
 }
 
 /**
  * Posição no mundo → posição no mapa, de 0 a 1. `u` cresce para o leste (direita) e `v`
  * para o sul (baixo), então o norte fica em cima. Pontos fora do mundo ficam presos na borda.
  */
-export function worldToMap(size: number, x: number, z: number): { u: number; v: number } {
+export function worldToMap(frame: MapFrame, x: number, z: number): { u: number; v: number } {
   const clamp01 = (t: number): number => Math.min(1, Math.max(0, t));
-  return { u: clamp01(x / size + 0.5), v: clamp01(z / size + 0.5) };
+  const { u, v } = mapPoint(frame, x, z);
+  return { u: clamp01(u), v: clamp01(v) };
+}
+
+/** O mesmo, sem prender na borda: um ponto fora do mundo sai fora de 0 a 1. */
+export function mapPoint(frame: MapFrame, x: number, z: number): { u: number; v: number } {
+  return { u: (x - (frame.center?.x ?? 0)) / frame.size + 0.5, v: (z - (frame.center?.z ?? 0)) / frame.size + 0.5 };
+}
+
+/** Posição no mapa (0 a 1) → posição no mundo. */
+export function mapToWorld(frame: MapFrame, u: number, v: number): { x: number; z: number } {
+  return { x: (frame.center?.x ?? 0) + (u - 0.5) * frame.size, z: (frame.center?.z ?? 0) + (v - 0.5) * frame.size };
 }
 
 /** Célula mais próxima de um ponto do mundo. */
 export function cellAt(data: MapData, x: number, z: number): MapCellKind {
-  const { u, v } = worldToMap(data.size, x, z);
+  const { u, v } = worldToMap(data, x, z);
   const ix = Math.round(u * (data.res - 1));
   const iz = Math.round(v * (data.res - 1));
   return data.cells[ix + iz * data.res] as MapCellKind;

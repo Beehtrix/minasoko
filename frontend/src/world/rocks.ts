@@ -10,6 +10,7 @@ import shoreData from '../data/rock-shore.json';
 import { applyRetroMaterials } from '../render/retro-material';
 import { trailAt } from './ground-cover';
 import { boundInstances, groupByBlock, hideBeyond } from './instance-blocks';
+import { SpotGrid, anchoredCells, cellStart } from './scatter-grid';
 import type { Terrain } from './terrain';
 
 /** O que o kit do Blender grava de cada variação (tools/blender/lib/rock.py). */
@@ -167,21 +168,24 @@ export function scatterRocks(terrain: Terrain, opts: RockScatterOptions): RockSp
   const spots: RockSpot[] = [];
   const amount = opts.density ?? 1;
   if (amount <= 0) return spots;
-  const half = terrain.size / 2;
   const trail = opts.trailAt ?? trailAt;
-  const trees = opts.trees ?? [];
+  // Árvores e pedras por célula: a conta de "colada em outra" não varre o mapa inteiro
+  const trees = new SpotGrid(8, opts.trees ?? []);
+  const placed = new SpotGrid<RockSpot>(8);
+  const widest = Math.max(...Object.values(HABITATS).map((h) => h.room * h.scale[1]));
   const wet = (x: number, z: number): boolean => opts.waterDepth(x, terrain.heightAt(x, z), z) > 0;
 
   for (const kind of ROCK_KIND_IDS) {
     const habitat = HABITATS[kind];
     const salt = (opts.salt ?? 0) * 16 + SALT[kind] + 700;
-    const cells = Math.floor(terrain.size / habitat.cell);
-    for (let cz = 0; cz < cells; cz++) {
-      for (let cx = 0; cx < cells; cx++) {
-        const x = -half + (cx + 0.5 + (cellRandom(cx, cz, salt + 1) - 0.5) * 0.7) * habitat.cell;
-        const z = -half + (cz + 0.5 + (cellRandom(cx, cz, salt + 2) - 0.5) * 0.7) * habitat.cell;
+    const across = anchoredCells(terrain.minX, terrain.maxX, habitat.cell);
+    const down = anchoredCells(terrain.minZ, terrain.maxZ, habitat.cell);
+    for (let cz = down.from; cz < down.to; cz++) {
+      for (let cx = across.from; cx < across.to; cx++) {
+        const x = cellStart(cx + 0.5 + (cellRandom(cx, cz, salt + 1) - 0.5) * 0.7, habitat.cell);
+        const z = cellStart(cz + 0.5 + (cellRandom(cx, cz, salt + 2) - 0.5) * 0.7, habitat.cell);
         // Longe da borda do mapa: lá fica o paredão
-        if (Math.abs(x) > half - 14 || Math.abs(z) > half - 14) continue;
+        if (!terrain.inside(x, z, 14)) continue;
         const ground = terrain.heightAt(x, z);
         const slope = terrain.slopeAt(x, z);
         if (slope > habitat.slope) continue;
@@ -203,13 +207,15 @@ export function scatterRocks(terrain: Terrain, opts: RockScatterOptions): RockSp
           const on = (dx: number, dz: number): boolean => trail(x + dx, z + dz) > 0.2;
           if (on(0, 0) || on(reach, 0) || on(-reach, 0) || on(0, reach) || on(0, -reach)) continue;
           if (opts.clearings?.some((c) => Math.hypot(x - c.x, z - c.z) < c.radius + reach)) continue;
-          if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < reach + 1.5)) continue;
+          if (trees.some(x, z, reach + 1.5, (t) => Math.hypot(t.x - x, t.z - z) < reach + 1.5)) continue;
         } else if (trail(x, z) > 0.5) continue;
-        if (spots.some((o) => Math.hypot(o.x - x, o.z - z) < habitat.room * scale + HABITATS[o.kind].room * o.scale)) continue;
+        if (placed.some(x, z, habitat.room * scale + widest, (o) => Math.hypot(o.x - x, o.z - z) < habitat.room * scale + HABITATS[o.kind].room * o.scale)) continue;
 
         // Na ladeira a pedra afunda um pouco, para o lado de baixo não ficar no ar
         const sink = Math.min(shape.height * scale * 0.3, reach * Math.tan((slope * Math.PI) / 180) * 0.55);
-        spots.push({ kind, x, y: ground - sink, z, yaw: cellRandom(cx, cz, salt + 5) * Math.PI * 2, scale, variant });
+        const spot: RockSpot = { kind, x, y: ground - sink, z, yaw: cellRandom(cx, cz, salt + 5) * Math.PI * 2, scale, variant };
+        spots.push(spot);
+        placed.add(spot);
       }
     }
   }

@@ -121,7 +121,7 @@ async function main(): Promise<void> {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x9ec9e8);
   scene.fog = new THREE.Fog(0x9ec9e8, 40, 90);
-  const camera = new THREE.PerspectiveCamera(settings.value.camera.fov, innerWidth / innerHeight, 0.1, 1500);
+  const camera = new THREE.PerspectiveCamera(settings.value.camera.fov, innerWidth / innerHeight, 0.1, 2800);
   scene.add(camera);
 
   // Abertura: cobre a tela enquanto tudo carrega. ?notitle vai direto ao jogo, sem ela.
@@ -933,6 +933,7 @@ async function main(): Promise<void> {
           mapData = buildMapData(
             {
               size: terrain.size,
+              center: terrain.center,
               heightAt: (x, z) => terrain.heightAt(x, z),
               waterAt: (x, z) => world.waterDepthAt(x, terrain.heightAt(x, z), z) > 0.05,
               trailAt: world.def.trailAt ?? trailAt,
@@ -940,7 +941,7 @@ async function main(): Promise<void> {
               paths: world.def.paths,
             },
             // ~1 amostra por metro: de perto, a margem não sai em degraus
-            256,
+            Math.round(terrain.size),
           );
         }
         return mapData;

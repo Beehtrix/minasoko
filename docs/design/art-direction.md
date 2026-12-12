@@ -47,7 +47,7 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
 | Pedras | rochedo até 800, pedra de campo e da margem até 450, pedrinhas até 250 (lascas e quinas na malha) | 256 px de cor + 256 px de normal map (pedrinhas: 128 px) |
 | Grama | até 20 por tufo, até 30 no capim alto (placas dobradas em gomos) | 1 atlas de 256 px para tudo |
 | Construções (kit 2, malha + detalhe) | pequenas (torii, poço, lanterna, cerca, oratório) até 3.000; casas e oficinas 5.000 a 8.000; marcos (pagode, santuário, portão do templo, castelo, estalagem, casa do chefe) 10.000 a 15.000. Arquivo até 300 KB comprimido (gzip) | 15 texturas de 256 px que se repetem + 15 normal maps de 256 px + atlas de painéis de 512 px (e o normal dele), divididos por todas; oclusão na cor de vértice |
-| Terreno | células de 2 m (recorte de 256 m: 32 mil) | 4 texturas de 512 px que se repetem, cada uma com normal map de 256 px |
+| Terreno | células de 2 m (mapa principal, 576 m de lado: 166 mil, desenhados em pedaços de 64 m; os outros mapas, 256 m: 32 mil) | 4 texturas de 512 px que se repetem, cada uma com normal map de 256 px |
 
 ## Paleta e clima
 

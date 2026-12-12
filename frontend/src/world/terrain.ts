@@ -7,7 +7,8 @@ export type HeightFn = (x: number, z: number) => number;
  * (terrain-mesh.ts), a colisão (heightfield do Rapier) e a água leem esta mesma grade, com os
  * mesmos triângulos, então o que se vê é exatamente onde se pisa.
  *
- * A grade é quadrada, centrada na origem. Vértice (ix, iz) fica em x = -size/2 + ix * step.
+ * A grade é quadrada, centrada em `center` (a origem, se não for dito). O vértice (ix, iz) fica em
+ * x = minX + ix * step, z = minZ + iz * step.
  * Cada célula é cortada pela diagonal que liga (ix, iz+1) a (ix+1, iz), como no Rapier.
  */
 export class Terrain {
@@ -17,25 +18,59 @@ export class Terrain {
   readonly step: number;
   /** Alturas, índice = ix + iz * side. */
   readonly heights: Float32Array;
+  /** Os limites do mapa (m). */
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
 
   constructor(
     readonly size: number,
     readonly cells: number,
     heightFn: HeightFn,
+    readonly center: { readonly x: number; readonly z: number } = { x: 0, z: 0 },
   ) {
     this.side = cells + 1;
     this.step = size / cells;
+    this.minX = center.x - size / 2;
+    this.maxX = center.x + size / 2;
+    this.minZ = center.z - size / 2;
+    this.maxZ = center.z + size / 2;
     this.heights = new Float32Array(this.side * this.side);
     for (let iz = 0; iz < this.side; iz++) {
       for (let ix = 0; ix < this.side; ix++) {
-        this.heights[ix + iz * this.side] = heightFn(this.coord(ix), this.coord(iz));
+        this.heights[ix + iz * this.side] = heightFn(this.coordX(ix), this.coordZ(iz));
       }
     }
   }
 
-  /** Posição (x ou z) de um índice da grade. */
-  coord(i: number): number {
-    return -this.size / 2 + i * this.step;
+  /** Posição x de uma coluna da grade. */
+  coordX(ix: number): number {
+    return this.minX + ix * this.step;
+  }
+
+  /** Posição z de uma linha da grade. */
+  coordZ(iz: number): number {
+    return this.minZ + iz * this.step;
+  }
+
+  /** Os limites do mapa, num objeto só. */
+  get bounds(): { minX: number; maxX: number; minZ: number; maxZ: number } {
+    return { minX: this.minX, maxX: this.maxX, minZ: this.minZ, maxZ: this.maxZ };
+  }
+
+  /** O ponto está dentro do mapa, a pelo menos `margin` metros da borda? */
+  inside(x: number, z: number, margin = 0): boolean {
+    return x >= this.minX + margin && x <= this.maxX - margin && z >= this.minZ + margin && z <= this.maxZ - margin;
+  }
+
+  /** O ponto, preso dentro do mapa a pelo menos `margin` metros da borda. */
+  clampX(x: number, margin = 0): number {
+    return Math.min(this.maxX - margin, Math.max(this.minX + margin, x));
+  }
+
+  clampZ(z: number, margin = 0): number {
+    return Math.min(this.maxZ - margin, Math.max(this.minZ + margin, z));
   }
 
   index(ix: number, iz: number): number {
@@ -50,14 +85,13 @@ export class Terrain {
   }
 
   contains(x: number, z: number): boolean {
-    const half = this.size / 2;
-    return x >= -half && x <= half && z >= -half && z <= half;
+    return this.inside(x, z);
   }
 
   /** Altura do chão em qualquer ponto, interpolada pelos mesmos triângulos da malha. */
   heightAt(x: number, z: number): number {
-    const gx = Math.min(this.cells - 1e-6, Math.max(0, (x + this.size / 2) / this.step));
-    const gz = Math.min(this.cells - 1e-6, Math.max(0, (z + this.size / 2) / this.step));
+    const gx = Math.min(this.cells - 1e-6, Math.max(0, (x - this.minX) / this.step));
+    const gz = Math.min(this.cells - 1e-6, Math.max(0, (z - this.minZ) / this.step));
     const ix = Math.floor(gx);
     const iz = Math.floor(gz);
     const fx = gx - ix;
@@ -94,6 +128,7 @@ export class Terrain {
       for (let ix = 0; ix < this.side; ix++) m[iz + ix * this.side] = this.heights[ix + iz * this.side];
     }
     const desc = RAPIER.ColliderDesc.heightfield(this.cells, this.cells, m, { x: this.size, y: 1, z: this.size });
+    desc.setTranslation(this.center.x, 0, this.center.z);
     return physics.world.createCollider(desc);
   }
 
@@ -103,8 +138,8 @@ export class Terrain {
    */
   flood(level: number, seedX: number, seedZ: number): Uint8Array {
     const mask = new Uint8Array(this.heights.length);
-    const sx = Math.round((seedX + this.size / 2) / this.step);
-    const sz = Math.round((seedZ + this.size / 2) / this.step);
+    const sx = Math.round((seedX - this.minX) / this.step);
+    const sz = Math.round((seedZ - this.minZ) / this.step);
     if (sx < 0 || sz < 0 || sx > this.cells || sz > this.cells || this.heights[this.index(sx, sz)] >= level) return mask;
     const stack = [this.index(sx, sz)];
     mask[stack[0]] = 1;
