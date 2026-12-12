@@ -1,8 +1,9 @@
-/* A vida da Nagi: pinceladas acima da barra de atalhos, à esquerda (o cinto vem do hud.css) */
+/* A vida da Nagi: pinceladas acima da barra de atalhos, da mesma largura do cinto (medidas no hud.css) */
 .hp {
   position: absolute; left: 50%; margin-left: calc(var(--belt-w) / -2);
   bottom: calc(var(--belt-bottom) + var(--belt-slot) + 8px);
-  display: flex; gap: 3px;
+  width: var(--belt-w);
+  display: flex; gap: 6px;
   opacity: 0; transition: opacity 0.6s ease; pointer-events: none;
   filter: drop-shadow(0 1px 2px rgb(13 10 16 / 0.9));
 }
@@ -10,7 +11,8 @@
 .hp[hidden] { display: none; }
 .hp-stroke {
   position: relative; display: block;
-  width: calc(var(--belt-w) / 11); height: clamp(10px, 1.1vw, 13px);
+  /* Dividem a largura do cinto entre si, seja qual for a vida máxima */
+  flex: 1 1 0; height: clamp(11px, 1.3vw, 15px);
   transform: rotate(var(--tilt, 0deg));
 }
 .hp-ghost, .hp-ink {
