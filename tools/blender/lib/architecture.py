@@ -439,12 +439,16 @@ class Building:
         Colisão: sólido simples que acompanha o telhado, com uma aba plana de `lip` metros no
         beiral. É nela que a Nagi se pendura e sobe; as medidas ficam em `self.roofs` e saem no
         relatório. Devolve um dict com eave_y (topo do beiral), lip_y (aba de colisão) e ridge_y.
-        detail  telhado do kit 2 (lib/arch_detail.py): no de telha, as fiadas de telha redonda, os
-                discos do beiral, a cumeeira em camadas com as telhas de demônio e os espigões
-                arredondados são modelados (no nó `_detail`), e a borda vira tábua de beiral sobre
-                os caibros. Muda só a malha visível: a colisão e as medidas são as mesmas.
-                Opções extras (em **over): fascia_mat (tábua do beiral), rafter_mat, rafters
-                (False tira os caibros), double_rafters, bells (sinos de vento nos cantos).
+        detail  telhado do kit 2 (lib/arch_detail.py). Muda só a malha visível: a colisão e as
+                medidas são as mesmas.
+                  telha: fiadas de telha redonda, discos do beiral, cumeeira em camadas com as
+                    telhas de demônio, espigões e beiradas da empena arredondados, enfeite (gegyo)
+                    no alto da empena; a borda vira tábua de beiral sobre os caibros;
+                  palha: rolo grosso e arredondado no beiral (duas camadas) e nas beiradas da empena;
+                  lasca e tábua: fiadas/ripas em relevo e beiral em degrau.
+                Todos ganham caibros debaixo do beiral. Opções extras (em **over): fascia_mat
+                (tábua do beiral), rafter_mat, rafters (False tira os caibros), double_rafters,
+                bells (sinos de vento nos cantos), gegyo (False tira o enfeite da empena).
         """
         o = dict(preset)
         o.update(over)
@@ -454,6 +458,7 @@ class Building:
             o.setdefault('hip_ridges', True)
             o['mat'] = S.TILE
             o.setdefault('edge_mat', o.get('fascia_mat', S.DARK))
+            o.setdefault('verge_mat', o.get('fascia_mat', S.DARK))
         x0, z0, x1, z1 = rect
         cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
         sx, sz = (x1 - x0) / 2, (z1 - z0) / 2
@@ -609,17 +614,23 @@ class Building:
         rw, rh = o['ridge']
         ridge_y = y(t_end)
         tips = []
-        if tiled:
+        shape = None
+        if detail:
             from . import arch_detail as AD
             shape = SimpleNamespace(W=W, D=D, PZ=PZ, PX=PX, hx=hx, hz=hz, y=y, tw=tw, t_end=t_end, hip=hip,
                                     ends=ends, has_gable=has_gable, ex=ex, ez=ez, th=th, axis=axis, cut=cut,
-                                    lift=lift, o=o, plate_y=plate_y)
+                                    lift=lift, o=o, plate_y=plate_y,
+                                    v0=(hip if ends else 0.0) if has_gable else None,
+                                    xg=(hx(hip) - (o.get('gable_inset', 0.4) if ends else verge)) if has_gable else None)
+        if tiled:
             ridge_y, tips = AD.tiled_roof(self, shape)
         elif cut is None and hx(1) > 0.15:
             ext = 0.12 if ends else 0.0
             lo, hi = W(-hx(1) - ext, ridge_y - 0.06, -rw / 2), W(hx(1) + ext, ridge_y + rh, rw / 2)
             self.box(o['ridge_mat'], lo, hi, along=axis, faces='xXzZY')
             ridge_y += rh
+        if detail and not tiled:
+            tips = AD.plain_roof(self, shape, ridge_y)
         if ends and not tiled and o.get('hip_ridges', mat == S.KAWARA):
             for sx_ in (1, -1):
                 for sz_ in (1, -1):
