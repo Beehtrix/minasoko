@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RAPIER, type Physics } from '../core/physics';
 import { trainingConfig as cfg } from '../data/config';
-import { applyRetroMaterials, retroMaterial } from '../render/retro-material';
+import { retroMaterial } from '../render/retro-material';
+import type { BuildingModel } from '../world/buildings';
 import type { CombatTarget, Hit } from './targets';
 
 /** Onde fica um boneco: a base no chão e para onde ele olha (yaw). */
@@ -30,7 +30,7 @@ export interface TrainingEvent {
 /** As medidas do boneco de palha (m): o modelo do Blender segue as mesmas. */
 export const DUMMY_SIZE = {
   postRadius: 0.07,
-  postHeight: 1.85,
+  postHeight: 1.72,
   /** O corpo de palha: de onde a onde, e o raio. */
   bodyFrom: 0.72,
   bodyTo: 1.48,
@@ -45,6 +45,20 @@ export const DUMMY_SIZE = {
 const STRAW = '#c4a96b';
 const ROPE = '#5b4632';
 const WOOD = '#6a5240';
+
+/** Cópias das peças `names` de um modelo do kit (sem a colisão); null se faltar alguma. */
+export function trainingPieces(model: BuildingModel | null, ...names: string[]): THREE.Object3D[] | null {
+  if (!model) return null;
+  const out: THREE.Object3D[] = [];
+  for (const name of names) {
+    const piece = model.pieces.get(name);
+    if (!piece) return null;
+    const visual = piece.visual.clone(true);
+    visual.position.set(0, 0, 0);
+    out.push(visual);
+  }
+  return out;
+}
 
 /** Um material por boneco (para o clarão do acerto acender só o dele). */
 function ownMaterials(root: THREE.Object3D): THREE.MeshLambertMaterial[] {
@@ -134,28 +148,31 @@ export class TrainingDummy implements CombatTarget {
   constructor(
     spot: TrainingSpot,
     private readonly physics: Physics,
-    gltf: GLTF | null = null,
+    model: BuildingModel | null = null,
   ) {
     this.position = new THREE.Vector3(spot.x, spot.y, spot.z);
     this.object.name = 'training-dummy';
     this.object.position.copy(this.position);
-    const model = new THREE.Group();
-    model.rotation.y = spot.yaw;
-    let post: THREE.Object3D | undefined;
-    let body: THREE.Object3D | undefined;
-    if (gltf) {
-      const scene = gltf.scene.clone(true);
-      applyRetroMaterials(scene);
-      post = scene.getObjectByName('post');
-      body = scene.getObjectByName('body');
-      if (post && body) model.add(scene);
-    }
-    if (!post || !body) ({ post, body } = placeholderDummy());
-    if (!post.parent) model.add(post);
-    if (!body.parent) model.add(body);
+    const turned = new THREE.Group();
+    turned.rotation.y = spot.yaw;
+    let post: THREE.Object3D;
+    let body: THREE.Object3D;
+    const pieces = trainingPieces(model, 'post', 'body');
+    if (pieces) {
+      // O corpo do .glb tem a origem no chão: um pivô no meio do tronco, que é onde ele gira ao cair
+      const [p, shape] = pieces;
+      const mid = (DUMMY_SIZE.bodyFrom + DUMMY_SIZE.bodyTo) / 2;
+      post = p;
+      body = new THREE.Group();
+      body.name = 'body';
+      body.position.y = mid;
+      shape.position.y = -mid;
+      body.add(shape);
+    } else ({ post, body } = placeholderDummy());
+    turned.add(post, body);
     this.body = body;
     this.bodyHome.copy(body.position);
-    this.tilt.add(model);
+    this.tilt.add(turned);
     this.object.add(this.tilt);
     this.materials = ownMaterials(this.object);
     // O poste com o corpo: um cilindro que vai do chão até a cabeça

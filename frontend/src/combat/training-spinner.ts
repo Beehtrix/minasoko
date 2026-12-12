@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RAPIER, type Physics } from '../core/physics';
 import { trainingConfig as cfg } from '../data/config';
-import { applyRetroMaterials, retroMaterial } from '../render/retro-material';
+import { retroMaterial } from '../render/retro-material';
+import type { BuildingModel } from '../world/buildings';
 import type { CombatTarget, Hit } from './targets';
-import type { TrainingEvent, TrainingSpot } from './training-dummy';
+import { trainingPieces, type TrainingEvent, type TrainingSpot } from './training-dummy';
 
 /** idle: gira devagar · warn: para e chacoalha (o aviso) · swing: a volta rápida · settle: freando */
 export type SpinnerPhase = 'idle' | 'warn' | 'swing' | 'settle';
@@ -108,7 +108,7 @@ export class TrainingSpinner implements CombatTarget {
   constructor(
     spot: TrainingSpot,
     private readonly physics: Physics,
-    gltf: GLTF | null = null,
+    model: BuildingModel | null = null,
   ) {
     this.position = new THREE.Vector3(spot.x, spot.y, spot.z);
     this.angle = spot.yaw;
@@ -116,18 +116,9 @@ export class TrainingSpinner implements CombatTarget {
     this.clock = THREE.MathUtils.lerp(cfg.spinnerIdleTime[0], cfg.spinnerIdleTime[1], this.seed);
     this.object.name = 'training-spinner';
     this.object.position.copy(this.position);
-    let post: THREE.Object3D | undefined;
-    let arms: THREE.Object3D | undefined;
-    if (gltf) {
-      const scene = gltf.scene.clone(true);
-      applyRetroMaterials(scene);
-      post = scene.getObjectByName('post');
-      arms = scene.getObjectByName('arms');
-      if (post && arms) this.model.add(scene);
-    }
-    if (!post || !arms) ({ post, arms } = placeholderSpinner());
-    if (!post.parent) this.model.add(post);
-    if (!arms.parent) this.model.add(arms);
+    const pieces = trainingPieces(model, 'post', 'arms');
+    const { post, arms } = pieces ? { post: pieces[0], arms: pieces[1] } : placeholderSpinner();
+    this.model.add(post, arms);
     this.arms = arms;
     this.tilt.add(this.model);
     this.object.add(this.tilt);

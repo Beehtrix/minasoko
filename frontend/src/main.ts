@@ -169,7 +169,7 @@ async function main(): Promise<void> {
   scene.add(player.object);
   const cam = new CameraRig(camera, physics, player.body);
   // O pátio de treino (bonecos que levam golpe e o giratório que revida) e a trava de mira
-  const trainingModels = await loadTrainingModels((url) => assets.loadGLTF(url));
+  const trainingModels = await loadTrainingModels(assets);
   const makeYard = (): TrainingYard | null => {
     const spots = level.training ?? [];
     if (spots.length === 0) return null;

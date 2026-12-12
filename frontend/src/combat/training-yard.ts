@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { modelUrl } from '../characters/figure';
+import type { Assets } from '../core/assets';
 import type { Physics } from '../core/physics';
+import { loadBuilding, type BuildingModel } from '../world/buildings';
 import { fromSite, type Site } from '../world/village-layout';
 import { CombatTargets } from './targets';
 import { TrainingDummy, type TrainingEvent, type TrainingSpot } from './training-dummy';
@@ -11,8 +11,8 @@ export type { TrainingEvent, TrainingSpot } from './training-dummy';
 
 /** Os .glb dos bonecos; sem eles, os provisórios (poste, palha e bambu em formas simples). */
 export interface TrainingModels {
-  dummy: GLTF | null;
-  spinner: GLTF | null;
+  dummy: BuildingModel | null;
+  spinner: BuildingModel | null;
 }
 
 /** Um boneco num terreno (village-layout.ts): posição e giro no espaço do terreno. */
@@ -88,9 +88,9 @@ export class TrainingYard {
 }
 
 /** Carrega os modelos dos bonecos; o que faltar fica no provisório, sem derrubar o jogo. */
-export async function loadTrainingModels(load: (url: string) => Promise<GLTF>): Promise<TrainingModels> {
-  const one = (name: string): Promise<GLTF | null> =>
-    load(modelUrl(name)).catch(() => {
+export async function loadTrainingModels(assets: Assets): Promise<TrainingModels> {
+  const one = (name: string): Promise<BuildingModel | null> =>
+    loadBuilding(assets, name).catch(() => {
       console.info(`Sem o modelo "${name}": vai o boneco provisório`);
       return null;
     });
