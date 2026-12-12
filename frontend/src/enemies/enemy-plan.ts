@@ -1,4 +1,5 @@
 import { cellRandom } from '../core/random';
+import { SpotGrid, anchoredSteps } from '../world/scatter-grid';
 import type { Terrain } from '../world/terrain';
 import { distanceToSite, fromSite, type Site } from '../world/village-layout';
 import type { EnemyKindId } from './enemy-kinds';
@@ -54,6 +55,9 @@ const PATROL_AWAY = 28;
 /** O chão visto por quem anda: seco, sem ladeira forte, sem tronco, pedra, parede ou peça solta. */
 export class EnemyGround {
   private readonly pieces: Blocker[] = [];
+  /** Troncos, pedras e peças soltas, por célula: `clear` só olha os que estão por perto. */
+  private readonly blockers = new SpotGrid<Blocker>(8);
+  private widest = 0;
 
   constructor(readonly world: EnemyWorld) {
     // As peças soltas em volta das casas (carroça, fardos, lanterna) não estão no chão nivelado
@@ -61,6 +65,12 @@ export class EnemyGround {
       for (const piece of site.pieces) {
         if (piece.dx === undefined && piece.dz === undefined) continue;
         this.pieces.push({ ...fromSite(site, piece.dx ?? 0, piece.dz ?? 0), radius: 1.5 });
+      }
+    }
+    for (const list of [world.trees, world.rocks, this.pieces]) {
+      for (const o of list) {
+        this.blockers.add(o);
+        this.widest = Math.max(this.widest, o.radius);
       }
     }
   }
@@ -78,13 +88,10 @@ export class EnemyGround {
    * `pad`: folga a mais em volta de tudo (m); as rondas são traçadas com folga, para a curva caber.
    */
   clear(x: number, z: number, inside?: Site, pad = 0): boolean {
-    const { terrain, trees, rocks, sites } = this.world;
-    const edge = terrain.size / 2 - 4;
-    if (Math.abs(x) > edge || Math.abs(z) > edge) return false;
+    const { terrain, sites } = this.world;
+    if (!terrain.inside(x, z, 4)) return false;
     if (terrain.slopeAt(x, z) > 24 - pad * 8 || this.depthAt(x, z) > 0.05) return false;
-    for (const list of [trees, rocks, this.pieces]) {
-      for (const o of list) if (Math.hypot(o.x - x, o.z - z) < o.radius + 0.45 + pad) return false;
-    }
+    if (this.blockers.some(x, z, this.widest + 0.45 + pad, (o) => Math.hypot(o.x - x, o.z - z) < o.radius + 0.45 + pad)) return false;
     for (const site of sites) if (site !== inside && distanceToSite(site, x, z) < 1 + pad) return false;
     return true;
   }
@@ -258,11 +265,11 @@ export function planEnemies(world: EnemyWorld, ground = new EnemyGround(world)):
   }
 
   // Água: varre o mapa numa grade e fica com os pontos que servem
-  const half = world.terrain.size / 2 - 12;
+  const { terrain } = world;
   const deep: { x: number; z: number; order: number }[] = [];
   const shore: { x: number; z: number; facing: number; order: number }[] = [];
-  for (let iz = 0, z = -half; z <= half; z += 6, iz++) {
-    for (let ix = 0, x = -half; x <= half; x += 6, ix++) {
+  for (const { at: z, i: iz } of anchoredSteps(terrain.minZ + 12, terrain.maxZ - 12, -116, 6)) {
+    for (const { at: x, i: ix } of anchoredSteps(terrain.minX + 12, terrain.maxX - 12, -116, 6)) {
       if (!far(x, z)) continue;
       const depth = ground.depthAt(x, z);
       const order = cellRandom(ix, iz, 4409 + salt);

@@ -6,6 +6,7 @@ import type { GrassDensity } from '../core/settings';
 import { applyRetroMaterials, lightBothSides } from '../render/retro-material';
 import { applyGrassWind, grassReach } from '../render/wind';
 import { cover, groveAt, trailAt } from './ground-cover';
+import { anchoredCells, cellStart } from './scatter-grid';
 import type { Terrain } from './terrain';
 import { distanceToSite, type Site } from './village-layout';
 
@@ -75,14 +76,14 @@ export function scatterGrass(terrain: Terrain, opts: GrassScatterOptions): Grass
   const spots: GrassSpot[] = [];
   const amount = opts.density ?? 1;
   if (amount <= 0) return spots;
-  const half = terrain.size / 2;
   const trail = opts.trailAt ?? trailAt;
   const salt = (opts.salt ?? 0) * 16 + 900;
-  const cells = Math.floor(terrain.size / GRASS_CELL);
+  const across = anchoredCells(terrain.minX, terrain.maxX, GRASS_CELL);
+  const down = anchoredCells(terrain.minZ, terrain.maxZ, GRASS_CELL);
   const weight = (x: number, z: number): number => {
     // Interpola o peso de grama entre os quatro vértices da célula do terreno
-    const gx = Math.min(terrain.cells - 1e-6, Math.max(0, (x + half) / terrain.step));
-    const gz = Math.min(terrain.cells - 1e-6, Math.max(0, (z + half) / terrain.step));
+    const gx = Math.min(terrain.cells - 1e-6, Math.max(0, (x - terrain.minX) / terrain.step));
+    const gz = Math.min(terrain.cells - 1e-6, Math.max(0, (z - terrain.minZ) / terrain.step));
     const ix = Math.floor(gx);
     const iz = Math.floor(gz);
     const fx = gx - ix;
@@ -92,10 +93,10 @@ export function scatterGrass(terrain: Terrain, opts: GrassScatterOptions): Grass
     return a * (1 - fz) + b * fz;
   };
 
-  for (let cz = 0; cz < cells; cz++) {
-    for (let cx = 0; cx < cells; cx++) {
-      const x = -half + (cx + cellRandom(cx, cz, salt + 1)) * GRASS_CELL;
-      const z = -half + (cz + cellRandom(cx, cz, salt + 2)) * GRASS_CELL;
+  for (let cz = down.from; cz < down.to; cz++) {
+    for (let cx = across.from; cx < across.to; cx++) {
+      const x = cellStart(cx + cellRandom(cx, cz, salt + 1), GRASS_CELL);
+      const z = cellStart(cz + cellRandom(cx, cz, salt + 2), GRASS_CELL);
       const green = weight(x, z);
       if (green < 0.5) continue;
       // Mais rala em manchas, e rareando onde o chão começa a virar terra

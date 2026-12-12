@@ -4,6 +4,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { Perlin } from '../core/noise';
 import { cellRandom } from '../core/random';
 import { applyRetroMaterials, lightBothSides } from '../render/retro-material';
+import { anchoredSteps } from '../world/scatter-grid';
 import type { Terrain } from '../world/terrain';
 import { CARP_MODEL_URL, CARP_SKELETON, poseCarp, referenceRig, rigOf, type CarpPose, type CarpRig, type CarpVariant } from './carp-pose';
 
@@ -251,10 +252,9 @@ export async function loadCarpModel(load: (url: string) => Promise<GLTF>): Promi
 /** Pontos de cardume: na faixa de fundo em que dá para vê-las, sorteados e afastados uns dos outros. */
 function findShoals(world: CarpWorld, salt: number, wanted: number): THREE.Vector3[] {
   const { terrain } = world;
-  const half = terrain.size / 2;
   const candidates: { x: number; z: number; roll: number }[] = [];
-  for (let x = -half + 3; x < half; x += 3) {
-    for (let z = -half + 3; z < half; z += 3) {
+  for (const { at: x } of anchoredSteps(terrain.minX + 3, terrain.maxX - 1, -125, 3)) {
+    for (const { at: z } of anchoredSteps(terrain.minZ + 3, terrain.maxZ - 1, -125, 3)) {
       const depth = column(world, x, z);
       if (depth < HOME_COLUMN.min || depth > HOME_COLUMN.max) continue;
       candidates.push({ x, z, roll: cellRandom(x, z, salt) });

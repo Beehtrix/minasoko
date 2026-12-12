@@ -90,8 +90,8 @@ export function createTerrainMesh(
   for (let iz = 0; iz < side; iz++) {
     for (let ix = 0; ix < side; ix++) {
       const i = terrain.index(ix, iz);
-      const x = terrain.coord(ix);
-      const z = terrain.coord(iz);
+      const x = terrain.coordX(ix);
+      const z = terrain.coordZ(iz);
       const h = terrain.heights[i];
       positions.set([x, h, z], i * 3);
       const n = terrain.vertexNormal(ix, iz);

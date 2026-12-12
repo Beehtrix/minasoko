@@ -4,6 +4,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { Perlin } from '../core/noise';
 import { cellRandom } from '../core/random';
 import { applyRetroMaterials, lightBothSides } from '../render/retro-material';
+import { anchoredSteps } from '../world/scatter-grid';
 import type { Terrain } from '../world/terrain';
 import { fromSite, type Site } from '../world/village-layout';
 import { poseBird, referenceRig, restPose, rigOf, type BirdPose, type BirdRig } from './bird-pose';
@@ -198,8 +199,8 @@ export class Bird {
         const wobble = 0.65 + 0.45 * air.noise3(time * 0.11, f.seed, 3.3);
         const a = f.angle + this.slot * 0.5;
         const r = sp.roam * wobble * (0.75 + 0.5 * cellRandom(this.seed, 2, 4));
-        const tx = clampToMap(world.terrain, f.anchor.x + Math.cos(a) * r);
-        const tz = clampToMap(world.terrain, f.anchor.z + Math.sin(a) * r);
+        const tx = world.terrain.clampX(f.anchor.x + Math.cos(a) * r, 10);
+        const tz = world.terrain.clampZ(f.anchor.z + Math.sin(a) * r, 10);
         const h = sp.height[0] + (sp.height[1] - sp.height[0]) * (0.5 + 0.5 * air.noise3(time * 0.07, this.seed * 0.37, 8.1));
         target.set(tx, Math.max(world.terrain.heightAt(tx, tz), world.terrain.heightAt(this.position.x, this.position.z)) + h, tz);
       }
@@ -223,9 +224,8 @@ export class Bird {
         this.position.z += Math.cos(this.heading) * speed * dt;
         this.position.y += rise * dt;
         // O paredão da borda do mapa é o limite do céu deles
-        const edge = world.terrain.size / 2 - 3;
-        this.position.x = THREE.MathUtils.clamp(this.position.x, -edge, edge);
-        this.position.z = THREE.MathUtils.clamp(this.position.z, -edge, edge);
+        this.position.x = world.terrain.clampX(this.position.x, 3);
+        this.position.z = world.terrain.clampZ(this.position.z, 3);
         wantClimb = Math.atan2(rise, Math.max(speed, 0.1)) * 0.6;
         // Nunca abaixo do chão: a folga cresce depois da decolagem e some no pouso
         if (this.state === 'fly') {
@@ -335,7 +335,8 @@ export class Birds {
         if (species.habitat === 'sky') {
           // Cada milhafre roda sobre um canto do mapa
           const q = world.terrain.size * 0.2;
-          flock.anchor.set((i % 2 ? -1 : 1) * q * (0.6 + 0.8 * cellRandom(seed, 2, 1)), 0, (i % 4 < 2 ? 1 : -1) * q * (0.6 + 0.8 * cellRandom(seed, 2, 2)));
+          const mid = world.terrain.center;
+          flock.anchor.set(mid.x + (i % 2 ? -1 : 1) * q * (0.6 + 0.8 * cellRandom(seed, 2, 1)), 0, mid.z + (i % 4 < 2 ? 1 : -1) * q * (0.6 + 0.8 * cellRandom(seed, 2, 2)));
         } else {
           flock.group = groups.find((g) => !g.owner)!;
           flock.group.owner = flock;
@@ -484,7 +485,6 @@ export async function loadBirdModels(load: (url: string) => Promise<GLTF>): Prom
  */
 function findPerches(species: BirdSpecies, world: BirdWorld, salt: number, wanted: number): PerchGroup[] {
   const { terrain } = world;
-  const half = terrain.size / 2 - 8;
   const spots: { x: number; y: number; z: number; order: number }[] = [];
   const dry = (x: number, z: number): boolean => world.waterDepth(x, terrain.heightAt(x, z), z) <= 0;
 
@@ -492,13 +492,13 @@ function findPerches(species: BirdSpecies, world: BirdWorld, salt: number, wante
     const tops = [...world.sites.flatMap((s) => s.pieces.map((p) => fromSite(s, p.dx ?? 0, p.dz ?? 0))), ...(world.boulders ?? [])];
     tops.forEach((t, i) => {
       const y = world.topAt(t.x, t.z);
-      if (Math.abs(t.x) > half || Math.abs(t.z) > half) return;
+      if (!terrain.inside(t.x, t.z, 8)) return;
       if (y === null || y - terrain.heightAt(t.x, t.z) < 1.4) return;
       spots.push({ x: t.x, y, z: t.z, order: cellRandom(i, 3, salt) });
     });
   } else if (species.habitat === 'shallows') {
-    for (let z = -half; z <= half; z += 3) {
-      for (let x = -half; x <= half; x += 3) {
+    for (const { at: z } of anchoredSteps(terrain.minZ + 8, terrain.maxZ - 8, -120, 3)) {
+      for (const { at: x } of anchoredSteps(terrain.minX + 8, terrain.maxX - 8, -120, 3)) {
         const ground = terrain.heightAt(x, z);
         const depth = world.waterDepth(x, ground, z);
         if (depth < 0.06 || depth > 0.28 || terrain.slopeAt(x, z) > 14) continue;
@@ -510,7 +510,7 @@ function findPerches(species: BirdSpecies, world: BirdWorld, salt: number, wante
       // Na frente e atrás de cada terreno, um pouco para fora do chão batido
       for (const side of [1, -1]) {
         const at = fromSite(site, (cellRandom(i, side, salt + 1) - 0.5) * site.halfX, side * (site.halfZ + 2.5));
-        if (Math.abs(at.x) > half || Math.abs(at.z) > half || !dry(at.x, at.z) || terrain.slopeAt(at.x, at.z) > 13) continue;
+        if (!terrain.inside(at.x, at.z, 8) || !dry(at.x, at.z) || terrain.slopeAt(at.x, at.z) > 13) continue;
         spots.push({ x: at.x, y: terrain.heightAt(at.x, at.z), z: at.z, order: cellRandom(i, side, salt) });
       }
     });
@@ -548,11 +548,6 @@ function near(a: THREE.Vector3, b: THREE.Vector3, radius: number): boolean {
 
 function pick(range: readonly [number, number], r: number): number {
   return range[0] + (range[1] - range[0]) * r;
-}
-
-function clampToMap(terrain: Terrain, v: number): number {
-  const half = terrain.size / 2 - 10;
-  return Math.min(half, Math.max(-half, v));
 }
 
 function smoothstep(e0: number, e1: number, x: number): number {

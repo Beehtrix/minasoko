@@ -30,7 +30,7 @@ export function shoreline(terrain: Terrain, mask: Uint8Array, every = 2): { x: n
       const edge = [[ix - 1, iz], [ix + 1, iz], [ix, iz - 1], [ix, iz + 1]].some(
         ([x, z]) => x >= 0 && z >= 0 && x < side && z < side && !mask[z * side + x],
       );
-      if (edge && n++ % every === 0) out.push({ x: ix * terrain.step - terrain.size / 2, z: iz * terrain.step - terrain.size / 2 });
+      if (edge && n++ % every === 0) out.push({ x: terrain.coordX(ix), z: terrain.coordZ(iz) });
     }
   }
   return out;
