@@ -11,7 +11,7 @@ import { PlayerSim } from './support/player-sim';
 
 /**
  * Limite de triângulos por peça, malha + nó `_detail` (docs/design/art-direction.md): marcos até
- * 15.000, pequenas até 3.000, o resto (casas e oficinas) até 8.000.
+ * 15.000 (inclui a casa do chefe), pequenas até 3.000, o resto (casas e oficinas) até 8.000.
  */
 const LANDMARK = 15000;
 const SMALL = 3000;
@@ -22,6 +22,7 @@ const BUDGET: Record<string, number> = {
   inn: LANDMARK,
   'temple-gate': LANDMARK,
   'castle-keep': LANDMARK,
+  'house-chief': LANDMARK,
   torii: SMALL,
   'stone-lantern': SMALL,
   fence: SMALL,
