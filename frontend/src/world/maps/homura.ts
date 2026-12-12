@@ -7,6 +7,7 @@ import { distanceToSite, type Site, type SitePiece } from '../village-layout';
 import { gradePaths, pathAt, type Path } from '../paths';
 import type { MapDefinition, Mood } from './map-definition';
 import { HOMURA_PICKUPS } from './homura-pickups';
+import { HOMURA_VILLAGERS } from './homura-villagers';
 
 /**
  * Homura, a província do fogo: a encosta sul de um vulcão. O cume fica fora do mapa, ao norte; o
@@ -259,6 +260,7 @@ export const HOMURA: MapDefinition = {
   siteHeight: ground.siteHeight,
   sites: SITES,
   pickups: HOMURA_PICKUPS,
+  villagers: HOMURA_VILLAGERS,
   places: [
     { name: 'Vila dos ferreiros', x: 30, z: 210 },
     { name: 'Fornalha', x: 18, z: 44 },
