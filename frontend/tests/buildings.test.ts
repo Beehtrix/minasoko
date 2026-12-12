@@ -23,6 +23,9 @@ const BUDGET: Record<string, number> = {
   'temple-gate': LANDMARK,
   'castle-keep': LANDMARK,
   'house-chief': LANDMARK,
+  'canyon-tower': LANDMARK,
+  'tatara-furnace': LANDMARK,
+  'fire-shrine': LANDMARK,
   torii: SMALL,
   'stone-lantern': SMALL,
   fence: SMALL,
@@ -32,7 +35,7 @@ const BUDGET: Record<string, number> = {
   'village-props': SMALL,
 };
 /** Peças que descem abaixo do chão de propósito (m): estacas dentro d'água, roda no canal. */
-const SUNK: Record<string, number> = { pier: 3.2, watermill: 1.2, 'bridge-arched': 2.5, 'bridge-flat': 2.5 };
+const SUNK: Record<string, number> = { pier: 3.2, watermill: 1.2, 'bridge-arched': 2.5, 'bridge-flat': 2.5, 'dry-mill': 0.6, 'spring-bath': 0.1 };
 const KEN = 1.82;
 
 /** Altura da primeira coisa sólida abaixo de (x, 30, z). */

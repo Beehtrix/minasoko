@@ -3,40 +3,45 @@ import { GAME_SCORE, type Score } from '../../core/generative-music';
 import { Perlin } from '../../core/noise';
 import { gateSite } from '../gates';
 import { carveBasin, levelSites, smoothstep, type Basin } from '../site-leveling';
-import type { Site } from '../village-layout';
+import { distanceToSite, type Site } from '../village-layout';
+import { gradePaths, pathAt, type Path } from '../paths';
 import type { MapDefinition, Mood } from './map-definition';
 import { HOMURA_PICKUPS } from './homura-pickups';
 
 /**
- * Homura, a província do fogo (rascunho): a encosta sul de um vulcão. O cume fica fora do mapa, ao
- * norte; o chão sobe para ele, de rocha escura e cinza. No alto, a leste, uma poça de lava; a
- * oeste, mais embaixo, uma fonte termal. A vila dos ferreiros fica no patamar do sul, perto do
- * portão que leva a Iwane, e o santuário da montanha a meia encosta.
+ * Homura, a província do fogo: a encosta sul de um vulcão. O cume fica fora do mapa, ao norte; o
+ * chão sobe para ele, de rocha escura e cinza. A vila dos ferreiros fica no patamar do sul, perto
+ * do portão que leva a Iwane; acima dela, a meia encosta, a grande fornalha tatara. A oeste, mais
+ * embaixo, a fonte termal com o banho; a leste, no alto, o campo de lava, vigiado por uma torre. O
+ * santuário da montanha fica bem acima de tudo, com a torre do sino. Lanternas de pedra marcam o
+ * caminho seguro.
  *
  * Eixos: x = leste, z = sul, y = cima. Metros.
  */
-const SIZE = 256;
+const SIZE = 640;
 const HALF = SIZE / 2;
+/** Os portões ficam a esta distância da borda. */
+const GATE_Z = HALF - 24;
 const land = new Perlin(9041);
 /** O cume, fora do mapa. */
-const PEAK = { x: 24, z: -190 };
+const PEAK = { x: 40, z: -430 };
 
 /** A encosta sem as bacias. */
 function slopeHeight(x: number, z: number): number {
   const r = Math.hypot(x - PEAK.x, z - PEAK.z);
-  const cone = 78 * Math.exp(-r / 105);
-  const roll = 2.6 * land.fbm2(x * 0.02, z * 0.02, 4);
+  const cone = 110 * Math.exp(-r / 240);
+  const roll = 3.2 * land.fbm2(x * 0.012, z * 0.012, 4);
   // Derrames antigos: lombadas de ruído "dobrado", mais fortes no alto
-  const ridge = 1 - Math.abs(land.fbm2(x * 0.03 + 5, z * 0.03 + 5, 3));
-  const flows = 2.4 * ridge * ridge * smoothstep(5, 30, cone);
+  const ridge = 1 - Math.abs(land.fbm2(x * 0.018 + 5, z * 0.018 + 5, 3));
+  const flows = 3.2 * ridge * ridge * smoothstep(5, 40, cone);
   return cone + roll + flows + 0.3 * land.fbm2(x * 0.12 + 40, z * 0.12, 2);
 }
 
-const LAVA: Basin = { x: 60, z: -50, radius: 23, level: slopeHeight(60, -50) - 2.5, depth: 3 };
-const SPRING: Basin = { x: -50, z: 34, radius: 12, level: slopeHeight(-50, 34) - 1.2, depth: 1.5 };
+const LAVA: Basin = { x: 150, z: -120, radius: 42, level: slopeHeight(150, -120) - 2.5, depth: 3 };
+const SPRING: Basin = { x: -150, z: 90, radius: 16, level: slopeHeight(-150, 90) - 1.2, depth: 1.5 };
 
 function basinDistance(basin: Basin, x: number, z: number, salt: number): number {
-  const wobble = 1 + 0.3 * land.fbm2(x * 0.04 + salt, z * 0.04 + salt * 2, 3);
+  const wobble = 1 + 0.3 * land.fbm2(x * 0.03 + salt, z * 0.03 + salt * 2, 3);
   return Math.hypot(x - basin.x, z - basin.z) / (basin.radius * wobble);
 }
 const lavaDistance = (x: number, z: number): number => basinDistance(LAVA, x, z, 3);
@@ -52,17 +57,20 @@ function naturalHeight(x: number, z: number): number {
   return h;
 }
 
-const forge = (name: string, x: number, z: number, yaw: number): Site => ({
+const smithy = (name: string, x: number, z: number, yaw: number): Site => ({
   name,
   x,
   z,
   yaw,
-  halfX: 6.5,
-  halfZ: 5.5,
+  halfX: 7,
+  halfZ: 6,
   blend: 9,
-  pieces: [{ model: 'workshop', piece: 'workshop' }],
+  pieces: [
+    { model: 'smithy', piece: 'smithy' },
+    { model: 'smithy', piece: 'quench-trough', dx: 5.9, dz: 2.2, dyaw: Math.PI / 2 },
+  ],
 });
-const house = (name: string, x: number, z: number, yaw: number): Site => ({
+const smithHouse = (name: string, x: number, z: number, yaw: number): Site => ({
   name,
   x,
   z,
@@ -70,40 +78,83 @@ const house = (name: string, x: number, z: number, yaw: number): Site => ({
   halfX: 8,
   halfZ: 7,
   blend: 10,
-  pieces: [{ model: 'house-minka', piece: 'house-minka' }],
+  pieces: [{ model: 'smith-house', piece: 'smith-house' }],
+});
+/** Uma lanterna de pedra sozinha, marcando o caminho seguro. */
+const marker = (name: string, x: number, z: number): Site => ({
+  name,
+  x,
+  z,
+  yaw: 0,
+  halfX: 1.2,
+  halfZ: 1.2,
+  blend: 3,
+  pieces: [{ model: 'stone-lantern', piece: 'stone-lantern' }],
 });
 
 const SITES: Site[] = [
-  gateSite('portão do sul', 2, 104, Math.PI),
+  gateSite('portão do sul', 2, GATE_Z, Math.PI),
   // Vila dos ferreiros, no patamar do sul
-  forge('forja de baixo', 22, 60, 2.7),
-  forge('forja de cima', 44, 40, -2.3),
-  house('casa do ferreiro', -16, 68, 2.8),
-  house('casa da estrada', 34, 84, -2.8),
-  { name: 'poço', x: 2, z: 54, yaw: 0, halfX: 2.5, halfZ: 2.5, blend: 4, pieces: [{ model: 'well', piece: 'well' }] },
-  // A meia encosta: o santuário da montanha, com o torii virado para a vila, e a torre do sino
+  smithy('forja de baixo', 44, 196, 2.7),
+  smithy('forja de cima', 78, 166, -2.3),
+  smithHouse('casa do ferreiro', -12, 204, 2.8),
+  smithHouse('casa da estrada', 58, 230, -2.8),
+  smithHouse('casa do mestre', -24, 168, 2.2),
+  { name: 'poço', x: 22, z: 178, yaw: 0, halfX: 2.5, halfZ: 2.5, blend: 4, pieces: [{ model: 'well', piece: 'well' }] },
+  // A meia encosta, de frente para a vila: a grande fornalha
+  { name: 'fornalha', x: 18, z: 64, yaw: 0, halfX: 11, halfZ: 9, blend: 12, pieces: [{ model: 'tatara-furnace', piece: 'tatara-furnace' }] },
+  // O banho, na beira da fonte termal, virado para ela
+  { name: 'banho', x: -116, z: 106, yaw: -1.98, halfX: 8, halfZ: 7, blend: 9, pieces: [{ model: 'spring-bath', piece: 'spring-bath' }] },
+  // No alto: o santuário da montanha, com o torii virado para a vila, e a torre do sino
   {
     name: 'santuário da montanha',
-    x: -18,
-    z: -22,
+    x: -30,
+    z: -112,
     yaw: 0,
     halfX: 11,
     halfZ: 11,
     blend: 12,
     pieces: [
-      { model: 'shrine-hall', piece: 'shrine-hall' },
+      { model: 'fire-shrine', piece: 'fire-shrine' },
       { model: 'torii', piece: 'torii', dz: 9.7 },
       { model: 'stone-lantern', piece: 'stone-lantern', dx: -2.7, dz: 7.3 },
       { model: 'stone-lantern', piece: 'stone-lantern', dx: 2.7, dz: 7.3 },
     ],
   },
-  { name: 'torre do sino', x: -44, z: -30, yaw: 0, halfX: 4.5, halfZ: 4.5, blend: 8, pieces: [{ model: 'bell-tower', piece: 'bell-tower' }] },
+  { name: 'torre do sino', x: -64, z: -122, yaw: 0, halfX: 4.5, halfZ: 4.5, blend: 8, pieces: [{ model: 'bell-tower', piece: 'bell-tower' }] },
   // De olho na lava
-  { name: 'torre de vigia', x: 22, z: -24, yaw: 0, halfX: 4.5, halfZ: 4.5, blend: 8, pieces: [{ model: 'watchtower', piece: 'watchtower' }] },
+  { name: 'torre de vigia', x: 104, z: -52, yaw: -0.8, halfX: 4.5, halfZ: 4.5, blend: 8, pieces: [{ model: 'watchtower', piece: 'watchtower' }] },
+  // As lanternas do caminho seguro, da fornalha ao santuário
+  marker('lanterna da fornalha', 28, 44),
+  marker('lanterna da encosta', 6, 0),
+  marker('lanterna da cinza', -12, -44),
+  marker('lanterna do alto', -24, -82),
 ];
 
-// Nenhum terreno rebaixa a borda das bacias
-const ground = levelSites(naturalHeight, SITES, (x, z) => smoothstep(1.15, 1.5, Math.min(lavaDistance(x, z), springDistance(x, z))));
+/** O caminho seguro: da vila à fornalha e ao santuário, e as trilhas para a fonte e a lava. */
+export const HOMURA_PATHS: Path[] = [
+  { name: 'estrada da vila', width: 2.6, points: [[2, 288], [8, 262], [18, 236], [26, 212], [30, 190]] },
+  { name: 'rua dos ferreiros', width: 2.2, points: [[-12, 194], [8, 190], [30, 190], [52, 184], [70, 172]] },
+  { name: 'subida da fornalha', width: 2.2, points: [[30, 190], [28, 160], [24, 130], [20, 100], [18, 76]] },
+  { name: 'subida do santuário', width: 1.8, points: [[18, 52], [24, 40], [12, 14], [4, -6], [-6, -28], [-16, -54], [-22, -74], [-28, -96]] },
+  { name: 'trilha do sino', width: 1.5, points: [[-22, -74], [-44, -96], [-60, -114]] },
+  { name: 'trilha da fonte', width: 1.5, points: [[28, 160], [-10, 150], [-50, 136], [-84, 122], [-106, 114]] },
+  { name: 'trilha da vigia', width: 1.5, points: [[24, 40], [52, 18], [76, -10], [96, -40], [102, -44]] },
+];
+
+// Nenhum terreno nem trilha rebaixa a borda das bacias
+const keep = (x: number, z: number): number => smoothstep(1.15, 1.5, Math.min(lavaDistance(x, z), springDistance(x, z)));
+const leveled = levelSites(naturalHeight, SITES, keep);
+const ground = {
+  heightAt: gradePaths(leveled.heightAt, HOMURA_PATHS, {
+    free: (x, z) => {
+      let near = Infinity;
+      for (const site of SITES) near = Math.min(near, distanceToSite(site, x, z));
+      return smoothstep(1.4, 3.6, near) * keep(x, z);
+    },
+  }),
+  siteHeight: leveled.siteHeight,
+};
 
 /** Céu encoberto de cinza, o sol um disco alaranjado baixo, a luz quente e fraca. */
 const DAY: Mood = {
@@ -141,17 +192,21 @@ export const HOMURA: MapDefinition = {
   kanji: '焔',
   element: 'fire',
   size: SIZE,
-  cells: 128,
+  cells: SIZE / 2,
   heightAt: ground.heightAt,
   siteHeight: ground.siteHeight,
   sites: SITES,
   pickups: HOMURA_PICKUPS,
   places: [
-    { name: 'Vila dos ferreiros', x: 14, z: 76 },
+    { name: 'Vila dos ferreiros', x: 30, z: 210 },
+    { name: 'Fornalha', x: 18, z: 44 },
     { name: 'Lava', x: LAVA.x, z: LAVA.z },
     { name: 'Fonte termal', x: SPRING.x, z: SPRING.z },
+    { name: 'Santuário', x: -30, z: -136 },
   ],
-  spawnNear: { x: 8, z: 62 },
+  trailAt: (x, z) => pathAt(HOMURA_PATHS, x, z),
+  paths: HOMURA_PATHS,
+  spawnNear: { x: 28, z: 176 },
   clearings: [],
   // Não há mar nem praia: a referência fica abaixo de todo o chão
   seaLevel: 0,
@@ -200,14 +255,15 @@ export const HOMURA: MapDefinition = {
       },
     },
   ],
-  fog: { near: 22, far: 210 },
+  fog: { near: 28, far: 240 },
   mood: { day: DAY, dusk: DAY },
   gates: [{ id: 'sul', site: 'portão do sul', to: { map: 'iwane', gate: 'norte' } }],
   ground: { tint: '#8c8078', grassTo: 'rock', grassKeep: 0.08 },
   rocks: { density: 1.4, salt: 2 },
   grass: { density: 0.6, tall: 0, salt: 2 },
-  birds: { flocks: { crow: 5, kite: 1, sparrow: 0, heron: 0 }, salt: 2 },
-  animals: { herds: { deer: 0, fox: 1, tanuki: 0, boar: 2 }, salt: 2 },
+  // Bichos e aves na medida do mapa (seis vezes a área do rascunho)
+  birds: { flocks: { crow: 10, kite: 3, sparrow: 0, heron: 0 }, salt: 2 },
+  animals: { herds: { deer: 0, fox: 3, tanuki: 0, boar: 4 }, salt: 2 },
   // Lava e fonte termal: os Afogados não nascem aqui
   enemies: { counts: { funayurei: 0, 'nure-onna': 0 }, salt: 2 },
   trees: { density: 0.12, coastal: false, treeline: 30, salt: 2 },
@@ -217,7 +273,7 @@ export const HOMURA: MapDefinition = {
     far: '#3f383c',
     closed: true,
     // O vulcão, logo ao norte: o cume em brasa
-    mount: { x: 24, z: -520, radius: 430, height: 380, rock: '#3b3236', cap: '#e0562a', model: 'mount-fire' },
+    mount: { x: 40, z: -760, radius: 440, height: 470, rock: '#3b3236', cap: '#e0562a', model: 'mount-fire' },
   },
   score: SCORE,
   wind: 0.35,

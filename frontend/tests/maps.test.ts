@@ -88,7 +88,8 @@ describe('portões', () => {
     const def = MAPS.iwane;
     const physics = await Physics.create();
     const ground = buildWorldGround(physics, def);
-    for (let z = 100; z >= -100; z -= 2) {
+    // De um portão ao outro (eles ficam a 24 m das bordas norte e sul do mapa de 640 m)
+    for (let z = 294; z >= -294; z -= 2) {
       const x = riverX(z);
       const y = ground.terrain.heightAt(x, z);
       expect(ground.terrain.slopeAt(x, z), `z=${z}`).toBeLessThan(25);

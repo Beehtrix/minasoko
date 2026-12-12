@@ -68,12 +68,34 @@ As três ficam em linha, seguindo o rio: **Minasoko ⇄ Iwane ⇄ Homura**.
 - Minasoko tem um portão (norte, para Iwane). Iwane tem dois (sul, para Minasoko; norte, para
   Homura). Homura tem um (sul, para Iwane).
 
-## Primeira versão no jogo
+## No jogo
 
-Iwane e Homura entram como **mapas-rascunho**: relevo, luz, névoa e cores próprios, mas com as
-construções e texturas que já existem (casas de palha, armazém, oficina, torre de vigia, poço,
-santuário, torre do sino). Modelos e texturas próprios de cada província vêm depois, um por vez,
-pelo mesmo caminho dos scripts do Blender.
+Iwane e Homura têm 640 m de lado (Minasoko tem 576 m) e construções próprias, feitas pelo kit 2
+dos scripts do Blender, com dois materiais novos: a pedra seca clara de Iwane (`arch-drystone`) e a
+pedra de lava de Homura (`arch-basalt`). Poço, torii, lanternas de pedra e torre do sino continuam
+os mesmos de Minasoko.
+
+### Iwane
+O leito seco é a estrada de um portão ao outro. Três núcleos, ligados ao leito por trilhas:
+
+| Núcleo | Onde | Construções |
+|---|---|---|
+| Vila | patamar baixo da margem leste | casas de pedra (`stone-house`), celeiro do terraço (`terrace-granary`), poço, moinho parado na beira do leito (`dry-mill`) |
+| Pedreira | pé do paredão do oeste | pátio dos canteiros (`quarry-yard`), casa dos canteiros |
+| Terraços | alto do planalto, a noroeste | casa e celeiro dos lavradores |
+
+No planalto do leste, a torre do cânion (`canyon-tower`), um marco que a Nagi escala.
+
+### Homura
+Da vila, no patamar do sul, o caminho seguro sobe a encosta marcado por lanternas de pedra:
+
+| Lugar | Construções |
+|---|---|
+| Vila dos ferreiros | forjas (`smithy`), casas dos ferreiros (`smith-house`), poço |
+| Meia encosta | a grande fornalha tatara (`tatara-furnace`), marco da vila |
+| Fonte termal (oeste) | o banho ao ar livre (`spring-bath`) |
+| Campo de lava (leste) | a torre de vigia |
+| Alto | o santuário do fogo (`fire-shrine`) e a torre do sino |
 
 ## Em aberto (não precisa decidir agora)
 

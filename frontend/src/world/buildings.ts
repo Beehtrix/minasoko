@@ -55,6 +55,18 @@ export const BUILDINGS = [
   'guardhouse',
   'fire-tower',
   'water-shrine',
+  // Iwane: lavradores e canteiros
+  'stone-house',
+  'quarry-yard',
+  'dry-mill',
+  'terrace-granary',
+  'canyon-tower',
+  // Homura: ferreiros
+  'smithy',
+  'smith-house',
+  'tatara-furnace',
+  'spring-bath',
+  'fire-shrine',
   // Lanterna de papel num poste (tools/blender/build-paper-lantern.py): o modelo já existe, mas
   // nenhum terreno a usa ainda
   'paper-lantern',
