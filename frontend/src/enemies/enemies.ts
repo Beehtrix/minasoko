@@ -5,7 +5,16 @@ import { createFigure, referenceFigure, type Figure } from '../characters/figure
 import type { CombatTarget, CombatTargets, Hit } from '../combat/targets';
 import { Perlin } from '../core/noise';
 import type { Physics } from '../core/physics';
-import { EnemyCombat, createKnockMover, type CombatBody, type EnemyEvent, type KnockMover } from './enemy-combat';
+import { enemyAiConfig as ai } from '../data/config';
+import { distanceToSite, type Site } from '../world/village-layout';
+import type { EnemyAiContext, EnemyStepResult, EnemyStrike, SenseReport } from './enemy-ai';
+import { emptySense } from './enemy-ai';
+import { EnemyAttacks } from './enemy-attacks';
+import { EnemyBrain, EnemySquad, type BrainBody } from './enemy-brain';
+import { EnemyCombat, createKnockMover, type CombatBody, type EnemyCombatState, type EnemyEvent, type KnockMover } from './enemy-combat';
+import { perceive } from './enemy-senses';
+import { tacticsOf, type Tactics } from './enemy-tactics';
+import { KawausoBow } from './kawauso-bow';
 import { ENEMY_KINDS, ENEMY_KIND_IDS, enemyModelUrl, type EnemyKind, type EnemyKindId } from './enemy-kinds';
 import { EnemyGround, planEnemies, type EnemyPost, type EnemyWorld } from './enemy-plan';
 
@@ -23,6 +32,9 @@ const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 const q = new THREE.Quaternion();
 const axis = new THREE.Vector3();
+const aim = new THREE.Vector3();
+const rel = new THREE.Quaternion();
+const want = new THREE.Quaternion();
 /** Quanto quem paira fica acima da água (m). */
 const HOVER = 0.12;
 /** Além disto da câmera ninguém é desenhado nem animado (m). */
@@ -33,16 +45,35 @@ function angleDiff(from: number, to: number): number {
 }
 
 /**
- * Um inimigo no mundo: faz a ronda, monta guarda, paira ou espreita. Leva os golpes da Nagi
- * (`EnemyCombat`): dá o tranco, fica em guarda virado para ela, desmaia e levanta depois. Ainda
- * não vê, não ouve e não ataca; isso entra com as mecânicas de furtividade.
+ * Um inimigo no mundo: faz a ronda, monta guarda, paira ou espreita. Percebe a Nagi
+ * (`perceive`), desconfia, persegue, procura e volta (`EnemyBrain`, no passo fixo; o andar fica
+ * aqui, no quadro), ataca (`EnemyAttacks`) e leva os golpes dela (`EnemyCombat`): o tranco, a
+ * guarda, o desmaio e o levantar. Golpe por trás com ele fora do alerta derruba de uma vez.
  */
-export class Enemy implements CombatTarget, CombatBody {
+export class Enemy implements CombatTarget, CombatBody, BrainBody {
   readonly figure: Figure;
   /** Só a posição; dentro, a inclinação (tranco e queda, nos eixos do mundo) e, dentro dela, o giro. */
   readonly object = new THREE.Group();
   readonly position = new THREE.Vector3();
   readonly combat: EnemyCombat;
+  /** O jeito do tipo: cone, ouvido, distância de luta, ataques (enemy-tactics.ts). */
+  readonly tactics: Tactics;
+  /** A cabeça: ronda, suspeita, alerta, busca, volta (enemy-brain.ts). */
+  readonly brain: EnemyBrain;
+  /** O terreno do posto (o portão do sentinela): ele pode pisar nele, os outros não. */
+  readonly homeSite: Site | undefined;
+  /** O último golpe que levou foi um ataque furtivo (por trás, fora do alerta: desmaiou de uma vez). */
+  lastSneak = false;
+  /** Ataques furtivos ainda não lidos (`Enemies.takeSneaks`). */
+  sneakPending = false;
+  /** O último golpe pegou na recuperação de um ataque, por trás (dano dobrado). */
+  lastPunish = false;
+  /** Os ataques (enemy-attacks.ts). */
+  readonly attacks: EnemyAttacks;
+  /** A reverência ao Mogu (só o kawauso a faz; kawauso-bow.ts). */
+  readonly bow = new KawausoBow();
+  /** O que percebeu no último passo. */
+  sense: SenseReport = emptySense();
   readonly lockable = true;
   state: EnemyState;
   facing: number;
@@ -64,6 +95,13 @@ export class Enemy implements CombatTarget, CombatBody {
   private detour: { x: number; z: number }[] = [];
   /** O quanto está em guarda (suavizado, 0 a 1). */
   private guard = 0;
+  /** Para onde está andando, perseguindo ou procurando (rad; pode ser de lado, rodeando). */
+  private heading = 0;
+  /** O estado do combate e os golpes no fim do último passo (para notar o empurrão do jato). */
+  private lastCombat: EnemyCombatState = 'ok';
+  private lastHits = 0;
+  /** A lança está apontada pela guarda (para devolver ao descanso quando ela acaba). */
+  private weaponAimed = false;
   /** Os materiais dele (clonados no primeiro golpe, para o clarão acender só nele). */
   private materials: THREE.Material[] | null = null;
 
@@ -91,6 +129,10 @@ export class Enemy implements CombatTarget, CombatBody {
     this.wait = post.route.length > 1 ? 0 : Infinity;
     this.next = post.route.length > 1 ? 1 : 0;
     this.combat = new EnemyCombat(this, physics);
+    this.tactics = tacticsOf(kind.id);
+    this.attacks = new EnemyAttacks(kind);
+    this.homeSite = ground.world.sites.find((site) => distanceToSite(site, start.x, start.z) < 1);
+    this.brain = new EnemyBrain(this);
     this.update(0, 0);
     this.combat.syncCollider();
   }
@@ -108,12 +150,91 @@ export class Enemy implements CombatTarget, CombatBody {
   }
 
   takeHit(hit: Hit): boolean {
-    return this.combat.takeHit(hit);
+    if (!this.combat.alive) return false;
+    // Ataque furtivo: um golpe de verdade, por trás, com ele fora do alerta, derruba de uma vez
+    const sneak = this.sneakable(hit);
+    this.lastSneak = sneak;
+    if (sneak) this.sneakPending = true;
+    // Na recuperação de um ataque (a janela para bater nele), por trás dói o dobro
+    const punish = !sneak && this.attacks.phase === 'recover' && hit.damage > 0 && this.fromBehind(hit);
+    this.lastPunish = punish;
+    this.brain.onHit(hit);
+    this.bow.interrupt();
+    this.attacks.cancel();
+    const damage = sneak ? Math.max(hit.damage, this.combat.hp) : punish ? hit.damage * ai.punishScale : hit.damage;
+    return this.combat.takeHit(damage === hit.damage ? hit : { ...hit, damage, finisher: hit.finisher || sneak });
   }
 
-  /** Volta para a ronda: o ponto mais perto dela, contornando o que houver no caminho. */
+  /** O golpe veio de mais de `sneakAngle` da frente dele? (quem bateu está do lado contrário ao empurrão) */
+  fromBehind(hit: Hit): boolean {
+    const ax = -hit.dirX;
+    const az = -hit.dirZ;
+    const len = Math.hypot(ax, az);
+    if (len < 1e-6) return false;
+    const cos = (Math.sin(this.facing) * ax + Math.cos(this.facing) * az) / len;
+    return Math.acos(THREE.MathUtils.clamp(cos, -1, 1)) > ai.sneakAngle * DEG;
+  }
+
+  /**
+   * O caminho reto de (x0, z0) a (x1, z1) está livre? (o avanço e o salto dos ataques param na
+   * parede e na beira). Quem já está fora do chão livre só precisa de um destino livre.
+   */
+  clear(x0: number, z0: number, x1: number, z1: number): boolean {
+    if (this.kind.mover !== 'walker') return true;
+    if (!this.ground.clear(x0, z0, this.homeSite)) return this.ground.clear(x1, z1, this.homeSite);
+    return this.ground.clearLine({ x: x0, z: z0 }, { x: x1, z: z1 }, this.homeSite);
+  }
+
+  /**
+   * O golpe é um ataque furtivo? Da lâmina da Nagi (não kunai nem jato), com dano, passando junto
+   * do corpo, vindo de mais de `sneakAngle` da frente dele, e ele fora do alerta.
+   */
+  sneakable(hit: Hit): boolean {
+    if (hit.attack === null || hit.damage <= 0 || this.brain.awareness === 'alert' || !this.combat.canAct) return false;
+    const { position: p } = this;
+    if (Math.hypot(hit.x - p.x, hit.z - p.z) > this.radius + ai.sneakReach) return false;
+    return this.fromBehind(hit);
+  }
+
+  /** Para onde a cabeça vira, a mais do corpo (rad). */
+  get headYaw(): number {
+    return this.glance * DEG;
+  }
+
+  /**
+   * Passo fixo: percebe, pensa, apanha (recuo, guarda, desmaio) e ataca. `fallen`: onde estão os
+   * companheiros desmaiados. Devolve os golpes que pegaram a Nagi; `bowed` fica true no passo em
+   * que a reverência ao Mogu começa.
+   */
+  fixedUpdate(dt: number, ctx: EnemyAiContext, fallen: readonly { x: number; y: number; z: number }[], mover: KnockMover | null): { strikes: EnemyStrike[]; bowed: boolean } {
+    const { combat } = this;
+    // Empurrado sem golpe (o jato do Mogu): o tranco veio sem dano; desconfia de onde veio
+    if (combat.state === 'hurt' && this.lastCombat !== 'hurt' && combat.hits === this.lastHits && combat.canAct) this.brain.onPush(ctx.mogu);
+    // De pé (fora da água funda e do chão): percebe e pensa; se debatendo, a cabeça fica onde estava
+    const able = combat.canAct;
+    this.sense = able ? perceive(this, this.tactics, ctx, fallen) : this.sense;
+    if (able) this.brain.fixedUpdate(dt, this.sense, ctx);
+    else if (combat.lying) this.brain.knockOut();
+    const bowed = able && this.kind.id === 'kawauso' && this.bow.fixedUpdate(dt, this, this.sense, ctx.mogu);
+    combat.fixedUpdate(dt, ctx.nagi, mover);
+    if (!combat.canAct) this.attacks.cancel();
+    // Desmaiado (ou afundado) há um tempo: some também a água que ele jogou
+    if (combat.lying && combat.time > 2) this.attacks.reset();
+    // Sem poder agir, o ataque já parou: só a água no ar segue o voo
+    const strikes = this.attacks.fixedUpdate(dt, this, ctx.nagi);
+    this.lastCombat = combat.state;
+    this.lastHits = combat.hits;
+    return { strikes, bowed };
+  }
+
+  /**
+   * Volta para a ronda: o ponto mais perto dela, contornando o que houver no caminho. Com a cabeça
+   * em alerta ou procurando, não faz nada (o combate chama isto no fim da guarda; quem decide a
+   * volta é a cabeça, que chama de novo quando for a hora).
+   */
   resume(): void {
     const { post, position } = this;
+    if (!this.brain.patrolling) return;
     this.speed = 0;
     if (this.kind.mover !== 'walker') return;
     let best = 0;
@@ -126,7 +247,7 @@ export class Enemy implements CombatTarget, CombatBody {
     this.detour = [];
     if (!this.ground.clearLine(position, to)) {
       const from = { x: Math.round(position.x), z: Math.round(position.z) };
-      const path = this.ground.path(from, { x: Math.round(to.x), z: Math.round(to.z) }, 6);
+      const path = this.ground.path(from, { x: Math.round(to.x), z: Math.round(to.z) }, 6, this.homeSite);
       if (path) this.detour = [from, ...path.slice(0, -1)];
     }
   }
@@ -140,33 +261,57 @@ export class Enemy implements CombatTarget, CombatBody {
   }
 
   update(dt: number, time: number): void {
-    const { kind, pose, combat } = this;
-    if (combat.state === 'ok') {
+    const { kind, pose, combat, brain } = this;
+    // Atacando ou curvado, quem mexe nele é o ataque (ou ninguém)
+    const busy = this.attacks.busy || this.bow.active;
+    // A cabeça manda (perseguindo, procurando, indo olhar; o funayūrei voltando pela água funda)
+    const steered = !brain.patrolling || brain.goal !== null;
+    if (combat.state === 'flounder') this.flounder(dt);
+    else if ((combat.state === 'ok' || combat.state === 'guard') && !busy && steered) this.pursue(dt, time);
+    else if (combat.state === 'ok' && !busy) {
       if (kind.mover === 'walker') this.walk(dt);
       else if (kind.mover === 'floater') this.drift(dt, time);
       else this.coil();
     } else {
-      // Apanhando, em guarda ou no chão: não segue a ronda; só acompanha o chão (ou a água)
-      this.speed *= Math.exp(-dt * 10);
+      // Apanhando, em guarda, atacando ou no chão: não segue a ronda; só acompanha o chão (ou a água).
+      // Atacando, quem mexe x/z é o ataque (o avanço, o salto para trás)
+      this.speed = this.attacks.busy ? 0 : this.speed * Math.exp(-dt * 10);
       this.state = 'watch';
-      if (kind.mover === 'walker') this.position.y = this.ground.heightAt(this.position.x, this.position.z);
-      else if (kind.mover === 'floater') this.hover(time, combat.lying ? -HOVER : 0);
+      if (kind.mover === 'walker') {
+        // Boiando (desmaiado na água funda), a altura é a da água, e quem a põe é o combate
+        if (!combat.afloat) this.position.y = this.ground.heightAt(this.position.x, this.position.z);
+      } else if (kind.mover === 'floater') this.hover(time, combat.lying ? -HOVER : 0);
       else this.coil();
     }
 
-    // Parado, a cabeça varre devagar de um lado para o outro, com pausas; em guarda, encara a Nagi
+    // Parado, a cabeça varre devagar de um lado para o outro, com pausas; em guarda, encara a Nagi.
+    // Desconfiado ou em alerta, olha para onde vira; procurando, olha em volta mais depressa.
     const idle = this.state !== 'walk' && combat.state === 'ok';
-    const sweep = noise.noise2(time * 0.22 + this.seed * 3.1, this.seed) * 2.2;
-    const wanted = idle ? THREE.MathUtils.clamp(sweep, -1, 1) * kind.glance : 0;
+    let wanted: number;
+    if (brain.patrolling) {
+      const sweep = noise.noise2(time * 0.22 + this.seed * 3.1, this.seed) * 2.2;
+      wanted = idle ? THREE.MathUtils.clamp(sweep, -1, 1) * kind.glance : 0;
+    } else if (brain.lookAround && combat.state === 'ok') {
+      wanted = THREE.MathUtils.clamp(noise.noise2(time * 0.6 + this.seed * 3.1, this.seed) * 2.4, -1, 1) * kind.glance;
+    } else wanted = 0;
     this.glance += (wanted - this.glance) * (1 - Math.exp(-dt * 2.5));
     pose.time = time + this.seed;
     pose.headYaw = this.glance;
+    pose.bow = this.bow.amount;
+    // Se debatendo na água funda: as braçadas
+    const swim = combat.state === 'flounder' ? 1 : 0;
+    if (swim > 0 || pose.swim > 0) {
+      pose.swim += (swim - pose.swim) * (1 - Math.exp(-dt * 6));
+      if (pose.swim < 0.001) pose.swim = 0;
+      pose.stroke = (pose.stroke + dt * ai.flounderStroke * pose.swim) % TAU;
+    }
     pose.move += (Math.min(1, this.speed / kind.speed || 0) - pose.move) * (1 - Math.exp(-dt * 6));
     pose.phase = (pose.phase + (this.speed * dt * TAU) / kind.style.stride) % TAU;
     poseBiped(this.figure, kind.style, pose);
     this.finishPose(time);
     this.guard += ((combat.state === 'guard' || combat.state === 'hurt' ? 1 : 0) - this.guard) * (1 - Math.exp(-dt * 8));
     this.combatPose();
+    this.attacks.pose(this.figure);
 
     this.object.position.copy(this.position);
     this.turn.rotation.y = this.facing;
@@ -208,6 +353,114 @@ export class Enemy implements CombatTarget, CombatBody {
     position.x += Math.sin(this.facing) * this.speed * dt;
     position.z += Math.cos(this.facing) * this.speed * dt;
     position.y = this.ground.heightAt(position.x, position.z);
+  }
+
+  /**
+   * Andando pela cabeça (perseguindo, rodeando, indo olhar, procurando): até o `goal` dela, na
+   * velocidade `pace`, virando para o `look` (rodeando, anda de lado). Quem anda não atravessa nada
+   * nem entra na água; o funayūrei só vai pela água funda, deslizando pela beira de dentro; a
+   * nure-onna não sai do lugar.
+   */
+  private pursue(dt: number, time: number): void {
+    const { kind, position, brain } = this;
+    const goal = brain.goal;
+    let wanted = 0;
+    let moveYaw = this.heading;
+    if (goal && kind.mover !== 'serpent') {
+      const dx = goal.x - position.x;
+      const dz = goal.z - position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.05) {
+        moveYaw = Math.atan2(dx, dz);
+        // Chegando, desacelera (não passa do ponto)
+        wanted = brain.pace * Math.min(1, dist / 0.6);
+        // Sem para onde olhar, anda para a frente: nas esquinas gira antes de seguir
+        if (!brain.look) wanted *= THREE.MathUtils.clamp(1.3 - Math.abs(angleDiff(this.facing, moveYaw)) / 0.9, 0.12, 1);
+        if (this.inTheWay(moveYaw)) wanted = 0;
+      }
+    }
+    this.heading = moveYaw;
+    // O corpo vira para onde olha (ou para onde anda), no giro do tipo
+    if (kind.mover !== 'serpent') {
+      const look = brain.look;
+      const face = look && Math.hypot(look.x - position.x, look.z - position.z) > 0.2 ? Math.atan2(look.x - position.x, look.z - position.z) : wanted > 0.05 ? moveYaw : this.facing;
+      const rate = this.tactics.turnRate;
+      this.facing += THREE.MathUtils.clamp(angleDiff(this.facing, face) * (1 - Math.exp(-dt * 8)), -rate * dt, rate * dt);
+    }
+    this.speed += (wanted - this.speed) * (1 - Math.exp(-dt * 5));
+    if (this.speed < 1e-3 && wanted === 0) this.speed = 0;
+    const step = this.speed * dt;
+    if (step > 0) this.stepTo(Math.sin(this.heading) * step, Math.cos(this.heading) * step);
+    this.state = this.speed > 0.15 ? 'walk' : 'watch';
+    if (kind.mover === 'walker') position.y = this.ground.heightAt(position.x, position.z);
+    else if (kind.mover === 'floater') this.hover(time);
+    else this.coil();
+  }
+
+  /** Dá o passo (dx, dz) se dá para ficar lá; senão escorrega ao longo do que bloqueia, ou para. */
+  private stepTo(dx: number, dz: number): void {
+    const { position } = this;
+    const ok = (x: number, z: number): boolean => this.standable(x, z);
+    const x = position.x;
+    const z = position.z;
+    // Já fora do chão livre (empurrado para um canto): deixa sair, sem ir para a água
+    const stuckHere = !ok(x, z);
+    const fine = (nx: number, nz: number): boolean => (stuckHere ? this.kind.mover !== 'walker' || this.ground.depthAt(nx, nz) <= ai.shallowMax : ok(nx, nz));
+    if (fine(x + dx, z + dz)) {
+      position.x += dx;
+      position.z += dz;
+      return;
+    }
+    const len = Math.hypot(dx, dz);
+    if (this.kind.mover === 'floater') {
+      // Pela beira de dentro: o primeiro rumo, perto do pedido, que ainda é água funda
+      const yaw = Math.atan2(dx, dz);
+      for (const turn of [0.5, -0.5, 1, -1, 1.5, -1.5]) {
+        const nx = x + Math.sin(yaw + turn) * len;
+        const nz = z + Math.cos(yaw + turn) * len;
+        if (fine(nx, nz)) {
+          position.x = nx;
+          position.z = nz;
+          this.brain.blocked = Math.abs(turn) >= 1;
+          return;
+        }
+      }
+    } else if (fine(x + dx, z)) {
+      position.x += dx;
+      this.brain.blocked = Math.abs(dx) < len * 0.3;
+      return;
+    } else if (fine(x, z + dz)) {
+      position.z += dz;
+      this.brain.blocked = Math.abs(dz) < len * 0.3;
+      return;
+    }
+    this.speed = 0;
+    this.brain.blocked = true;
+  }
+
+  /** Dá para ficar de pé (ou pairar) em (x, z), andando pela cabeça? */
+  private standable(x: number, z: number): boolean {
+    if (this.kind.mover === 'floater') {
+      const home = this.post.route[0];
+      return this.ground.depthAt(x, z) > ai.deepWater && Math.hypot(x - home.x, z - home.z) < ai.deepLeash;
+    }
+    return this.ground.clear(x, z, this.homeSite);
+  }
+
+  /** A Nagi logo à frente, no rumo `yaw`? (para não passar por cima dela) */
+  private inTheWay(yaw: number): boolean {
+    const n = this.nagi;
+    if (!n) return false;
+    const dx = n.x - this.position.x;
+    const dz = n.z - this.position.z;
+    const ahead = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+    return ahead > 0 && Math.hypot(dx, dz) < this.radius + 0.6 && Math.abs(n.y - this.position.y) < 1.8;
+  }
+
+  /** Se debatendo na água funda: quem o leva para a margem (e põe a altura) é o combate. */
+  private flounder(dt: number): void {
+    this.speed *= Math.exp(-dt * 4);
+    this.state = 'watch';
   }
 
   /** À deriva sobre a água, sem nunca chegar ao raso: o rumo muda devagar e volta para o centro. */
@@ -334,11 +587,12 @@ export class Enemy implements CombatTarget, CombatBody {
     add('head', -12 * f);
     // Os braços da guarda, de cada um
     if (kind.id === 'kurozumi-soldier') {
-      // A lança desce para a frente, as duas mãos nela
+      // A lança desce para a frente, as duas mãos nela, com a ponta para ela
       add('upperArm_R', -38 * g);
       add('forearm_R', -46 * g);
       add('upperArm_L', -48 * g);
       add('forearm_L', -55 * g);
+      this.aimWeapon(g);
     } else if (kind.id === 'kawauso') {
       add('upperArm_L', -42 * g);
       add('forearm_L', -75 * g);
@@ -365,6 +619,25 @@ export class Enemy implements CombatTarget, CombatBody {
       add('forearm_L', -25 * fallen);
       add('forearm_R', -25 * fallen);
     }
+  }
+
+  /**
+   * Aponta a lança (o osso `weapon`, em pé na mão no descanso) para a frente e um pouco para baixo,
+   * nos eixos da raiz da figura, misturando com o descanso por `amount` (o ataque, depois, manda nela).
+   */
+  private aimWeapon(amount: number): void {
+    const weapon = this.figure.bones.weapon;
+    if (!weapon) return;
+    if (amount < 1e-3) {
+      if (this.weaponAimed) weapon.quaternion.identity();
+      this.weaponAimed = false;
+      return;
+    }
+    rel.identity();
+    for (let node = weapon.parent; node && node !== this.figure.object; node = node.parent) rel.premultiply(node.quaternion);
+    want.setFromUnitVectors(Y, aim.set(0, -0.3, 1).normalize()).premultiply(rel.invert());
+    weapon.quaternion.identity().slerp(want, Math.min(1, amount));
+    this.weaponAimed = true;
   }
 
   /** O corpo inteiro: a mola do tranco e a queda para o lado do golpe (com o pé como eixo). */
@@ -417,6 +690,8 @@ export class Enemies {
   readonly object = new THREE.Group();
   readonly enemies: Enemy[] = [];
   readonly ground: EnemyGround;
+  /** O turno de ataque (no máximo dois atacando no mapa todo) e os avisos entre vizinhos. */
+  readonly squad = new EnemySquad();
   private readonly mover: KnockMover | null;
 
   /** `physics`: com ela, cada um tem corpo (a Nagi não atravessa) e o recuo para nas paredes. */
@@ -431,6 +706,7 @@ export class Enemies {
     planEnemies(world, this.ground).forEach((post, i) => {
       const enemy = new Enemy(ENEMY_KINDS[post.kind], post, this.ground, models[post.kind] ?? null, i, physics);
       this.enemies.push(enemy);
+      this.squad.join(enemy.brain);
       this.object.add(enemy.object);
     });
   }
@@ -440,9 +716,16 @@ export class Enemies {
     for (const enemy of this.enemies) targets.add(enemy);
   }
 
-  /** Passo fixo: o combate de cada um. `nagi`: os pés dela (null fora do jogo). */
-  fixedUpdate(dt: number, nagi: THREE.Vector3 | null): void {
-    for (const enemy of this.enemies) enemy.combat.fixedUpdate(dt, nagi, this.mover);
+  /** Passo fixo: a IA e o combate de cada um. Devolve os golpes na Nagi e as reverências ao Mogu. */
+  fixedUpdate(dt: number, ctx: EnemyAiContext): EnemyStepResult {
+    const fallen = this.enemies.filter((e) => !e.alive).map((e) => e.position);
+    const out: EnemyStepResult = { strikes: [], bows: [] };
+    for (const enemy of this.enemies) {
+      const { strikes, bowed } = enemy.fixedUpdate(dt, ctx, fallen, this.mover);
+      out.strikes.push(...strikes);
+      if (bowed) out.bows.push(enemy.position);
+    }
+    return out;
   }
 
   /** `eye`: a câmera; quem está longe demais não é animado nem desenhado. `nagi`: os pés dela. */
@@ -452,8 +735,46 @@ export class Enemies {
       const seen = !eye || enemy.position.distanceTo(eye) < FAR;
       enemy.object.visible = seen;
       if (seen) enemy.update(dt, time);
-      enemy.combat.syncCollider();
     }
+    this.separate();
+    for (const enemy of this.enemies) enemy.combat.syncCollider();
+  }
+
+  /**
+   * Quem anda pela cabeça (perseguindo, procurando) não entra um no outro: dois perto demais se
+   * afastam, cada um metade, se o chão de lá deixa. A ronda já não se cruza; o ataque mexe sozinho.
+   */
+  private separate(): void {
+    const free = this.enemies.filter((e) => e.kind.mover === 'walker' && !e.brain.patrolling && e.combat.canAct && !e.attacks.busy);
+    for (let i = 0; i < free.length; i++) {
+      for (let j = i + 1; j < free.length; j++) {
+        const a = free[i].position;
+        const b = free[j].position;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const d = Math.hypot(dx, dz);
+        const want = free[i].radius + free[j].radius + 0.5;
+        if (d >= want || d < 1e-4) continue;
+        const push = (want - d) * 0.5;
+        const ux = (dx / d) * push;
+        const uz = (dz / d) * push;
+        if (free[i].clear(a.x, a.z, a.x - ux, a.z - uz)) {
+          a.x -= ux;
+          a.z -= uz;
+        }
+        if (free[j].clear(b.x, b.z, b.x + ux, b.z + uz)) {
+          b.x += ux;
+          b.z += uz;
+        }
+      }
+    }
+  }
+
+  /** Quem caiu num ataque furtivo desde a última vez (para o som e o efeito). */
+  takeSneaks(): Enemy[] {
+    const out = this.enemies.filter((e) => e.sneakPending);
+    for (const e of out) e.sneakPending = false;
+    return out;
   }
 
   /** O que aconteceu com eles desde a última vez (para o som e o efeito). */

@@ -133,6 +133,42 @@ export function scatterGrass(terrain: Terrain, opts: GrassScatterOptions): Grass
   return spots;
 }
 
+/** Lado da célula do índice de capim alto (m). */
+const TALL_CELL = 2;
+
+/**
+ * Onde tem capim alto, para a furtividade: os tufos altos do mesmo sorteio da grama, numa grade de
+ * células de 2 m. Vale a grama sorteada, não a desenhada (a opção "Grama" não muda o esconderijo).
+ */
+export class TallGrassIndex {
+  private readonly cells = new Map<string, { x: number; z: number }[]>();
+
+  constructor(spots: readonly GrassSpot[]) {
+    for (const s of spots) {
+      if (!GRASS_PIECES[s.piece].tall) continue;
+      const key = `${Math.floor(s.x / TALL_CELL)},${Math.floor(s.z / TALL_CELL)}`;
+      let list = this.cells.get(key);
+      if (!list) this.cells.set(key, (list = []));
+      list.push({ x: s.x, z: s.z });
+    }
+  }
+
+  /** Tem tufo alto a até `reach` m de (x, z)? (`reach` até 2 m.) */
+  near(x: number, z: number, reach: number): boolean {
+    const cx = Math.floor(x / TALL_CELL);
+    const cz = Math.floor(z / TALL_CELL);
+    const r2 = reach * reach;
+    for (let iz = cz - 1; iz <= cz + 1; iz++) {
+      for (let ix = cx - 1; ix <= cx + 1; ix++) {
+        for (const s of this.cells.get(`${ix},${iz}`) ?? []) {
+          if ((s.x - x) ** 2 + (s.z - z) ** 2 <= r2) return true;
+        }
+      }
+    }
+    return false;
+  }
+}
+
 /** Fração dos tufos desenhada e alcance (m) em cada opção de "Grama" das configurações. */
 const DENSITY: Record<GrassDensity, { keep: number; far: number }> = {
   off: { keep: 0, far: 0 },
@@ -174,9 +210,12 @@ export class Grass {
   private material: THREE.Material | null = null;
   private readonly tone: THREE.Color;
   private readonly total: number;
+  /** Onde tem capim alto (para a furtividade). */
+  readonly tall: TallGrassIndex;
 
   constructor(gltf: GLTF | null, spots: GrassSpot[], tint: THREE.ColorRepresentation = '#ffffff') {
     this.object.name = 'grass';
+    this.tall = new TallGrassIndex(spots);
     this.tone = new THREE.Color(tint);
     this.total = gltf ? spots.length : 0;
     if (!gltf || spots.length === 0) return;

@@ -23,6 +23,8 @@ export interface ItemUseContext {
   mogu?: MoguFeeding | null;
   /** A lanterna de papel (quem a tem no inventário a leva presa à faixa). */
   lantern?: CarriedLantern | null;
+  /** Quem joga a kunai (combat/kunai.ts). */
+  kunai?: { canThrow(): boolean; throw(): boolean } | null;
 }
 
 /** O que um item que vale na hora (o selo de tinta, as moedas) mexe ao ser pego. */
@@ -51,8 +53,8 @@ export const itemUseConfig = {
   lanternRadius: 3,
 };
 
-/** O gesto da Nagi ao usar um item (player/nagi-clips.ts): comer, ou dar ao Mogu. */
-export type ItemGesture = 'eat' | 'offer' | 'kindle';
+/** O gesto da Nagi ao usar um item (player/nagi-clips.ts): comer, dar ao Mogu, acender, jogar. */
+export type ItemGesture = 'eat' | 'offer' | 'kindle' | 'throw';
 
 /**
  * O que um item faz ao ser usado. `can` decide na hora do botão (a recusa é imediata); `apply` é o
@@ -174,6 +176,12 @@ export function registerGameUses(): void {
     apply: ({ lantern }) => {
       lantern!.lit = !lantern!.lit;
     },
+  });
+  // Kunai: sai da mão na deixa do gesto de jogar (combat/kunai.ts mira e voa); gasta uma
+  registerUse('kunai', {
+    gesture: 'throw',
+    can: ({ kunai }) => !!kunai?.canThrow(),
+    apply: ({ kunai }) => void kunai!.throw(),
   });
   // Selo de tinta, ao pegar: uma pincelada a mais no máximo
   registerPickupEffect('ink-seal', ({ health }, count) => health.raiseMax(healthConfig.inkSeal * count));

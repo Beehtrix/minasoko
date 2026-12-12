@@ -12,8 +12,9 @@
 | Troca de assets (retrô realista) | tudo aprovado até 2026-12-11; fechada com as carpas do lago |
 | 3. Água e Mogu | ✅ pronta: água com ondas, raso (mais lento) e fundo, Mogu seguindo e evitando a luz, prato d'água, microinterações, resgate, montaria, comando contextual, jato d'água e lanternas de pedra acesas |
 | Vida e inventário (adiantados das fases 5 e 8) | ✅ pronta: vida, morte e checkpoint, modelo de inventário, barra de atalhos, tela de inventário e os 23 itens da lista, com modelo 3D e ícone |
-| 5. Combate | 🚧 Dano nos alvos, bonecos de treino com os modelos (o de palha e o giratório que revida), esquiva no rolamento, empurrão ao levar golpe, trava de mira com passos de guarda, e inimigos que levam golpe, ficam em guarda, desmaiam e levantam. Faltam a kunai e o jato do Mogu |
-| 4, 6 a 8 | não começadas |
+| 5. Combate | ✅ pronta: dano nos alvos, bonecos de treino com os modelos, esquiva no rolamento, empurrão ao levar golpe, trava de mira com passos de guarda, inimigos que levam golpe, desmaiam, levantam e atacam com aviso, a kunai e o jato do Mogu empurrando |
+| 6. Furtividade e inimigos | 🚧 visibilidade, esconderijos, ruído, visão e ouvido, o ciclo ronda → suspeita → alerta → busca → volta, marcas acima da cabeça, ataque furtivo, corda da lanterna e reverência do kawauso. Faltam as ferramentas e os aldeões como testemunhas |
+| 4, 7 e 8 | não começadas |
 
 Além de Minasoko, Iwane e Homura existem como mapas-rascunho, ligados pelos portões (torii).
 
@@ -163,13 +164,14 @@ Em ordem, cada um termina com algo jogável.
 
 1. **Fase 4, Maré:** ciclo automático de ~6 min com variação por Perlin, sino que controla o nível,
    objetos que boiam, marcas de nível nas paredes.
-2. **Fase 5, Combate:** feitos o boneco de treino e o giratório (com os modelos), o dano, a esquiva,
-   o empurrão, a trava de mira e os inimigos levando dano, ficando em guarda, desmaiando e levantando
-   ([regras](design/mechanics.md#combate)). Falta: a kunai e o jato do Mogu empurrando inimigos (com
-   o kawauso vulnerável na água funda).
-3. **Fase 6, Furtividade e inimigos:** visão, luz e suspeita dos inimigos (hoje só fazem ronda e
-   guarda; apanhando, só ficam em guarda, sem atacar), reverência do Kawauso, apagar lanternas, ataque
-   furtivo, esconderijos. Aldeões como testemunhas.
+2. **Fase 6, o resto da furtividade:** bomba de fumaça, pedrinha, makibishi, dardo do sono,
+   máscara de kawauso, passe *tegata* e aldeões como testemunhas
+   ([regras](design/mechanics.md#furtividade)). Também: pôr a lanterna de papel pendurada nos mapas
+   (a corda já se corta, mas nenhum mapa a usa) e separar o corpo dela no modelo, para a lanterna que
+   cai não aparecer dobrada.
+3. **Ajustes do combate no jogo:** os números da IA (rapidez da suspeita, ruído, distância de luta),
+   o empurrão do jato (hoje ~4 m em terra, porque a água funda fica longe da margem) e o tamanho das
+   marcas acima da cabeça.
 4. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
    *mizugumo*, chefe Abade).
 5. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e

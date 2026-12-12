@@ -4,6 +4,7 @@ import { CombatTargets, type Hit } from '../src/combat/targets';
 import { Physics } from '../src/core/physics';
 import { PHYSICS_STEP, enemyConfig } from '../src/data/config';
 import { Enemies, type Enemy, type EnemyKindId, type EnemyWorld } from '../src/enemies';
+import { nagiAt, quietContext } from '../src/enemies/enemy-ai';
 import { gateSiteOf } from '../src/world/gates';
 import { MINASOKO } from '../src/world/maps/minasoko';
 import { buildWorldGround, groundObstacles, waterDepth, type WorldGround } from '../src/world/world-level';
@@ -28,7 +29,7 @@ function worldOf(ground: WorldGround): EnemyWorld {
 function run(enemies: Enemies, physics: Physics, seconds: number, nagi: THREE.Vector3 | null, animate = false): void {
   const n = Math.round(seconds / PHYSICS_STEP);
   for (let i = 0; i < n; i++) {
-    enemies.fixedUpdate(PHYSICS_STEP, nagi);
+    enemies.fixedUpdate(PHYSICS_STEP, quietContext(nagi ? nagiAt(nagi) : null));
     if (animate) enemies.update(PHYSICS_STEP, i * PHYSICS_STEP, undefined, nagi);
     physics.step(PHYSICS_STEP);
   }
@@ -174,7 +175,7 @@ describe('inimigos contra a Nagi (física real)', () => {
     const targets = new CombatTargets();
     enemies.addTo(targets);
     sim.player.combatTargets = targets;
-    sim.onStep = () => enemies.fixedUpdate(PHYSICS_STEP, sim.feet);
+    sim.onStep = () => void enemies.fixedUpdate(PHYSICS_STEP, quietContext(nagiAt(sim.feet)));
     const g = ground!;
     const s = g.spawn;
     sim.placeAt(s.x, s.z, g.terrain.heightAt(s.x, s.z));

@@ -1,20 +1,26 @@
 import * as THREE from 'three';
 import type { Hit } from '../combat/targets';
 import { RAPIER, type Physics } from '../core/physics';
-import { enemyConfig as cfg } from '../data/config';
+import { enemyConfig as cfg, jetPushConfig as wet } from '../data/config';
+import { sightIgnored } from '../world/stealth';
 import type { EnemyKind } from './enemy-kinds';
 import type { EnemyGround } from './enemy-plan';
 
 /**
  * ok: a ronda de sempre · hurt: o tranco logo depois do golpe · guard: virado para a Nagi, em guarda
  * (sem atacar ainda) · down: desmaiado no chão · rising: levantando · sunk: o funayūrei afundado,
- * se refazendo debaixo d'água.
+ * se refazendo debaixo d'água · flounder: quem anda (kawauso, soldado) caiu na água funda e se debate:
+ * leva golpe (o dobro), não ataca, e nada para a margem mais perto.
  */
-export type EnemyCombatState = 'ok' | 'hurt' | 'guard' | 'down' | 'rising' | 'sunk';
+export type EnemyCombatState = 'ok' | 'hurt' | 'guard' | 'down' | 'rising' | 'sunk' | 'flounder';
 
-/** O que aconteceu com um inimigo, para o som e o efeito. `water`: aconteceu dentro d'água. */
+/**
+ * O que aconteceu com um inimigo, para o som e o efeito. `water`: aconteceu dentro d'água.
+ * push: o jato do Mogu o empurrou · splash: caiu na água funda (começa a se debater) · ashore: saiu
+ * dela pela margem.
+ */
 export interface EnemyEvent {
-  kind: 'hit' | 'down' | 'rise' | 'sink' | 'surface';
+  kind: 'hit' | 'down' | 'rise' | 'sink' | 'surface' | 'push' | 'splash' | 'ashore';
   x: number;
   y: number;
   z: number;
@@ -75,6 +81,11 @@ export class EnemyCombat {
   private leanVZ = 0;
   private knockX = 0;
   private knockZ = 0;
+  /** O recuo de agora veio do jato: pode levar quem anda para dentro d'água. */
+  private intoWater = false;
+  /** A margem para onde nada (quem anda, na água funda), e quando reconferir. */
+  private shore: { x: number; z: number } | null = null;
+  private shoreClock = 0;
   private sinceHit = Infinity;
   private readonly events: EnemyEvent[] = [];
   private readonly collider: RAPIER.Collider | null;
@@ -88,6 +99,7 @@ export class EnemyCombat {
       const half = Math.max(0.05, (this.height - 2 * this.radius) / 2);
       const p = body.position;
       this.collider = physics.world.createCollider(RAPIER.ColliderDesc.capsule(half, this.radius).setTranslation(p.x, p.y + LIFT + this.radius + half, p.z));
+      sightIgnored.add(this.collider.handle);
     } else this.collider = null;
   }
 
@@ -103,9 +115,30 @@ export class EnemyCombat {
     return cfg.height[this.body.kind.id];
   }
 
-  /** Leva golpe e pode ser escolhido pela trava de mira. */
+  /** Leva golpe e pode ser escolhido pela trava de mira (se debatendo na água também). */
   get alive(): boolean {
+    return this.state === 'ok' || this.state === 'hurt' || this.state === 'guard' || this.state === 'flounder';
+  }
+
+  /** Pode atacar, se virar para a luta e se curvar: de pé e fora da água funda. */
+  get canAct(): boolean {
     return this.state === 'ok' || this.state === 'hurt' || this.state === 'guard';
+  }
+
+  /** Se debatendo na água funda. */
+  get floundering(): boolean {
+    return this.state === 'flounder';
+  }
+
+  /**
+   * Quem anda e está boiando (se debatendo, ou desmaiado na água): a altura (`position.y`) é a da
+   * água, não a do fundo, e quem a põe é o combate (os pés `floatDepth` abaixo da superfície).
+   */
+  get afloat(): boolean {
+    if (this.body.kind.mover !== 'walker') return false;
+    if (this.state === 'flounder') return true;
+    const p = this.body.position;
+    return this.lying && this.body.ground.depthAt(p.x, p.z) > wet.shoreDepth;
   }
 
   /** No chão ou afundado: não faz a ronda, não se vira, não tem corpo na física. */
@@ -139,6 +172,11 @@ export class EnemyCombat {
     return this.body.ground.depthAt(p.x, p.z) > cfg.deepWater;
   }
 
+  /** Segundos desde o último golpe que contou (Infinity: nunca apanhou). */
+  get lastHit(): number {
+    return this.sinceHit;
+  }
+
   get collisionEnabled(): boolean {
     return this.collider?.isEnabled() ?? false;
   }
@@ -148,7 +186,9 @@ export class EnemyCombat {
     const { body } = this;
     const p = body.position;
     this.hits++;
-    this.hp -= hit.damage;
+    // Na água funda, se debatendo, cada golpe vale o dobro
+    const floundering = this.state === 'flounder';
+    this.hp -= hit.damage * (floundering ? wet.damageScale : 1);
     this.sinceHit = 0;
     this.flash = 1;
     this.flinch = hit.finisher ? 1.6 : 1;
@@ -173,7 +213,33 @@ export class EnemyCombat {
       const sink = body.kind.mover === 'floater' && this.inDeepWater;
       this.enter(sink ? 'sunk' : 'down');
       this.events.push({ kind: sink ? 'sink' : 'down', x: p.x, y: p.y, z: p.z, dirX: hit.dirX, dirZ: hit.dirZ, strength: 1, water });
-    } else this.enter('hurt');
+    } else if (!floundering) this.enter('hurt');
+    return true;
+  }
+
+  /**
+   * Um empurrão sem dano (o jato do Mogu): para (dirX, dirZ), a `speed` m/s, freando como o recuo.
+   * `intoWater`: pode levar quem anda para dentro d'água (o recuo do golpe para na beira). De pé, dá
+   * o tranco (sem perder vida). Devolve false se não deu (no chão, afundado, ou a nure-onna, que
+   * não sai do lugar).
+   */
+  push(dirX: number, dirZ: number, speed: number, opts: { intoWater?: boolean } = {}): boolean {
+    if (!this.alive || this.body.kind.mover === 'serpent') return false;
+    const len = Math.hypot(dirX, dirZ);
+    if (len < 1e-6) return false;
+    const x = dirX / len;
+    const z = dirZ / len;
+    this.knockX += x * speed;
+    this.knockZ += z * speed;
+    if (opts.intoWater) this.intoWater = true;
+    this.flinch = Math.max(this.flinch, 0.8);
+    const tilt = speed * cfg.knockScale * cfg.tiltPerKnock * cfg.stiffness ** 0.5;
+    this.leanVX += x * tilt;
+    this.leanVZ += z * tilt;
+    if (this.canAct) this.enter('hurt');
+    const p = this.body.position;
+    const water = this.body.ground.depthAt(p.x, p.z) > 0.05;
+    this.events.push({ kind: 'push', x: p.x, y: p.y + this.height * 0.6, z: p.z, dirX: x, dirZ: z, strength: Math.min(1, speed / wet.speed), water });
     return true;
   }
 
@@ -181,7 +247,7 @@ export class EnemyCombat {
    * Passo fixo: o recuo (contra paredes e troncos pelo `mover`), a mola, a guarda virado para a
    * Nagi (`nagi`: os pés dela; null fora do jogo), o desmaio e o refazer-se. Atualiza o colisor.
    */
-  fixedUpdate(dt: number, nagi: THREE.Vector3 | null, mover: KnockMover | null): void {
+  fixedUpdate(dt: number, nagi: Point | null, mover: KnockMover | null): void {
     const { body } = this;
     const p = body.position;
     this.time += dt;
@@ -216,6 +282,14 @@ export class EnemyCombat {
           body.resume();
         }
         break;
+      case 'flounder':
+        this.swim(dt, this.time >= (wet.flounderTime[body.kind.id] ?? wet.flounderTime.kawauso) ? wet.swimSpeed : wet.thrashSpeed);
+        if (body.ground.depthAt(p.x, p.z) < wet.shoreDepth) {
+          // Saiu pela margem: em guarda (que desiste sozinha e volta para a ronda)
+          this.enter('guard');
+          this.events.push({ kind: 'ashore', x: p.x, y: p.y, z: p.z, dirX: 0, dirZ: 0, strength: 0.5, water: true });
+        }
+        break;
       case 'sunk':
         if (this.time >= cfg.sunkTime - 1.2 && this.time - dt < cfg.sunkTime - 1.2) {
           // Ainda debaixo d'água, volta para o posto; daí sobe
@@ -227,6 +301,15 @@ export class EnemyCombat {
           this.events.push({ kind: 'surface', x: p.x, y: p.y, z: p.z, dirX: 0, dirZ: 0, strength: 0.6, water: true });
         }
         break;
+    }
+    // Quem anda e caiu na água funda se debate (e, desmaiado nela, a água o leva para a margem)
+    if (body.kind.mover === 'walker') {
+      const depth = body.ground.depthAt(p.x, p.z);
+      if (this.canAct && depth > wet.flounderDepth) {
+        this.enter('flounder');
+        this.events.push({ kind: 'splash', x: p.x, y: p.y + depth, z: p.z, dirX: this.fallX, dirZ: this.fallZ, strength: 1, water: true });
+      } else if (this.state === 'down' && depth > wet.shoreDepth) this.swim(dt, wet.thrashSpeed);
+      if (this.afloat) p.y = this.restY(p.x, p.z);
     }
     // O funayūrei sobre a água funda se refaz, um tempo depois do último golpe
     if (body.kind.mover === 'floater' && this.alive && this.sinceHit >= cfg.regenDelay && this.hp < this.maxHp && this.inDeepWater) {
@@ -252,21 +335,56 @@ export class EnemyCombat {
   }
 
   dispose(): void {
-    if (this.collider && this.physics) this.physics.world.removeCollider(this.collider, false);
+    if (this.collider && this.physics) {
+      sightIgnored.delete(this.collider.handle);
+      this.physics.world.removeCollider(this.collider, false);
+    }
   }
 
   private enter(state: EnemyCombatState): void {
     this.state = state;
     this.time = 0;
-    if (state === 'down' || state === 'sunk') {
+    if (state === 'down' || state === 'sunk' || state === 'flounder') {
       this.knockX *= 0.5;
       this.knockZ *= 0.5;
     }
+    if (state === 'flounder') this.shore = null;
     this.syncCollider();
   }
 
+  /** Onde ficam os pés de quem anda em (x, z): no fundo, ou boiando onde a água é funda. */
+  private restY(x: number, z: number): number {
+    const { ground } = this.body;
+    const floor = ground.heightAt(x, z);
+    return Math.max(floor, floor + ground.depthAt(x, z) - wet.floatDepth);
+  }
+
+  /**
+   * Nada (ou é levado) para a margem mais perto, a `speed` m/s, virando para lá. A margem é o
+   * ponto livre (de pé, fora d'água) mais perto, procurado em anéis e reconferido de tempos em tempos.
+   */
+  private swim(dt: number, speed: number): void {
+    const { body } = this;
+    const p = body.position;
+    this.shoreClock -= dt;
+    if (!this.shore || this.shoreClock <= 0) {
+      this.shore = findShore(body.ground, p.x, p.z) ?? this.shore;
+      this.shoreClock = wet.shoreRecheck;
+    }
+    const to = this.shore;
+    if (!to) return;
+    const dx = to.x - p.x;
+    const dz = to.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1e-3) return;
+    const step = Math.min(d, speed * dt);
+    p.x += (dx / d) * step;
+    p.z += (dz / d) * step;
+    if (this.state === 'flounder') this.body.facing += angleDiff(this.body.facing, Math.atan2(dx, dz)) * (1 - Math.exp(-dt * 3));
+  }
+
   /** Vira para a Nagi (a nure-onna, enrolada na beira, não sai da posição). */
-  private face(nagi: THREE.Vector3 | null, dt: number): void {
+  private face(nagi: Point | null, dt: number): void {
     if (!nagi || this.body.kind.mover === 'serpent') return;
     const p = this.body.position;
     if (Math.hypot(nagi.x - p.x, nagi.z - p.z) < 0.2) return;
@@ -295,6 +413,7 @@ export class EnemyCombat {
     const speed = Math.hypot(this.knockX, this.knockZ);
     if (speed < 0.02) {
       this.knockX = this.knockZ = 0;
+      this.intoWater = false;
       return;
     }
     const { body } = this;
@@ -314,15 +433,44 @@ export class EnemyCombat {
       dx = moved.x;
       dz = moved.z;
     }
-    // Quem anda não entra na água: para na beira
-    if (body.kind.mover === 'walker' && body.ground.depthAt(p.x + dx, p.z + dz) > 0.25) {
+    // Quem anda não entra na água com o golpe: para na beira (o jato leva; e quem já está nela segue)
+    const walker = body.kind.mover === 'walker';
+    if (walker && !this.intoWater && body.ground.depthAt(p.x, p.z) <= wet.shoreDepth && body.ground.depthAt(p.x + dx, p.z + dz) > wet.shoreDepth) {
       this.knockX = this.knockZ = 0;
       return;
     }
     p.x += dx;
     p.z += dz;
-    if (body.kind.mover === 'walker') p.y = body.ground.heightAt(p.x, p.z);
+    if (walker) p.y = this.restY(p.x, p.z);
   }
+}
+
+/** Um ponto no mundo (os pés da Nagi, por exemplo). */
+export type Point = { readonly x: number; readonly y: number; readonly z: number };
+
+/**
+ * A margem mais perto de (x, z): o primeiro ponto, em anéis de 1 m até `jetPushConfig.shoreSearch`,
+ * em que dá para ficar de pé fora d'água (`EnemyGround.clear`; no anel, o mais seco); se nenhum, o
+ * primeiro ponto mais raso que `shoreDepth`. Null se não há margem por perto (no meio de um lago grande).
+ */
+export function findShore(ground: EnemyGround, x: number, z: number): { x: number; z: number } | null {
+  let shallow: { x: number; z: number } | null = null;
+  for (let r = 1; r <= wet.shoreSearch; r++) {
+    const n = Math.max(12, Math.round(r * 6));
+    let best: { x: number; z: number } | null = null;
+    let bestDepth = Infinity;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const px = x + Math.sin(a) * r;
+      const pz = z + Math.cos(a) * r;
+      const depth = ground.depthAt(px, pz);
+      if (depth >= wet.shoreDepth) continue;
+      if (ground.clear(px, pz) && depth < bestDepth) [best, bestDepth] = [{ x: px, z: pz }, depth];
+      else if (!shallow) shallow = { x: px, z: pz };
+    }
+    if (best) return best;
+  }
+  return shallow;
 }
 
 /** O controlador que empurra os inimigos (um só por mapa, só para consultas). */

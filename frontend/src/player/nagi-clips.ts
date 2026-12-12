@@ -64,7 +64,8 @@ export type SeatedGesture = (typeof SEATED_GESTURES)[number];
 
 /**
  * Gestos da Nagi em pé. Começam e terminam na pose parada. Para o Mogu: a reverência e o chamado;
- * de ação: acender lanterna, pegar do chão, comer, dar ao Mogu, receber um presente, largar.
+ * de ação: acender lanterna, pegar do chão, comer, dar ao Mogu, receber um presente, largar,
+ * jogar a kunai.
  */
 export const STAND_GESTURES = [
   'bow',
@@ -83,6 +84,7 @@ export const STAND_GESTURES = [
   'tapSandal',
   'handsOnKnees',
   'give',
+  'throw',
 ] as const;
 export type StandGesture = (typeof STAND_GESTURES)[number];
 
@@ -111,6 +113,8 @@ export const STAND_CUES: Record<StandGesture, { at?: number; hold?: [number, num
   tapSandal: {},
   handsOnKnees: {},
   give: { at: 0.78, hold: [0.32, 0.8] },
+  // A kunai sai da mão no fim do arremesso (combat/kunai.ts); o resto é a volta do braço
+  throw: { at: 0.32, hold: [0.04, 0.32] },
 };
 
 /**
@@ -1712,6 +1716,39 @@ const dropToss = with_(HALF_SQUAT, {
 });
 const dropWind = with_(dropToss, { upperArm_R: [-14, 0, -8], forearm_R: [-20, 0, 0], hand_R: [10, 0, 0] });
 
+// Jogar a kunai: arremesso por cima do ombro, rápido. O peito gira para a direita com a mão alta
+// atrás da orelha e o braço esquerdo apontando o alvo; depois gira de volta, o braço direito desce
+// em chicote à frente (a lâmina sai) e cruza o corpo; os pés não saem do lugar
+const throwWind = with_(idleA, {
+  spine: [-4, -10, 0],
+  chest: [-4, -16, 0],
+  head: [0, 24, 0],
+  upperArm_R: [-128, 0, -34],
+  forearm_R: [-104, 0, 0],
+  hand_R: [22, 0, 0],
+  upperArm_L: [-72, 0, 8],
+  forearm_L: [-18, 0, 0],
+});
+const throwRelease = with_(idleA, {
+  spine: [12, 6, 0],
+  chest: [6, 12, 0],
+  head: [2, -14, 0],
+  upperArm_R: [-96, 0, -8],
+  forearm_R: [-18, 0, 0],
+  hand_R: [-24, 0, 0],
+  upperArm_L: [-30, 0, 12],
+  forearm_L: [-64, 0, 0],
+});
+const throwFollow = with_(throwRelease, {
+  spine: [16, 8, 0],
+  chest: [8, 14, 0],
+  upperArm_R: [-58, 0, 12],
+  forearm_R: [-24, 0, 0],
+  hand_R: [-30, 0, 0],
+  upperArm_L: [-14, 0, 12],
+  forearm_L: [-52, 0, 0],
+});
+
 // Sacudir a água (saiu da água funda): tosse com a mão na boca, sacode os braços e torce a ponta
 // do lenço com as duas mãos
 const coughA = with_(idleA, {
@@ -2425,6 +2462,17 @@ export function createNagiClips(): Record<NagiClipName, THREE.AnimationClip> {
         [0.52, dropToss],
         [0.8, with_(dropToss, { upperArm_R: [-40, 0, -4] })],
         [1.15, idleA],
+      ],
+      { plant: true },
+    ),
+    throw: makeClip(
+      'throw',
+      [
+        [0, idleA],
+        [0.2, throwWind],
+        [0.3, throwRelease],
+        [0.46, throwFollow],
+        [0.9, idleA],
       ],
       { plant: true },
     ),

@@ -106,8 +106,11 @@ export class EnemyGround {
     return true;
   }
 
-  /** O ponto livre mais perto de (x, z), numa grade de 1 m, até `reach` metros; `null` se não houver. */
-  nearestClear(x: number, z: number, reach: number): Point | null {
+  /**
+   * O ponto livre mais perto de (x, z), numa grade de 1 m, até `reach` metros; `null` se não houver.
+   * `inside`: o terreno em que ele pode pisar (o do posto dele).
+   */
+  nearestClear(x: number, z: number, reach: number, inside?: Site): Point | null {
     let best: Point | null = null;
     let bestDist = Infinity;
     const cx = Math.round(x);
@@ -115,7 +118,7 @@ export class EnemyGround {
     for (let dz = -reach; dz <= reach; dz++) {
       for (let dx = -reach; dx <= reach; dx++) {
         const d = Math.hypot(cx + dx - x, cz + dz - z);
-        if (d < bestDist && d <= reach && this.clear(cx + dx, cz + dz, undefined, PAD)) {
+        if (d < bestDist && d <= reach && this.clear(cx + dx, cz + dz, inside, PAD)) {
           best = { x: cx + dx, z: cz + dz };
           bestDist = d;
         }
@@ -127,9 +130,10 @@ export class EnemyGround {
   /**
    * Caminho livre de `a` até `b` (pontos da grade de 1 m), contornando o que houver: A* nas oito
    * direções, sem se afastar mais de `slack` metros da caixa que contém os dois. Devolve só as
-   * esquinas (sem `a`, com `b`); `null` se não há caminho.
+   * esquinas (sem `a`, com `b`); `null` se não há caminho. `inside`: o terreno em que ele pode pisar
+   * (o sentinela sai do portão dele). A casa de partida conta sempre como livre: ele já está lá.
    */
-  path(a: Point, b: Point, slack = 10): Point[] | null {
+  path(a: Point, b: Point, slack = 10, inside?: Site): Point[] | null {
     const minX = Math.min(a.x, b.x) - slack;
     const minZ = Math.min(a.z, b.z) - slack;
     const w = Math.abs(a.x - b.x) + 2 * slack + 1;
@@ -142,7 +146,7 @@ export class EnemyGround {
     const free = new Map<number, boolean>();
     const isFree = (p: Point): boolean => {
       const k = id(p);
-      if (!free.has(k)) free.set(k, this.clear(p.x, p.z, undefined, PAD));
+      if (!free.has(k)) free.set(k, (p.x === a.x && p.z === a.z) || this.clear(p.x, p.z, inside, PAD));
       return free.get(k)!;
     };
     open.set(id(a), { p: a, g: 0, f: Math.hypot(b.x - a.x, b.z - a.z) });
@@ -175,7 +179,7 @@ export class EnemyGround {
     const corners: Point[] = [];
     for (let i = 0; i < cells.length - 1; ) {
       let j = cells.length - 1;
-      while (j > i + 1 && !this.clearLine(cells[i], cells[j], undefined, PAD)) j--;
+      while (j > i + 1 && !this.clearLine(cells[i], cells[j], inside, PAD)) j--;
       corners.push(cells[j]);
       i = j;
     }

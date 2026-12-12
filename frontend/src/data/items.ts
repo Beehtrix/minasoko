@@ -123,8 +123,7 @@ export const GAME_ITEMS: readonly ItemDef[] = [
     kind: 'consumable',
     maxStack: 16,
     icon: '刃',
-    pending: true, // fase 5
-    description: 'Lâmina de arremesso: dano leve, corta cordas de longe e distrai guardas.',
+    description: 'Lâmina de arremesso: dano leve, corta a corda das lanternas penduradas e o barulho onde bate distrai os guardas. Depois, recolha-a do chão.',
   },
   {
     id: 'smoke-bomb',

@@ -162,6 +162,231 @@ export const enemyConfig = {
   sunkTime: 4,
 };
 
+/** A furtividade: luz, postura, movimento, esconderijos e ruídos (world/stealth.ts, enemies/enemy-senses.ts). */
+export const stealthConfig = {
+  // Luz: cheia até esta fração do raio da lanterna, apagando até a borda
+  lightCore: 0.6,
+  // Postura e movimento (visibilidade = luz × postura × movimento, até 1)
+  crouchFactor: 0.5,
+  stillSpeed: 0.3, // abaixo disto (m/s), parada
+  stillFactor: 0.7,
+  walkSpeed: 2, // daqui até runSpeed, andando (×1)
+  runSpeed: 4.5, // acima disto (m/s), correndo
+  runFactor: 1.5,
+  // Na água até a cintura fica mais difícil de ver
+  waistDepth: 0.5,
+  waterFactor: 0.8,
+  // Escondida: agachada no capim alto, ou com algo sólido até esta altura (m) acima da cabeça
+  coverAbove: 1.3,
+  // Capim alto: algum tufo alto a até isto (m) dos pés
+  tallGrassReach: 0.75,
+  // Linha de visão: uma batida a menos disto (m) do alvo não tapa (é o próprio alvo)
+  sightMargin: 0.3,
+  // Vista: o alcance encolhe com a visibilidade (alcance × (base + (1 − base) × visibilidade))
+  rangeBase: 0.35,
+  touch: 1, // a menos disto (m), sente até escondida
+  eyeHeight: 0.92, // os olhos, em fração da altura de quem olha
+  chestHeight: 0.7, // o alvo, em fração da altura dela
+  moguRange: 8,
+  // Ruídos (raio em m)
+  quietStep: 0.36, // passo com força abaixo disto: agachada
+  quietRadius: 0.8,
+  walkStep: 0.44, // força do passo andando (3 m) …
+  walkRadius: 3,
+  runStep: 0.87, // … e correndo (6,5 m)
+  runRadius: 6.5,
+  runNoise: 0.7, // força a partir da qual o passo conta como corrida
+  wadeFactor: 1.6, // água rasa: passo mais alto
+  grassFactor: 0.6, // capim: mais baixo
+  landRadius: [4, 9] as [number, number], // pouso leve a pesado
+  attackRadius: 6,
+  hitRadius: 10,
+  splashRadius: 10,
+  rollRadius: 4,
+  handRadius: 2, // agarrar, escalar
+  // Ouvido: cheio até esta fração do raio, sumindo até a borda
+  hearCore: 0.3,
+  // Lanterna que apaga: quem está perto vai ver
+  dousedRange: 14,
+  dousedHeard: 0.6,
+};
+
+/** A cabeça dos inimigos: suspeita, alerta, busca, perseguição, turno de ataque (enemies/enemy-brain.ts). */
+export const enemyAiConfig = {
+  /** A suspeita (0 a 1): a partir daqui ele desconfia; em 1, alerta. */
+  suspicious: 0.5,
+  /** Quanto sobe por segundo vendo a Nagi com `sight` 1; bem perto, ×(1 + nearBoost). */
+  sightRate: 0.75,
+  nearBoost: 1.5,
+  /** Um ruído ouvido com força 1 (já atenuado) soma isto de uma vez; ruído sozinho não passa de `noiseCap`. Abaixo de `hearFloor`, ninguém liga. */
+  noiseGain: 0.9,
+  noiseCap: 0.9,
+  hearFloor: 0.05,
+  /** Um companheiro desmaiado à vista: a suspeita vai pelo menos a isto. Cada corpo conta uma vez por `fallenMemory` s. */
+  fallenSuspicion: 0.65,
+  fallenMemory: 60,
+  /** Empurrado pelo jato do Mogu (sem dano): a suspeita vai pelo menos a isto, e ele vai ver de onde veio. */
+  pushSuspicion: 0.7,
+  /** Sem nada por `holdTime` s, a suspeita desce `decay` por segundo. */
+  holdTime: 1.5,
+  decay: 0.1,
+  /** Desconfiado: para e vira por isto (s) antes de ir olhar; para a `lookStop` m do ponto (chegou a `lookReach`); sem nada por `calmTime` s depois de chegar, volta; desiste de chegar em `lookTime` s. */
+  pauseTime: 0.8,
+  lookStop: 1,
+  lookReach: 1.8,
+  calmTime: 4,
+  lookTime: 12,
+  /** Fração do passo de ronda indo olhar (desconfiado) e procurando (busca). */
+  lookPace: 0.6,
+  searchPace: 1.15,
+  /** Alerta: sem vê-la por isto (s), vira busca. */
+  loseTime: 3,
+  /** Busca: quanto dura (s), quantos pontos confere em volta do último, a que distância (m), e quanto olha em volta em cada um (s). */
+  searchTime: 10,
+  searchPoints: 3,
+  searchSpread: 5,
+  searchLook: 1.8,
+  /** Volta: a suspeita fica em no máximo isto; mais atento por `vigilanceTime` s (a suspeita sobe ×vigilance); chega à ronda em até `returnTime` s. */
+  returnSuspicion: 0.3,
+  vigilanceTime: 60,
+  vigilance: 1.5,
+  returnTime: 40,
+  /** Ninguém persegue a Nagi a mais disto do posto dele (m). */
+  giveUp: 40,
+  /** Enquanto a vê, grita para os vizinhos (a até `Tactics.callRadius`) a cada isto (s). */
+  alarmEvery: 1,
+  /** Turno de ataque: quantos atacam ao mesmo tempo (no mapa todo); os outros rodeiam na `Tactics.waitRange`. */
+  maxAttackers: 2,
+  /** Pede a vez a até `Tactics.attackReach` + isto (m); larga a vez se segurar por `tokenHold` s sem atacar. */
+  tokenReach: 1.5,
+  tokenHold: 4,
+  /** Só ataca com ela a até isto da frente (rad); se o ataque recusar, tenta de novo em `retryRest` s. */
+  attackCone: 0.6,
+  retryRest: 0.4,
+  /** O recuo depois do golpe (`Tactics.retreatAfterAttack` m) dura no máximo isto (s). */
+  retreatTime: 0.8,
+  /** Golpe por trás na recuperação de um ataque (a janela para bater nele): o dano vale ×isto. */
+  punishScale: 2,
+  /** Caminho: refeito a cada `repath` s, ou quando o alvo andou mais de `repathMove` m; folga do A* (m); além de `pathMax` m nem tenta. */
+  repath: 0.5,
+  repathMove: 1.5,
+  pathSlack: 8,
+  pathMax: 45,
+  /** Rodeando: o passo para o lado (m). Perto demais, sai de costas a esta fração da `Tactics.chaseSpeed`. */
+  strafeStep: 1.5,
+  backPace: 0.7,
+  /** O funayūrei só vai onde a água é mais funda que isto (m), até `deepLeash` m do posto. Quem anda não entra em água mais funda que `shallowMax` (m). */
+  deepWater: 1,
+  deepLeash: 18,
+  shallowMax: 0.25,
+  /** Golpe sem ninguém à vista (kunai do escuro): procura a esta distância na direção de onde veio (m). */
+  hitGuess: 8,
+  /** Ataque furtivo: por trás é mais disto da frente dele (graus); a lâmina tem de passar a até `sneakReach` m do corpo. */
+  sneakAngle: 110,
+  sneakReach: 1.6,
+  /** Se debatendo na água funda: a braçada (rad/s). */
+  flounderStroke: 9,
+};
+
+/** Os ataques dos inimigos: preparo, alcance, dano, empurrão (enemies/enemy-attacks.ts). */
+export const enemyAttackConfig = {
+  /** Giro no preparo, virando para ela (rad/s); depois do preparo o golpe vai reto (dá para sair de lado). */
+  turn: { kawauso: 7, 'kurozumi-soldier': 1.8, funayurei: 2.5, 'nure-onna': 3 },
+  /** O máximo que um ataque move o corpo num passo (m): o avanço não atravessa nada. */
+  maxStep: 0.12,
+  /** Folga (m) entre o corpo dele e o dela quando o avanço para (não passa por cima dela). */
+  bodyGap: 0.05,
+  // Cada ataque: preparo, golpe e recuperação (s); dano (pontos), empurrão e pulinho (m/s); e de
+  // que distância (m) começar faz sentido (`range`, o cérebro escolhe por ela)
+  /** Soldado, estocada: recua a lança, avança o corpo `lunge` e a ponta chega a `reach` dele. */
+  thrust: { windup: 0.6, strike: 0.3, recover: 0.65, lunge: 1.5, reach: 2.4, grip: 0.3, height: [1.2, 0.85] as [number, number], radius: 0.07, damage: 2, knock: 6.5, lift: 2.5, range: [1.2, 3.4] as [number, number] },
+  /** Soldado, varredura baixa: a lança passa rente ao chão num arco à frente (graus; + = esquerda dele). Pula-se. */
+  sweep: { windup: 0.5, strike: 0.3, recover: 0.55, arc: [-85, 85] as [number, number], inner: 0.4, reach: 2.3, height: 0.3, clear: 0.35, radius: 0.08, damage: 1, knock: 4, lift: 3, range: [0.6, 2.4] as [number, number] },
+  /** Kawauso, investida: avança `dash` e corta; às vezes (`double`) corta de novo; salta para trás `hop`. */
+  lunge: { windup: 0.35, strike: 0.24, second: 0.2, double: 0.4, recover: 0.5, dash: 2, hop: 1.5, hopTime: 0.3, reach: 1.15, height: 1.05, radius: 0.32, damage: 1, knock: 4.5, lift: 2, range: [1.4, 3.3] as [number, number] },
+  /**
+   * Funayūrei, concha: joga água em arco onde ela vai estar (`lead` × a velocidade dela × o voo).
+   * `flight` acompanha o JET_FLIGHT dos WaterJets (render/water-jet.ts), que desenham a água.
+   * Pega se cair a até `splash` (m) da cápsula dela.
+   */
+  ladle: { windup: 0.8, strike: 0.2, recover: 0.7, reachMax: 10, flight: 0.5, lead: 1, hand: 1.35, splash: 0.6, damage: 1, knock: 2.5, lift: 1.5, range: [3, 10] as [number, number] },
+  /** Nure-onna, chicote da cauda: baixo, num arco à frente (graus) até `reach`. Pula-se. */
+  tail: { windup: 0.6, strike: 0.35, recover: 0.6, arc: [-110, 100] as [number, number], inner: 0.5, reach: 3.5, height: 0.25, clear: 0.4, radius: 0.16, damage: 2, knock: 6.5, lift: 3.5, range: [0.8, 3.5] as [number, number] },
+  /** Nure-onna, bote: o tronco avança `reach`; a recuperação longa é a janela para bater nela. */
+  strike: { windup: 0.55, strike: 0.22, recover: 1.05, reach: 2, height: [1.3, 0.95] as [number, number], radius: 0.4, damage: 2, knock: 7, lift: 2.5, range: [0.6, 2.6] as [number, number] },
+};
+
+/** A kunai: velocidade, alcance, dano, ajuda de mira, ruído (combat/kunai.ts). */
+export const kunaiConfig = {
+  // O voo: reta e rápida, com uma gravidade leve (a mira já compensa a queda)
+  speed: 30, // m/s
+  gravity: 2, // m/s² enquanto voa
+  fallGravity: 9.81, // m/s² depois do alcance, caindo
+  maxRange: 35, // m: daí ela perde a força e cai
+  maxLife: 6, // s no ar, no máximo (caiu num buraco sem fundo: some)
+  // O acerto: 1 de dano, um empurrãozinho; a esfera da lâmina contra a cápsula do alvo
+  damage: 1,
+  knockback: 2, // m/s
+  hitRadius: 0.08, // m
+  sampleStep: 0.1, // m entre as amostras do segmento contra os alvos
+  // A mira: travado, no peito; sem trava, o mais perto num cone à frente; sem ninguém, reto e
+  // um pouco para baixo, até o chão a ~12 m
+  chest: 0.6, // fração da altura do alvo
+  assistCone: 15, // graus, para cada lado da frente
+  assistRange: 20, // m
+  groundAhead: 12, // m
+  // Jogar de novo só depois disto (s)
+  cooldown: 0.35,
+  // Cravada na parede, fica tantos segundos e cai no chão como item; a ponta entra tanto (m)
+  stickSeconds: 20,
+  embed: 0.04,
+  // Chão: a normal com y acima disto (o resto é parede)
+  groundNormal: 0.7,
+  // O barulho onde ela bate (os guardas vêm ver)
+  noiseRadius: 10, // m
+  noiseStrength: 1,
+};
+
+/** O jato do Mogu empurrando e o kawauso na água funda (enemies/jet-push.ts, enemy-combat.ts). */
+export const jetPushConfig = {
+  /** Até onde (m, no chão) do ponto final do jato alguém é empurrado, e a folga vertical (m) acima da cabeça e abaixo dos pés. */
+  reach: 1.2,
+  vertical: 0.8,
+  /** O empurrão (m/s): com o freio do recuo (`enemyConfig.knockDrag`), leva uns 4 m (as margens de Minasoko descem devagar: a água funda fica a 3 m ou mais do seco). */
+  speed: 28,
+  /** Quem anda: a partir de que fundura (m) se debate (no peito do kawauso), e abaixo de que fundura (m) já saiu da água. */
+  flounderDepth: 0.9,
+  shoreDepth: 0.25,
+  /** Quanto tempo (s) se debate antes de nadar para a margem: o kawauso, leve, mais; o soldado, de armadura, menos (ele afunda os pés e sai andando). */
+  flounderTime: { kawauso: 4, 'kurozumi-soldier': 2.5 } as Record<string, number>,
+  /** Se debatendo, quanto anda para a margem (m/s); depois, nadando. */
+  thrashSpeed: 0.35,
+  swimSpeed: 1,
+  /** Na água funda, o dano de cada golpe vale isto vezes mais. */
+  damageScale: 2,
+  /** Os pés ficam isto (m) abaixo da superfície (a cabeça e os ombros de fora). */
+  floatDepth: 0.95,
+  /** Até onde (m) procurar a margem mais perto, e de quanto em quanto tempo (s) reconferir. */
+  shoreSearch: 16,
+  shoreRecheck: 1,
+};
+
+/** A reverência do kawauso ao Mogu (enemies/kawauso-bow.ts). */
+export const bowConfig = {
+  /** Até onde (m) do Mogu o kawauso se curva. */
+  reach: 6,
+  /** Curvar (s), ficar curvado (s), voltar (s). */
+  down: 0.6,
+  hold: 1.6,
+  up: 0.5,
+  /** Interrompido (golpe): o quanto leva para endireitar (s). */
+  snap: 0.15,
+  /** Cada kawauso se curva no máximo uma vez neste tempo (s). */
+  cooldown: 90,
+  /** Giro para encarar o Mogu (1/s). */
+  turn: 6,
+};
+
 /** A trava de mira (player/lock-on.ts). */
 export const lockOnConfig = {
   /** Até onde (m) dá para travar, e a partir de quanto ela solta sozinha. */

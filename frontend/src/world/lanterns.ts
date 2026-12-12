@@ -1,3 +1,4 @@
+import type { CombatTarget, Hit } from '../combat/targets';
 import * as THREE from 'three';
 import { palette } from '../data/palette';
 import { flameMaterial } from '../render/flame-material';
@@ -24,6 +25,15 @@ export const lanternConfig = {
   kindleReach: 1.9,
   /** Quanto tempo (s) a chama leva para sumir ou voltar. */
   fade: 0.35,
+  /**
+   * O alvo da corda da lanterna de papel (golpe ou kunai): uma cápsula em pé do fundo do barril
+   * (`cutBelow` m abaixo da chama) até o gancho (`cutAbove` m acima), com `cutRadius` m.
+   */
+  cutBelow: 0.17,
+  cutAbove: 0.56,
+  cutRadius: 0.25,
+  /** A gravidade (m/s²) da lanterna que cai. */
+  fallGravity: 9.81,
 };
 
 export interface Lantern {
@@ -37,6 +47,13 @@ export interface Lantern {
   /** A base da lanterna, no chão. */
   readonly ground: number;
   lit: boolean;
+  /** A corda foi cortada (golpe ou kunai): a lanterna caiu e não acende mais. Só as de papel. */
+  cut?: boolean;
+}
+
+/** A lanterna pende de uma corda (a de papel, na ponta do braço)? A de pedra (tōrō) não. */
+export function hangsByRope(l: Lantern): boolean {
+  return l.kind === 'paper';
 }
 
 /** Um círculo de luz no chão, para quem anda evitando a luz. */
@@ -85,6 +102,8 @@ export class LanternFlames {
   /** O papel aceso das janelinhas, um grupo por lanterna (vazio nas que não têm janela). */
   private readonly windows: THREE.Group[] = [];
   private readonly level: number[] = [];
+  /** A queda de cada lanterna de corda cortada: quanto já desceu (m), a velocidade e o barril que cai. */
+  private readonly falls: ({ drop: number; speed: number; prop: THREE.Mesh } | null)[] = [];
 
   constructor(readonly lanterns: readonly Lantern[]) {
     this.object.name = 'lantern-flames';
@@ -129,6 +148,7 @@ export class LanternFlames {
       this.glows.push(glow);
       this.windows.push(panes);
       this.level.push(l.lit ? 1 : 0);
+      this.falls.push(null);
     });
   }
 
@@ -136,7 +156,8 @@ export class LanternFlames {
   update(frameDt: number, time: number): void {
     this.time.value = time;
     this.lanterns.forEach((l, i) => {
-      const target = l.lit ? 1 : 0;
+      if (l.cut) this.fall(i, frameDt);
+      const target = l.lit && !l.cut ? 1 : 0;
       const step = frameDt / lanternConfig.fade;
       this.level[i] = target > this.level[i] ? Math.min(target, this.level[i] + step) : Math.max(target, this.level[i] - step);
       const v = this.level[i];
@@ -148,6 +169,35 @@ export class LanternFlames {
     });
   }
 
+  /**
+   * A lanterna de corda cortada cai até o chão e tomba de lado, e a chama desce junto enquanto
+   * apaga. O barril de papel faz parte da peça de construção (paper-lantern.glb, uma malha só): não
+   * dá para soltá-lo dela, então quem cai é um barril simples, do mesmo tamanho e cor.
+   */
+  private fall(i: number, dt: number): void {
+    const l = this.lanterns[i];
+    let f = this.falls[i];
+    if (!f) {
+      const prop = new THREE.Mesh(fallingBarrel(), new THREE.MeshLambertMaterial({ color: '#a3322b' }));
+      prop.name = 'lantern-falling';
+      prop.position.set(l.x, l.y + FALL_CENTER, l.z);
+      this.object.add(prop);
+      f = this.falls[i] = { drop: 0, speed: 0, prop };
+    }
+    // Deitado, o centro do barril fica a um raio do chão
+    const floor = Math.max(0, l.y + FALL_CENTER - (l.ground + BARREL_R));
+    if (f.drop < floor) {
+      f.speed += lanternConfig.fallGravity * dt;
+      f.drop = Math.min(floor, f.drop + f.speed * dt);
+    } else {
+      // No chão: tomba de lado
+      f.prop.rotation.z = Math.min(Math.PI / 2, f.prop.rotation.z + dt * 6);
+    }
+    f.prop.position.y = l.y + FALL_CENTER - f.drop;
+    this.flames[i].position.y = l.y - f.drop;
+    this.glows[i].position.y = l.y + 0.1 - f.drop;
+  }
+
   dispose(): void {
     this.object.removeFromParent();
     this.glows[0]?.material.map?.dispose();
@@ -157,6 +207,23 @@ export class LanternFlames {
       if (mesh.isMesh || (o as THREE.Sprite).isSprite) (mesh.material as THREE.Material).dispose();
     });
   }
+}
+
+/** O barril de papel da lanterna que cai (build-paper-lantern.py: de 1,45 a 1,95 m, raio 0,112 a 0,21). */
+const BARREL_R = 0.21;
+/** O centro do barril, acima da chama (a chama fica a 1,62 m; o barril vai de 1,45 a 1,95). */
+const FALL_CENTER = 0.08;
+let barrel: THREE.LatheGeometry | null = null;
+function fallingBarrel(): THREE.LatheGeometry {
+  if (barrel) return barrel;
+  const points: THREE.Vector2[] = [];
+  const rows = 8;
+  for (let k = 0; k <= rows; k++) {
+    const t = k / rows;
+    points.push(new THREE.Vector2(0.112 + (BARREL_R - 0.112) * Math.sin(Math.PI * t) ** 0.6, -0.25 + 0.5 * t));
+  }
+  barrel = new THREE.LatheGeometry(points, 10);
+  return barrel;
 }
 
 /** Mancha redonda que esmaece do centro para a borda (o halo), pintada uma vez num canvas. */
@@ -192,5 +259,33 @@ export function nearestLantern(list: readonly Lantern[], x: number, z: number, r
 
 /** Os círculos de luz das lanternas acesas. */
 export function lightCircles(list: readonly Lantern[]): LightCircle[] {
-  return list.filter((l) => l.lit).map((l) => ({ x: l.x, z: l.z, radius: lanternConfig.lightRadius }));
+  return list.filter((l) => l.lit && !l.cut).map((l) => ({ x: l.x, z: l.z, radius: lanternConfig.lightRadius }));
+}
+
+/**
+ * As lanternas como alvos dos golpes e da kunai (sem trava de mira): o golpe corta a corda e a
+ * lanterna cai e apaga (`onCut`, que apaga e chia; `LanternFlames` mostra a queda). Só as que pendem
+ * de corda (as de papel) e só acesas e ainda penduradas; a de pedra não entra.
+ */
+export function lanternTargets(lanterns: readonly Lantern[], onCut: (lantern: Lantern) => void): CombatTarget[] {
+  return lanterns.filter(hangsByRope).map((lantern) => {
+    const position = { x: lantern.x, y: lantern.y - lanternConfig.cutBelow, z: lantern.z };
+    const target: CombatTarget = {
+      position,
+      radius: lanternConfig.cutRadius,
+      height: lanternConfig.cutBelow + lanternConfig.cutAbove,
+      lockable: false,
+      get alive() {
+        return lantern.lit && !lantern.cut;
+      },
+      takeHit(_hit: Hit): boolean {
+        if (!target.alive) return false;
+        lantern.cut = true;
+        onCut(lantern);
+        lantern.lit = false;
+        return true;
+      },
+    };
+    return target;
+  });
 }
