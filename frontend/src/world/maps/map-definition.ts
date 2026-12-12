@@ -130,7 +130,7 @@ export interface MapDefinition {
   villagers?: VillagerPostDef[];
   /** Itens no chão, pegos ao passar por cima (world/pickups.ts). */
   pickups?: PickupDef[];
-  backdrop?: Omit<DistantBackdropOptions, 'haze' | 'sunDir'>;
+  backdrop?: Omit<DistantBackdropOptions, 'haze' | 'sunDir' | 'bounds' | 'groundY'>;
   score?: Score;
   /** Força do som do vento (0 a 1). */
   wind?: number;
