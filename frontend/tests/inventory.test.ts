@@ -178,6 +178,30 @@ describe('inventário: a tela (mão, clique, Shift+clique, números)', () => {
     expect(i.slots[30]).toEqual({ id: 'rice', count: 1 });
   });
 
+  it('fechando a tela, a pilha na mão volta para o espaço de onde saiu', () => {
+    const i = inv();
+    i.slots[30] = { id: 'stone', count: 5 };
+    i.click(30);
+    expect(i.slots[30]).toBeNull();
+    i.returnCursor();
+    expect(i.slots[30]).toEqual({ id: 'stone', count: 5 });
+    // Nada na barra: ela não foi parar no primeiro espaço livre
+    expect(i.slots[0]).toBeNull();
+  });
+
+  it('o espaço de onde a pilha da mão saiu está ocupado por outra coisa: ela vai para onde couber', () => {
+    const i = inv();
+    i.slots[30] = { id: 'stone', count: 5 };
+    i.slots[31] = { id: 'rice', count: 1 };
+    i.click(30);
+    i.click(31); // troca: o arroz (que era do 31) na mão, as pedras no 31
+    i.returnCursor();
+    expect(i.cursor).toBeNull();
+    expect(i.slots[31]).toEqual({ id: 'stone', count: 5 });
+    expect(i.count('rice')).toBe(1);
+    expect(i.count('stone')).toBe(5);
+  });
+
   it('fechando a tela, o que estava na mão volta para o inventário', () => {
     const i = inv();
     i.add('stone', 16);

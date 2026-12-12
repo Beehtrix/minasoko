@@ -22,14 +22,25 @@ export class Audio {
       return gain;
     };
     this.channelGain = { music: make(), sfx: make() };
-    // Navegadores só liberam áudio após um gesto do usuário
-    const unlock = () => {
-      void this.listener.context.resume();
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
+    // Navegadores só liberam áudio após um gesto do usuário. Fica escutando sempre: o sistema pode
+    // suspender o áudio de novo depois (iOS, fone desligado), e o próximo gesto o traz de volta
+    const ctx = this.listener.context;
+    const unlock = (): void => {
+      if (ctx.state !== 'running' && !document.hidden) void ctx.resume();
     };
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
+    // Com a aba escondida o jogo pausa, e o som também: a música do menu e o ambiente não tocam
+    // para ninguém. Volta sozinho se estava tocando.
+    let wasRunning = false;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        wasRunning = ctx.state === 'running';
+        if (wasRunning) void ctx.suspend();
+      } else if (wasRunning) {
+        void ctx.resume();
+      }
+    });
   }
 
   /** Volumes do menu de configurações, de 0 a 1. */

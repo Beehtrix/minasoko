@@ -65,6 +65,13 @@ export class CheckpointTracker {
   private mark(map: string, lantern: Lantern, stand: { x: number; y: number; z: number }, facing: number): boolean {
     const key = lanternKey(map, lantern);
     if (key === this.key) return false;
+    // Voltando de um save: o ponto guardado não diz de que lanterna é. A primeira lanterna tocada que
+    // é a dele só é reconhecida, sem o sinal de "novo ponto" (ela continuou o jogo ali do lado)
+    const p = this.point;
+    if (this.key === null && p && p.map === map && Math.hypot(lantern.x - p.x, lantern.z - p.z) <= checkpointConfig.touchReach + 0.5) {
+      this.key = key;
+      return false;
+    }
     this.key = key;
     this.point = { map, x: stand.x, y: stand.y, z: stand.z, facing };
     return true;

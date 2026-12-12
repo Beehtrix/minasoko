@@ -1,6 +1,7 @@
 import { resolveGraphics } from '../../core/quality';
 import { QUALITY_MODES, SETTINGS_RANGE, type GrassDensity, type QualityMode, type Settings, type SettingsSection, type SettingsStore, type ShadowQuality } from '../../core/settings';
-import { BIND_ACTIONS, canBind, labelFor, rebind, type BindAction } from '../../data/bindings';
+import { canBind, labelFor, rebind, visibleActions, type BindAction } from '../../data/bindings';
+import { devToolsAllowed } from '../../core/dev-tools';
 import { FocusList, type NavCommand } from '../menu-nav';
 import { actionLabels, text } from '../strings';
 import { el, type MenuScreen } from './screen';
@@ -69,6 +70,16 @@ export class SettingsScreen implements MenuScreen {
   }
 
   command(cmd: NavCommand): boolean {
+    // Esperando a tecla nova: o controle não anda pela lista (a tecla iria para a linha errada) e
+    // B desiste da troca, em vez de sair da tela
+    if (this.capturing) {
+      if (cmd === 'back') {
+        this.capturing = null;
+        this.notice = '';
+        this.rows.forEach((r) => r.sync());
+      }
+      return true;
+    }
     switch (cmd) {
       case 'up':
       case 'down':
@@ -236,7 +247,7 @@ export class SettingsScreen implements MenuScreen {
           this.action(t.restore, () => this.store.reset('audio')),
         ];
       case 'bindings':
-        return [...BIND_ACTIONS.map((a) => this.binding(a)), this.action(t.restore, () => this.store.reset('bindings'))];
+        return [...visibleActions(devToolsAllowed()).map((a) => this.binding(a)), this.action(t.restore, () => this.store.reset('bindings'))];
     }
   }
 

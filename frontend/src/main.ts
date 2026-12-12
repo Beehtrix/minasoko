@@ -5,6 +5,7 @@ import { Physics } from './core/physics';
 import { Assets } from './core/assets';
 import { Audio } from './core/audio';
 import { Debug } from './core/debug';
+import { devToolsAllowed } from './core/dev-tools';
 import { GameState } from './core/game-state';
 import { GameSounds } from './core/game-sounds';
 import { GAME_SCORE, GenerativeMusic, MENU_SCORE, STORY_SCORE } from './core/generative-music';
@@ -36,7 +37,7 @@ import { CommandMarker, pickTarget, type CommandTarget } from './companion/mogu-
 import { WaterJets } from './render/water-jet';
 import { lanternConfig, lightCircles, nearestLantern } from './world/lanterns';
 import { FULL_LINES, GIFT_LINES, RETURN_LINES, VillageDirector, type VillageCue, type VillageEvent } from './villagers/village-director';
-import { TIPS, TipBox, Tips, type TipId } from './ui/tips';
+import { TIPS, TIP_DONE_LINGER, TipBox, Tips, type TipId } from './ui/tips';
 import { INTERACTION_LABELS, InteractPrompt, chooseInteraction, type InteractionKind } from './ui/interaction';
 import { DishMeter } from './ui/dish-meter';
 import { Waypoint, objectiveTarget, pinTarget } from './ui/waypoint';
@@ -131,6 +132,8 @@ async function main(): Promise<void> {
   const assets = new Assets(renderer);
   const audio = new Audio(camera);
   const debug = new Debug(renderer);
+  /** O painel de debug (tecla `) só no desenvolvimento ou com ?debug. */
+  const devTools = devToolsAllowed();
   // Os painéis de debug não aparecem por cima da abertura
   if (boot) debug.setSuppressed(true);
   scene.add(physics.debugLines);
@@ -379,11 +382,13 @@ async function main(): Promise<void> {
   const commandTarget = (): CommandTarget | null => {
     const world = mapOf();
     if (!world || !mogu?.object.visible) return null;
-    return pickTarget(player.feet, { x: -Math.sin(cam.yaw), z: -Math.cos(cam.yaw) }, {
+    const target = pickTarget(player.feet, { x: -Math.sin(cam.yaw), z: -Math.cos(cam.yaw) }, {
       lanterns: world.lanterns,
       groundAt: (x, z) => world.terrain.heightAt(x, z),
       waterDepth: (x, y, z) => world.waterDepthAt(x, y, z),
     });
+    // Montada ele não vai encher o prato (está embaixo dela): a água não é alvo, só o jato
+    return mogu.ridden && target?.kind === 'water' ? null : target;
   };
   /** O jogador deu o comando: o Mogu responde com a ação certa, ou com um gesto se não dá. */
   const command = (): void => {
@@ -414,6 +419,13 @@ async function main(): Promise<void> {
 
   // A vila: os aldeões reagem à Nagi, ao Mogu, às lanternas e uns aos outros (um diretor por mapa)
   let village: VillageDirector | null = mapOf() ? new VillageDirector(mapOf()!.villagers) : null;
+  /** Os presentes da vila de cada mapa por onde ela passou: há quanto tempo cada um deu algo, e quando saiu. */
+  const giftMemory = new Map<string, { ago: Map<number, number>; leftAt: number }>();
+  /** A vila do mapa atual do zero (jogo novo ou continuado): sem presentes nem buscas pela metade. */
+  const freshVillage = (): void => {
+    giftMemory.clear();
+    village = mapOf() ? new VillageDirector(mapOf()!.villagers) : null;
+  };
   // Itens no chão: quais já foram pegos (de todos os mapas, vai no save) e os do mapa atual
   const pickupLedger = new PickupLedger();
   const pickupView = new PickupView(
@@ -448,7 +460,7 @@ async function main(): Promise<void> {
     const dropped = pickups.drop(item, count, { x, y, z });
     // Alguém da vila perto vê, pega e vem devolver
     const field = pickups;
-    if (game.playing) village?.itemDropped(item, count, new THREE.Vector3(x, y, z), () => field.remove(dropped));
+    if (game.playing) village?.itemDropped(item, count, new THREE.Vector3(x, y, z), () => (field.remove(dropped) ? dropped.count : 0));
     return true;
   };
   /** As dicas: o que está à volta da Nagi agora, e a que entrou (se alguma) vai para a tela. */
@@ -456,9 +468,9 @@ async function main(): Promise<void> {
     const feet = player.feet;
     if (player.grounded && player.state === 'move') tipPlay.walked += Math.hypot(player.velocity.x, player.velocity.z) * dt;
     tipPlay.played += dt;
-    if (tipPlay.walked > 3) tips.done('move');
-    if (input.sprint && Math.hypot(player.velocity.x, player.velocity.z) > 5) tips.done('run');
-    if (player.jumpCount > 0) tips.done('jump');
+    if (tipPlay.walked > 3) tipDone('move');
+    if (input.sprint && Math.hypot(player.velocity.x, player.velocity.z) > 5) tipDone('run');
+    if (player.jumpCount > 0) tipDone('jump');
     const moguAway = mogu?.object.visible ? Math.hypot(mogu.feet.x - feet.x, mogu.feet.z - feet.z) : 0;
     const id = tips.update(dt, {
       walked: tipPlay.walked,
@@ -480,7 +492,9 @@ async function main(): Promise<void> {
     const dark = player.grounded ? nearestLantern(world.lanterns, feet.x, feet.z, lanternConfig.kindleReach, (l) => !l.lit) : null;
     // Com um aldeão ao alcance, o botão é dele (mesmo com o Mogu colado nela, como quase sempre está)
     const neighbor = player.grounded ? village?.greetable(feet, null) ?? null : null;
-    const moguNear = moguHere && !mogu!.swimming && Math.hypot(mogu!.feet.x - feet.x, mogu!.feet.z - feet.z) <= bondConfig.bowRange;
+    // A reverência só é oferecida quando sai de fato: ela parada, sem outra cena e fora da espera
+    const still = player.grounded && Math.hypot(player.velocity.x, player.velocity.z) < 0.3;
+    const moguNear = moguHere && still && bond.bowReady && !mogu!.swimming && Math.hypot(mogu!.feet.x - feet.x, mogu!.feet.z - feet.z) <= bondConfig.bowRange;
     // Com um item na barra que esse aldeão aceita, o botão é para dar
     const offered = inventory.selectedItem;
     const giving = !!neighbor && !!offered && village!.wants(neighbor, offered.id);
@@ -625,6 +639,10 @@ async function main(): Promise<void> {
   // Dicas dos primeiros minutos: cada uma uma vez só, quando faz sentido
   const tips = new Tips(browserStorage());
   const tipBox = new TipBox(uiRoot);
+  /** O jogador fez o que a dica ensina: se ela está na tela, sai logo. */
+  const tipDone = (id: TipId): void => {
+    if (tips.done(id)) tipBox.shorten(TIP_DONE_LINGER);
+  };
   const tipPlay = { walked: 0, played: 0 };
   /** As dicas só aparecem no tutorial: a partida que começa em "Jogar" ou "Novo jogo". */
   let tutorial = false;
@@ -672,7 +690,7 @@ async function main(): Promise<void> {
       animator.playGesture(cue.act);
       if (cue.act === 'call') {
         moguVoice.nagiWhistle();
-        tips.done('call');
+        tipDone('call');
       }
       return;
     }
@@ -781,7 +799,7 @@ async function main(): Promise<void> {
   // Estado do jogo: título → jogando ⇄ pausado. Só "jogando" lê o input do jogo.
   const game = new GameState(params.has('notitle') ? 'playing' : 'title');
   // Jogo salvo: só o do mundo aberto, e não nos atalhos de desenvolvimento (?notitle, ?map=)
-  const saves = new SaveStore(browserStorage(), (id) => id in MAPS);
+  const saves = new SaveStore(browserStorage(), (id) => Object.hasOwn(MAPS, id));
   const canSave = (): boolean => !!mapOf() && !params.has('notitle') && !params.has('map');
   /** O marcador que o jogador pôs no mapa (vai junto no save). */
   let pin: MapPin | null = null;
@@ -794,7 +812,16 @@ async function main(): Promise<void> {
     const world = mapOf();
     if (!world || !canSave() || swapping) return;
     const safe = waterGuard.safe;
-    saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize() });
+    const ok = saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.current, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize() });
+    if (!ok && saveWarning === 'none') saveWarning = 'pending';
+    warnSaveFailed();
+  };
+  /** O save falhou: o jogador fica sabendo uma vez, na próxima vez que estiver jogando. */
+  let saveWarning: 'none' | 'pending' | 'shown' = 'none';
+  const warnSaveFailed = (): void => {
+    if (saveWarning !== 'pending' || !game.playing) return;
+    saveWarning = 'shown';
+    tipBox.show([], text.saveFailed);
   };
   let saveClock = 0;
   // O mapa é amostrado do terreno na primeira vez que o jogador abre; só o mundo aberto tem
@@ -815,6 +842,9 @@ async function main(): Promise<void> {
         inventory.clear();
         carried.lit = false;
         pickupLedger.clear();
+        pickups?.clearDropped();
+        freshVillage();
+        if (mogu) mogu.dish = 1;
         objectives.reset();
         announceGoal = true;
         // Jogo novo: o tutorial começa do zero (as dicas só existem nele; continuar não mostra nenhuma)
@@ -943,8 +973,9 @@ async function main(): Promise<void> {
       announceGoal = false;
       if (objectives.current) waypoint.announce();
     }
-    // Pausar salva (inclusive quando a aba sai da frente ou a janela perde o foco)
-    if (mode === 'paused' && previous === 'playing') saveNow();
+    // Pausar salva (inclusive quando a aba sai da frente ou a janela perde o foco); voltar ao jogo
+    // também, pelo que ela mexeu na pausa (o marcador no mapa, a mochila)
+    if ((mode === 'paused' && previous === 'playing') || (mode === 'playing' && previous === 'paused')) saveNow();
     // Voltar ao título recomeça a fase: a Nagi volta ao ponto de partida
     if (mode === 'title' && previous === 'paused') {
       // No mundo aberto quem a leva de volta (ao acampamento) é a tela de início
@@ -966,6 +997,7 @@ async function main(): Promise<void> {
       );
     }
     enterMode();
+    if (mode === 'playing') warnSaveFailed();
   });
   // Com a abertura na frente, o menu só entra quando ela termina (no fim do boot)
   if (boot) {
@@ -983,7 +1015,7 @@ async function main(): Promise<void> {
   // Esc sem o mouse preso (ex.: jogando no controle) chega como tecla comum
   window.addEventListener('keydown', (e) => {
     // defaultPrevented: o menu já usou este mesmo Esc para fechar; não é para pausar de novo
-    if (e.code === 'Escape' && !e.defaultPrevented && game.playing) pause();
+    if (e.code === 'Escape' && !e.repeat && !e.defaultPrevented && game.playing) pause();
   });
   window.addEventListener('blur', pause);
   document.addEventListener('visibilitychange', () => {
@@ -1098,6 +1130,8 @@ async function main(): Promise<void> {
     if (swapping || !(level instanceof WorldLevel)) return;
     swapping = true;
     try {
+      const leaving = mapOf();
+      if (leaving && village) giftMemory.set(leaving.def.id, { ago: village.giftMemory(), leftAt: performance.now() });
       ride?.reset();
       title?.dispose();
       title = null;
@@ -1123,7 +1157,9 @@ async function main(): Promise<void> {
       ride?.setWorld({ waterDepth: (x, y, z) => next.waterDepthAt(x, y, z) });
       moguBeside();
       gates = new GateWatch(def);
-      village = new VillageDirector(next.villagers);
+      const memory = giftMemory.get(def.id);
+      const away = memory ? (performance.now() - memory.leftAt) / 1000 : 0;
+      village = new VillageDirector(next.villagers, memory && new Map([...memory.ago].map(([i, ago]) => [i, ago + away])));
       pickupView.clear();
       footFx.clear();
       pickups = makePickups();
@@ -1226,12 +1262,26 @@ async function main(): Promise<void> {
   };
   health.onDeath(() => void respawn());
   // Voltar ao menu principal: a tela de início fica no mapa inicial, então de outro mapa viaja-se até lá
+  /** Continuar ou voltar ao título em andamento (o véu escurecendo): o menu não aceita mais nada. */
+  let menuBusy = false;
   const toTitle = async (): Promise<void> => {
+    if (menuBusy) return;
+    // O que ela mexeu na pausa (marcador, mochila) vai junto
+    saveNow();
     if (mapOf() && mapOf()!.def.id !== HOME_MAP) {
-      await veil.cover();
-      await loadMap(HOME_MAP);
-      game.set('title');
-      void veil.reveal();
+      menuBusy = true;
+      menu.setBusy(true);
+      try {
+        await veil.cover();
+        await loadMap(HOME_MAP);
+        game.set('title');
+      } catch (err) {
+        console.error('A volta ao título falhou', err);
+      } finally {
+        menuBusy = false;
+        menu.setBusy(false);
+        void veil.reveal();
+      }
     } else {
       game.set('title');
     }
@@ -1240,12 +1290,16 @@ async function main(): Promise<void> {
   // onde estava, com o Mogu ao lado e o prato como estava. Sem a abertura nem o acampamento.
   const continueGame = async (): Promise<void> => {
     const save = saves.load();
-    if (!save || game.mode !== 'title' || swapping) return;
+    if (!save || game.mode !== 'title' || swapping || menuBusy) return;
+    menuBusy = true;
+    menu.setBusy(true);
     tutorial = false;
     tipBox.hide();
-    await veil.cover();
     try {
+      await veil.cover();
       if (mapOf()?.def.id !== save.map) await loadMap(save.map);
+      else pickups?.clearDropped();
+      freshVillage();
       title?.exit();
       ride?.reset();
       const world = mapOf()!;
@@ -1256,6 +1310,9 @@ async function main(): Promise<void> {
       cam.yaw = save.facing + Math.PI;
       cam.pitch = 0.22;
       waterGuard.setLevel({ spawn: at, waterDepthAt: (x, y, z) => world.waterDepthAt(x, y, z) });
+      // O rumo antes de jogar: entrar em "jogando" é o que mostra ele na tela
+      objectives.restore(save.objective);
+      announceGoal = true;
       game.set('playing');
       // Depois da troca de estado: saindo do título o Mogu iria para o lago
       moguBeside();
@@ -1267,12 +1324,12 @@ async function main(): Promise<void> {
       carried.lit = false;
       pickupLedger.restore(save.pickups ?? null);
       pin = save.pin ?? null;
-      objectives.restore(save.objective);
-      announceGoal = true;
       saveClock = 0;
     } catch (err) {
       console.error('O jogo salvo não carregou', err);
     } finally {
+      menuBusy = false;
+      menu.setBusy(false);
       void veil.reveal();
     }
   };
@@ -1324,7 +1381,7 @@ async function main(): Promise<void> {
     (dt) => {
       // Na troca de mapa não há chão: a física espera
       if (game.mode === 'paused' || swapping) return;
-      if (input.consume('debug')) {
+      if (input.consume('debug') && devTools) {
         physics.debugEnabled = debug.toggle();
         hud.setDebug(debug.enabled);
       }
@@ -1337,14 +1394,16 @@ async function main(): Promise<void> {
       settleActs(!game.playing);
       if (game.playing && player.state !== 'ride' && input.consume('interact') && !acting.length) {
         const choice = interactionNow();
-        if (!choice || choice.kind === 'bow') bondInteract = true;
+        // Rolando, golpeando ou no ar o botão não faz nada (nem chama o Mogu, que viria à toa)
+        if (!choice) bondInteract = player.state === 'move';
+        else if (choice.kind === 'bow') bondInteract = true;
         else choice.run();
       }
       // Montada, o input vai para o Mogu
       if (moguOn) ride?.preStep(dt, input, cam.yaw);
       if (game.playing && moguOn && input.consume('command')) {
         command();
-        tips.done('command');
+        tipDone('command');
       }
       if (game.playing) {
         health.update(dt);
@@ -1374,7 +1433,7 @@ async function main(): Promise<void> {
         if (slot !== null) inventory.select(slot);
         const steps = input.consumeCycle();
         for (let i = 0; i < Math.min(Math.abs(steps), HOTBAR_SLOTS); i++) inventory.cycle(Math.sign(steps));
-        // Largar: um do espaço escolhido (com Shift, a pilha toda), à frente dela
+        // Largar: um do espaço escolhido (com Ctrl, a pilha toda), à frente dela
         // Sai da mochila na hora; cai no chão quando a mão solta (o gesto de largar)
         const drop = input.consumeDrop();
         if (drop && inventory.dropFromSlot(inventory.selected, drop === 'all', (s) => canDrop() && (nagiAct('drop', null, () => dropAhead(s.id, s.count), s.id), true))) menuSounds.play('adjust');
@@ -1532,7 +1591,7 @@ async function main(): Promise<void> {
       }
       level.sync();
       // Caiu no vazio: volta ao último lugar seco, e isso custa vida
-      if (player.object.position.y < -30) {
+      if (player.feet.y < -30) {
         ride?.reset();
         player.teleport(waterGuard.safe);
         if (game.playing) health.damage(healthConfig.voidCost, 'fall');
@@ -1698,7 +1757,7 @@ async function main(): Promise<void> {
       if (game.playing) {
         if (input.consume('map')) {
           openMap = true;
-          tips.done('map');
+          tipDone('map');
         }
         if (input.consume('inventory')) openInventory = true;
         if (openMap || openInventory || input.consume('pause')) pause();

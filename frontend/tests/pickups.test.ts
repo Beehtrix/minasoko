@@ -94,6 +94,22 @@ describe('itens no chão', () => {
     expect(ledger.serialize()).toEqual({});
   });
 
+  it('jogo novo ou continuado: o que estava largado some do chão', () => {
+    const field = new PickupField('m', [], new PickupLedger());
+    field.drop('onigiri', 3, { x: 5, y: 0, z: 5 });
+    field.drop('cucumber', 1, { x: 9, y: 0, z: 5 });
+    field.clearDropped();
+    expect(field.visible(0)).toEqual([]);
+  });
+
+  it('largado em cima de outro igual vira uma pilha só', () => {
+    const field = new PickupField('m', [], new PickupLedger());
+    const first = field.drop('onigiri', 1, { x: 5, y: 0, z: 5 });
+    const second = field.drop('onigiri', 1, { x: 5.1, y: 0, z: 5 });
+    expect(second).toBe(first);
+    expect(first.count).toBe(2);
+  });
+
   it('o save guarda o que foi pego, e volta igual', () => {
     const ledger = new PickupLedger();
     const field = new PickupField('m', placePickups('m', DEFS, [SITE], flat), ledger);

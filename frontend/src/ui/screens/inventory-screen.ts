@@ -47,15 +47,20 @@ export function moveCell(cell: number, cmd: 'up' | 'down' | 'left' | 'right'): n
  *
  * - Mouse: clique pega e solta (junta ou troca), botão direito pega metade ou solta um, Shift+clique
  *   manda entre mochila e barra, e um número com o mouse em cima troca com aquele espaço da barra.
- * - Teclado e controle: setas movem, Enter (A) pega e solta, Shift+Enter manda entre mochila e barra.
- * - Largar (G, ou o botão ao lado): um do que está na mão ou, sem nada na mão, do espaço em foco;
- *   com Shift, a pilha toda. O item cai à frente da Nagi.
+ * - Teclado e controle: setas movem, Enter (A) pega e solta, Shift+Enter (Y) manda entre mochila e
+ *   barra.
+ * - Largar (G, X no controle, ou o botão ao lado): um do que está na mão ou, sem nada na mão, do
+ *   espaço em foco; com Ctrl (ou Shift), a pilha toda. O item cai à frente da Nagi.
  * - Fechando, o que estava na mão volta para o inventário.
  */
 export class InventoryScreen implements MenuScreen {
   readonly title = t.title;
   readonly kanji = t.kanji;
-  readonly hint = text.hints.inventory;
+  /** O rodapé, com as teclas que o jogador escolheu. */
+  get hint(): string {
+    const b = this.settings.value.bindings;
+    return text.hints.inventory.replace('{hotbar}', this.hotbarKeys()).replace('{drop}', labelFor(b.dropItem));
+  }
   readonly el = el('div', 'inv');
 
   private readonly tabsEl = el('div', 'inv-tabs');
@@ -117,7 +122,7 @@ export class InventoryScreen implements MenuScreen {
     }
     const info = el('div', 'inv-info');
     this.dropButton.type = 'button';
-    this.dropButton.addEventListener('click', (e) => this.dropHere(e.shiftKey));
+    this.dropButton.addEventListener('click', (e) => this.dropHere(e.ctrlKey || e.shiftKey));
     info.append(this.infoName, this.infoKind, this.infoText, this.infoPending, this.dropButton);
     this.bag.append(grid, info);
 
@@ -168,26 +173,41 @@ export class InventoryScreen implements MenuScreen {
         if (this.tab !== 'bag') return false;
         this.inventory.click(slotAt(this.focus));
         return true;
+      case 'drop':
+        if (this.tab !== 'bag' || !this.drop) return false;
+        this.dropHere(false);
+        return true;
+      case 'quick':
+        if (this.tab !== 'bag') return false;
+        this.inventory.quickMove(slotAt(this.focus));
+        return true;
     }
     return false;
   }
 
-  /** Números trocam com a barra; Shift+Enter manda entre mochila e barra. */
+  /** Números trocam com a barra; Shift+Enter manda entre mochila e barra; Ctrl+largar, a pilha. */
   rawKey(e: KeyboardEvent): boolean {
-    if (this.tab !== 'bag' || e.ctrlKey || e.metaKey || e.altKey) return false;
-    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && e.shiftKey) {
-      this.inventory.quickMove(slotAt(this.focus));
-      return true;
-    }
+    if (this.tab !== 'bag' || e.metaKey || e.altKey) return false;
     const b = this.settings.value.bindings;
     if (e.code === b.dropItem) {
-      this.dropHere(e.shiftKey);
+      this.dropHere(e.ctrlKey || e.shiftKey);
+      return true;
+    }
+    if (e.ctrlKey) return false;
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && e.shiftKey) {
+      this.inventory.quickMove(slotAt(this.focus));
       return true;
     }
     const hotbar = [b.hotbar1, b.hotbar2, b.hotbar3, b.hotbar4, b.hotbar5, b.hotbar6, b.hotbar7, b.hotbar8, b.hotbar9].indexOf(e.code);
     if (hotbar < 0) return false;
     this.inventory.swapWithHotbar(slotAt(this.focus), hotbar);
     return true;
+  }
+
+  /** As teclas da barra, da primeira à última ("1–9"). */
+  private hotbarKeys(between = '–'): string {
+    const b = this.settings.value.bindings;
+    return `${labelFor(b.hotbar1)}${between}${labelFor(b.hotbar9)}`;
   }
 
   /** Larga do que está na mão ou, sem nada na mão, do espaço em foco: um, ou tudo com `all`. */
@@ -250,7 +270,7 @@ export class InventoryScreen implements MenuScreen {
       this.infoPending.hidden = true;
       this.infoName.textContent = this.inventory.slots.every((s) => !s) ? t.emptyBag : '';
       this.infoKind.textContent = '';
-      this.infoText.textContent = this.inventory.slots.every((s) => !s) ? t.emptyBagNote : '';
+      this.infoText.textContent = this.inventory.slots.every((s) => !s) ? t.emptyBagNote.replace('{hotbar}', this.hotbarKeys(' a ')) : '';
     }
     // O botão de largar só aparece com algo para largar
     const droppable = !!this.drop && !!def;
@@ -258,7 +278,7 @@ export class InventoryScreen implements MenuScreen {
     if (droppable) {
       const key = labelFor(this.settings.value.bindings.dropItem);
       this.dropButton.textContent = `${t.drop} (${key})`;
-      this.dropButton.title = (stack?.count ?? 0) > 1 ? `Shift+${key}: ${t.dropAll.toLowerCase()}` : '';
+      this.dropButton.title = (stack?.count ?? 0) > 1 ? `Ctrl+${key}: ${t.dropAll.toLowerCase()}` : '';
     }
     this.placeHand();
   }

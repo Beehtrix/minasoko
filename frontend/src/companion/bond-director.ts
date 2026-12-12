@@ -301,6 +301,11 @@ export class BondDirector {
     return this.queue.length > 0;
   }
 
+  /** A reverência sairia agora (sem cena em andamento e fora da espera); falta só ela estar parada. */
+  get bowReady(): boolean {
+    return !this.busy && this.ready('bow');
+  }
+
   /** Chamar depois de cada passo da física. Devolve as deixas que começam agora. */
   update(dt: number, s: BondSnapshot): BondCue[] {
     this.clock += dt;

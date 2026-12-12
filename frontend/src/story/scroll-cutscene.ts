@@ -45,6 +45,8 @@ export class ScrollCutscene {
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-label', opts.text.label);
     this.root.hidden = true;
+    // Recebe o foco ao abrir (tirando ele do botão do menu), sem entrar na ordem do Tab
+    this.root.tabIndex = -1;
 
     const scroll = document.createElement('div');
     scroll.className = 'story-scroll';
@@ -107,7 +109,9 @@ export class ScrollCutscene {
     // Um quadro com a tela montada antes de aparecer, para a entrada ser suave
     requestAnimationFrame(() => this.root.classList.add('showing'));
     this.frame = requestAnimationFrame(this.pollPad);
-    this.skipButton.focus({ preventScroll: true });
+    // O foco fica na cena, não no "Pular": senão o Enter, que a dica manda usar para continuar,
+    // apertaria o botão e pularia a história inteira
+    this.root.focus({ preventScroll: true });
     return new Promise((resolve) => (this.resolve = resolve));
   }
 

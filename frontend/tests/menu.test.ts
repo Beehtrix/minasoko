@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GameState } from '../src/core/game-state';
 import { SettingsStore, createDefaults, sanitize, type SettingsStorage } from '../src/core/settings';
-import { BIND_ACTIONS, DEFAULT_BINDINGS, canBind, labelFor, rebind, validBindings } from '../src/data/bindings';
+import { BIND_ACTIONS, DEFAULT_BINDINGS, canBind, labelFor, rebind, validBindings, visibleActions } from '../src/data/bindings';
 import { FocusList, PadNavigator, ScreenStack, keyCommand, type PadSnapshot } from '../src/ui/menu-nav';
 import { MapView, lerpWindow, toMap, toView } from '../src/ui/map-view';
 import { MapCell, buildMapData, cellAt, worldToMap, type MapSource } from '../src/world/map-data';
@@ -80,6 +80,13 @@ describe('comandos', () => {
     expect(next.jump).toBe('KeyJ');
     expect(next.attack).toBe('Space');
     expect(validBindings(next)).toBe(true);
+  });
+
+  it('a mira (sem combate ainda) não aparece nas teclas; o debug, só nas ferramentas de desenvolvimento', () => {
+    expect(visibleActions(false)).not.toContain('lockOn');
+    expect(visibleActions(false)).not.toContain('debug');
+    expect(visibleActions(true)).toContain('debug');
+    expect(visibleActions(true)).toContain('jump');
   });
 
   it('teclas do menu e do navegador não viram comando', () => {
@@ -261,6 +268,14 @@ describe('navegação do menu', () => {
     expect(nav.poll(pad(), 0.016)).toEqual([]);
     expect(nav.poll(pad([9]), 0.016)).toEqual(['close']);
     expect(nav.poll(pad([9]), 0.016)).toEqual([]); // segurado não repete
+  });
+
+  it('X e Y do controle são os botões do inventário: largar e mandar entre mochila e barra', () => {
+    const nav = new PadNavigator();
+    nav.reset(pad());
+    expect(nav.poll(pad([2]), 0.016)).toEqual(['drop']);
+    expect(nav.poll(pad(), 0.016)).toEqual([]);
+    expect(nav.poll(pad([3]), 0.016)).toEqual(['quick']);
   });
 
   it('direção segurada repete depois de uma espera', () => {

@@ -62,7 +62,8 @@ export class TitleScene {
   /** Tudo o que a tela de início põe no mundo: a fogueira e o Mogu. */
   private readonly root = new THREE.Group();
   private colliders: RAPIER.Collider[] = [];
-  private readonly onWake = (): void => this.wake();
+  // Só tecla e clique abreviam a passagem para o jogo: mexer o mouse (ou rolar) apenas acorda o título
+  private readonly onWake = (e: Event): void => this.wake(e.type === 'keydown' || e.type === 'pointerdown');
   private mogu: MoguPeek;
   private readonly director: TitleDirector;
   private readonly shots: WorldShot[];
@@ -207,12 +208,12 @@ export class TitleScene {
     this.director.reset();
   }
 
-  /** O jogador mexeu em algo. */
-  wake(): void {
+  /** O jogador mexeu em algo. `skip`: foi um aperto (tecla, clique, botão), que abrevia a saída. */
+  wake(skip = true): void {
     if (!this.active) return;
-    // Na passagem para o jogo, um segundo gesto pula o resto (o primeiro foi o próprio "Jogar")
+    // Na passagem para o jogo, um segundo aperto pula o resto (o primeiro foi o próprio "Jogar")
     if (this.leave) {
-      if (performance.now() - this.leave.startedAt > 350) this.leave.elapsed = this.leave.duration;
+      if (skip && performance.now() - this.leave.startedAt > 350) this.leave.elapsed = this.leave.duration;
       return;
     }
     this.director.wake();
@@ -327,8 +328,9 @@ export class TitleScene {
   /** Controle: um botão apertado ou o analógico mexido também contam como gesto. */
   private pollPad(): void {
     const pad = navigator.getGamepads?.().find((p) => p && p.connected);
-    const idle = !pad || (!pad.buttons.some((b) => b.pressed) && !pad.axes.some((a) => Math.abs(a) > 0.45));
-    if (!idle && this.padWasIdle) this.wake();
+    const pressed = !!pad?.buttons.some((b) => b.pressed);
+    const idle = !pad || (!pressed && !pad.axes.some((a) => Math.abs(a) > 0.45));
+    if (!idle && this.padWasIdle) this.wake(pressed);
     this.padWasIdle = idle;
   }
 }

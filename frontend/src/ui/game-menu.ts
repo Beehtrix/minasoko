@@ -53,6 +53,7 @@ export class GameMenu {
   private open = false;
   private shownAt = 0;
   private touring = false;
+  private busy = false;
 
   constructor(
     parent: HTMLElement,
@@ -160,6 +161,15 @@ export class GameMenu {
     this.root.dataset.tour = String(on);
   }
 
+  /**
+   * O jogo está trocando de tela por trás (o véu escurecendo para continuar ou voltar ao título):
+   * o menu fica como está, mas não obedece a tecla, controle nem clique até acabar.
+   */
+  setBusy(on: boolean): void {
+    this.busy = on;
+    this.root.inert = on;
+  }
+
   /** `at` abre a pausa já numa tela (a tecla do mapa, a do inventário). */
   show(mode: MenuMode, at?: 'map' | 'inventory'): void {
     this.mode = mode;
@@ -195,7 +205,7 @@ export class GameMenu {
     this.music?.update();
     for (const cmd of this.pad.poll(currentPad(), frameDt)) {
       // Um comando pode fechar o menu; o resto da fila morre com ele
-      if (this.open && !this.touring) this.command(cmd);
+      if (this.open && !this.touring && !this.busy) this.command(cmd);
     }
   }
 
@@ -230,7 +240,13 @@ export class GameMenu {
 
   private onKey(e: KeyboardEvent): void {
     // A tecla que abriu o menu (ex.: Esc sem o mouse preso) não pode também fechá-lo
-    if (!this.open || this.touring || e.timeStamp <= this.shownAt) return;
+    if (!this.open || this.touring || this.busy || e.timeStamp <= this.shownAt) return;
+    // Tecla segurada: só as direções repetem (andar pela lista); o resto vale uma vez por aperto,
+    // senão segurar Esc abre e fecha o menu sem parar e segurar G larga a mochila inteira
+    if (e.repeat && !isDirection(keyCommand(e.code, this.closeKeys()))) {
+      e.preventDefault();
+      return;
+    }
     if (this.stack.top.rawKey?.(e)) {
       // Troca de tecla: aceita ou desiste soa como confirmar; tecla reservada, como recusa
       this.sounds?.play(this.root.querySelector('.settings-key.waiting') ? 'deny' : 'confirm');
@@ -238,11 +254,16 @@ export class GameMenu {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const { pause, map, inventory } = this.settings.value.bindings;
-    const cmd = keyCommand(e.code, [pause, map, inventory]);
+    const cmd = keyCommand(e.code, this.closeKeys());
     if (!cmd) return;
     e.preventDefault();
     this.command(cmd);
+  }
+
+  /** As teclas que fecham o menu: as de pausa, mapa e inventário escolhidas pelo jogador. */
+  private closeKeys(): string[] {
+    const { pause, map, inventory } = this.settings.value.bindings;
+    return [pause, map, inventory];
   }
 
   private render(): void {
@@ -303,7 +324,13 @@ const COMMAND_SOUND: Record<NavCommand, MenuSound> = {
   confirm: 'confirm',
   back: 'back',
   close: 'close',
+  drop: 'confirm',
+  quick: 'confirm',
 };
+
+function isDirection(cmd: NavCommand | null): boolean {
+  return cmd === 'up' || cmd === 'down' || cmd === 'left' || cmd === 'right';
+}
 
 function currentPad(): Gamepad | null {
   return navigator.getGamepads?.().find((p) => p && p.connected) ?? null;
