@@ -35,7 +35,7 @@ const kind = (id: EnemyKindId, mover: EnemyMover, skeleton: unknown, rest: Omit<
   id,
   mover,
   skeleton: skeleton as FigureSkeleton,
-  budget: [1500, 2500],
+  budget: [3500, 4500],
   ...rest,
 });
 

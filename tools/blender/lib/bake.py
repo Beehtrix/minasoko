@@ -63,17 +63,26 @@ class ColorCanvas:
     """
     Atlas de cor para superfícies paramétricas. A pintura de cada peça recebe (U, V, P), com P = pontos
     da superfície lisa, e o relevo da peça já entra como luz pintada: cristas mais claras, vales escuros.
+    Uma pintura pode devolver (cor, alfa) para recortar a peça (cabelo, pano rasgado); o atlas então
+    ganha canal alfa.
     """
 
     def __init__(self, size, fill=(0.1, 0.1, 0.1)):
         self.size = size
         self.px = np.empty((size, size, 3), dtype=np.float64)
         self.px[:] = fill
+        self.alpha = None
 
     def paint(self, surface, fn, relief=1.0):
         rows, cols, U, V = texel_grid(surface.rect, self.size)
         P, _ = surface.base(U, V)
-        col = np.asarray(fn(U, V, P), dtype=np.float64)
+        out = fn(U, V, P)
+        if isinstance(out, tuple):
+            out, alpha = out
+            if self.alpha is None:
+                self.alpha = np.ones((self.size, self.size))
+            self.alpha[rows, cols] = np.clip(alpha, 0, 1)
+        col = np.asarray(out, dtype=np.float64)
         tone = np.zeros(U.shape)
         if surface.micro:
             tone = tone + 36.0 * surface.micro(U, V, P)
@@ -93,8 +102,9 @@ class ColorCanvas:
         self.px *= (1.0 - strength + strength * ao)[..., None]
 
     def to_image(self, name, path):
-        img = bpy.data.images.new(name, self.size, self.size, alpha=False)
-        rgba = np.concatenate([np.clip(self.px, 0, 1), np.ones((self.size, self.size, 1))], axis=2)
+        img = bpy.data.images.new(name, self.size, self.size, alpha=self.alpha is not None)
+        alpha = np.ones((self.size, self.size)) if self.alpha is None else self.alpha
+        rgba = np.concatenate([np.clip(self.px, 0, 1), alpha[..., None]], axis=2)
         img.pixels.foreach_set(rgba.astype(np.float32).ravel())
         img.filepath_raw = path
         img.file_format = 'PNG'
