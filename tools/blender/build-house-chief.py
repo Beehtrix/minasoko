@@ -63,12 +63,10 @@ JAMB = 0.07                        # largura das molduras
 # entre a aba e a cumeeira); assim a colisão tem dois troncos em vez de três.
 HIP = (S.ROOF_TILED['lip'] / ((ZF - ZB) / 2 + OVER) + 1.0) / 2
 
-# Telhado detalhado: com o espaçamento padrão das telhas (0,33 m) o telhado grande sozinho passa do
-# orçamento da casa. As fiadas ficam a 2/3 m (o dobro), com a telha mais grossa: nesse passo os
-# frisos pintados na textura (a cada 1/3 m) caem sempre rentes às bordas das telhas, em todas as
-# fiadas igual (com 0,5 ou 0,55 m eles ficavam soltos entre as telhas, xadrez). Caibros mais
-# espaçados no telhado grande, nenhum na ala (o beiral dela é curto) e os do kit no alpendre.
-TILES = dict(detail=True, tile_pitch=2 / 3, tile_r=0.14)
+# Telhado detalhado com as telhas do kit (fiada de 1/3 m, a mesma do pagode e do santuário). A casa do
+# chefe tem orçamento de marco (15 mil): o telhado grande de 15 x 10 m não cabe em 8 mil com a telha
+# normal. Nenhum caibro na ala (o beiral dela é curto).
+TILES = dict(detail=True)
 
 XS = [-X1 + i * K for i in range(NX + 1)]   # linhas dos pilares da frente
 VX0 = XS[3]                        # a varanda da frente começa aqui (quatro vãos de shoji)
@@ -473,7 +471,7 @@ def build():
     # Telhado principal: telha, irimoya, levemente curvo, com empena de reboco
     roof = b.roof((-X1, ZB, X1, ZF), PLATE, S.ROOF_TILED, hip=HIP, gable_mat=S.PLASTER, overhang=OVER,
                   pitch=math.radians(28), sag=0.3, lift=0.32, corner_span=1.8, ridge=(0.36, 0.28),
-                  rafter=(0.09, 0.11, 0.7), **TILES)
+                  double_rafters=True, **TILES)
     ridge = roof['ridge_y']
     half = roof['half'][0] - (Z1 + OVER) * HIP      # meia cumeeira = borda da empena
     for sign in (1, -1):
@@ -494,4 +492,4 @@ CLOSE = [
     ('gable', dict(az=70, el=14, center=(X1 - 0.5, 4.3, ZC), size=4.6)),
     ('back', dict(az=200, el=10, center=(WXC - 1.5, 1.6, ZW + 1.0), size=6.0)),
 ]
-finish(build(), budget=8000, closeups=CLOSE)
+finish(build(), budget=15000, closeups=CLOSE)
