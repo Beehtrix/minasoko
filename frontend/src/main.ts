@@ -1204,6 +1204,9 @@ async function main(): Promise<void> {
       const leaving = mapOf();
       if (leaving && village) giftMemory.set(leaving.def.id, { ago: village.giftMemory(), leftAt: performance.now() });
       ride?.reset();
+      // Continuando um jogo salvo em outro mapa, a tela de início some aqui, antes de o "continuar"
+      // poder tirá-la: sai dela agora, ou a Nagi chega ao mapa novo ainda na pose sentada
+      title?.exit();
       title?.dispose();
       title = null;
       level.dispose();
