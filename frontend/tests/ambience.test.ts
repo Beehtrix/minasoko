@@ -53,7 +53,8 @@ describe('onde ficam as fontes em Minasoko', () => {
     expect(nearestSpot(lakeShore, LAKE.x, LAKE.z)!.d).toBeLessThan(LAKE.radius * 1.3);
     expect(nearestSpot(seaShore, LAKE.x, LAKE.z)!.d).toBeGreaterThan(30);
     expect(cascadesOf([WEST_STREAM_CHANNEL])).toHaveLength(WEST_STREAM_CHANNEL.pools.length);
-    expect(bellsOf(MINASOKO.sites)).toHaveLength(1);
+    // O sino da vila e o do santuário da mata
+    expect(bellsOf(MINASOKO.sites)).toHaveLength(2);
   });
 
   it('o som do riacho vem do ponto do canal mais perto, entre os poços e a foz', () => {

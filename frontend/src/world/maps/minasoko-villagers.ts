@@ -36,4 +36,28 @@ export const MINASOKO_VILLAGERS: VillagerPostDef[] = [
   { act: 'sweep', model: 'villager-woman', at: { site: 'hospedaria', x: 2.5, z: 5.3 }, yaw: HALF },
   // Anda pela rua do pouso, de uma ponta à outra
   { act: 'stroll', model: 'villager-man', at: { x: -6, z: -63 }, route: [{ x: 15, z: -64 }, { x: 34, z: -63 }] },
+
+  // ======== Fora do vale ========
+  // ---- Aldeia da Nascente ----
+  // Varre o quintal da casa da lagoa, entre a fachada e a cerca
+  { act: 'sweep', model: 'villager-woman', at: { site: 'casa da lagoa', x: -3.2, z: 5.1 }, yaw: HALF },
+  // Tira água do poço, com o balde ao lado
+  { act: 'draw-water', model: 'villager-man', at: { site: 'poço da nascente', x: 0, z: 1.6 }, yaw: Math.PI, extra: 'bucket' },
+  // ---- Pouso da Subida ----
+  // Descansa no banco da casa de chá, vendo quem sobe a estrada
+  { act: 'sit', model: 'villager-woman', at: { site: 'casa de chá da subida', x: -1.95, z: 4.25 }, seat: 0.4 },
+  // ---- Carvoaria ----
+  // Vai e volta pela trilha, entre a estrada e o forno
+  { act: 'stroll', model: 'villager-man', at: { x: -30, z: -238.2 }, route: [{ x: -14, z: -237 }] },
+  // ---- Sítio do Poente ----
+  // Ajeita os feixes no varal de arroz da casa do campo
+  { act: 'tend-rack', model: 'villager-woman', at: { site: 'casa do campo', x: -10.49, z: 3.28 }, yaw: 1.3 + Math.PI },
+  // Capina ao lado do monte de feno da casa do bambuzal, do lado de fora da cerca
+  { act: 'hoe', model: 'villager-man', at: { site: 'casa do bambuzal', x: -9, z: 6.2 }, yaw: 0.4 },
+  // Anda pela rua do sítio, de uma ponta à outra, com o balde
+  { act: 'stroll', model: 'villager-woman', at: { x: -206, z: -42 }, route: [{ x: -228, z: -43.7 }, { x: -250, z: -44.9 }], extra: 'bucket' },
+  // ---- Enseada do Poente e Beira do Alagado ----
+  // Remendam a rede estendida no varal de cada cabana
+  { act: 'mend-net', model: 'villager-man', at: { site: 'cabana da enseada', x: 4.32, z: 2.67 }, yaw: 0.3 + Math.PI },
+  { act: 'mend-net', model: 'villager-woman', at: { site: 'cabana do alagado', x: 4.32, z: 2.67 }, yaw: 0.3 + Math.PI },
 ];

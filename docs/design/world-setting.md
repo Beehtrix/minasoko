@@ -45,6 +45,26 @@ por três passagens nas colinas:
 - **Alagado** (leste e sudeste): terra baixa coberta por um palmo de água do mar, com ilhotas de
   lama. É o chão da futura Vila das Palafitas.
 
+A terra de fora é povoada por lugarejos pequenos, feitos com as mesmas construções do vale e
+ligados por trilhas:
+
+- **Aldeia da Nascente** (terras altas): três casas de palha, poço, celeiro e um quiosque na margem
+  da lagoa.
+- **Pouso da Subida** (estrada do norte): casa de chá, casa geminada e estábulo, a meio caminho do
+  portão. Mais acima, um torii sobre a estrada.
+- **Guarda do Portão**: muro com portão atravessando a estrada, torre de vigia e armazém com pátio
+  de treino, antes do portão de Iwane.
+- **Santuário da Mata** (espigão a leste da estrada): torii na subida, salão com lanternas e
+  komainu, e uma torre de sino.
+- **Carvoaria** (mata a oeste da estrada): forno e oficina.
+- **Sítio do Poente** (colinas do oeste): quatro casas de lavoura dos dois lados da rua, poço,
+  celeiro, armazém e estábulo. Da trilha sai a subida do **mirante**, um quiosque que olha o mar.
+- **Enseada do Poente** (costa sudoeste): duas cabanas de pescador com píer e barco, e uma torre de
+  vigia no alto do barranco.
+- **Beira do Alagado** (margem seca do sudeste): duas cabanas de pescador e uma torre de vigia. A
+  água em si fica livre para a Vila das Palafitas.
+- Em cada uma das três passagens das colinas, um **oratório** de beira de caminho.
+
 As montanhas de verdade ficam longe: delas só se vê um monte nevado no horizonte. O vale é arrumado
 em bairros, ligados por caminhos de terra batida ([vista aérea do vale](../previews/world-main-map.png)):
 
