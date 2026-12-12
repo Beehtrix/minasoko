@@ -138,8 +138,9 @@
 .help-tips li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 7px; height: 7px; background: var(--seal); transform: rotate(45deg); }
 
 /* Mapa */
-.map { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: center; justify-content: center; min-height: 0; }
-.map-frame { position: relative; height: 100%; max-height: 100%; aspect-ratio: 1; min-height: 0; cursor: grab; touch-action: none; user-select: none; }
+/* O mapa é quadrado e pega a altura toda; em janela estreita, encolhe para sobrar a coluna da legenda */
+.map { container-type: size; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(18px, 3vw, 52px); align-items: center; min-height: 0; }
+.map-frame { position: relative; width: min(100cqh, 100cqw - clamp(190px, 24cqw, 340px)); aspect-ratio: 1; min-height: 0; cursor: grab; touch-action: none; user-select: none; }
 .map-frame.dragging { cursor: grabbing; }
 /* O relevo anda e cresce dentro do recorte; a moldura e o norte (overlay) ficam parados por cima */
 .map-clip { position: absolute; inset: 0; overflow: hidden; }
@@ -154,14 +155,14 @@
 }
 .map-marker::after { content: ""; position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--accent); animation: map-pulse 1.6s ease-out infinite; }
 @keyframes map-pulse { from { transform: scale(0.4); opacity: 0.9; } to { transform: scale(1.25); opacity: 0; } }
-.map-legend { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 17px; }
+.map-legend { margin: 0; padding: 0; list-style: none; display: grid; gap: clamp(8px, 1.4vh, 14px); font-size: clamp(16px, 1.3vw, 20px); }
 .map-legend li { display: flex; align-items: center; gap: 10px; }
 .map-key { width: 22px; height: 14px; flex: none; border: 1px solid rgb(26 20 32 / 0.6); }
 .map-key-you { border: 0; height: 18px; background: var(--accent); clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); }
-.map-side { display: grid; gap: 18px; align-content: center; }
+.map-side { display: grid; gap: clamp(14px, 2.4vh, 26px); align-content: center; min-width: 0; max-width: 46ch; }
 .map-pin-note { margin: 0; font-size: 16px; }
 .map-pin-note[hidden], .map-goal-note[hidden] { display: none; }
-.map-goal-note { margin: 0; font-size: 18px; line-height: 1.35; padding-bottom: 10px; border-bottom: 1px solid rgb(26 20 32 / 0.35); }
+.map-goal-note { margin: 0; font-size: clamp(17px, 1.5vw, 23px); line-height: 1.35; padding-bottom: 10px; border-bottom: 1px solid rgb(26 20 32 / 0.35); }
 .map-key-goal { width: 14px; height: 14px; margin-inline: 4px; border: 2px solid var(--ink); border-radius: 50%; background: radial-gradient(circle, var(--ink) 0 28%, #ffc27a 32%); box-shadow: 0 0 0 4px rgb(255 194 122 / 0.35); }
 .map-key-pin { border: 0; width: 14px; height: 14px; margin-inline: 4px; background: var(--seal); border-radius: 50% 50% 0 50%; transform: rotate(45deg); box-shadow: inset 0 0 0 4px var(--seal), inset 0 0 0 7px var(--paper); }
 .map-key-building { background: rgb(26 20 32 / 0.65); width: 14px; margin-inline: 4px; }
@@ -212,7 +213,7 @@
 .menu[data-tour="true"] .menu-header { transform: scale(0.42); opacity: 0.85; }
 
 /*
- * Tela cheia (o inventário): o rolo se abre de vez num biombo de papel de borda a borda. Sem as
+ * Tela cheia (o inventário e o mapa): o rolo se abre de vez num biombo de papel de borda a borda. Sem as
  * varetas; as dobras do biombo são painéis com sombra de um lado e luz do outro, e um vinco entre eles.
  */
 .menu[data-layout="full"] .scroll { width: 100%; height: 100%; filter: none; }
@@ -242,10 +243,10 @@
   .menu[data-mode="title"][data-root="true"] .menu-list { padding-top: 5vh; }
   .menu-item { font-size: 20px; padding-block: 7px; }
   .help, .map { grid-template-columns: minmax(0, 1fr); }
-  .map { overflow-y: auto; }
-  .map { align-content: start; }
-  .map-frame { height: auto; max-height: none; width: min(100%, 52vh); justify-self: center; }
-  .map-legend { grid-auto-flow: column; justify-content: center; font-size: 14px; }
+  .map { overflow-y: auto; align-content: start; }
+  .map-frame { width: min(100%, 52vh); justify-self: center; }
+  .map-side { max-width: none; }
+  .map-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: center; font-size: 14px; }
   .settings-row { grid-template-columns: minmax(0, 1fr) minmax(0, 130px) 58px; font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {

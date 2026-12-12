@@ -85,8 +85,9 @@ describe('pedras do recorte de mundo', () => {
       const reach = rockShape(r).radius * r.scale;
       const where = `${r.kind} em ${r.x.toFixed(0)}, ${r.z.toFixed(0)}`;
       expect(villageTrailAt(r.x, r.z), where).toBeLessThanOrEqual(0.2);
-      for (const c of clearings) expect(Math.hypot(r.x - c.x, r.z - c.z), where).toBeGreaterThanOrEqual(c.radius + reach);
-      for (const t of ground.trees) expect(Math.hypot(r.x - t.x, r.z - t.z), where).toBeGreaterThanOrEqual(reach + 1.5);
+      // (um expect por par pedra × árvore estoura o tempo: confere só se há alguma colada)
+      expect(clearings.some((c) => Math.hypot(r.x - c.x, r.z - c.z) < c.radius + reach), `${where}: clareira`).toBe(false);
+      expect(ground.trees.some((t) => Math.hypot(r.x - t.x, r.z - t.z) < reach + 1.5), `${where}: árvore`).toBe(false);
     }
   });
 

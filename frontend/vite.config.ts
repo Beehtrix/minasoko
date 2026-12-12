@@ -11,6 +11,7 @@ export default defineConfig({
   build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 6000 },
   optimizeDeps: { exclude: ['@dimforge/rapier3d-compat'] },
   // Vários testes simulam minutos de jogo com a física real; com todos os arquivos rodando juntos,
-  // passam dos 5 s padrão
-  test: { testTimeout: 30_000 },
+  // passam dos 5 s padrão. Montar o mundo (beforeAll) leva 1 a 2 s, mas com o jogo aberto ao lado
+  // a máquina fica carregada e os 10 s padrão do gancho não bastam
+  test: { testTimeout: 60_000, hookTimeout: 60_000 },
 });
