@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { noise } from '../core/noise';
 import { RAPIER, type Physics } from '../core/physics';
-import { cameraConfig as cfg, playerConfig } from '../data/config';
+import { cameraConfig as cfg, lockOnConfig, playerConfig } from '../data/config';
 
 /** Tremor da câmera: giro máximo (rad), rapidez do ruído e quanto trauma some por segundo. */
 const SHAKE_ANGLE = 0.035;
@@ -69,6 +69,11 @@ export class CameraRig {
   private dip = 0;
   private dipVel = 0;
   private lastFacing: number | null = null;
+  /**
+   * A mira travada (player/lock-on.ts): onde está o alvo. A câmera vai para trás dela, do lado
+   * oposto ao alvo, e enquadra os dois. null: a câmera é do jogador.
+   */
+  lockFocus: THREE.Vector3 | null = null;
 
   constructor(
     readonly camera: THREE.PerspectiveCamera,
@@ -158,6 +163,18 @@ export class CameraRig {
       this.smoothTarget.lerp(this.target, 1 - Math.exp(-cfg.followLerp * frameDt));
     }
     this.lastTarget.copy(this.target);
+
+    // Mira travada: o giro vai sozinho para trás dela (do lado oposto ao alvo) e a inclinação assenta
+    if (this.lockFocus) {
+      const dx = focus.x - this.lockFocus.x;
+      const dz = focus.z - this.lockFocus.z;
+      if (dx * dx + dz * dz > 1.2 * 1.2) {
+        const want = Math.atan2(dx, dz);
+        const k = 1 - Math.exp(-lockOnConfig.cameraTurn * frameDt);
+        this.yaw += Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)) * k;
+        this.pitch += (lockOnConfig.cameraPitch - this.pitch) * (1 - Math.exp(-2 * frameDt));
+      }
+    }
 
     // Algo baixo tapando o corpo: a câmera sobe por cima (rápido), e desce de volta devagar
     const want = this.clearLift(heightOffset);

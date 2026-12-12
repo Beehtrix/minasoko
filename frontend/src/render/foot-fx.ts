@@ -7,6 +7,8 @@ export const footFxConfig = {
   /** Poeira de terra clara e gotas de água (cores da paleta, um pouco lavadas). */
   dust: '#b3a48a',
   drop: palette.foam,
+  /** Fiapos de palha dos bonecos de treino. */
+  straw: '#d1b878',
   /** Partículas no máximo, ao mesmo tempo (o pool não cresce). */
   particles: 320,
   /** Anéis d'água ao mesmo tempo. */
@@ -104,6 +106,7 @@ export class FootFx {
   private readonly material: THREE.ShaderMaterial;
   private readonly dust = new THREE.Color(cfg.dust);
   private readonly drop = new THREE.Color(cfg.drop);
+  private readonly straw = new THREE.Color(cfg.straw);
   private next = 0;
   private trailDebt = 0;
   private rippleClock = 0;
@@ -225,6 +228,27 @@ export class FootFx {
   splashAt(x: number, y: number, z: number, strength: number, ring = false): void {
     this.splash(x, y, z, strength);
     if (ring) this.ring(x, y, z, cfg.rippleSize * (0.6 + strength));
+  }
+
+  /**
+   * Palha voando de um boneco de treino: fiapos que saem de (x, y, z) para o lado `dir` (unitário,
+   * no plano), sobem um pouco e caem devagar. `strength` de 0 a 1; `burst`, o corpo se soltando.
+   */
+  strawAt(x: number, y: number, z: number, dirX: number, dirZ: number, strength: number, burst = false): void {
+    const count = Math.round((burst ? 26 : 5 + strength * 9) * this.amount);
+    for (let i = 0; i < count; i++) {
+      const a = this.random() * Math.PI * 2;
+      const spread = burst ? 1.6 : 0.9;
+      const out = (burst ? 0.6 : 1.2 + strength * 1.6) * (0.5 + this.random() * 0.7);
+      this.emit(this.straw, x + (this.random() - 0.5) * 0.2, y + (this.random() - 0.5) * (burst ? 0.6 : 0.25), z + (this.random() - 0.5) * 0.2, dirX * out + Math.sin(a) * spread * 0.5, 0.6 + this.random() * 1.4, dirZ * out + Math.cos(a) * spread * 0.5, {
+        life: 0.7 + this.random() * 0.6,
+        gravity: 3.2,
+        drag: 2.2,
+        size0: 0.07,
+        size1: 0.045,
+        alpha: 0.95,
+      });
+    }
   }
 
   /** A cada quadro: move, apaga e manda para a placa de vídeo. `viewHeight`: altura da tela em pixels. */

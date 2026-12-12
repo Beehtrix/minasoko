@@ -82,8 +82,8 @@ describe('comandos', () => {
     expect(validBindings(next)).toBe(true);
   });
 
-  it('a mira (sem combate ainda) não aparece nas teclas; o debug, só nas ferramentas de desenvolvimento', () => {
-    expect(visibleActions(false)).not.toContain('lockOn');
+  it('a trava de mira aparece nas teclas; o debug, só nas ferramentas de desenvolvimento', () => {
+    expect(visibleActions(false)).toContain('lockOn');
     expect(visibleActions(false)).not.toContain('debug');
     expect(visibleActions(true)).toContain('debug');
     expect(visibleActions(true)).toContain('jump');

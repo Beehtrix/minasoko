@@ -50,6 +50,8 @@ export type NagiClipName =
   | 'brake'
   | 'skid'
   | 'pushOff'
+  | 'strafeL'
+  | 'strafeR'
   | SeatedGesture
   | StandGesture;
 
@@ -182,6 +184,11 @@ interface ClipOptions {
    * sem trilha é osso sem soma. Fora delas, todo clipe tem trilha para todos os ossos.
    */
   bones?: readonly NagiBone[];
+  /**
+   * Passada de lado (com `ground`): a passada se mede em x, não em z, e o vai-e-vem que segura o pé
+   * de apoio vai para os quadris de lado. 1 = andando para a esquerda dela (+x), -1 = para a direita.
+   */
+  lateral?: 1 | -1;
 }
 
 /**
@@ -317,6 +324,7 @@ function makeClip(name: string, keys: [number, Pose][], opts: ClipOptions = {}):
   // Quadris: os da pose, ou (passadas) os que mantêm o pé de apoio no chão e sem deslizar
   let heights = times.map((t) => hipsY(t));
   let forward = times.map((t) => hipsZ(t));
+  let sideways = times.map((t) => hipsX(t));
   let stride = 0;
   if (opts.ground) {
     const soles = times.map((t) => solesAt((bone) => rotAt(bone, t), hipsX(t), hipsZ(t)));
@@ -336,7 +344,7 @@ function makeClip(name: string, keys: [number, Pose][], opts: ClipOptions = {}):
       let low = 0;
       for (let k = 1; k < y.length; k++) if (y[k] < y[low]) low = k;
       if (y[low] < 0.015) {
-        const d = Math.max(0, soles[i][low].z - soles[i + 1][low].z);
+        const d = opts.lateral ? Math.max(0, (soles[i][low].x - soles[i + 1][low].x) * opts.lateral) : Math.max(0, soles[i][low].z - soles[i + 1][low].z);
         back.push(d);
         travel += d;
         planted++;
@@ -356,7 +364,8 @@ function makeClip(name: string, keys: [number, Pose][], opts: ClipOptions = {}):
     offsets = offsets.map((o) => o - mean);
     // Só até MAX_SURGE: mais que isso o corpo iria aos trancos, o que é pior que o pé deslizar um pouco
     const scale = Math.min(1, MAX_SURGE / Math.max(...offsets.map(Math.abs), 1e-6));
-    forward = forward.map((z, i) => z + offsets[i] * scale);
+    if (opts.lateral) sideways = sideways.map((x, i) => x + offsets[i] * scale * opts.lateral!);
+    else forward = forward.map((z, i) => z + offsets[i] * scale);
   }
   if (opts.plant) {
     // Os pés ficam onde estão na pose parada: o ponto mais baixo das solas na mesma altura e o
@@ -369,7 +378,7 @@ function makeClip(name: string, keys: [number, Pose][], opts: ClipOptions = {}):
   }
   if (opts.bones) return new THREE.AnimationClip(name, duration, tracks);
   const hips: number[] = [];
-  times.forEach((t, i) => hips.push(hipsX(t), HIPS_HEIGHT + heights[i], forward[i]));
+  times.forEach((_, i) => hips.push(sideways[i], HIPS_HEIGHT + heights[i], forward[i]));
   tracks.push(new THREE.VectorKeyframeTrack('hips.position', times, hips));
   const clip = new THREE.AnimationClip(name, duration, tracks);
   if (opts.ground) strides.set(clip, stride);
@@ -384,11 +393,11 @@ function cycle(
   name: NagiClipName,
   duration: number,
   poses: Pose[],
-  opts: { phases?: number[]; ground?: boolean; plant?: boolean } = {},
+  opts: { phases?: number[]; ground?: boolean; plant?: boolean; lateral?: 1 | -1 } = {},
 ): THREE.AnimationClip {
   const keys: [number, Pose][] = poses.map((p, i) => [(opts.phases?.[i] ?? i / poses.length) * duration, p]);
   keys.push([duration, poses[0]]);
-  return makeClip(name, keys, { loop: true, ground: opts.ground, plant: opts.plant });
+  return makeClip(name, keys, { loop: true, ground: opts.ground, plant: opts.plant, lateral: opts.lateral });
 }
 
 /** Meio ciclo de passada (perna esquerda apoiando) mais o seu espelho. `phases`: frações do meio ciclo. */
@@ -512,6 +521,46 @@ const walkHalf: Pose[] = [
     forearm_R: [-10, 0, 0],
   },
 ];
+
+// De guarda (mira travada): passada de lado, para a esquerda dela. Joelhos dobrados, mãos à frente,
+// os pés abrem e fecham sem cruzar: com a esquerda apoiada o corpo passa por cima dela e a direita
+// vem para junto (0 → 0,5); com a direita apoiada, a esquerda abre para o lado (0,5 → 1). O pé fica
+// paralelo ao chão (o giro do pé desfaz a abertura da coxa). Para a direita é o espelho.
+const guardTop: Pose = {
+  spine: [7, 0, 0],
+  chest: [3, 0, 0],
+  head: [-9, 0, 0],
+  upperArm_L: [-10, 0, 16],
+  forearm_L: [-78, 0, 0],
+  upperArm_R: [-6, 0, -14],
+  forearm_R: [-62, 0, 0],
+};
+const guardLeg = (out: number, lift = 0): [Rot, Rot, Rot] => [
+  [-14 - lift, 0, out],
+  [26 + lift * 2, 0, 0],
+  [-12 - lift, 0, -out],
+];
+const guardPose = (left: [Rot, Rot, Rot], right: [Rot, Rot, Rot], over: Pose = {}): Pose => ({
+  ...guardTop,
+  thigh_L: left[0],
+  shin_L: left[1],
+  foot_L: left[2],
+  thigh_R: right[0],
+  shin_R: right[1],
+  foot_R: right[2],
+  ...over,
+});
+const strafeLeft: Pose[] = [
+  // aberto: os dois pés no chão, bem separados
+  guardPose(guardLeg(28), guardLeg(-28)),
+  // a direita sai do chão e vem para junto; o quadril cai do lado dela
+  guardPose(guardLeg(16), guardLeg(-12, 20), { hips: [0, 0, 4], spine: [7, 0, -3] }),
+  // fechado: os pés juntos embaixo do corpo
+  guardPose(guardLeg(3), guardLeg(-3)),
+  // a esquerda sai do chão e abre para o lado
+  guardPose(guardLeg(18, 20), guardLeg(-16), { hips: [0, 0, -4], spine: [7, 0, 3] }),
+];
+const STRAFE_PHASES = [0, 0.27, 0.5, 0.77];
 
 // Trote (4,5 m/s): já tem fase de voo (hipsY é o quanto o corpo sai do chão)
 const jogHalf: Pose[] = [
@@ -2172,6 +2221,8 @@ export function createNagiClips(): Record<NagiClipName, THREE.AnimationClip> {
     brake: cycle('brake', 0.8, [brakePose, brakePoseB], { plant: true }),
     skid: cycle('skid', 0.6, [skidPose, skidPoseB], { plant: true }),
     pushOff: cycle('pushOff', 0.6, [pushPose, pushPoseB], { plant: true }),
+    strafeL: cycle('strafeL', 1, strafeLeft, { phases: STRAFE_PHASES, ground: true, lateral: 1 }),
+    strafeR: cycle('strafeR', 1, strafeLeft.map(mirror), { phases: STRAFE_PHASES, ground: true, lateral: -1 }),
     collapse: makeClip(
       'collapse',
       [

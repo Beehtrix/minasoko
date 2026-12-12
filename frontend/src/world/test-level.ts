@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RAPIER, type Physics } from '../core/physics';
+import type { TrainingSpot } from '../combat/training-yard';
 import type { Level } from './level';
 
 /**
@@ -10,6 +11,12 @@ import type { Level } from './level';
 export class TestLevel implements Level {
   readonly root = new THREE.Group();
   readonly spawn = new THREE.Vector3(0, 0, 6);
+  /** O pátio de treino, além do túnel: dois bonecos de palha e um giratório. */
+  readonly training: TrainingSpot[] = [
+    { kind: 'dummy', x: -6, y: 0, z: 26, yaw: 0 },
+    { kind: 'dummy', x: -2.5, y: 0, z: 27, yaw: 0.3 },
+    { kind: 'spinner', x: 4, y: 0, z: 26.5, yaw: 0 },
+  ];
   private readonly dynamic: { mesh: THREE.Mesh; body: RAPIER.RigidBody }[] = [];
 
   constructor(private readonly physics: Physics) {
