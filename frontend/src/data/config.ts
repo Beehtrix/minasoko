@@ -128,6 +128,40 @@ export const trainingConfig = {
   spinnerLift: 2.5,
 };
 
+/** Os inimigos apanhando (enemies/enemy-combat.ts). */
+export const enemyConfig = {
+  /** Pontos de vida de cada um. Um combo do chão (1 + 1 + 2) tira 4. */
+  hp: { kawauso: 6, 'kurozumi-soldier': 8, funayurei: 5, 'nure-onna': 10 },
+  /** O corpo que leva golpe e que a Nagi não atravessa: raio e altura (m). */
+  radius: { kawauso: 0.32, 'kurozumi-soldier': 0.36, funayurei: 0.34, 'nure-onna': 0.42 },
+  height: { kawauso: 1.65, 'kurozumi-soldier': 1.75, funayurei: 1.7, 'nure-onna': 1.9 },
+  /** Do empurrão do golpe (m/s), quanto vira recuo; e o freio do recuo (1/s). */
+  knockScale: 0.55,
+  knockDrag: 7,
+  /** O tranco: quanto dura (s) e a mola da inclinação (como a do boneco de treino). */
+  hurtTime: 0.35,
+  tiltPerKnock: 0.05,
+  maxTilt: 0.4,
+  stiffness: 60,
+  damping: 7,
+  /** Em guarda: quanto tempo sem apanhar até desistir (s), e a distância da Nagi (m) em que desiste antes. */
+  guardTime: 5,
+  guardDrop: 10,
+  /** Giro para encarar a Nagi (1/s). */
+  guardTurn: 8,
+  /** Desmaiado: quanto tempo no mínimo (s) e quão longe a Nagi precisa estar (m) para ele levantar. */
+  wakeAfter: 30,
+  wakeDistance: 15,
+  /** Cair (s) e levantar (s). */
+  fallTime: 0.5,
+  riseTime: 1.2,
+  /** Funayūrei: a partir de que fundura (m) a água o refaz, quantos pontos por segundo, depois de quanto tempo sem apanhar (s), e quanto fica afundado (s). */
+  deepWater: 1,
+  regen: 1,
+  regenDelay: 1.5,
+  sunkTime: 4,
+};
+
 /** A trava de mira (player/lock-on.ts). */
 export const lockOnConfig = {
   /** Até onde (m) dá para travar, e a partir de quanto ela solta sozinha. */

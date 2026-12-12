@@ -392,7 +392,7 @@ export class WorldLevel implements Level {
       ...groundObstacles(ground),
       spawn: this.spawn,
       ...def.enemies,
-    });
+    }, physics);
     this.root.add(this.enemies.object);
 
     this.villagers = new Villagers(villagers, {
@@ -443,6 +443,7 @@ export class WorldLevel implements Level {
     this.flames.dispose();
     this.physics.remove(this.colliders);
     this.colliders.length = 0;
+    this.enemies.dispose();
     disposeObject(this.root);
     for (const texture of terrainTextureList(this.textures)) texture.dispose();
     this.sun.dispose();
@@ -471,7 +472,7 @@ export class WorldLevel implements Level {
     this.birds.update(frameDt, time, player ?? null, this.eye);
     this.animals.update(frameDt, time, player ?? null, this.eye);
     this.carps?.update(frameDt, time, player ?? null, this.eye);
-    this.enemies.update(frameDt, time, this.eye);
+    this.enemies.update(frameDt, time, this.eye, player ?? null);
     this.villagers.update(frameDt, time, player ?? null, this.eye);
     this.flames.update(frameDt, time);
   }

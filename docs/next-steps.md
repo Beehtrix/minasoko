@@ -12,7 +12,7 @@
 | Troca de assets (retrô realista) | tudo aprovado até 2026-12-11; fechada com as carpas do lago |
 | 3. Água e Mogu | ✅ pronta: água com ondas, raso (mais lento) e fundo, Mogu seguindo e evitando a luz, prato d'água, microinterações, resgate, montaria, comando contextual, jato d'água e lanternas de pedra acesas |
 | Vida e inventário (adiantados das fases 5 e 8) | ✅ pronta: vida, morte e checkpoint, modelo de inventário, barra de atalhos, tela de inventário e os 23 itens da lista, com modelo 3D e ícone |
-| 5. Combate | 🚧 1ª entrega: dano nos alvos, bonecos de treino (o de palha e o giratório que revida), esquiva no rolamento, empurrão ao levar golpe e trava de mira com passos de guarda. Os modelos dos bonecos ainda são provisórios |
+| 5. Combate | 🚧 Dano nos alvos, bonecos de treino com os modelos (o de palha e o giratório que revida), esquiva no rolamento, empurrão ao levar golpe, trava de mira com passos de guarda, e inimigos que levam golpe, ficam em guarda, desmaiam e levantam. Faltam a kunai e o jato do Mogu |
 | 4, 6 a 8 | não começadas |
 
 Além de Minasoko, Iwane e Homura existem como mapas-rascunho, ligados pelos portões (torii).
@@ -163,12 +163,12 @@ Em ordem, cada um termina com algo jogável.
 
 1. **Fase 4, Maré:** ciclo automático de ~6 min com variação por Perlin, sino que controla o nível,
    objetos que boiam, marcas de nível nas paredes.
-2. **Fase 5, Combate:** feito na 1ª entrega o boneco de treino, o dano, a esquiva, o empurrão e a
-   trava de mira ([regras](design/mechanics.md#combate)). Falta: os modelos dos bonecos pelo Blender
-   (`training-dummy` e `training-spinner`, hoje formas provisórias), os inimigos levando dano e
-   caindo, a kunai e o jato do Mogu empurrando inimigos.
+2. **Fase 5, Combate:** feitos o boneco de treino e o giratório (com os modelos), o dano, a esquiva,
+   o empurrão, a trava de mira e os inimigos levando dano, ficando em guarda, desmaiando e levantando
+   ([regras](design/mechanics.md#combate)). Falta: a kunai e o jato do Mogu empurrando inimigos (com
+   o kawauso vulnerável na água funda).
 3. **Fase 6, Furtividade e inimigos:** visão, luz e suspeita dos inimigos (hoje só fazem ronda e
-   guarda), reverência do Kawauso, Afogados que se regeneram na água, apagar lanternas, ataque
+   guarda; apanhando, só ficam em guarda, sem atacar), reverência do Kawauso, apagar lanternas, ataque
    furtivo, esconderijos. Aldeões como testemunhas.
 4. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
    *mizugumo*, chefe Abade).

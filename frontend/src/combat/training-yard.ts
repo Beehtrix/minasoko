@@ -39,11 +39,16 @@ export function siteTraining(sites: readonly Site[], siteHeight: (site: Site) =>
  */
 export class TrainingYard {
   readonly object = new THREE.Group();
-  readonly targets = new CombatTargets();
   readonly dummies: TrainingDummy[] = [];
   readonly spinners: TrainingSpinner[] = [];
 
-  constructor(spots: readonly TrainingSpot[], physics: Physics, models: TrainingModels = { dummy: null, spinner: null }) {
+  /** `targets`: a lista de alvos do mapa, onde os bonecos entram (sem ela, uma só deles). */
+  constructor(
+    spots: readonly TrainingSpot[],
+    physics: Physics,
+    models: TrainingModels = { dummy: null, spinner: null },
+    readonly targets: CombatTargets = new CombatTargets(),
+  ) {
     this.object.name = 'training-yard';
     for (const spot of spots) {
       const one = spot.kind === 'dummy' ? new TrainingDummy(spot, physics, models.dummy) : new TrainingSpinner(spot, physics, models.spinner);
@@ -81,8 +86,11 @@ export class TrainingYard {
 
   dispose(): void {
     for (const d of this.dummies) d.dispose();
-    for (const s of this.spinners) s.dispose();
-    this.targets.clear();
+    for (const s of this.spinners) {
+      s.dispose();
+      this.targets.remove(s);
+    }
+    for (const d of this.dummies) this.targets.remove(d);
     this.object.removeFromParent();
   }
 }

@@ -251,6 +251,11 @@ export class FootFx {
     }
   }
 
+  /** Uma nuvem de poeira solta (um golpe num corpo, alguém caindo no chão): `strength` de 0 a 1. */
+  dustAt(x: number, y: number, z: number, strength: number): void {
+    this.puff(x, y, z, strength);
+  }
+
   /** A cada quadro: move, apaga e manda para a placa de vídeo. `viewHeight`: altura da tela em pixels. */
   update(frameDt: number, camera: THREE.PerspectiveCamera, viewHeight: number): void {
     this.material.uniforms.uScale.value = viewHeight / (2 * Math.tan((camera.fov * Math.PI) / 360));
