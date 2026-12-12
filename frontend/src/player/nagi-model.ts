@@ -39,6 +39,8 @@ export const NAGI_BONES = [
 export type NagiBone = (typeof NAGI_BONES)[number];
 
 export const NAGI_MODEL_URL = '/assets/models/nagi.glb';
+/** A Nagi do inventário: o mesmo esqueleto, ~90 mil triângulos (anatomia, vincos, mãos e pés) e atlas de 8192 px (`-- --hd`). */
+export const NAGI_HD_MODEL_URL = '/assets/models/nagi-hd.glb';
 
 interface SkeletonBone {
   name: string;
@@ -349,10 +351,11 @@ export class NagiModel {
 
   /**
    * Carrega o modelo do Blender. Cada chamada dá uma Nagi própria (cópia do esqueleto e das malhas):
-   * o GLTF do cache fica intacto, e a do mundo e a do inventário não se misturam.
+   * o GLTF do cache fica intacto, e a do mundo e a do inventário não se misturam. `url`: qual versão
+   * (a do jogo ou a HD do inventário).
    */
-  static async load(assets: Assets): Promise<NagiModel> {
-    const gltf = await assets.loadGLTF(NAGI_MODEL_URL);
+  static async load(assets: Assets, url = NAGI_MODEL_URL): Promise<NagiModel> {
+    const gltf = await assets.loadGLTF(url);
     const rig = cloneSkinned(gltf.scene);
     applyRetroMaterials(rig);
     rig.traverse((obj) => {

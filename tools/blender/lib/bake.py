@@ -24,6 +24,23 @@ def texel_grid(rect, size):
     return slice(y0, y1), slice(x0, x1), U, V
 
 
+BAND = 512   # linhas de texel por faixa nos bakes em numpy
+
+
+def bands(n):
+    """Faixas [a, b) de até BAND linhas cobrindo 0..n."""
+    return [(a, min(a + BAND, n)) for a in range(0, n, BAND)]
+
+
+def _rgba(px, alpha):
+    """Pixels para o Blender (float32, RGBA), sem montar uma cópia inteira em float64."""
+    size = px.shape[0]
+    out = np.empty((size, size, 4), dtype=np.float32)
+    out[..., :3] = np.clip(px, 0, 1)
+    out[..., 3] = 1.0 if alpha is None else alpha
+    return out
+
+
 class NormalCanvas:
     """Atlas de normais em espaço tangente (convenção do glTF: verde aponta para +v)."""
 
@@ -34,12 +51,18 @@ class NormalCanvas:
 
     def bake(self, surface):
         rows, cols, U, V = texel_grid(surface.rect, self.size)
-        self.px[rows, cols] = surface.normal_tile(U, V) * 0.5 + 0.5
+        block = self.px[rows, cols]
+        # Em faixas de linhas, para o atlas grande (8192 px) caber na memória. Cada faixa leva uma
+        # linha a mais de cada lado: o gradiente da borda sai igual ao da peça inteira
+        for a, b in bands(U.shape[0]):
+            lo, hi = max(a - 1, 0), min(b + 1, U.shape[0])
+            tile = surface.normal_tile(U[lo:hi], V[lo:hi])
+            block[a:b] = tile[a - lo:a - lo + (b - a)] * 0.5 + 0.5
+        self.px[rows, cols] = block
 
     def to_image(self, name, path):
         img = bpy.data.images.new(name, self.size, self.size, alpha=False, is_data=True)
-        rgba = np.concatenate([np.clip(self.px, 0, 1), np.ones((self.size, self.size, 1))], axis=2)
-        img.pixels.foreach_set(rgba.astype(np.float32).ravel())
+        img.pixels.foreach_set(_rgba(self.px, None).ravel())
         img.filepath_raw = path
         img.file_format = 'PNG'
         img.save()
@@ -75,21 +98,38 @@ class ColorCanvas:
 
     def paint(self, surface, fn, relief=1.0):
         rows, cols, U, V = texel_grid(surface.rect, self.size)
-        P, _ = surface.base(U, V)
-        out = fn(U, V, P)
-        if isinstance(out, tuple):
-            out, alpha = out
-            if self.alpha is None:
-                self.alpha = np.ones((self.size, self.size))
-            self.alpha[rows, cols] = np.clip(alpha, 0, 1)
-        col = np.asarray(out, dtype=np.float64)
-        tone = np.zeros(U.shape)
-        if surface.micro:
-            tone = tone + 36.0 * surface.micro(U, V, P)
+        # Em faixas de linhas (a pintura é texel a texel), para o atlas grande caber na memória; a
+        # média do relevo é a da peça inteira, somada numa primeira passada
+        mean = 0.0
         if surface.disp:
-            h = surface.disp(U, V, P)
-            tone = tone + 12.0 * (h - h.mean())
-        self.px[rows, cols] = col * np.clip(1.0 + relief * tone, 0.68, 1.25)[..., None]
+            total = 0.0
+            for a, b in bands(U.shape[0]):
+                P, _ = surface.base(U[a:b], V[a:b])
+                total += float(np.sum(surface.disp(U[a:b], V[a:b], P)))
+            mean = total / U.size
+        block = self.px[rows, cols]
+        alpha_block = None
+        for a, b in bands(U.shape[0]):
+            Ub, Vb = U[a:b], V[a:b]
+            P, _ = surface.base(Ub, Vb)
+            out = fn(Ub, Vb, P)
+            if isinstance(out, tuple):
+                out, alpha = out
+                if self.alpha is None:
+                    self.alpha = np.ones((self.size, self.size))
+                if alpha_block is None:
+                    alpha_block = self.alpha[rows, cols]
+                alpha_block[a:b] = np.clip(alpha, 0, 1)
+            col = np.asarray(out, dtype=np.float64)
+            tone = np.zeros(Ub.shape)
+            if surface.micro:
+                tone = tone + 36.0 * surface.micro(Ub, Vb, P)
+            if surface.disp:
+                tone = tone + 12.0 * (surface.disp(Ub, Vb, P) - mean)
+            block[a:b] = col * np.clip(1.0 + relief * tone, 0.68, 1.25)[..., None]
+        self.px[rows, cols] = block
+        if alpha_block is not None:
+            self.alpha[rows, cols] = alpha_block
 
     def multiply(self, ao, strength=0.8, floor=0.4):
         """Aplica a oclusão (imagem quadrada, de qualquer tamanho) por cima da cor. `floor`: a oclusão
@@ -103,9 +143,7 @@ class ColorCanvas:
 
     def to_image(self, name, path):
         img = bpy.data.images.new(name, self.size, self.size, alpha=self.alpha is not None)
-        alpha = np.ones((self.size, self.size)) if self.alpha is None else self.alpha
-        rgba = np.concatenate([np.clip(self.px, 0, 1), alpha[..., None]], axis=2)
-        img.pixels.foreach_set(rgba.astype(np.float32).ravel())
+        img.pixels.foreach_set(_rgba(self.px, self.alpha).ravel())
         img.filepath_raw = path
         img.file_format = 'PNG'
         img.save()

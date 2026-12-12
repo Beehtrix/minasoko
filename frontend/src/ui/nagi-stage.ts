@@ -6,9 +6,9 @@ import { el } from './screens/screen';
 
 /** O que o palco pede ao jogo. */
 export interface NagiStageHost {
-  /** Uma Nagi só do palco (cada chamada de `NagiModel.load` dá uma cópia). */
+  /** Uma Nagi só do palco (a versão HD; cada chamada de `NagiModel.load` dá uma cópia). */
   load(): Promise<NagiModel>;
-  /** O pixel ratio do render do jogo (o palco segue a mesma resolução, para o mesmo grão). */
+  /** O pixel ratio do palco: o da tela, para o detalhe da versão HD aparecer (não segue a opção de gráficos). */
   resolution(): number;
   /** Ela leva a lanterna de papel na faixa. */
   lantern(): boolean;
@@ -30,6 +30,16 @@ export const stageConfig = {
   fov: 26,
   distance: 4.4,
   aim: 0.88,
+  /**
+   * A lupa da roda do mouse: quanto cada unidade do giro aproxima (0 é corpo inteiro, 1 é o mais
+   * perto), a distância da câmera no mais perto (m) e a pressa de chegar lá (1/s). De perto, o ponto
+   * olhado acompanha a altura do mouse no palco, dos pés (`low`) ao alto da cabeça (`high`).
+   */
+  zoomStep: 0.0012,
+  closeDistance: 0.8,
+  zoomEase: 9,
+  low: 0.15,
+  high: 1.5,
 };
 const cfg = stageConfig;
 
@@ -79,7 +89,7 @@ function inkShadow(): THREE.Mesh {
  * A Nagi de corpo inteiro ao lado do inventário: um canvas próprio, com cena, luz e câmera dele,
  * por cima do papel. Parada, ela faz de tempos em tempos um gesto à toa (ajeitar o lenço, olhar o
  * céu...) e responde ao que se faz na tela. Arrastando com o mouse, ela gira; solta, volta de
- * frente aos poucos. O render e o modelo só nascem na primeira vez que a tela abre, e o palco só
+ * frente aos poucos. A roda do mouse aproxima (a lupa), para ver o detalhe da versão HD. O render e o modelo só nascem na primeira vez que a tela abre, e o palco só
  * desenha com a tela aberta.
  */
 export class NagiStage {
@@ -106,6 +116,11 @@ export class NagiStage {
   /** O mouse sobre o palco, de -1 a 1 (para a cabeça acompanhar); null fora. */
   private pointer: { x: number; y: number } | null = null;
   private size = { w: 0, h: 0, ratio: 0 };
+  /** A lupa: aonde vai e onde está (0 a 1), a altura olhada agora (m) e o recuo do palco estreito. */
+  private zoomTarget = 0;
+  private zoom = 0;
+  private aim: number = cfg.aim;
+  private backoff = 1;
 
   constructor(private readonly host: NagiStageHost) {
     this.canvas.setAttribute('aria-hidden', 'true');
@@ -138,6 +153,15 @@ export class NagiStage {
     this.canvas.addEventListener('pointerup', release);
     this.canvas.addEventListener('pointercancel', release);
     this.canvas.addEventListener('pointerleave', () => (this.pointer = null));
+    this.canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const lines = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+        this.zoomTarget = THREE.MathUtils.clamp(this.zoomTarget - e.deltaY * lines * cfg.zoomStep, 0, 1);
+      },
+      { passive: false },
+    );
   }
 
   /** A tela abriu: começa a desenhar (e, na primeira vez, monta o render e carrega a Nagi). */
@@ -154,6 +178,9 @@ export class NagiStage {
     this.running = false;
     this.dragging = null;
     this.pointer = null;
+    // Na próxima abertura, ela de corpo inteiro de novo
+    this.zoomTarget = this.zoom = 0;
+    this.aim = cfg.aim;
   }
 
   /** A Nagi responde ao que acabou de acontecer na tela. */
@@ -214,7 +241,20 @@ export class NagiStage {
     animator.update(dt, this.input);
     animator.takeCues();
     model.scarf.update(dt, this.time);
+    this.frame(dt);
     renderer.render(this.scene, this.camera);
+  }
+
+  /** A câmera: de corpo inteiro, ou de perto (a lupa), olhando a altura do mouse. */
+  private frame(dt: number): void {
+    this.zoom = THREE.MathUtils.damp(this.zoom, this.zoomTarget, cfg.zoomEase, dt);
+    const near = this.zoom < 1e-3 ? 0 : this.zoom;
+    const height = this.pointer ? THREE.MathUtils.mapLinear(this.pointer.y, -1, 1, cfg.low, cfg.high) : cfg.aim;
+    this.aim = THREE.MathUtils.damp(this.aim, THREE.MathUtils.lerp(cfg.aim, height, near), cfg.zoomEase * 0.5, dt);
+    // Ao aproximar, a distância encurta mais rápido no começo (a lupa parece andar por igual)
+    const distance = THREE.MathUtils.lerp(cfg.distance * this.backoff, cfg.closeDistance, 1 - (1 - near) ** 2);
+    this.camera.position.set(0, this.aim + 0.12 * (1 - near), distance);
+    this.camera.lookAt(0, this.aim, 0);
   }
 
   private play(gesture: StandGesture): void {
@@ -252,10 +292,8 @@ export class NagiStage {
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    // Palco estreito: a câmera recua para ela caber inteira de lado também
-    const fit = Math.max(1, 0.62 / this.camera.aspect);
-    this.camera.position.set(0, cfg.aim + 0.12, cfg.distance * fit);
-    this.camera.lookAt(0, cfg.aim, 0);
+    // Palco estreito: a câmera recua para ela caber inteira de lado também (a posição é de `frame`)
+    this.backoff = Math.max(1, 0.62 / this.camera.aspect);
     this.camera.updateProjectionMatrix();
     return true;
   }

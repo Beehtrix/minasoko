@@ -73,6 +73,10 @@ class Surface:
         self.u_cols = np.asarray(u_warp(t)) if u_warp else t
         self.v_rows = np.asarray(v_rows, dtype=float) if v_rows is not None else np.linspace(0.0, 1.0, rows + 1)
         self._grid = None
+        # Quanto do relevo fino entra também na malha (0 a 1), filtrado no tamanho da célula para não
+        # serrilhar: numa malha densa, camadas, costuras e dobras miúdas viram forma de verdade, e o
+        # normal map (assado contra esta malha) fica só com o que sobra
+        self.mesh_micro = 0.0
 
     # ---------- avaliação ----------
     def v_at(self, value, axis=1):
@@ -117,6 +121,8 @@ class Surface:
         if self._grid is None:
             UU, VV = np.meshgrid(self.u_cols, self.v_rows)
             G = self.points(UU, VV)
+            if self.mesh_micro and self.micro:
+                G = G + self._micro_lowpass(UU, VV) * self.mesh_micro
             _, radial = self.base(UU, VV)
             du = np.roll(G[:, :-1], -1, axis=1) - np.roll(G[:, :-1], 1, axis=1)
             du = np.concatenate([du, du[:, :1]], axis=1)
@@ -127,6 +133,21 @@ class Surface:
             N = np.where(length > 1e-9, N * orient / np.maximum(length, 1e-12), radial)
             self._grid = (G, N, orient)
         return self._grid
+
+    def _micro_lowpass(self, UU, VV, taps=4):
+        """Relevo fino na malha: a média do `micro` na célula em volta de cada vértice, ao longo da normal."""
+        cu = np.gradient(self.u_cols)[None, :] * np.ones_like(UU)
+        cv = (np.gradient(self.v_rows)[:, None] if len(self.v_rows) > 1 else np.ones((1, 1))) * np.ones_like(VV)
+        h = np.zeros(UU.shape)
+        offsets = (np.arange(taps) + 0.5) / taps - 0.5
+        for a in offsets:
+            for b in offsets:
+                U = UU + a * cu
+                V = np.clip(VV + b * cv, 0.0, 1.0)
+                P, _ = self.base(U, V)
+                h = h + self.micro(U, V, P)
+        _, n = self.base(UU, VV)
+        return n * (h / taps ** 2)[..., None]
 
     # ---------- malha ----------
     def _weight(self, v, p):

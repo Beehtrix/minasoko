@@ -18,3 +18,7 @@ docs/previews/*
 !docs/previews/world-main-map.png
 !docs/previews/world-map.png
 !docs/previews/bond-gestures.png
+# a Nagi HD do inventário: fontes de 8192 px grandes demais para o git (o build -- --hd refaz)
+assets-src/nagi-hd.blend
+assets-src/textures/nagi-hd.png
+assets-src/textures/nagi-hd-normal.png
