@@ -34,9 +34,13 @@ export function stepLandSpring(dip: number, vel: number, dt: number): [number, n
 /** Se o alvo pula mais que isto (m) de um quadro para o outro, foi teleporte: a câmera vai junto. */
 const SNAP_JUMP = 3;
 
+/** Passo (rad) com que a câmera procura a inclinação que deixa o corpo à vista. */
+const LIFT_STEP = 0.075;
+
 /**
  * Câmera em terceira pessoa orbitando o jogador.
- * Faz um shape cast (esfera) do alvo até a câmera para não atravessar paredes.
+ * Faz um shape cast (esfera) do alvo até a câmera para não atravessar paredes. Se algo baixo tapa o
+ * corpo dela com o peito à vista (uma pedra entre as duas), sobe um pouco por cima em vez de chegar perto.
  */
 export class CameraRig {
   yaw = 0;
@@ -49,6 +53,11 @@ export class CameraRig {
   private readonly lastTarget = new THREE.Vector3();
   private readonly dir = new THREE.Vector3();
   private readonly probe: RAPIER.Ball;
+  /** Inclinação a mais (rad) agora, para olhar por cima do que tapa o corpo. */
+  private lift = 0;
+  private readonly hips = new THREE.Vector3();
+  private readonly eye = new THREE.Vector3();
+  private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
   private initialized = false;
   /** Tremor (0 a 1): sobe com `shake` e assenta sozinho. Com reduzir movimento, nada treme. */
   private trauma = 0;
@@ -99,6 +108,43 @@ export class CameraRig {
     this.pitch = THREE.MathUtils.clamp(this.pitch + (this.invertY ? -dy : dy) * cfg.sensitivity, cfg.minPitch, cfg.maxPitch);
   }
 
+  private setDir(pitch: number): void {
+    const cp = Math.cos(pitch);
+    this.dir.set(Math.sin(this.yaw) * cp, Math.sin(pitch), Math.cos(this.yaw) * cp).normalize();
+  }
+
+  /** A linha de `from` até `to` passa sem bater em nada (fora ela mesma e os sensores)? */
+  private clear(from: THREE.Vector3, to: THREE.Vector3): boolean {
+    const d = to.clone().sub(from);
+    const len = d.length();
+    if (len < 1e-3) return true;
+    d.divideScalar(len);
+    this.ray.origin = { x: from.x, y: from.y, z: from.z };
+    this.ray.dir = { x: d.x, y: d.y, z: d.z };
+    const hit = this.physics.world.castRay(this.ray, len, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, this.ignore);
+    return hit === null;
+  }
+
+  /**
+   * Quanta inclinação a mais deixa o corpo dela (o quadril) à vista da câmera. Zero se já está à
+   * vista, ou se o peito também está tapado (uma parede: aí quem resolve é a câmera chegar perto).
+   */
+  private clearLift(heightOffset: number): number {
+    this.hips.copy(this.smoothTarget);
+    this.hips.y -= cfg.height + heightOffset - cfg.occlusionHipHeight;
+    const eyeAt = (pitch: number): THREE.Vector3 => {
+      this.setDir(Math.min(cfg.maxPitch, pitch));
+      return this.eye.copy(this.smoothTarget).addScaledVector(this.dir, this.currentDistance);
+    };
+    if (this.clear(this.hips, eyeAt(this.pitch))) return 0;
+    if (!this.clear(this.smoothTarget, this.eye)) return 0;
+    for (let extra = LIFT_STEP; extra <= cfg.occlusionLiftMax + 1e-6; extra += LIFT_STEP) {
+      if (this.pitch + extra > cfg.maxPitch) break;
+      if (this.clear(this.hips, eyeAt(this.pitch + extra))) return extra;
+    }
+    return 0; // nem subindo tudo aparece: deixa como está
+  }
+
   /** `heightOffset` abaixa o ponto de mira (ex.: ao agachar). */
   update(focus: THREE.Vector3, frameDt: number, heightOffset = 0): void {
     this.target.set(focus.x, focus.y + cfg.height + heightOffset + this.dip, focus.z);
@@ -113,9 +159,12 @@ export class CameraRig {
     }
     this.lastTarget.copy(this.target);
 
+    // Algo baixo tapando o corpo: a câmera sobe por cima (rápido), e desce de volta devagar
+    const want = this.clearLift(heightOffset);
+    this.lift += (want - this.lift) * (1 - Math.exp(-(want > this.lift ? 8 : 1.5) * frameDt));
+
     // Direção do alvo para a câmera
-    const cp = Math.cos(this.pitch);
-    this.dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp).normalize();
+    this.setDir(Math.min(cfg.maxPitch, this.pitch + this.lift));
 
     // Colisão: até onde a esfera vai antes de bater em algo
     let allowed = cfg.distance;

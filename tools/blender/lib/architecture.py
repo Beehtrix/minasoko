@@ -259,6 +259,37 @@ class Building:
         _emit(self.col, [(x, y0, z) for x, z in plan], [(0, 0)] * len(plan), (0, -1, 0))
         self._solid(start)
 
+    def col_extrude(self, profile, x0, x1):
+        """
+        Sólido de colisão: o fecho convexo dos pontos [(z, y), ...] estendido em x de x0 a x1. Serve
+        para o que corre ao longo de uma cumeeira (sela de palha, por exemplo): o perfil visível pode
+        ter partes côncavas, a colisão fica com o contorno convexo dele.
+        """
+        pts = sorted(set((round(z, 6), round(y, 6)) for z, y in profile))
+
+        def half(seq):
+            h = []
+            for p in seq:
+                while len(h) >= 2 and (h[-1][0] - h[-2][0]) * (p[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0]) <= 0:
+                    h.pop()
+                h.append(p)
+            return h
+        lower, upper = half(pts), half(reversed(pts))
+        profile = lower[:-1] + upper[:-1]   # contorno convexo, anti-horário em (z, y)
+        n = len(profile)
+        if n < 3:
+            raise ValueError('col_extrude: perfil sem área')
+        cz = sum(p[0] for p in profile) / n
+        cy = sum(p[1] for p in profile) / n
+        start = len(self.col.faces)
+        zero = [(0, 0)] * 4
+        for (az, ay), (bz, by) in zip(profile, profile[1:] + profile[:1]):
+            mid = Vector((0, (ay + by) / 2 - cy, (az + bz) / 2 - cz))
+            _emit(self.col, [(x0, ay, az), (x0, by, bz), (x1, by, bz), (x1, ay, az)], zero, mid)
+        for x, d in ((x0, -1), (x1, 1)):
+            _emit(self.col, [(x, y, z) for z, y in profile], [(0, 0)] * n, (d, 0, 0))
+        self._solid(start)
+
     def col_ramp(self, top, direction, width, length, bottom_y=0.0):
         """Rampa de colisão: desce de `top` (x, y, z, meio da borda de cima) até `bottom_y`."""
         start = len(self.col.faces)

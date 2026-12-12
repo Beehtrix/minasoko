@@ -23,7 +23,7 @@ origem no centro da própria base:
 Jogo: a Nagi anda por baixo do telheiro de ponta a ponta (a aba de colisão do telhado fica a ~2,5 m
 do chão no beiral; por dentro a colisão do telhado começa no mesmo nível, acima da cabeça dela).
 O muro dos fundos, os pilares da frente, a bancada, a pilha, o matacão, as pernas do guindaste e o
-bloco pendurado seguram. A pilha sobe em degraus de 0,36 m até 1,08 m; do alto dela, a 1,2 m do
+bloco pendurado seguram; o alto do tripé (roldana e cruzamento) é um teto para quem pula do bloco. A pilha sobe em degraus de 0,36 m até 1,08 m; do alto dela, a 1,2 m do
 beiral, ela pula, se pendura na aba (1,9 m acima dos pés), sobe e anda no telhado até a cumeeira.
 O trenó é sólido (patins e bloco); ela sobe no bloco pulando.
 
@@ -386,6 +386,12 @@ def crane(b, rng):
         b.col_prism([(q.x, q.z) for q in tri], 0, LEG_COL_H)
         with b.details():   # pedra chata debaixo do pé
             rock(b, rng, f.x, f.z, lambda px, pz: 0.02, size=1.5, mat=S.GRANITE)
+    # Alto do tripé: quem pula de cima do bloco pendurado passava a cabeça pela roldana e pelo
+    # cruzamento das pernas. Prisma de planta triangular (8 triângulos) com as pontas nas pernas,
+    # de logo abaixo da roldana até o cruzamento (ali as pernas já estão a menos de 0,35 m do meio)
+    y0 = AY - 0.75 - 0.2
+    r = CR * (1 - y0 / AY) + 0.08
+    b.col_prism([(CX + r * dx, CZ + r * dz) for dx, dz in LEG_DIRS], y0, AY + 0.15)
     with b.details():
         # Amarração no cruzamento das pernas
         AD.lathe(b, S.THATCH, CX, CZ, [(0.12, AY - 0.13), (0.15, AY - 0.06), (0.15, AY + 0.06), (0.12, AY + 0.13)], n=8)

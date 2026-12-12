@@ -173,6 +173,76 @@ describe('casa de fazenda no jogo', () => {
   });
 });
 
+describe('cumeeira de palha da casa de fazenda', () => {
+  let sim: PlayerSim;
+
+  beforeAll(async () => {
+    sim = await yard([{ path: modelPath('house-minka'), piece: 'house-minka' }]);
+  });
+
+  /** Põe a Nagi na água de trás do telhado e anda para a cumeeira (+z). */
+  function walkUpRoof(): number {
+    sim.placeAt(1.0, -1.2, 5.1);
+    sim.step(0.3);
+    sim.move(0, -1);
+    let top = 0;
+    for (let i = 0; i < 180; i++) {
+      sim.step(1 / 60);
+      top = Math.max(top, sim.feet.y);
+    }
+    return top;
+  }
+
+  it('ela pisa em cima da sela de palha e a vara de cima não deixa passar andando', () => {
+    const top = walkUpRoof();
+    // A sela é piso: no ombro dela (a 0,3 m do meio) o chão fica a ~6,4 m, não na água a ~6,0 m
+    expect(topAt(sim, 1.0, -0.3)).toBeGreaterThan(6.3);
+    // Encostada na cerca das varas, a cápsula para no ombro da sela (a borda redonda dela fica
+    // um pouco abaixo da palha que está bem embaixo do centro)
+    expect(top).toBeGreaterThan(5.9);
+    expect(top).toBeLessThan(6.6);
+    expect(sim.feet.z).toBeLessThan(-0.3);
+    expect(sim.player.grounded).toBe(true);
+  });
+
+  it('pulando, passa por cima da vara para a outra água', () => {
+    walkUpRoof();
+    sim.press('jump');
+    sim.step(1.2);
+    expect(sim.feet.z).toBeGreaterThan(0.3);
+  });
+});
+
+describe('monte de feno', () => {
+  let sim: PlayerSim;
+
+  beforeAll(async () => {
+    sim = await yard([{ path: modelPath('village-props'), piece: 'haystack' }]);
+  });
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])('ela encosta na palha sem entrar (direção %i)', (k) => {
+    const a = (k * Math.PI) / 4 + 0.2;
+    sim.placeAt(Math.cos(a) * 4, Math.sin(a) * 4);
+    // Anda para o centro: move.x = -1 vai para -x, move.y = 1 vai para -z
+    sim.move(-Math.cos(a), Math.sin(a));
+    sim.step(3);
+    // O feno tem 1,0 a 1,05 m de raio embaixo: com a cápsula de 0,35 m, o centro dela fica a ~1,25 m
+    expect(Math.hypot(sim.feet.x, sim.feet.z)).toBeGreaterThan(1.2);
+    expect(sim.feet.y).toBeLessThan(0.1);
+  });
+
+  it('pular contra ele não deixa pendurada nem em cima', () => {
+    sim.placeAt(3, 0);
+    sim.move(-1, 0);
+    sim.step(0.6);
+    sim.press('jump');
+    sim.step(2);
+    expect(sim.player.state).toBe('move');
+    expect(sim.feet.y).toBeLessThan(0.1);
+    expect(Math.abs(sim.feet.x)).toBeGreaterThan(1.2);
+  });
+});
+
 describe('telhado de telha (folha de teste do kit)', () => {
   let sim: PlayerSim;
   const path = fixturePath('arch-kit-test');

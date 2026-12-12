@@ -311,6 +311,10 @@ def stairs(b):
     for z in (STAIR_Z0 + 0.09, STAIR_Z1 + 0.05):   # travessas entre os pilares
         b.box(S.DARK, (LAND_X0 + 0.08, 1.3, z - 0.05), (LAND_X1 - 0.08, 1.44, z + 0.05), along='x', faces='yYzZ')
     b.col_box((LAND_X0, y - 0.4, STAIR_Z0), (LAND_X1, y, -COL + 0.05))
+    # Debaixo do patamar: os pilares e as travessas (1,3 m, na altura do peito) de cada lado comprido
+    # são uma parede fina até o patamar; o vão entre elas, aberto na ponta -x, continua livre.
+    for z0, z1 in ((STAIR_Z0, STAIR_Z0 + 0.18), (STAIR_Z1 - 0.03, -COL + 0.05)):
+        b.col_box((LAND_X0, 0, z0), (LAND_X1, y - 0.4, z1))
 
     # degraus e banzos
     slope = RISE / RUN
@@ -434,8 +438,10 @@ def chidori_hafu(b, roof, ez, rise):
             pts = [(e * valley_x(zz), roof_y(zz) + 0.03, zz) for zz in vz if valley_x(zz) > 0.03]
             if len(pts) >= 2:
                 AD.rope(b, S.TILE, pts, 0.075, n=4, caps=True)
-    # Colisão: um prisma baixo de planta triangular (ela contorna o frontão, não o atravessa)
-    b.col_prism([(-w * 0.8, zf), (w * 0.8, zf), (0, zb + 0.2)], yb - 0.3, ya - 0.3)
+    # Colisão: um prisma baixo de planta triangular (ela contorna o frontão, não o atravessa), com a
+    # frente nas tábuas de empena (antes parava na empena e ela entrava 0,2 m no beiral das aguinhas)
+    zfc = zf + out + 0.06
+    b.col_prism([(-w * 0.8, zfc), (w * 0.8, zfc), (0, zb + 0.2)], yb - 0.3, ya - 0.3)
 
 
 def shachi_profile(core=False):

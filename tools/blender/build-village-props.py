@@ -82,8 +82,11 @@ HAY_MAST = 2.5            # topo do mastro
 # 1,60 m a cápsula pegava na quina e ela subia andando pela ponta de 44 graus. Por isso o prisma vai a
 # 1,85 m (o pulo leva os pés a 1,45 m e a cápsula tem 0,35 m de raio) e a ponta tem 51 graus: não há
 # topo plano onde se pendurar nem rampa que os pés alcancem.
-HAY_COL_R = 0.52          # apótema do prisma e meio lado da ponta
-HAY_COL_Y = (1.85, HAY_MAST)
+# O raio acompanha o feno (1,0 a 1,05 m embaixo, ~0,9 m na altura do peito): com 0,52 m a cápsula
+# entrava meio metro na palha. Com 0,9 m o corpo para encostado no feno. A ponta de 51 graus sobe
+# então até ~2,95 m, acima do mastro: ninguém a vê (é preciso cair de cima para tocá-la).
+HAY_COL_R = 0.9           # apótema do prisma e meio lado da ponta
+HAY_COL_Y = (1.85, 1.85 + HAY_COL_R * math.tan(math.radians(51)))
 
 # ---------- quadro de avisos ----------
 NB_PLINTH = (1.0, 0.38, 0.22)   # base de pedra: meia largura, meia profundidade, altura

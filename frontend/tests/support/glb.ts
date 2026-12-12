@@ -76,6 +76,24 @@ export function bounds(glb: Glb, node: string): { min: number[]; max: number[] }
   return { min, max };
 }
 
+/** Posições (x, y, z, ...) e índices dos triângulos da malha do nó, como estão no arquivo (sem transformação). */
+export function readMesh(glb: Glb, node: string): { positions: number[]; indices: number[]; materials: string[] } {
+  const n = glb.json.nodes.find((x: any) => x.name === node);
+  if (!n || n.mesh === undefined) throw new Error(`sem malha ${node}`);
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const materials: string[] = []; // um por triângulo
+  for (const p of glb.json.meshes[n.mesh].primitives) {
+    const base = positions.length / 3;
+    positions.push(...accessor(glb, p.attributes.POSITION));
+    const idx = accessor(glb, p.indices);
+    for (const i of idx) indices.push(i + base);
+    const mat = p.material === undefined ? '' : (glb.json.materials[p.material].name as string);
+    for (let t = 0; t < idx.length / 3; t++) materials.push(mat);
+  }
+  return { positions, indices, materials };
+}
+
 /** Quantos sólidos convexos a colisão `<piece>_col` tem, e quantos triângulos ficaram soltos. */
 export function collisionSolids(glb: Glb, piece: string): { hulls: number; looseTriangles: number } {
   const solids = readCollision(glb, piece);
