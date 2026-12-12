@@ -19,7 +19,9 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
    jogo todo: na Nagi a roupa é modelada em camadas e no Mogu a anatomia (olhos, bico, escudos do
    casco, dedos), com o relevo grande na malha e o pequeno num normal map. Os aldeões seguem a
    mesma receita num nível médio: faixa, mangas, lenço, nós e sandálias modelados, e as dobras
-   pequenas no normal map. A luz continua só difusa, sem brilho.
+   pequenas no normal map. As construções do kit 2 também modelam a forma da carpintaria (pilares
+   redondos, telhas, caibros, consolos, cordas e ornamentos), com relevo fino num normal map que
+   se repete e a oclusão assada na cor de vértice. A luz continua só difusa, sem brilho.
 4. **Luz simples.** Uma luz principal (sol ou lua), luz ambiente e lanternas pontuais. Sem
    contorno e sem faixas de cor.
 5. **Névoa.** Esconde o limite do mapa e dá profundidade, como na época.
@@ -40,7 +42,7 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
 | Árvores | 200 a 600 | 128 a 256 px |
 | Pedras | rochedo até 200, pedra até 120, pedrinhas até 60 | 64 a 128 px |
 | Grama | 4 a 12 por tufo, até 24 no capim alto | 1 atlas de 128 px para tudo |
-| Construções | 300 a 1.500 (santuário e pagode: até 2.000) | 8 texturas de 128 px que se repetem + 1 atlas de painéis de 256 px, divididos por todas |
+| Construções (kit 2, malha + detalhe) | pequenas (torii, poço, lanterna, cerca, oratório) até 3.000; casas e oficinas 5.000 a 8.000; marcos (pagode, santuário, portão do templo, castelo, estalagem) 10.000 a 15.000. Arquivo até 300 KB comprimido (gzip) | 15 texturas de 256 px que se repetem + 15 normal maps de 256 px + atlas de painéis de 512 px (e o normal dele), divididos por todas; oclusão na cor de vértice |
 | Terreno | células de 2 m (recorte de 256 m: 32 mil) | 4 texturas de 256 px que se repetem |
 
 ## Paleta e clima
@@ -83,13 +85,13 @@ Luz e hora do dia:
 | Torre de vigia | aprovada em 2026-12-10 | `watchtower.png` |
 | Portão, muro e pilar de canto | aprovados em 2026-12-10 | `gate-wall.png` |
 | Salão do santuário | aprovado em 2026-12-10 | `shrine-hall.png` |
-| Pagode de 3 andares | aprovado em 2026-12-10 | `pagoda.png` |
+| Pagode de 3 andares | aprovado em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `pagoda.png`, `pagoda-eave.png`, `pagoda-brackets.png`, `pagoda-spire.png`, `pagoda-far.png` |
 | Relevo de colinas, vila e pano de fundo | aprovados em 2026-12-10 | `world-village.png`, `world-village-details.png` |
 | Texturas de bronze, bambu e pedra lavrada | aprovadas em 2026-12-10 | `architecture-textures.png` (fileira de baixo) |
 | Casa do chefe da vila | aprovada em 2026-12-10 | `house-chief.png` |
 | Oficina (ferraria) | aprovada em 2026-12-10 | `workshop.png` |
 | Torre do sino | aprovada em 2026-12-10 | `bell-tower.png` |
-| Torii | aprovado em 2026-12-10 | `torii.png` |
+| Torii | aprovado em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `torii.png`, `torii-top.png`, `torii-base.png` |
 | Lanterna de pedra | aprovada em 2026-12-10 | `stone-lantern.png` |
 | Cerca de bambu (módulo, mourão, porteira) | aprovada em 2026-12-10 | `fence.png` |
 | Poço | aprovado em 2026-12-10 | `well.png` |
@@ -191,10 +193,24 @@ históricos genéricos, desenhados do zero.
   vigas, panos de parede, piso e varanda, escada, guarda-corpo e um telhado só, que faz duas águas,
   quatro águas, irimoya e pirâmide, reto ou curvo, de telha, palha ou tábua). As medidas ficam em
   `lib/arch_style.py`: vão de 1,82 m (*ken*), piso a 0,36 m, parede de 2,4 m.
-- **Texturas:** onze texturas pequenas que se repetem (tábuas, madeira escura, reboco, barro, palha,
-  telha, laca vermelha, muro de pedra, bronze, bambu, pedra lavrada) e um atlas de painéis (shoji, porta, treliça, porta de santuário),
-  pintadas com Perlin noise por `build-architecture-textures.py`. Todas as construções dividem as
-  mesmas; o `.glb` leva só o nome do material, e a textura é mapeada em metros (2 m por repetição).
+- **Kit 2 (detalhe, em `lib/arch_detail.py`):** sólidos de revolução (`lathe`: pilares redondos,
+  bases de pedra, pináculos, lanternas), cordas e rolos (`rope`), perfis recortados com espessura
+  (`extrude`: braços de consolo, telha de demônio, chama do pináculo), blocos de apoio (`block`),
+  vigas chanfradas, conjuntos de consolos (`bracket_set`), lanterna de papel, sino de vento, shide e
+  base de pedra. `roof(..., detail=True)` modela as fiadas de telha redonda (alinhadas com as que a
+  textura `arch-tile` pinta), os discos do beiral, a cumeeira em camadas com as telhas de demônio,
+  os espigões arredondados e os caibros; `frame(..., post_shape='round')` faz pilares redondos.
+  Peças miúdas vão dentro de `with b.details():` para o nó filho `<peça>_detail`, que o jogo
+  esconde além de 55 m (`DETAIL_FAR`); a silhueta fica na malha principal. Nada do kit 2 cria
+  colisão: a colisão de uma construção detalhada é a mesma da versão anterior.
+- **Oclusão:** `finish()` assa a oclusão ambiente (Cycles, com um chão provisório) na cor de vértice
+  de cada peça; o jogo usa a variante do material que multiplica por ela.
+- **Texturas:** quinze texturas de 256 px que se repetem (tábuas, madeira escura, reboco, barro,
+  palha, telha pintada, telha lisa, laca vermelha, muro de pedra, bronze, bambu, pedra lavrada, pano,
+  lasca, papel) e um atlas de painéis (shoji, porta, treliça, porta de santuário), pintadas com
+  Perlin noise por `build-architecture-textures.py`, cada uma com um normal map tirado da própria
+  pintura (`arch-*-normal.png`). Todas as construções dividem as mesmas; o `.glb` leva só o nome do
+  material, e a textura é mapeada em metros (2 m por repetição).
 - **Colisão:** cada peça do kit emite a sua, simples (até ~160 triângulos por construção), no objeto
   `<peça>_col` do mesmo `.glb`. Essa malha é uma coleção de **sólidos convexos** (caixas, prismas,
   rampas, troncos de telhado): o kit grava o número do sólido no UV e o jogo cria um colisor convexo
@@ -212,7 +228,8 @@ históricos genéricos, desenhados do zero.
   e sobe pelo beiral de tábuas; torre do sino, pelo patamar da escada; poço, pelo telhadinho; a
   cerca ela pula correndo; torii e lanterna só seguram (nada para agarrar).
 - **Prévia:** seis quadros (3/4 de frente e de trás, frente, lado, topo e a colisão em laranja), com
-  um boneco de 1,60 m para escala.
+  um boneco de 1,60 m para escala; no kit 2, também os closes pedidos (`closeups`) e
+  `<nome>-far.png`, como o jogo mostra a peça de longe (sem o detalhe).
 - **Produção em paralelo:** com o kit e a casa de exemplo prontos, as outras construções do lote
   foram escritas ao mesmo tempo, um script cada, e revisadas depois.
 

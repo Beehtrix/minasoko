@@ -39,8 +39,11 @@ BAMBOO = 'arch-bamboo'        # varas de bambu lado a lado, na vertical (cercas)
 GRANITE = 'arch-granite'      # pedra lavrada sem juntas (lanternas, bases, boca de poço)
 CLOTH = 'arch-cloth'          # pano de algodão tingido de índigo (noren, toldos, bandeiras)
 SHINGLE = 'arch-shingle'      # telhado de lascas de madeira/casca de cipreste, em fiadas finas
+TILE = 'arch-tile'            # telha lisa, sem as fiadas pintadas: a do telhado detalhado, com as fiadas modeladas
+PAPER = 'arch-paper'          # papel de lanterna e de shide, com as varetas
 PANELS = 'arch-panels'        # atlas de painéis que não se repetem
-MATERIALS = [WOOD, DARK, PLASTER, EARTH, THATCH, KAWARA, LACQUER, STONE, BRONZE, BAMBOO, GRANITE, CLOTH, SHINGLE, PANELS]
+MATERIALS = [WOOD, DARK, PLASTER, EARTH, THATCH, KAWARA, LACQUER, STONE, BRONZE, BAMBOO, GRANITE, CLOTH, SHINGLE,
+             TILE, PAPER, PANELS]
 
 # Retângulos (u0, v0, u1, v1) dentro de arch-panels
 PANEL = {
@@ -49,6 +52,12 @@ PANEL = {
     'lattice': (0.0, 0.0, 0.5, 0.5),       # janela de treliça vertical
     'shrine-door': (0.5, 0.0, 1.0, 0.5),   # porta de santuário, vermelha com treliça em cima
 }
+
+# ---------- detalhe (kit 2: lib/arch_detail.py) ----------
+DETAIL_FAR = 55.0     # metros: além disso o jogo esconde o nó `<peça>_detail` (telhas, caibros, consolos)
+TILE_PITCH = TILE_M / 6  # distância entre fiadas de telha redonda (marugawara): 6 por repetição da textura
+TILE_R = 0.075        # raio da telha redonda
+RAFTER = (0.08, 0.1, 0.4)  # caibro: largura, altura e passo
 
 # ---------- telhados ----------
 # pitch: inclinação média · sag: curva do caimento (positivo = côncavo, beiral mais raso; negativo =

@@ -15,9 +15,10 @@ def save_blend(path):
     bpy.ops.wm.save_as_mainfile(filepath=path)
 
 
-def export_glb(path, objects, images=True, tangents=False, webp=None):
+def export_glb(path, objects, images=True, tangents=False, webp=None, colors=False):
     """
     `images=False`: o .glb leva só os nomes dos materiais; o jogo aplica texturas compartilhadas.
+    `colors`: exporta a cor de vértice ativa (`COLOR_0`; nas construções, a oclusão assada).
     `tangents`: exporta tangentes (modelos com normal map). `webp`: qualidade (0 a 100) para gravar
     as texturas em WebP, bem menores que PNG.
     """
@@ -36,6 +37,7 @@ def export_glb(path, objects, images=True, tangents=False, webp=None):
         export_image_format=('WEBP' if webp else 'AUTO') if images else 'NONE',
         export_tangents=tangents,
         **({'export_image_quality': webp} if webp else {}),
+        **({'export_vertex_color': 'ACTIVE', 'export_all_vertex_colors': False} if colors else {}),
     )
     return os.path.getsize(path)
 

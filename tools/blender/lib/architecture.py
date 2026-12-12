@@ -22,10 +22,12 @@ Colisão e a Nagi (cápsula de 0,35 m de raio e 1,80 m de altura):
   - debaixo de um beiral baixo ela não consegue subir degrau sozinha (falta espaço sobre a cabeça):
     onde ela deve subir num piso, use `steps` (a colisão é uma rampa).
 """
+import contextlib
 import fcntl
 import math
 import os
 import tempfile
+from types import SimpleNamespace
 
 import bpy
 from mathutils import Vector
@@ -41,8 +43,11 @@ AXIS = {'x': 0, 'y': 1, 'z': 2}
 FASCIA = 0.45  # altura da face vertical de colisão no beiral (onde o "peito" da Nagi encosta ao pendurar)
 
 
-def _emit(mb, pts, uvs, out=None):
-    """Uma face em `mb`. Pontos repetidos são descartados; `out` diz para que lado a face olha."""
+def _emit(mb, pts, uvs, out=None, smooth=False):
+    """
+    Uma face em `mb`. Pontos repetidos são descartados; `out` diz para que lado a face olha.
+    Cada face tem vértices próprios (aresta viva); superfícies suaves usam lib/arch_detail.grid.
+    """
     P, U = [], []
     for p, uv in zip(pts, uvs):
         p = Vector(p)
@@ -67,7 +72,7 @@ def _emit(mb, pts, uvs, out=None):
     mb.weights += [{} for _ in P]
     mb.faces.append(tuple(range(base, base + len(P))))
     mb.uvs.append(U)
-    mb.smooth.append(False)
+    mb.smooth.append(smooth)
 
 
 def _box(mb, lo, hi, along='y', faces='xXyYzZ'):
@@ -140,6 +145,8 @@ class Building:
         self.name = name
         self.center = center  # um ponto de dentro: as paredes olham para longe dele
         self.parts = {}       # material -> MeshBuilder
+        self.detail = {}      # material -> MeshBuilder do nó `<nome>_detail` (some de longe no jogo)
+        self._into_detail = False
         self.col = MeshBuilder()
         self.col_parts = 0    # quantos sólidos convexos a colisão já tem
         self.roofs = []       # medidas de cada telhado, para o relatório
@@ -147,11 +154,32 @@ class Building:
     def mb(self, mat):
         if mat not in S.MATERIALS:
             raise ValueError(f'material desconhecido: {mat} (use os nomes de lib/arch_style.py)')
-        return self.parts.setdefault(mat, MeshBuilder())
+        return (self.detail if self._into_detail else self.parts).setdefault(mat, MeshBuilder())
+
+    @contextlib.contextmanager
+    def details(self):
+        """
+        Tudo o que for desenhado dentro do `with` vai para o nó `<nome>_detail`: peças pequenas
+        (telhas, caibros, consolos, ornamentos) que o jogo esconde de longe (S.DETAIL_FAR).
+        """
+        before = self._into_detail
+        self._into_detail = True
+        try:
+            yield self
+        finally:
+            self._into_detail = before
 
     @property
     def triangles(self):
+        return self.base_triangles + self.detail_triangles
+
+    @property
+    def base_triangles(self):
         return sum(m.triangles for m in self.parts.values())
+
+    @property
+    def detail_triangles(self):
+        return sum(m.triangles for m in self.detail.values())
 
     # =================== peças básicas ===================
     def quad(self, mat, pts, uvs=None, out=None, rect=None):
@@ -189,10 +217,18 @@ class Building:
             _beam(self.col, a, b, w, h)
             self._solid(start)
 
-    def post(self, x, z, y0, y1, size=S.POST, mat=S.DARK, col=True):
-        """Pilar solto de seção quadrada. Pilares de parede saem de `frame`."""
+    def post(self, x, z, y0, y1, size=S.POST, mat=S.DARK, col=True, shape='square'):
+        """
+        Pilar solto. Pilares de parede saem de `frame`. `shape`: 'square' (caixa), 'round'
+        (redondo, sombreado liso) ou 'chamfer' (quadrado de quinas chanfradas, oito faces).
+        A colisão é sempre a caixa de lado `size`.
+        """
         s = size / 2
-        self.box(mat, (x - s, y0, z - s), (x + s, y1, z + s), faces='xXzZ')
+        if shape == 'square':
+            self.box(mat, (x - s, y0, z - s), (x + s, y1, z + s), faces='xXzZ')
+        else:
+            from . import arch_detail as AD
+            AD.column(self, mat, x, z, y0, y1, s * (1.08 if shape == 'round' else 1.0), shape=shape)
         if col:
             self.col_box((x - s, y0, z - s), (x + s, y1, z + s))
 
@@ -308,7 +344,8 @@ class Building:
             self.col_prism(plan, y, y + height)
 
     # =================== estrutura e paredes ===================
-    def frame(self, rect, y0, y1, nx, nz, mat=S.DARK, post=S.POST, beam=S.BEAM, sill=True, rail=None, col=True):
+    def frame(self, rect, y0, y1, nx, nz, mat=S.DARK, post=S.POST, beam=S.BEAM, sill=True, rail=None, col=True,
+              post_shape='square'):
         """
         Estrutura aparente em volta de um retângulo (x0, z0, x1, z1): pilares a cada vão, viga no
         topo, soleira em baixo e, se `rail` (altura sobre y0) for dado, uma travessa no meio.
@@ -316,6 +353,7 @@ class Building:
         da esquerda para a direita de quem olha de fora. Passe cada vão para `wall`.
         Colisão: um bloco só para o corpo inteiro (a Nagi não entra). Para um corpo aberto (portão,
         pavilhão), passe col=False e dê colisão aos pilares e paredes que existirem.
+        `post_shape`: 'square', 'round' ou 'chamfer' (ver `post`).
         """
         x0, z0, x1, z1 = rect
         xs = [x0 + (x1 - x0) * i / nx for i in range(nx + 1)]
@@ -323,7 +361,7 @@ class Building:
         s = post / 2
         ring = [(x, z) for x in xs for z in (z0, z1)] + [(x, z) for z in zs[1:-1] for x in (x0, x1)]
         for x, z in ring:
-            self.box(mat, (x - s, y0, z - s), (x + s, y1, z + s), faces='xXzZ')
+            self.post(x, z, y0, y1, size=post, mat=mat, col=False, shape=post_shape)
         h = beam / 2
         levels = [(y1 - beam * 1.3, y1)]
         if sill:
@@ -385,7 +423,7 @@ class Building:
 
     # =================== telhado ===================
     def roof(self, rect, plate_y, preset=S.ROOF_TILED, hip=0.0, axis=None, gable_mat=S.PLASTER,
-             cut=None, col=True, **over):
+             cut=None, col=True, detail=False, **over):
         """
         Telhado sobre o retângulo das paredes `rect` = (x0, z0, x1, z1), cujo topo está em `plate_y`.
           hip    0 = duas águas (kirizuma) · 1 = quatro águas (yosemune; em planta quadrada vira
@@ -401,9 +439,21 @@ class Building:
         Colisão: sólido simples que acompanha o telhado, com uma aba plana de `lip` metros no
         beiral. É nela que a Nagi se pendura e sobe; as medidas ficam em `self.roofs` e saem no
         relatório. Devolve um dict com eave_y (topo do beiral), lip_y (aba de colisão) e ridge_y.
+        detail  telhado do kit 2 (lib/arch_detail.py): no de telha, as fiadas de telha redonda, os
+                discos do beiral, a cumeeira em camadas com as telhas de demônio e os espigões
+                arredondados são modelados (no nó `_detail`), e a borda vira tábua de beiral sobre
+                os caibros. Muda só a malha visível: a colisão e as medidas são as mesmas.
+                Opções extras (em **over): fascia_mat (tábua do beiral), rafter_mat, rafters
+                (False tira os caibros), double_rafters, bells (sinos de vento nos cantos).
         """
         o = dict(preset)
         o.update(over)
+        tiled = detail and o['mat'] == S.KAWARA
+        if tiled:
+            # A telha do telhado detalhado não tem as fiadas pintadas (elas são malha)
+            o.setdefault('hip_ridges', True)
+            o['mat'] = S.TILE
+            o.setdefault('edge_mat', o.get('fascia_mat', S.DARK))
         x0, z0, x1, z1 = rect
         cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
         sx, sz = (x1 - x0) / 2, (z1 - z0) / 2
@@ -558,12 +608,19 @@ class Building:
         # --- cumeeira e espigões ---
         rw, rh = o['ridge']
         ridge_y = y(t_end)
-        if cut is None and hx(1) > 0.15:
+        tips = []
+        if tiled:
+            from . import arch_detail as AD
+            shape = SimpleNamespace(W=W, D=D, PZ=PZ, PX=PX, hx=hx, hz=hz, y=y, tw=tw, t_end=t_end, hip=hip,
+                                    ends=ends, has_gable=has_gable, ex=ex, ez=ez, th=th, axis=axis, cut=cut,
+                                    lift=lift, o=o, plate_y=plate_y)
+            ridge_y, tips = AD.tiled_roof(self, shape)
+        elif cut is None and hx(1) > 0.15:
             ext = 0.12 if ends else 0.0
             lo, hi = W(-hx(1) - ext, ridge_y - 0.06, -rw / 2), W(hx(1) + ext, ridge_y + rh, rw / 2)
             self.box(o['ridge_mat'], lo, hi, along=axis, faces='xXzZY')
             ridge_y += rh
-        if ends and o.get('hip_ridges', mat == S.KAWARA):
+        if ends and not tiled and o.get('hip_ridges', mat == S.KAWARA):
             for sx_ in (1, -1):
                 for sz_ in (1, -1):
                     for i, t0, t1 in rows:
@@ -604,7 +661,7 @@ class Building:
                 self._solid(start)  # cada tronco entre duas fiadas é convexo
 
         info = dict(eave_y=y(0), lip_y=lip_y, ridge_y=ridge_y, plate_y=plate_y,
-                    half=(ex, ez) if axis == 'x' else (ez, ex), axis=axis)
+                    half=(ex, ez) if axis == 'x' else (ez, ex), axis=axis, tips=tips)
         self.roofs.append(info)
         return info
 
@@ -613,7 +670,7 @@ class Building:
 def _bounds(buildings, offsets):
     lo, hi = Vector((1e9, 1e9, 1e9)), Vector((-1e9, -1e9, -1e9))
     for b, off in zip(buildings, offsets):
-        for mb in list(b.parts.values()) + [b.col]:
+        for mb in list(b.parts.values()) + list(b.detail.values()) + [b.col]:
             for v in mb.verts:
                 p = v + off
                 lo = Vector((min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z)))
@@ -621,29 +678,103 @@ def _bounds(buildings, offsets):
     return lo, hi
 
 
-def _visual_object(building, materials):
-    verts, faces, uvs, index = [], [], [], []
-    names = [m for m in S.MATERIALS if m in building.parts]
-    for mi, name in enumerate(names):
-        mb = building.parts[name]
+def _visual_object(name, parts, materials):
+    verts, faces, uvs, index, smooth = [], [], [], [], []
+    names = [m for m in S.MATERIALS if m in parts]
+    for mi, mat in enumerate(names):
+        mb = parts[mat]
         base = len(verts)
         verts += [to_bl(v) for v in mb.verts]
         faces += [tuple(i + base for i in f) for f in mb.faces]
         uvs += mb.uvs
         index += [mi] * len(mb.faces)
-    mesh = bpy.data.meshes.new(building.name)
+        smooth += list(mb.smooth)
+    mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(verts, [], faces)
     layer = mesh.uv_layers.new(name='UVMap')
     for poly in mesh.polygons:
         for loop_index, uv in zip(poly.loop_indices, uvs[poly.index]):
             layer.data[loop_index].uv = uv
     mesh.polygons.foreach_set('material_index', index)
-    for name in names:
-        mesh.materials.append(materials[name])
+    mesh.polygons.foreach_set('use_smooth', smooth)
+    for mat in names:
+        mesh.materials.append(materials[mat])
     mesh.update()
-    obj = bpy.data.objects.new(building.name, mesh)
+    obj = bpy.data.objects.new(name, mesh)
     bpy.context.scene.collection.objects.link(obj)
     return obj
+
+
+AO_FLOOR = 0.42      # o canto mais fechado fica com 42% da luz (cor de vértice multiplica a textura)
+AO_DISTANCE = 1.6    # metros que o raio de oclusão procura
+
+
+def _bake_ao(objects, occluders=()):
+    """
+    Oclusão assada na cor de vértice (`COLOR_0` no .glb), como no PS2: escurece debaixo do beiral,
+    entre caibros e consolos, nos cantos e no pé das paredes. Um chão provisório dá a sombra de
+    contato. Funciona com as texturas que se repetem, porque não usa o UV.
+    """
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.samples = 48
+    scene.cycles.use_denoising = False
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new('bake-world')
+    scene.world.light_settings.distance = AO_DISTANCE
+    ground = bpy.data.meshes.new('ao-ground')
+    ground.from_pydata([(-200, -200, -0.01), (200, -200, -0.01), (200, 200, -0.01), (-200, 200, -0.01)], [], [(0, 1, 2, 3)])
+    ground_obj = bpy.data.objects.new('ao-ground', ground)
+    scene.collection.objects.link(ground_obj)
+    hidden = [o for o in occluders if not o.hide_render]
+    for o in hidden:
+        o.hide_render = True
+    for obj in objects:
+        attr = obj.data.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
+        obj.data.color_attributes.active_color = attr
+        bpy.ops.object.select_all(action='DESELECT')
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.bake(type='AO', target='VERTEX_COLORS', margin=0)
+        data = attr.data
+        n = len(data)
+        import numpy as np
+        px = np.empty(n * 4, dtype=np.float32)
+        data.foreach_get('color', px)
+        px = px.reshape(n, 4)
+        ao = np.clip(px[:, 0], 0, 1) ** 0.8
+        value = AO_FLOOR + (1 - AO_FLOOR) * ao
+        px[:, 0] = px[:, 1] = px[:, 2] = value
+        px[:, 3] = 1
+        data.foreach_set('color', px.ravel())
+    for o in hidden:
+        o.hide_render = False
+    bpy.data.objects.remove(ground_obj)
+    scene.render.engine = 'BLENDER_EEVEE'
+
+
+def _preview_material(name):
+    """O material da prévia como o do jogo: textura x cor de vértice (oclusão), com o normal map."""
+    from .bake import add_normal_map
+    mat = preview.make_material(name, bpy.data.images.load(os.path.join(TEXTURES, f'{name}.png')))
+    normal = os.path.join(TEXTURES, f'{name}-normal.png')
+    if os.path.exists(normal):
+        img = bpy.data.images.load(normal)
+        img.colorspace_settings.is_data = True
+        add_normal_map(mat, img)
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    bsdf = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED')
+    tex = next(n for n in nodes if n.type == 'TEX_IMAGE' and n.image.name.startswith(name + '.png'))
+    attr = nodes.new('ShaderNodeVertexColor')
+    attr.layer_name = 'Col'
+    mul = nodes.new('ShaderNodeMix')
+    mul.data_type = 'RGBA'
+    mul.blend_type = 'MULTIPLY'
+    mul.inputs['Factor'].default_value = 1.0
+    links.new(tex.outputs['Color'], mul.inputs['A'])
+    links.new(attr.outputs['Color'], mul.inputs['B'])
+    links.new(mul.outputs['Result'], bsdf.inputs['Base Color'])
+    return mat
 
 
 def _scale_figure(material):
@@ -654,7 +785,8 @@ def _scale_figure(material):
     return mb.to_object('scale-figure', material)
 
 
-def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540), models_dir=None, sunk=()):
+def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540), models_dir=None, sunk=(), ao=True,
+           closeups=(), lod_preview=True):
     """
     Fecha uma construção (ou uma lista de peças que vão no mesmo .glb, cada uma com a sua origem):
       assets-src/<name>.blend · frontend/public/assets/models/<name>.glb · docs/previews/<name>.png
@@ -662,6 +794,9 @@ def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540)
     com um boneco de 1,60 m. `budget`: limite de triângulos por peça (avisa se passar).
     `models_dir`: outra pasta para o .glb (a folha de teste do kit não vai para o jogo).
     `sunk`: nomes das peças que podem descer abaixo do chão (estacas de píer, roda de moinho).
+    `ao`: assa a oclusão na cor de vértice (padrão). `budget` conta a malha e o nó `_detail`.
+    `closeups`: [(rótulo, quadro de preview.render_grid)] -> docs/previews/<name>-<rótulo>.png.
+    `lod_preview`: com nó `_detail`, gera também <name>-far.png (como o jogo mostra de longe).
     """
     buildings = list(buildings) if isinstance(buildings, (list, tuple)) else [buildings]
     name = name or buildings[0].name
@@ -670,16 +805,19 @@ def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540)
 
     materials = {}
     for mat in S.MATERIALS:
-        if any(mat in b.parts for b in buildings):
-            materials[mat] = preview.make_material(mat, bpy.data.images.load(os.path.join(TEXTURES, f'{mat}.png')))
+        if any(mat in b.parts or mat in b.detail for b in buildings):
+            materials[mat] = _preview_material(mat)
     col_mat = preview.flat_material('col', (0.9, 0.42, 0.08))
 
-    visuals, colliders = [], []
+    visuals, details, colliders = [], [], []
     for b in buildings:
-        visuals.append(_visual_object(b, materials))
+        v = _visual_object(b.name, b.parts, materials)
+        visuals.append(v)
+        if b.detail:
+            d = _visual_object(f'{b.name}_detail', b.detail, materials)
+            d.parent = v          # no .glb, um nó filho da peça, na mesma origem
+            details.append(d)
         colliders.append(b.col.to_object(f'{b.name}_col', col_mat))
-    glb = os.path.join(models_dir or os.path.join(ROOT, 'frontend', 'public', 'assets', 'models'), f'{name}.glb')
-    size = export.export_glb(glb, visuals + colliders, images=False)
 
     # Peças lado a lado (só no .blend e na prévia; no .glb cada uma fica na própria origem)
     cols = cols or len(buildings)
@@ -694,8 +832,19 @@ def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540)
     lo, hi = _bounds(buildings, offsets)
     shift = Vector(((lo.x + hi.x) / 2, 0, (lo.z + hi.z) / 2))
     offsets = [o - shift for o in offsets]
-    for obj_v, obj_c, off in zip(visuals, colliders, offsets):
-        obj_v.location = obj_c.location = to_bl(off)
+
+    def place(at_origin):
+        for obj_v, obj_c, off in zip(visuals, colliders, offsets):
+            obj_v.location = obj_c.location = (0, 0, 0) if at_origin else to_bl(off)
+        bpy.context.view_layer.update()
+
+    place(False)
+    if ao:
+        _bake_ao(visuals + details, occluders=colliders)
+    place(True)
+    glb = os.path.join(models_dir or os.path.join(ROOT, 'frontend', 'public', 'assets', 'models'), f'{name}.glb')
+    size = export.export_glb(glb, visuals + details + colliders, images=False, colors=ao)
+    place(False)
     lo, hi = lo - shift, hi - shift
 
     figure = _scale_figure(preview.flat_material('scale-figure', (0.1, 0.75, 0.9)))
@@ -711,13 +860,14 @@ def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540)
     def fit(width, height):
         return max(width, height * aspect) * 1.08
 
+    shown = visuals + details
     tiles = [
         dict(az=35, el=24, size=fit(diag * 0.9, tall + diag * 0.35), hide=colliders),
         dict(az=215, el=24, size=fit(diag * 0.9, tall + diag * 0.35), hide=colliders),
         dict(az=0, el=4, size=fit(wide, tall), hide=colliders),
         dict(az=90, el=4, size=fit(deep, tall), hide=colliders),
         dict(az=0, el=89.9, size=fit(wide, deep), hide=colliders),
-        dict(az=35, el=24, size=fit(diag * 0.9, tall + diag * 0.35), hide=visuals),
+        dict(az=35, el=24, size=fit(diag * 0.9, tall + diag * 0.35), hide=shown),
     ]
     for tile in tiles:
         tile['center'] = center
@@ -727,13 +877,24 @@ def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540)
     with open(os.path.join(tempfile.gettempdir(), 'minasoko-blender-render.lock'), 'w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         preview.render_grid(png, tiles, cols=3, res=res)
+        for label, shot in closeups:
+            # `center` em coordenadas do jogo, relativas à primeira peça
+            shot = dict(shot, center=to_bl(Vector(shot['center']) + offsets[0]))
+            shot.setdefault('hide', colliders + [figure])
+            shot_res = shot.pop('res', (900, 700))
+            preview.render_grid(os.path.join(ROOT, 'docs', 'previews', f'{name}-{label}.png'), [shot], cols=1, res=shot_res)
+        if lod_preview and details:
+            far_tiles = [dict(t, hide=list(t['hide']) + details) for t in tiles[:2]]
+            preview.render_grid(os.path.join(ROOT, 'docs', 'previews', f'{name}-far.png'), far_tiles, cols=2, res=res)
     export.save_blend(os.path.join(ROOT, 'assets-src', f'{name}.blend'))
 
     tag = name.upper().replace('-', '_')
     for b in buildings:
         lo_b, hi_b = _bounds([b], [Vector()])
-        per = ' '.join(f'{m.replace("arch-", "")}={b.parts[m].triangles}' for m in S.MATERIALS if m in b.parts)
-        print(f'{tag} peca={b.name} triangulos={b.triangles} ({per}) colisao={b.col.triangles} em {b.col_parts} solidos '
+        per = ' '.join(f'{m.replace("arch-", "")}={b.parts.get(m, MeshBuilder()).triangles + b.detail.get(m, MeshBuilder()).triangles}'
+                       for m in S.MATERIALS if m in b.parts or m in b.detail)
+        print(f'{tag} peca={b.name} triangulos={b.triangles} (malha={b.base_triangles} detalhe={b.detail_triangles}; {per}) '
+              f'colisao={b.col.triangles} em {b.col_parts} solidos '
               f'tamanho={hi_b.x - lo_b.x:.2f}x{hi_b.y:.2f}x{hi_b.z - lo_b.z:.2f} m')
         for r in b.roofs:
             print(f'{tag} peca={b.name} telhado: placa={r["plate_y"]:.2f} beiral={r["eave_y"]:.2f} '
