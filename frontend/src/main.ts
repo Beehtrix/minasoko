@@ -73,7 +73,7 @@ import { KunaiThrower } from './combat/kunai';
 import { CombatTargets } from './combat/targets';
 import type { NoiseEvent } from './enemies/enemy-ai';
 import { jetPush } from './enemies/jet-push';
-import { StealthField, noiseOf } from './world/stealth';
+import { StealthField, noiseOf, sightIgnored } from './world/stealth';
 import { EnemyMarks } from './ui/enemy-marks';
 import { TrainingYard, loadTrainingModels } from './combat/training-yard';
 import { LockMarker, LockOn } from './player/lock-on';
@@ -196,7 +196,8 @@ async function main(): Promise<void> {
   const doused: { x: number; y: number; z: number }[] = [];
   /** Os ruídos deste passo (passos, pouso, golpe, kunai): os inimigos que ouvem vêm ver. */
   const noises: NoiseEvent[] = [];
-  // A furtividade: quão visível a Nagi está e o que os inimigos enxergam dela
+  // A furtividade: quão visível a Nagi está e o que os inimigos enxergam dela (o corpo dela não tapa a visão)
+  sightIgnored.add(player.collider.handle);
   const stealth = new StealthField(physics, {
     lights: () => moguLights(mapOf()?.lanterns ?? []),
     ambient: () => 1,

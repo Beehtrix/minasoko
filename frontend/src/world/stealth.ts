@@ -3,6 +3,12 @@ import type { NagiStealth, NoiseEvent, NoiseSource, StealthWorld } from '../enem
 import type { PlayerSoundName } from '../player/player-sound-events';
 import type { LightCircle } from './lanterns';
 
+/**
+ * Colisores que não tapam a visão (os corpos dos inimigos, o da Nagi, o do Mogu), por `handle`:
+ * quem cria um corpo assim o põe aqui, e tira ao descartar.
+ */
+export const sightIgnored = new Set<number>();
+
 /** De onde a furtividade lê o mundo (o main.ts monta, com o mapa de agora). */
 export interface StealthSource {
   /** Os círculos de luz agora: lanternas acesas do mapa e a lanterna de papel na mão dela. */

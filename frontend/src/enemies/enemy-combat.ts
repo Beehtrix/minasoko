@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Hit } from '../combat/targets';
 import { RAPIER, type Physics } from '../core/physics';
 import { enemyConfig as cfg } from '../data/config';
+import { sightIgnored } from '../world/stealth';
 import type { EnemyKind } from './enemy-kinds';
 import type { EnemyGround } from './enemy-plan';
 
@@ -10,7 +11,7 @@ import type { EnemyGround } from './enemy-plan';
  * (sem atacar ainda) · down: desmaiado no chão · rising: levantando · sunk: o funayūrei afundado,
  * se refazendo debaixo d'água.
  */
-export type EnemyCombatState = 'ok' | 'hurt' | 'guard' | 'down' | 'rising' | 'sunk';
+export type EnemyCombatState = 'ok' | 'hurt' | 'guard' | 'down' | 'rising' | 'sunk' | 'flounder';
 
 /** O que aconteceu com um inimigo, para o som e o efeito. `water`: aconteceu dentro d'água. */
 export interface EnemyEvent {
@@ -88,6 +89,7 @@ export class EnemyCombat {
       const half = Math.max(0.05, (this.height - 2 * this.radius) / 2);
       const p = body.position;
       this.collider = physics.world.createCollider(RAPIER.ColliderDesc.capsule(half, this.radius).setTranslation(p.x, p.y + LIFT + this.radius + half, p.z));
+      sightIgnored.add(this.collider.handle);
     } else this.collider = null;
   }
 
@@ -257,7 +259,10 @@ export class EnemyCombat {
   }
 
   dispose(): void {
-    if (this.collider && this.physics) this.physics.world.removeCollider(this.collider, false);
+    if (this.collider && this.physics) {
+      sightIgnored.delete(this.collider.handle);
+      this.physics.world.removeCollider(this.collider, false);
+    }
   }
 
   private enter(state: EnemyCombatState): void {
