@@ -54,6 +54,10 @@ export const pickupConfig = {
   hover: 0.7,
   bob: 0.08,
   size: 0.62,
+  /** O item com modelo: o lado maior vai para isto (m), crescendo até `modelGrow` vezes; gira devagar. */
+  modelSize: 0.28,
+  modelGrow: 5,
+  spin: 1.1,
   /** Largado: quanto tempo (s) até poder ser pego de novo, e até sumir (como no Minecraft). */
   dropDelay: 2,
   dropLife: 300,
@@ -227,22 +231,29 @@ export class PickupField {
 /** Quanto tempo (s) o item pego leva voando até a mão dela. */
 const FLY_TIME = 0.3;
 
+/** O modelo de um item, centrado na origem, com o lado maior em metros; null se ele não tem. */
+export type PickupModel = (item: string) => { object: THREE.Object3D; size: number } | null;
+
 /**
- * O desenho dos itens no chão: uma plaquinha de papel com o kanji, sempre virada para a câmera,
- * subindo e descendo devagar, com um halo quente por trás. O que some à toa (largado há tempo
- * demais) cresce e esmaece; o que a Nagi pega (`collect`) voa num arco curto até a mão dela.
+ * O desenho dos itens no chão: o modelo do item girando devagar (ou, sem modelo, uma plaquinha de
+ * papel com o kanji, sempre virada para a câmera), subindo e descendo, com um halo quente por trás.
+ * O que some à toa (largado há tempo demais) cresce e esmaece; o que a Nagi pega (`collect`) voa
+ * num arco curto até a mão dela.
  */
 export class PickupView {
   readonly root = new THREE.Group();
-  private readonly sprites = new Map<string, THREE.Sprite>();
-  private readonly popping: { sprite: THREE.Sprite; t: number }[] = [];
-  private readonly flying: { sprite: THREE.Sprite; t: number; from: THREE.Vector3 }[] = [];
+  private readonly sprites = new Map<string, THREE.Object3D>();
+  private readonly popping: { sprite: THREE.Object3D; t: number }[] = [];
+  private readonly flying: { sprite: THREE.Object3D; t: number; from: THREE.Vector3 }[] = [];
   /** Os itens pegos neste passo: ao sumir do campo, voam para a mão. */
   private readonly collected = new Set<string>();
   private readonly textures = new Map<string, THREE.Texture>();
   private readonly halo: THREE.Texture;
 
-  constructor(private readonly iconOf: (item: string) => string) {
+  constructor(
+    private readonly iconOf: (item: string) => string,
+    private readonly modelOf: PickupModel = () => null,
+  ) {
     this.root.name = 'pickups';
     this.halo = haloTexture();
   }
@@ -265,6 +276,8 @@ export class PickupView {
       }
       const phase = (p.x * 0.37 + p.z * 0.61) % (Math.PI * 2);
       sprite.position.set(p.x, p.y + cfg.hover + Math.sin(time * 2.2 + phase) * cfg.bob, p.z);
+      const model = sprite.userData.model as THREE.Object3D | undefined;
+      if (model) model.rotation.y = time * cfg.spin + phase;
     }
     for (const [key, sprite] of this.sprites) {
       if (seen.has(key)) continue;
@@ -281,8 +294,8 @@ export class PickupView {
       // Sem a mão (mudou de mapa no meio), termina onde estava
       if (hand) fly.sprite.position.lerpVectors(fly.from, hand, eased);
       fly.sprite.position.y += Math.sin(Math.PI * k) * 0.25;
-      fly.sprite.scale.setScalar(cfg.size * (1 - 0.75 * eased));
-      for (const child of [fly.sprite, ...fly.sprite.children]) ((child as THREE.Sprite).material as THREE.SpriteMaterial).opacity = 1 - k * k;
+      fly.sprite.scale.setScalar(baseScale(fly.sprite) * (1 - 0.75 * eased));
+      fade(fly.sprite, 1 - k * k);
       if (k >= 1) {
         fly.sprite.removeFromParent();
         this.disposeSprite(fly.sprite);
@@ -293,9 +306,10 @@ export class PickupView {
       const pop = this.popping[i];
       pop.t += frameDt;
       const k = Math.min(1, pop.t / 0.25);
-      pop.sprite.scale.setScalar(cfg.size * (1 + k * 0.8));
+      // O modelo não esmaece (o material é dividido com os outros): encolhe; a plaquinha cresce
+      pop.sprite.scale.setScalar(baseScale(pop.sprite) * (pop.sprite.userData.model ? 1 - k : 1 + k * 0.8));
       pop.sprite.position.y += frameDt * 1.5;
-      for (const child of [pop.sprite, ...pop.sprite.children]) ((child as THREE.Sprite).material as THREE.SpriteMaterial).opacity = 1 - k;
+      fade(pop.sprite, 1 - k);
       if (k >= 1) {
         pop.sprite.removeFromParent();
         this.disposeSprite(pop.sprite);
@@ -324,7 +338,21 @@ export class PickupView {
     this.root.removeFromParent();
   }
 
-  private make(p: Pickup): THREE.Sprite {
+  private make(p: Pickup): THREE.Object3D {
+    const art = this.modelOf(p.item);
+    if (art) {
+      // O modelo, do tamanho de um item à vista (os pequenos crescem), com o halo atrás
+      const holder = new THREE.Group();
+      const scale = Math.min(cfg.modelGrow, Math.max(1, cfg.modelSize / Math.max(art.size, 1e-3)));
+      art.object.scale.setScalar(scale);
+      holder.add(art.object);
+      holder.userData = { model: art.object, base: 1 };
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.halo, color: palette.lanternLight, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.6 }));
+      glow.scale.setScalar(1.2);
+      glow.renderOrder = -1;
+      holder.add(glow);
+      return holder;
+    }
     const icon = this.iconOf(p.item);
     let texture = this.textures.get(icon);
     if (!texture) {
@@ -333,6 +361,7 @@ export class PickupView {
     }
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, fog: true }));
     sprite.scale.setScalar(cfg.size);
+    sprite.userData = { base: cfg.size };
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.halo, color: palette.lanternLight, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.85 }));
     glow.scale.setScalar(2.6);
     glow.renderOrder = -1;
@@ -340,9 +369,20 @@ export class PickupView {
     return sprite;
   }
 
-  private disposeSprite(sprite: THREE.Sprite): void {
-    for (const child of [sprite, ...sprite.children]) ((child as THREE.Sprite).material as THREE.SpriteMaterial).dispose();
+  private disposeSprite(sprite: THREE.Object3D): void {
+    // Só os materiais dos sprites são deste desenho; os do modelo são divididos com os outros
+    for (const child of [sprite, ...sprite.children]) if ((child as THREE.Sprite).isSprite) ((child as THREE.Sprite).material as THREE.SpriteMaterial).dispose();
   }
+}
+
+/** A escala de repouso do desenho de um item (a plaquinha tem tamanho; o modelo já vem escalado). */
+function baseScale(o: THREE.Object3D): number {
+  return (o.userData.base as number | undefined) ?? 1;
+}
+
+/** Esmaece as partes em sprite (a plaquinha e o halo). */
+function fade(o: THREE.Object3D, opacity: number): void {
+  for (const child of [o, ...o.children]) if ((child as THREE.Sprite).isSprite) ((child as THREE.Sprite).material as THREE.SpriteMaterial).opacity = opacity;
 }
 
 /** A plaquinha: um círculo de papel com borda de tinta e o kanji a pincel. */

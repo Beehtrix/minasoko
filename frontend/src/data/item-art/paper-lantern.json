@@ -1,0 +1,19 @@
+{
+  "generatedBy": "tools/blender/build-item-paper-lantern.py",
+  "size": [
+    0.1098,
+    0.2068,
+    0.1098
+  ],
+  "center": [
+    0.0,
+    0.1033,
+    0.0
+  ],
+  "grip": [
+    0.0,
+    0.205,
+    0.0
+  ],
+  "triangles": 2314
+}

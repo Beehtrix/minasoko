@@ -1,0 +1,19 @@
+{
+  "generatedBy": "tools/blender/build-item-makibishi.py",
+  "size": [
+    0.0576,
+    0.0301,
+    0.0367
+  ],
+  "center": [
+    -0.0,
+    0.0149,
+    0.0
+  ],
+  "grip": [
+    -0.0132,
+    0.0057,
+    -0.0003
+  ],
+  "triangles": 1248
+}

@@ -1,0 +1,19 @@
+{
+  "generatedBy": "tools/blender/build-item-ink-seal.py",
+  "size": [
+    0.0355,
+    0.0601,
+    0.0264
+  ],
+  "center": [
+    0.0052,
+    0.03,
+    0.0
+  ],
+  "grip": [
+    0.0,
+    0.022,
+    0.0
+  ],
+  "triangles": 2372
+}

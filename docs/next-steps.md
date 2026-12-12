@@ -11,7 +11,7 @@
 | 2. Personagem | ✅ aprovada em 2026-12-11 (Nagi com 11 animações em código e lenço com vento) |
 | Troca de assets (retrô realista) | tudo aprovado até 2026-12-11; fechada com as carpas do lago |
 | 3. Água e Mogu | ✅ pronta: água com ondas, raso (mais lento) e fundo, Mogu seguindo e evitando a luz, prato d'água, microinterações, resgate, montaria, comando contextual, jato d'água e lanternas de pedra acesas |
-| Vida e inventário (adiantados das fases 5 e 8) | ✅ pronta: vida, morte e checkpoint, modelo de inventário, barra de atalhos e tela de inventário (ainda sem itens de verdade) |
+| Vida e inventário (adiantados das fases 5 e 8) | ✅ pronta: vida, morte e checkpoint, modelo de inventário, barra de atalhos, tela de inventário e os 23 itens da lista, com modelo 3D e ícone |
 | 4 a 8 | não começadas |
 
 Além de Minasoko, Iwane e Homura existem como mapas-rascunho, ligados pelos portões (torii).
@@ -150,10 +150,11 @@ efeito que dá para ter hoje:
 
 Junto saiu uma correção: dar o pepino ao Mogu rodava o efeito duas vezes e gastava dois.
 
-**Arte dos itens (próximo):** cada item ganha um modelo 3D pelo Blender, usado no chão (no lugar da
-plaquinha), na mão da Nagi e como ícone renderizado na barra e na mochila. Em lotes, com prévia para
-aprovar: comida (onigiri, pepino, peixe, chá, água termal); Mogu, luz e achados (cabaça, lanterna,
-selo, mon, corda, pérola, minério); ferramentas ninja; itens-chave.
+✅ **Arte dos itens:** os 23 itens têm modelo 3D pelo Blender (kit comum em
+`tools/blender/lib/item.py`), usado no chão (no lugar da plaquinha), na mão da Nagi e na lanterna da
+faixa, e o ícone renderizado dele na barra, na mochila e na aba de itens-chave
+([mecânicas](design/mechanics.md#lista-de-itens)). Junto saiu uma correção: o peixe na mão ficava
+escondido dentro do braço.
 
 ## 5. Próximos passos
 

@@ -1,0 +1,19 @@
+{
+  "generatedBy": "tools/blender/build-item-rope.py",
+  "size": [
+    0.2355,
+    0.0311,
+    0.2951
+  ],
+  "center": [
+    -0.0,
+    0.0156,
+    -0.0
+  ],
+  "grip": [
+    -0.0914,
+    0.0104,
+    -0.0891
+  ],
+  "triangles": 1584
+}

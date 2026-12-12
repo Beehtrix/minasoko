@@ -68,6 +68,7 @@ import { Health } from './player/health';
 import { CheckpointTracker } from './player/checkpoint';
 import { HOTBAR_SLOTS, Inventory } from './inventory/inventory';
 import { Perlin } from './core/noise';
+import { ItemModels, itemArt } from './inventory/item-art';
 import { itemUseConfig, registerGameUses, takeInstant, useSelected, type CarriedLantern, type MoguFeeding, type PendingUse } from './inventory/item-use';
 import { Hotbar } from './ui/hotbar';
 import { PickupField, PickupLedger, PickupView, pickupConfig, placePickups, type Pickup } from './world/pickups';
@@ -144,7 +145,12 @@ async function main(): Promise<void> {
         : new TestLevel(physics);
   scene.add(level.root);
   boot?.setProgress(0.8, text.boot.nagi);
+  // Os modelos dos itens (no chão e na mão) carregam junto com a Nagi
+  const itemModels = new ItemModels();
+  const itemModelsReady = itemModels.load(assets);
   const nagi = await NagiModel.load(assets);
+  await itemModelsReady;
+  nagi.useItemModels(itemModels);
   const animator = new NagiAnimator(nagi);
   scene.add(nagi.scarf.mesh);
   const player = new PlayerController(physics, level.spawn, nagi.object);
@@ -410,7 +416,14 @@ async function main(): Promise<void> {
   let village: VillageDirector | null = mapOf() ? new VillageDirector(mapOf()!.villagers) : null;
   // Itens no chão: quais já foram pegos (de todos os mapas, vai no save) e os do mapa atual
   const pickupLedger = new PickupLedger();
-  const pickupView = new PickupView((id) => itemDef(id)?.icon ?? '?');
+  const pickupView = new PickupView(
+    (id) => itemDef(id)?.icon ?? '?',
+    (id) => {
+      const object = itemModels.instance(id);
+      const art = itemArt(id);
+      return object && art ? { object, size: Math.max(...art.size) } : null;
+    },
+  );
   scene.add(pickupView.root);
   const makePickups = (): PickupField | null => {
     const world = mapOf();

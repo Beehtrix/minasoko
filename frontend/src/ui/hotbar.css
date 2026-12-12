@@ -22,6 +22,11 @@
   font: 400 calc(var(--belt-slot) * 0.5)/1 "Yuji Syuku", "Hiragino Mincho ProN", "Yu Mincho", serif;
   color: var(--paper); text-shadow: 0 1px 2px rgb(13 10 16 / 0.95);
 }
+/* O ícone desenhado (inventory/item-art.ts): o modelo renderizado, no lugar do kanji */
+.hotbar-icon.item-art {
+  width: 86%; height: 86%; background: center / contain no-repeat;
+  filter: drop-shadow(0 1px 2px rgb(13 10 16 / 0.7));
+}
 .hotbar-count {
   position: absolute; right: 3px; bottom: 1px;
   font: 600 12px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums;

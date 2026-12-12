@@ -1,0 +1,19 @@
+{
+  "generatedBy": "tools/blender/build-item-smoke-bomb.py",
+  "size": [
+    0.0713,
+    0.0988,
+    0.0713
+  ],
+  "center": [
+    0.0,
+    0.0495,
+    0.0
+  ],
+  "grip": [
+    0.0,
+    0.0359,
+    0.0
+  ],
+  "triangles": 1632
+}
