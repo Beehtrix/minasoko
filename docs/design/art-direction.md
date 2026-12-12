@@ -140,7 +140,7 @@ Luz e hora do dia:
 | Nure-onna (Afogada) | aprovada em 2026-12-11; versão detalhada (camadas, normal map) aprovada em 2026-12-11 | `nure-onna.png`, `nure-onna-body.png`, `enemies-in-game.png` |
 | Aldeão (lavrador) | versão detalhada (roupa em camadas, normal map) aprovada em 2026-12-11 | `villager-man.png`, `villager-man-face.png`, `villagers-in-game.png` |
 | Aldeã | versão detalhada (roupa em camadas, normal map) aprovada em 2026-12-11 | `villager-woman.png`, `villager-woman-face.png`, `villagers-in-game.png` |
-| Lanterna de papel vermelha (*aka-chōchin*) num poste de rua | script pronto, falta gerar no Mac e aprovar | `paper-lantern.png` |
+| Lanterna de papel vermelha (*aka-chōchin*) num poste de rua | gerada já detalhada (kit 2) em 2026-12-11, falta aprovar | `paper-lantern.png`, `paper-lantern-close.png`, `paper-lantern-far.png` |
 | Carpas do lago (selvagem *magoi*, *kohaku* e *yamabuki*) | aprovadas em 2026-12-11 | `carp.png` |
 
 As carpas já nadam no lago de Minasoko (14, em cardumes no raso, onde a água ainda deixa ver; a cauda ondula em código e elas disparam quando a Nagi chega perto). Os inimigos por enquanto só fazem ronda e guarda; visão, suspeita e combate entram com as mecânicas de furtividade.

@@ -49,8 +49,8 @@ export const BUILDINGS = [
   'merchant-house',
   'village-props',
   'kiln',
-  // Lanterna de papel num poste (tools/blender/build-paper-lantern.py): o script está pronto, o
-  // modelo ainda não foi gerado; nenhum terreno a usa até lá
+  // Lanterna de papel num poste (tools/blender/build-paper-lantern.py): o modelo já existe, mas
+  // nenhum terreno a usa ainda
   'paper-lantern',
 ] as const;
 export type BuildingName = (typeof BUILDINGS)[number];
