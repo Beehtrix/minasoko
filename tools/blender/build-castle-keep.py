@@ -8,6 +8,15 @@ toda a volta, erguido num tambor de tábuas, sob um irimoya de cumeeira marcada 
 pontas. Na face da frente (+z) uma escadaria larga de pedra sobe até a porta dupla de tábuas com
 ferragens de bronze, no nível do topo da base (fechada: a Nagi não entra).
 
+Kit 2 (detalhado): telhados de telha redonda modelada, com discos no beiral, espigões arredondados,
+cumeeira em camadas e beiral de reboco branco sobre caibros rebocados, como nos castelos; frontões
+com aguinhas de telha que descem até o vale da saia, tábuas de empena rebocadas, telha de demônio e
+enfeite (gegyo) de bronze; dois peixes de bronze (shachihoko) em pé nas pontas da cumeeira de cima;
+janelas de grade com moldura de reboco em relevo e barras modeladas, tampas de tábuas nas do 1º
+andar e folhas de correr recolhidas nas do 2º; ripas sobre as tábuas escuras; base com capa de pedra
+lavrada no topo e cantos de blocos alternados salientes; porta com chapas e argolas de bronze;
+pilaretes chanfrados com cebolas de bronze na sacada. A colisão é a mesma da versão anterior.
+
 Caminho da Nagi (cada patamar de 2,3 a 2,9 m acima do anterior):
   escadaria -> patamar da porta (3,6 m) -> aba da 1ª saia -> aba da 2ª saia -> sacada do mirante
   -> aba do telhado de cima -> cumeeira.
@@ -28,8 +37,11 @@ import math
 import os
 import sys
 
+from mathutils import Vector
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from lib import arch_detail as AD  # noqa: E402
 from lib import arch_style as S  # noqa: E402
 from lib.architecture import Building, finish  # noqa: E402
 
@@ -49,6 +61,8 @@ BODY2 = (2 * K, 1.5 * K)              # 2º andar, 4 x 3 ken
 BODY3 = (K, K)                        # mirante, 2 x 2 ken
 CROWN = (BODY1[0] + LEDGE, BODY1[1] + LEDGE)                      # base no topo: 11,5 x 9,7 m
 FOOT = (CROWN[0] + BATTER, CROWN[1] + BATTER)                     # base no pé: 12,7 x 10,9 m
+COPE, COPE_H = 0.1, 0.24             # capa de pedra lavrada no topo da base: quanto sai da face e altura
+CORNER = 0.08                         # quanto as pedras dos cantos saem da face
 BOARDS1 = 1.1                         # altura da saia de tábuas do 1º andar
 BOARDS2 = 0.62                        # idem, 2º andar
 
@@ -68,6 +82,9 @@ DOOR_W, DOOR_H = 2.4, 2.1
 LAND_W = 3.6                          # largura do patamar e da escadaria
 LAND_Z = BODY1[1] + OV1 + 0.95        # o patamar passa do beiral: é dali que ela pula para a 1ª aba
 RISE, RUN, NSTEPS = 0.2, 0.28, 18     # 35,5 graus
+
+# Telhados do kit 2: beiral de reboco branco (como nos castelos) sobre caibros também rebocados
+EAVES = dict(detail=True, fascia_mat=S.PLASTER, rafter_mat=S.PLASTER)
 
 AXES = {  # lado -> (eixo ao longo da parede, sinal para fora, face escondida de uma caixa encostada)
     'front': ('x', 1, 'z'), 'back': ('x', -1, 'Z'), 'right': ('z', 1, 'x'), 'left': ('z', -1, 'X'),
@@ -95,6 +112,25 @@ def side_box(b, mat, side, body, s0, s1, y0, y1, depth, along=None, back=0.0, fa
     axis, _, hidden = AXES[side]
     b.box(mat, P(side, body, s0, y0, back), P(side, body, s1, y1, depth), along=along or axis,
           faces=(faces or 'xXyYzZ').replace(hidden, ''))
+
+
+def faces_of(side, ends=True, top=True, bottom=True):
+    """Faces de uma caixa encostada na parede `side`: a da frente, as pontas e o topo e o fundo pedidos."""
+    axis, sign, _ = AXES[side]
+    out = AXES[side][2].swapcase()   # a face da frente é a oposta à escondida
+    f = out + (axis + axis.upper() if ends else '')
+    return f + ('Y' if top else '') + ('y' if bottom else '')
+
+
+def molding(b, mat, side, body, s0, s1, y0, y1, bar, depth, back=0.0):
+    """
+    Moldura em relevo (verga, peitoril e duas ombreiras) em volta do vão s0..s1 x y0..y1, com
+    réguas de largura `bar` saindo de `back` a `depth` da parede.
+    """
+    side_box(b, mat, side, body, s0 - bar, s1 + bar, y1, y1 + bar, depth, back=back)
+    side_box(b, mat, side, body, s0 - bar, s1 + bar, y0 - bar, y0, depth, back=back)
+    for a, c in ((s0 - bar, s0), (s1, s1 + bar)):
+        side_box(b, mat, side, body, a, c, y0, y1, depth, back=back, faces=faces_of(side, top=False, bottom=False))
 
 
 def span(side, body, s0, s1):
@@ -127,6 +163,13 @@ def clapboards(b, side, body, y0, y1, rows, s0=None, s1=None, cap=True):
                out=(e, 0, 0) if axis == 'x' else (0, 0, e))
     if cap:  # régua sobre as tábuas
         side_box(b, S.DARK, side, body, s0 - 0.06, s1 + 0.06, y1 - 0.02, y1 + 0.1, 0.07)
+    # ripas verticais (oshibuchi) prendendo as tábuas, a cada ~1,2 m
+    n = max(1, round((s1 - s0) / 1.2))
+    with b.details():
+        for k in range(n + 1):
+            s = s0 + 0.05 + (s1 - s0 - 0.1) * k / n
+            side_box(b, S.DARK, side, body, s - 0.035, s + 0.035, y0, y1 - 0.02, 0.085,
+                     faces=faces_of(side, top=False, bottom=False))
 
 
 def loophole(b, side, body, s, y, w=0.2, h=0.34):
@@ -136,18 +179,37 @@ def loophole(b, side, body, s, y, w=0.2, h=0.34):
                     P(side, body, s + w / 2, y + h, 0.082), P(side, body, s - w / 2, y + h, 0.082)], out=normal(side))
 
 
-def window(b, side, body, s, y0, w, h, flap=True):
-    """Janela de treliça numa moldura escura; `flap`: tampa de tábuas aberta para cima, em duas escoras."""
+def window(b, side, body, s, y0, w, h, flap=True, shutters=False):
+    """
+    Janela de grade (renji-mado): fundo de treliça escura, moldura de
+    reboco em relevo por fora (o vão parece fundo) e grade de barras rebocadas na frente.
+    `flap`: tampa de tábuas aberta para cima em duas escoras.
+    `shutters`: duas folhas de tábuas de correr, recolhidas dos dois lados.
+    """
     s0, s1, y1 = s - w / 2, s + w / 2, y0 + h
-    side_box(b, S.DARK, side, body, s0 - 0.09, s1 + 0.09, y0 - 0.09, y1 + 0.09, 0.08)
-    b.panel(*span(side, body, s0, s1), y0, y1, 'lattice', offset=0.092)
+    b.panel(*span(side, body, s0, s1), y0, y1, 'lattice', offset=0.012)
+    molding(b, S.PLASTER, side, body, s0 - 0.05, s1 + 0.05, y0 - 0.05, y1 + 0.05, 0.1, 0.13)   # reboco
+    with b.details():
+        n = max(3, round(w / 0.2))
+        for k in range(1, n):   # barras
+            sb = s0 + w * k / n
+            side_box(b, S.PLASTER, side, body, sb - 0.025, sb + 0.025, y0, y1, 0.065, back=0.015,
+                     faces=faces_of(side, top=False, bottom=False))
+    if shutters:
+        half = w / 2 * 0.82
+        with b.details():
+            for a in (s0 - 0.17 - half, s1 + 0.17):
+                side_box(b, S.DARK, side, body, a, a + half, y0 - 0.06, y1 + 0.06, 0.05)
+            side_box(b, S.DARK, side, body, s0 - 0.2 - half, s1 + 0.2 + half, y1 + 0.18, y1 + 0.24, 0.08)  # trilho
     if not flap:
         return
     reach = min(0.8, h + 0.1)
-    b.beam(S.WOOD, P(side, body, s, y1 + 0.1, 0.1), P(side, body, s, y1 - 0.28, 0.1 + reach), w + 0.24, 0.045)
+    top, low = P(side, body, s, y1 + 0.18, 0.14), P(side, body, s, y1 - 0.2, 0.14 + reach)
+    b.beam(S.WOOD, top, low, w + 0.34, 0.045)
     for e in (-1, 1):
-        sp = s + e * (w / 2 + 0.02)
-        b.beam(S.DARK, P(side, body, sp, y0 - 0.05, 0.08), P(side, body, sp, y1 - 0.32, reach), 0.04, 0.04, ends=False, bottom=False)
+        sp = s + e * (w / 2 + 0.08)
+        b.beam(S.DARK, P(side, body, sp, y0 - 0.05, 0.13), P(side, body, sp, y1 - 0.24, 0.14 + reach - 0.06), 0.04, 0.04,
+               ends=False, bottom=False)
 
 
 def roof_collision(b, rect, plate_y, **over):
@@ -220,16 +282,33 @@ def stone_base(b):
         # capa de pedra lavrada: a saliência plana em volta do 1º andar
         b.quad(S.GRANITE, [P(side, CROWN, -lt, BASE_H), P(side, CROWN, lt, BASE_H), P(side, BODY1, lb, BASE_H), P(side, BODY1, -lb, BASE_H)],
                out=(0, 1, 0))
+        # capa de pedra lavrada no topo: faixa reta saindo COPE da face, topo rente à saliência
+        ya = BASE_H - COPE_H
+        la = length(side, body(ya))
+        b.quad(S.GRANITE, [P(side, CROWN, -lt - COPE, ya, COPE), P(side, CROWN, lt + COPE, ya, COPE),
+                           P(side, CROWN, lt + COPE, BASE_H, COPE), P(side, CROWN, -lt - COPE, BASE_H, COPE)], out=n)
+        b.quad(S.GRANITE, [P(side, CROWN, -lt - COPE, BASE_H, COPE), P(side, CROWN, lt + COPE, BASE_H, COPE),
+                           P(side, CROWN, lt, BASE_H), P(side, CROWN, -lt, BASE_H)], out=(0, 1, 0))
+        b.quad(S.GRANITE, [P(side, body(ya), -la, ya), P(side, body(ya), la, ya),
+                           P(side, CROWN, lt + COPE, ya, COPE), P(side, CROWN, -lt - COPE, ya, COPE)], out=(0, -1, 0))
+        # cantos de pedra lavrada em fiadas alternadas (sangi-zumi): blocos compridos e curtos
+        # trançados de um lado e do outro, saindo CORNER da face, até a capa
         parity = 0 if AXES[side][0] == 'x' else 1
+        d = CORNER
         for i in range(courses):
-            y0, y1 = i * ch, (i + 1) * ch
+            y0, y1 = i * ch, min((i + 1) * ch, ya)
             w = 1.15 if (i + parity) % 2 == 0 else 0.6
             b0, b1 = body(y0), body(y1)
             l0, l1 = length(side, b0), length(side, b1)
             for e in (1, -1):
-                pts = [P(side, b0, e * l0, y0, 0.03), P(side, b0, e * (l0 - w), y0, 0.03),
-                       P(side, b1, e * (l1 - w), y1, 0.03), P(side, b1, e * l1, y1, 0.03)]
-                b.quad(S.GRANITE, pts, out=n)
+                f0, f1 = P(side, b0, e * (l0 + d), y0, d), P(side, b1, e * (l1 + d), y1, d)       # quina (na diagonal)
+                i0, i1 = P(side, b0, e * (l0 - w), y0, d), P(side, b1, e * (l1 - w), y1, d)       # ponta de dentro
+                b.quad(S.GRANITE, [f0, i0, i1, f1], out=n)
+                b.quad(S.GRANITE, [P(side, b0, e * (l0 - w), y0), i0, i1, P(side, b1, e * (l1 - w), y1)],
+                       out=(-e, 0, 0) if AXES[side][0] == 'x' else (0, 0, -e))
+                b.quad(S.GRANITE, [P(side, b1, e * l1, y1), P(side, b1, e * (l1 - w), y1), i1, f1], out=(0, 1, 0))
+                if i:
+                    b.quad(S.GRANITE, [P(side, b0, e * l0, y0), P(side, b0, e * (l0 - w), y0), i0, f0], out=(0, -1, 0))
     hx, hz = BODY1[0] + COL_OUT, BODY1[1] + COL_OUT
     b.col_prism([(-hx, -hz), (hx, -hz), (hx, hz), (-hx, hz)], 0.0, BASE_H)
 
@@ -262,8 +341,19 @@ def entrance(b):
         b.box(S.BRONZE, (x0, top - 0.03, hz), (x1, top + 0.25, hz + 0.21), faces='xXyYZ')     # ponteira da verga
         x0, x1 = sorted((e * 0.07, e * 0.25))
         b.box(S.BRONZE, (x0, y + 0.95, hz + 0.06), (x1, y + 1.17, hz + 0.11), faces='xXyYZ')  # espelho da argola
-        for yy in (y + 0.32, y + 1.72):                                                       # cravos grandes
-            b.box(S.BRONZE, (e * 0.7 - 0.06, yy, hz + 0.06), (e * 0.7 + 0.06, yy + 0.12, hz + 0.1), faces='xXyYZ')
+        with b.details():
+            for yy in (y + 0.3, y + 1.0, y + 1.75):   # chapas de bronze atravessando a folha
+                x0, x1 = sorted((e * 0.06, e * (d - 0.04)))
+                if yy == y + 1.0:
+                    x0, x1 = sorted((e * 0.3, e * (d - 0.04)))   # a do meio para antes da argola
+                b.box(S.BRONZE, (x0, yy, hz + 0.06), (x1, yy + 0.1, hz + 0.085), along='x', faces='xXyYZ')
+            ring = [Vector((e * 0.16 + 0.09 * math.sin(2 * math.pi * k / 8), y + 0.97 - 0.09 + 0.09 * math.cos(2 * math.pi * k / 8),
+                            hz + 0.14)) for k in range(9)]
+            AD.rope(b, S.BRONZE, ring, 0.014, n=4)   # argola
+            for yy in (y + 0.06, top - 0.06):            # cantoneiras nos cantos de fora
+                x0, x1 = sorted((e * (d - 0.3), e * (d - 0.02)))
+                b.box(S.BRONZE, (x0, min(yy, yy + (0.24 if yy < top - 1 else -0.24)), hz + 0.06),
+                      (x1, max(yy, yy + (0.24 if yy < top - 1 else -0.24)), hz + 0.08), faces='xXyYZ')
     b.box(S.BRONZE, (-0.035, y + 0.06, hz + 0.06), (0.035, top, hz + 0.095), faces='xXZ')     # batedor central
     b.box(S.GRANITE, (-d - 0.2, y, hz), (d + 0.2, y + 0.06, hz + 0.3), along='x', faces='xXYZ')
 
@@ -271,37 +361,139 @@ def entrance(b):
 def chidori_hafu(b, roof, sign):
     """
     Frontão triangular (chidori-hafu) no meio da água `sign` (+1 frente, -1 fundos) da 1ª saia:
-    duas aguinhas, a empena de reboco com respiro e a cumeeirinha, que morre na parede do 2º andar.
+    duas aguinhas de telha redonda que descem até encontrar a saia (o vale segue a curva dela), a
+    empena de reboco com respiro, tábuas de empena rebocadas e o enfeite (gegyo) de
+    bronze, e a cumeeirinha com a telha de demônio na frente, que morre na parede do 2º andar.
     Sem colisão (a Nagi atravessa andando pela saia). Fica atrás da aba, que continua livre.
     """
-    ez, y = roof['ez'], roof['y']
-    tf, w, height, out, th = 0.2, 1.7, 1.0, 0.18, 0.12
-    zf, yb = ez * (1 - tf), y(tf) - 0.05
+    ez, y, cut = roof['ez'], roof['y'], roof['cut']
+    tf, w, height, out, th = 0.2, 1.7, 1.0, 0.2, 0.12
+    zf = ez * (1 - tf)            # empena
+    zo = zf + out                 # frente das tábuas de empena
+    yb = y(tf) + 0.2              # beiral das aguinhas, acima das telhas da saia
     ya = yb + height
-    tb = tf
-    while tb < roof['cut'] and y(tb) < ya + 0.04:   # onde a cumeeirinha encontra a água (ou a parede)
-        tb += 0.01
-    zb = ez * (1 - tb)
+    front = (0, 0, sign)
 
     def Q(x, yy, z):
         return (x, yy, sign * z)
 
-    front = (0, 0, sign)
+    def z_at(yy):
+        """z da água da saia na altura yy (a parede do 2º andar, se passar do corte), 5 cm para dentro."""
+        if yy >= y(cut):
+            return ez * (1 - cut)
+        lo, hi = 0.0, cut
+        for _ in range(30):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if y(mid) < yy else (lo, mid)
+        return ez * (1 - lo) - 0.05
+
+    def yc(x):                    # altura da aguinha a x do meio
+        return ya - (ya - yb) * abs(x) / w
+
+    def reach(z):                 # até onde (x) a aguinha chega na fiada z, antes do vale
+        lo, hi = 0.0, w
+        for _ in range(25):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if z_at(yc(mid)) <= z else (lo, mid)
+        return lo
+
+    xs = [w * k / 4 for k in range(5)]
     for e in (1, -1):
-        slope = math.hypot(w, height)
-        b.quad(S.KAWARA, [Q(0, ya, zf + out), Q(e * w, yb, zf + out), Q(e * w, yb, zf - 0.25), Q(0, ya, zb)],
-               [(zf + out, slope), (zf + out, 0), (zf - 0.25, 0), (zb, slope)], out=(e * 0.5, 1, 0))
-        b.quad(S.DARK, [Q(0, ya - th, zf + out), Q(e * w, yb - th, zf + out), Q(e * w, yb - th, zf), Q(0, ya - th, zf)],
-               out=(-e * 0.5, -1, 0))
-        b.quad(S.KAWARA, [Q(0, ya, zf + out), Q(e * w, yb, zf + out), Q(e * w, yb - th, zf + out), Q(0, ya - th, zf + out)],
-               out=front)
+        for xa, xb in zip(xs, xs[1:]):   # água, em faixas que terminam no vale
+            b.quad(S.TILE, [Q(e * xa, yc(xa), zo), Q(e * xb, yc(xb), zo), Q(e * xb, yc(xb), z_at(yc(xb))),
+                            Q(e * xa, yc(xa), z_at(yc(xa)))], out=(e * 0.6, 1, 0))
+        b.quad(S.DARK, [Q(0, ya - th, zo), Q(e * w, yb - th, zo), Q(e * w, yb - th, zf), Q(0, ya - th, zf)],
+               out=(-e * 0.5, -1, 0))                                                   # forro
+        b.quad(S.PLASTER, [Q(0, ya, zo), Q(e * w, yb, zo), Q(e * w, yb - th, zo), Q(0, ya - th, zo)], out=front)
+        b.quad(S.PLASTER, [Q(e * w, yb, zo), Q(e * w, yb, zf), Q(e * w, yb - th, zf), Q(e * w, yb - th, zo)],
+               out=(e, 0, 0))
+    gb = y(tf) - 0.08             # a empena desce até dentro da saia
+    b.quad(S.PLASTER, [Q(-w, gb, zf), Q(w, gb, zf), Q(w, yb - th, zf), Q(-w, yb - th, zf)], out=front)
     b.quad(S.PLASTER, [Q(-w, yb - th, zf), Q(w, yb - th, zf), Q(0, ya - th, zf)], out=front)
     z0, z1 = sorted((sign * zf, sign * (zf + 0.03)))
-    b.box(S.DARK, (-0.2, yb + 0.16, z0), (0.2, yb + 0.48, z1), faces='xXyYzZ')            # respiro da empena
-    z0, z1 = sorted((sign * (zb - 0.05), sign * (zf + out + 0.04)))
-    b.box(S.KAWARA, (-0.11, ya - 0.04, z0), (0.11, ya + 0.12, z1), along='z', faces='xXYzZ')   # cumeeirinha
-    z0, z1 = sorted((sign * (zf + out + 0.04), sign * (zf + out + 0.13)))
-    b.box(S.KAWARA, (-0.16, ya - 0.22, z0), (0.16, ya + 0.22, z1), faces='xXyYzZ')         # telhão
+    b.box(S.DARK, (-0.22, yb + 0.12, z0), (0.22, yb + 0.46, z1), faces='xXyYzZ')            # respiro da empena
+    zr = z_at(ya)
+    b.box(S.TILE, (-0.13, ya - 0.04, min(sign * zr, sign * (zo + 0.04))), (0.13, ya + 0.08, max(sign * zr, sign * (zo + 0.04))),
+          along='z', faces='xXYzZ')                                                      # cumeeirinha
+    with b.details():
+        AD.rope(b, S.TILE, [Q(0, ya + 0.1, zr), Q(0, ya + 0.1, zo + 0.06)], 0.08, n=6, caps=True)
+        AD.onigawara(b, S.TILE, Q(0, ya - 0.06, zo + 0.08), front, width=0.46, height=0.42, depth=0.1)
+        # telhas redondas descendo as aguinhas (até o beiral, ou até o vale com a saia)
+        up_n = [Vector((e * (ya - yb), w, 0)).normalized() for e in (1, -1)]
+        z = zo - 0.12
+        while z > zr + 0.1:
+            for e, nrm in zip((1, -1), up_n):
+                along = Vector((-e * w, ya - yb, 0)).normalized()
+                lim = w if z_at(yb) <= z else reach(z)
+                if lim < 0.3:
+                    continue
+                low, high = Vector(Q(e * (lim + (0.02 if lim >= w else 0.0)), yc(lim) + 0.01, z)), Vector(Q(e * 0.12, yc(0.12) + 0.01, z))
+                stations = [(low, along, Vector((0, 0, 1)), nrm), (high, along, Vector((0, 0, 1)), nrm)]
+                AD.half_roll(b, S.TILE, stations, S.TILE_R, end_disc=S.TILE_R * 1.25 if lim >= w else None)
+            z -= S.TILE_PITCH
+        for e in (1, -1):   # beiradas: rolo sobre a tábua de empena
+            AD.rope(b, S.TILE, [Q(0, ya + 0.04, zo - 0.04), Q(e * (w + 0.03), yb + 0.04, zo - 0.04)], 0.075, n=5, caps=True)
+        gw = 0.22   # enfeite de bronze (gegyo) pendurado no vértice
+        prof = [(-gw, 0.0), (-gw * 0.75, -0.1), (-gw * 0.35, -0.14), (0.0, -0.3), (gw * 0.35, -0.14), (gw * 0.75, -0.1),
+                (gw, 0.0), (0.0, 0.06)]
+        AD.extrude(b, S.BRONZE, prof, Q(0, ya - th + 0.02, zo + 0.025), (1, 0, 0), (0, 1, 0), 0.05)
+
+
+def fish_profile(body=False):
+    """
+    Peixe da cumeeira (shachihoko) de perfil: [(u, v)] com u para fora da cumeeira e v para cima, em
+    unidades da altura. Corpo gordo em arco ao longo de uma curva (cabeça embaixo, de boca aberta e
+    focinho para o meio da cumeeira; costas arqueadas para fora, com a nadadeira em dentes), o
+    pedúnculo fino e o rabo aberto em dois lobos, virado para dentro, lá em cima.
+    `body`: só o miolo do corpo e da cabeça, mais estreito (a camada grossa do meio).
+    """
+    p0, p1, p2, p3 = (-0.10, 0.14), (0.30, 0.30), (0.22, 0.70), (0.0, 0.82)
+
+    def curve(t):
+        k = 1 - t
+        c = [k ** 3, 3 * k * k * t, 3 * k * t * t, t ** 3]
+        pt = [sum(w * q[i] for w, q in zip(c, (p0, p1, p2, p3))) for i in (0, 1)]
+        d = [3 * k * k * (p1[i] - p0[i]) + 6 * k * t * (p2[i] - p1[i]) + 3 * t * t * (p3[i] - p2[i]) for i in (0, 1)]
+        n = math.hypot(*d)
+        return pt, (d[1] / n, -d[0] / n)   # normal para o lado das costas
+
+    def radius(t):
+        return (0.17 - 0.03 * t - 0.105 * t * t) * (0.78 if body else 1.0)
+
+    steps = 4 if body else 6
+    fin = {} if body else {2: 0.08, 3: 0.09, 4: 0.06}   # dentes da nadadeira das costas
+    back, belly = [], []
+    for k in range(steps + 1):
+        t = k / steps * (0.85 if body else 1.0)
+        (u, v), (nu, nv) = curve(t)
+        r = radius(t)
+        rb = r + fin.get(k, 0.0)
+        back.append((u + nu * rb, v + nv * rb))
+        belly.append((u - nu * r, v - nv * r))
+    if body:
+        return back + list(reversed(belly)) + [(-0.25, 0.24), (-0.33, 0.15), (-0.2, 0.02)]
+    (tu, tv), _ = curve(1.0)
+    tail = [(tu + 0.06, tv + 0.25), (tu - 0.06, tv + 0.1), (tu - 0.26, tv + 0.13)]
+    face = [(-0.29, 0.27), (-0.41, 0.17), (-0.24, 0.115), (-0.36, 0.05), (-0.2, -0.02)]
+    return back + tail + list(reversed(belly)) + face
+
+
+def shachihoko(b, x, y, e, size=0.85):
+    """
+    Peixe de bronze em pé na ponta da cumeeira, em (x, y); `e` = +1 ponta da direita, -1 da esquerda.
+    Duas camadas do perfil (a inteira, fina, com nadadeiras e rabo; e o miolo, grosso), olhos e as
+    nadadeiras do peito abertas para os lados.
+    """
+    def scaled(prof):
+        return [(u * size, v * size) for u, v in prof]
+
+    AD.extrude(b, S.BRONZE, scaled(fish_profile()), (x, y, 0.0), (e, 0, 0), (0, 1, 0), 0.1 * size)
+    AD.extrude(b, S.BRONZE, scaled(fish_profile(body=True)), (x, y, 0.0), (e, 0, 0), (0, 1, 0), 0.24 * size)
+    eye = [(0.035 * math.cos(math.pi * k / 3), 0.035 * math.sin(math.pi * k / 3)) for k in range(6)]
+    fin = scaled([(0.0, 0.0), (0.12, 0.06), (0.2, -0.05), (0.05, -0.07)])
+    for sz in (1, -1):
+        AD.extrude(b, S.DARK, eye, (x - e * 0.2 * size, y + 0.2 * size, sz * (0.12 * size + 0.01)), (1, 0, 0), (0, 1, 0), 0.03)
+        AD.extrude(b, S.BRONZE, fin, (x - e * 0.02 * size, y + 0.36 * size, sz * 0.1 * size), (-e * 0.4, 0, sz), (0, 1, 0), 0.025)
 
 
 def balcony(b, y):
@@ -317,10 +509,14 @@ def balcony(b, y):
     mids = [e * f for f in (-0.34, 0.34)]
     for sx in (-1, 1):
         for sz in (-1, 1):
-            b.post(sx * e, sz * e, y, y + top + 0.08, size=0.1, col=False)
+            b.post(sx * e, sz * e, y, y + top + 0.08, size=0.1, col=False, shape='chamfer')
+            with b.details():   # cebola de bronze (giboshi) no pilarete do canto
+                yt = y + top + 0.08
+                AD.lathe(b, S.BRONZE, sx * e, sz * e, [(0.07, yt), (0.075, yt + 0.09), (0.0, yt + 0.2)],
+                         n=6, caps='y')
         for m in mids:
-            b.post(m, sx * e, y, y + top, size=0.07, col=False)
-            b.post(sx * e, m, y, y + top, size=0.07, col=False)
+            b.post(m, sx * e, y, y + top, size=0.07, col=False, shape='chamfer')
+            b.post(sx * e, m, y, y + top, size=0.07, col=False, shape='chamfer')
         for hgt, sec in ((top, 0.08), (top * 0.45, 0.05)):
             b.beam(S.DARK, (-e - 0.14, y + hgt, sx * e), (e + 0.14, y + hgt, sx * e), sec, sec)
             b.beam(S.DARK, (sx * e, y + hgt, -e - 0.14), (sx * e, y + hgt, e + 0.14), sec, sec)
@@ -341,7 +537,7 @@ def build():
     rect1 = (-BODY1[0], -BODY1[1], BODY1[0], BODY1[1])
     ez1 = BODY1[1] + OV1
     cut1 = 1 - BODY2[1] / ez1
-    roof1 = tiled(b, rect1, lip1, OV1, PITCH, SAG, cut=cut1, lift=0.45, corner_span=2.2)
+    roof1 = tiled(b, rect1, lip1, OV1, PITCH, SAG, cut=cut1, lift=0.45, corner_span=2.2, **EAVES)
     roof1['cut'] = cut1
     plate1, y2 = roof1['plate_y'], roof1['ridge_y']
     for sign in (1, -1):
@@ -372,7 +568,7 @@ def build():
     rect2 = (-BODY2[0], -BODY2[1], BODY2[0], BODY2[1])
     ez2 = BODY2[1] + OV2
     cut2 = 1 - BODY3[1] / ez2
-    roof2 = tiled(b, rect2, lip2, OV2, PITCH, SAG, cut=cut2, lift=0.45, corner_span=1.9)
+    roof2 = tiled(b, rect2, lip2, OV2, PITCH, SAG, cut=cut2, lift=0.45, corner_span=1.9, **EAVES)
     plate2, y3 = roof2['plate_y'], roof2['ridge_y']
     boards = y2 + BOARDS2
     for side in AXES:
@@ -382,7 +578,7 @@ def build():
         for s in ((-2.6, 2.6) if long else (-1.9, 1.9)):
             loophole(b, side, BODY2, s, boards + 0.3)
         for s in ((-1.2, 1.2) if long else (0.0,)):
-            window(b, side, BODY2, s, boards + 0.26, 1.1, 0.56, flap=False)
+            window(b, side, BODY2, s, boards + 0.26, 1.1, 0.56, flap=False, shutters=True)
     b.col_box((-BODY2[0], y2, -BODY2[1]), (BODY2[0], plate2, BODY2[1]))
 
     # ---------- tambor de tábuas sob a sacada ----------
@@ -401,9 +597,9 @@ def build():
     balcony(b, deck)
     rect3 = (-h3, -h3, h3, h3)
     roof3 = tiled(b, rect3, lip3, OV3, PITCH3, SAG3, hip=HIP3, lip=LIP3, hip_col=HIP3,
-                  axis='x', lift=0.4, corner_span=(h3 + OV3) * 0.42, ridge=(0.36, 0.36), gable_inset=0.35)
+                  axis='x', lift=0.4, corner_span=(h3 + OV3) * 0.42, ridge=(0.36, 0.36), gable_inset=0.35, gegyo=False, **EAVES)
     plate3 = roof3['plate_y']
-    bays = b.frame(rect3, deck, plate3, 2, 2, col=False)
+    bays = b.frame(rect3, deck, plate3, 2, 2, col=False, post_shape='chamfer')
     b.col_box((-h3, y3, -h3), (h3, plate3, h3))   # tambor + mirante
     for side in bays.values():
         for a, c in side:
@@ -411,16 +607,18 @@ def build():
             inset = (c[0] - a[0]) * 0.16, (c[1] - a[1]) * 0.16
             b.panel((a[0] + inset[0], a[1] + inset[1]), (c[0] - inset[0], c[1] - inset[1]), deck + 0.85, deck + 1.95, 'lattice')
 
-    # ---------- cumeeira: capa e telhões nas pontas ----------
+    # ---------- cumeeira: o kit faz as camadas e as telhas de demônio; aqui, os peixes e os respiros ----------
     ry = roof3['ridge_y']
     rx = (h3 + OV3) * (1 - HIP3) + 0.12
-    b.box(S.KAWARA, (-rx - 0.04, ry, -0.1), (rx + 0.04, ry + 0.09, 0.1), along='x', faces='xXzZY')
     for e in (1, -1):
-        x0, x1 = sorted((e * rx, e * (rx + 0.14)))
-        b.box(S.KAWARA, (x0, ry - 0.66, -0.32), (x1, ry + 0.02, 0.32), faces='xXyYzZ')
-        b.box(S.KAWARA, (x0, ry + 0.02, -0.18), (x1, ry + 0.34, 0.18), faces='xXYzZ')
         gx = e * (rx - 0.12 - 0.35)   # respiro de treliça na empena
-        b.panel((gx, -0.3), (gx, 0.3), ry - 1.0, ry - 0.5, 'lattice')
+        b.panel((gx, -0.25), (gx, 0.25), ry - 1.08, ry - 0.72, 'lattice')
+        shachihoko(b, e * (rx - 0.44), ry - 0.1, e)
+        with b.details():   # enfeite de bronze (gegyo) no vértice das tábuas de empena (o do kit fica no recuo)
+            gw = 0.17
+            prof = [(-gw, 0.0), (-gw * 0.75, -0.08), (-gw * 0.35, -0.11), (0.0, -0.24), (gw * 0.35, -0.11),
+                    (gw * 0.75, -0.08), (gw, 0.0), (0.0, 0.05)]
+            AD.extrude(b, S.BRONZE, prof, (e * (rx - 0.12 + 0.03), ry - 0.52, 0.0), (0, 0, 1), (0, 1, 0), 0.04)
 
     print(f'CASTLE_KEEP patamares: porta={BASE_H:.2f} aba1={roof1["lip_y"]:.2f} aba2={roof2["lip_y"]:.2f} '
           f'sacada={deck:.2f} aba3={roof3["lip_y"]:.2f} cumeeira={ry:.2f} m | topo das paredes: {plate1:.2f} {plate2:.2f} '
@@ -429,4 +627,14 @@ def build():
     return b
 
 
-finish(build(), budget=2500)
+CLOSE = [
+    ('eave', dict(az=35, el=12, center=(4.6, 6.6, 4.2), size=4.2)),
+    ('top', dict(az=25, el=8, center=(0, 15.4, 0), size=4.6)),
+    ('door', dict(az=15, el=6, center=(0, 4.9, 4.6), size=4.4)),
+    ('base', dict(az=40, el=10, center=(5.6, 2.2, 4.6), size=4.4)),
+    ('fish', dict(az=10, el=6, center=(0.6, 16.3, 0), size=1.8)),
+    ('gable', dict(az=25, el=14, center=(0, 7.2, 4.5), size=4.2)),
+    ('windows', dict(az=20, el=4, center=(1.6, 9.0, 2.8), size=3.6)),
+    ('balcony', dict(az=40, el=10, center=(2.4, 12.6, 2.4), size=4.0)),
+]
+finish(build(), budget=15000, closeups=CLOSE)

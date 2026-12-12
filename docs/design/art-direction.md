@@ -84,14 +84,14 @@ Luz e hora do dia:
 | Armazém (*kura*) | aprovado em 2026-12-10 | `storehouse-kura.png` |
 | Torre de vigia | aprovada em 2026-12-10 | `watchtower.png` |
 | Portão, muro e pilar de canto | aprovados em 2026-12-10 | `gate-wall.png` |
-| Salão do santuário | aprovado em 2026-12-10 | `shrine-hall.png` |
-| Pagode de 3 andares | aprovado em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `pagoda.png`, `pagoda-eave.png`, `pagoda-brackets.png`, `pagoda-spire.png`, `pagoda-far.png` |
+| Salão do santuário | aprovado em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `shrine-hall.png`, `shrine-hall-entrance.png`, `shrine-hall-rope.png`, `shrine-hall-gable.png`, `shrine-hall-eave.png`, `shrine-hall-far.png` |
+| Pagode de 3 andares | aprovado em 2026-12-10; versão detalhada (kit 2) aprovada em 2026-12-11 | `pagoda.png`, `pagoda-eave.png`, `pagoda-brackets.png`, `pagoda-spire.png`, `pagoda-far.png` |
 | Relevo de colinas, vila e pano de fundo | aprovados em 2026-12-10 | `world-village.png`, `world-village-details.png` |
 | Texturas de bronze, bambu e pedra lavrada | aprovadas em 2026-12-10 | `architecture-textures.png` (fileira de baixo) |
 | Casa do chefe da vila | aprovada em 2026-12-10 | `house-chief.png` |
 | Oficina (ferraria) | aprovada em 2026-12-10 | `workshop.png` |
-| Torre do sino | aprovada em 2026-12-10 | `bell-tower.png` |
-| Torii | aprovado em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `torii.png`, `torii-top.png`, `torii-base.png` |
+| Torre do sino | aprovada em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `bell-tower.png`, `bell-tower-bell.png`, `bell-tower-striker.png`, `bell-tower-under.png`, `bell-tower-eave.png`, `bell-tower-far.png` |
+| Torii | aprovado em 2026-12-10; versão detalhada (kit 2) aprovada em 2026-12-11 | `torii.png`, `torii-top.png`, `torii-base.png` |
 | Lanterna de pedra | aprovada em 2026-12-10 | `stone-lantern.png` |
 | Cerca de bambu (módulo, mourão, porteira) | aprovada em 2026-12-10 | `fence.png` |
 | Poço | aprovado em 2026-12-10 | `well.png` |
@@ -104,13 +104,13 @@ Luz e hora do dia:
 | Estábulo | aprovado em 2026-12-11 | `stable.png` |
 | Moinho d'água | aprovado em 2026-12-11 | `watermill.png` |
 | Cabana de pescador, píer, barco e varal de rede | aprovada em 2026-12-11 | `fishing-hut.png` |
-| Portão de templo (*nijūmon*) | aprovado em 2026-12-11 | `temple-gate.png` |
+| Portão de templo (*nijūmon*) | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `temple-gate.png`, `temple-gate-brackets.png`, `temple-gate-upper.png`, `temple-gate-passage.png`, `temple-gate-eave.png`, `temple-gate-far.png` |
 | Oratório, jizō, fileira de jizō e komainu | aprovado em 2026-12-11 | `roadside-shrine.png` |
 | Quiosque do lago | aprovado em 2026-12-11 | `pavilion.png` |
 | Pontes (arqueada e pinguela, no riacho do oeste) | aprovadas em 2026-12-11 | `bridge.png` |
-| Torre de canto do castelo | aprovada em 2026-12-11 | `castle-turret.png` |
+| Torre de canto do castelo | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `castle-turret.png`, `castle-turret-shachi.png`, `castle-turret-roof.png`, `castle-turret-wall.png`, `castle-turret-base.png`, `castle-turret-door.png`, `castle-turret-far.png` |
 | Muralha, canto e portão do castelo | aprovada em 2026-12-11 | `castle-wall.png` |
-| Torre principal do castelo | aprovada em 2026-12-11 | `castle-keep.png` |
+| Torre principal do castelo | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `castle-keep.png`, `castle-keep-top.png`, `castle-keep-fish.png`, `castle-keep-gable.png`, `castle-keep-windows.png`, `castle-keep-door.png`, `castle-keep-balcony.png`, `castle-keep-base.png`, `castle-keep-eave.png`, `castle-keep-far.png` |
 | Casa geminada (*nagaya*) | aprovada em 2026-12-11 | `row-house.png` |
 | Loja de comerciante (*machiya*) | aprovada em 2026-12-11 | `merchant-house.png` |
 | Tralha da vila (carroça, barris, fardos, varal de arroz, monte de feno, quadro de avisos) | aprovada em 2026-12-11 | `village-props.png` |
