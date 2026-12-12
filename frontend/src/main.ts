@@ -35,7 +35,7 @@ import { type NagiEvent, BondDirector, type BondCue } from './companion/bond-dir
 import { Ride } from './companion/ride';
 import { COMMAND_LABELS, CommandMarker, pickTarget, type CommandTarget } from './companion/mogu-command';
 import { WaterJets } from './render/water-jet';
-import { lanternConfig, lightCircles, nearestLantern } from './world/lanterns';
+import { lanternConfig, lanternTargets, lightCircles, nearestLantern, type Lantern } from './world/lanterns';
 import { FULL_LINES, GIFT_LINES, RETURN_LINES, VillageDirector, type VillageCue, type VillageEvent } from './villagers/village-director';
 import { TIPS, TIP_DONE_LINGER, TipBox, Tips, type TipId } from './ui/tips';
 import { INTERACTION_LABELS, InteractPrompt, chooseInteraction, interactionReach, type InteractionKind } from './ui/interaction';
@@ -69,7 +69,12 @@ import { INTRO } from './story/intro-script';
 import { ScrollCutscene } from './story/scroll-cutscene';
 import { groveAt, trailAt } from './world/ground-cover';
 import { PHYSICS_STEP, cameraConfig, enemyConfig, healthConfig, lockOnConfig, playerConfig, trainingConfig } from './data/config';
+import { KunaiThrower } from './combat/kunai';
 import { CombatTargets } from './combat/targets';
+import type { NoiseEvent } from './enemies/enemy-ai';
+import { jetPush } from './enemies/jet-push';
+import { StealthField, noiseOf } from './world/stealth';
+import { EnemyMarks } from './ui/enemy-marks';
 import { TrainingYard, loadTrainingModels } from './combat/training-yard';
 import { LockMarker, LockOn } from './player/lock-on';
 import { Health } from './player/health';
@@ -182,7 +187,34 @@ async function main(): Promise<void> {
     return made;
   };
   let yard = makeYard();
-  if (level instanceof WorldLevel) level.enemies.addTo(targets);
+  /** Os inimigos e as lanternas do mapa entram na lista de alvos (as lanternas, sem trava de mira). */
+  const addMapTargets = (world: WorldLevel): void => {
+    world.enemies.addTo(targets);
+    for (const t of lanternTargets(world.lanterns, (l) => cutLantern(l))) targets.add(t);
+  };
+  /** As lanternas que se apagaram neste passo (os inimigos perto vão ver). */
+  const doused: { x: number; y: number; z: number }[] = [];
+  /** Os ruídos deste passo (passos, pouso, golpe, kunai): os inimigos que ouvem vêm ver. */
+  const noises: NoiseEvent[] = [];
+  // A furtividade: quão visível a Nagi está e o que os inimigos enxergam dela
+  const stealth = new StealthField(physics, {
+    lights: () => moguLights(mapOf()?.lanterns ?? []),
+    ambient: () => 1,
+    tallGrassAt: () => false,
+  });
+  // A kunai: R joga no alvo travado (ou reto); crava, vira item no chão, corta corda de lanterna
+  const kunai = new KunaiThrower({
+    physics,
+    scene,
+    targets,
+    origin: () => ({ from: player.feet.clone().add(new THREE.Vector3(Math.sin(player.facing) * 0.35, 1.35, Math.cos(player.facing) * 0.35)), facing: player.facing }),
+    lockTarget: () => lock.target,
+    ignore: () => player.collider,
+    drop: (at) => void pickups?.drop('kunai', 1, at),
+  });
+  // A vida e a suspeita acima dos inimigos
+  const enemyMarks = new EnemyMarks(uiRoot);
+  if (level instanceof WorldLevel) addMapTargets(level);
   const lock = new LockOn();
   const lockMarker = new LockMarker();
   scene.add(lockMarker.object);
@@ -416,6 +448,7 @@ async function main(): Promise<void> {
     if (!world || !mogu?.object.visible) return null;
     const target = pickTarget(player.feet, { x: -Math.sin(cam.yaw), z: -Math.cos(cam.yaw) }, {
       lanterns: world.lanterns,
+      enemies: world.enemies.enemies,
       groundAt: (x, z) => world.terrain.heightAt(x, z),
       waterDepth: (x, y, z) => world.waterDepthAt(x, y, z),
     });
@@ -440,11 +473,22 @@ async function main(): Promise<void> {
     else if (answer === 'far') reply('tilt', 'curious');
     else moguVoice.play('ack', 0.9);
   };
-  /** O jato chegou: apaga a lanterna acesa que estiver ali (e quem estiver perto vê). */
-  const douse = (at: THREE.Vector3): void => {
-    const lantern = nearestLantern(mapOf()?.lanterns ?? [], at.x, at.z, 0.8, (l) => l.lit);
+  /** O jato chegou: apaga a lanterna acesa que estiver ali (e quem estiver perto vê), e empurra quem estiver no caminho. */
+  const douse = (at: THREE.Vector3, from?: THREE.Vector3): void => {
+    const world = mapOf();
+    if (world && from) jetPush(world.enemies.enemies, at, from);
+    const lantern = nearestLantern(world?.lanterns ?? [], at.x, at.z, 0.8, (l) => l.lit);
     if (!lantern) return;
     lantern.lit = false;
+    doused.push({ x: lantern.x, y: lantern.y, z: lantern.z });
+    sounds.hiss();
+    village?.lanternDoused(lantern);
+  };
+  /** A corda de uma lanterna foi cortada (golpe ou kunai): ela cai e apaga. */
+  const cutLantern = (lantern: Lantern): void => {
+    if (!lantern.lit) return;
+    lantern.lit = false;
+    doused.push({ x: lantern.x, y: lantern.y, z: lantern.z });
     sounds.hiss();
     village?.lanternDoused(lantern);
   };
@@ -1268,7 +1312,9 @@ async function main(): Promise<void> {
       level = next;
       scene.add(next.root);
       yard = makeYard();
-      next.enemies.addTo(targets);
+      addMapTargets(next);
+      kunai.clear();
+      enemyMarks.clear();
 
       const gate = def.gates.find((g) => g.id === gateId);
       if (gate) {
@@ -1603,7 +1649,7 @@ async function main(): Promise<void> {
               villageEvents.push({ kind: 'eat', item: use.item });
             }
           };
-          const result = useSelected({ health, inventory, mogu: feeding, lantern: inventory.has('paper-lantern') ? carried : null }, perform);
+          const result = useSelected({ health, inventory, mogu: feeding, lantern: inventory.has('paper-lantern') ? carried : null, kunai }, perform);
           if (result !== 'used' && result !== 'empty') hotbar.refuse();
         }
       }
@@ -1629,7 +1675,8 @@ async function main(): Promise<void> {
         mogu!.fixedUpdate(dt, player.feet, player.facing);
         // Os jatos que saíram da boca dele neste passo
         for (const shot of mogu!.takeShots()) {
-          jets.fire(mogu!.mouth(aim), shot, () => douse(shot));
+          const from = mogu!.mouth(aim).clone();
+          jets.fire(from, shot, () => douse(shot, from));
           sounds.jet();
         }
         // Os barulhos dele: respingos, o estalo do bico, o esguicho de quem boia
@@ -1697,11 +1744,32 @@ async function main(): Promise<void> {
           else if (e.kind === 'strike') sounds.training('thwack');
         }
       }
-      // Os inimigos apanhando: o recuo, a guarda virado para ela, o desmaio e o levantar
+      // A kunai em voo: o que ela acerta, e o barulho de onde bate
+      noises.push(...kunai.fixedUpdate(dt));
+      // Os inimigos: percebem, pensam, apanham, atacam; os golpes deles pegam a Nagi
       const foes = mapOf()?.enemies;
       if (foes) {
         const f = player.feet;
-        foes.fixedUpdate(dt, game.playing ? f : null);
+        const nagiNow =
+          game.playing && !health.dead && player.state !== 'ride'
+            ? stealth.describe(
+                { feet: f, velocity: player.velocity, crouching: player.crouching, dodging: player.dodging, grounded: player.grounded, radius: playerConfig.radius, height: 2 * (player.collider.halfHeight() + playerConfig.radius) },
+                level.waterDepthAt?.(f.x, f.y, f.z) ?? 0,
+              )
+            : null;
+        const mf = mogu?.feet;
+        const step = foes.fixedUpdate(dt, {
+          nagi: nagiNow,
+          noises,
+          mogu: mf && moguOn && !mogu!.ridden ? { x: mf.x, y: mf.y, z: mf.z, present: true } : null,
+          doused,
+          world: stealth,
+        });
+        for (const s of step.strikes) {
+          // A invencibilidade de quem acabou de apanhar segura também o empurrão
+          if (health.damage(s.damage, 'enemy')) player.knock(s.dirX, s.dirZ, s.knock, s.lift);
+        }
+        if (moguOn) for (const at of step.bows) mogu!.answerBow(at);
         for (const e of foes.takeEvents()) {
           const d = Math.hypot(e.x - f.x, e.z - f.z);
           if (d > 30) continue;
@@ -1807,6 +1875,15 @@ async function main(): Promise<void> {
       const feet = player.feet;
       const wetness = level.waterDepthAt?.(feet.x, feet.y, feet.z) ?? 0;
       const heard = soundTracker.update(dt, player, wetness);
+      // Os mesmos sons, como ruído para os inimigos (ouvem no passo seguinte)
+      noises.length = 0;
+      doused.length = 0;
+      if (game.playing) {
+        for (const event of heard) {
+          const noise = noiseOf(event.name, event.strength, feet);
+          if (noise) noises.push(noise);
+        }
+      }
       // Os mesmos passos levantam poeira e água; derrapando ou rolando, um rastro
       const footing = { feet, facing: player.facing, vx: player.velocity.x, vz: player.velocity.z, water: Math.max(0, wetness) };
       if (game.playing) {
@@ -1863,6 +1940,8 @@ async function main(): Promise<void> {
         subtitle.update(frameDt);
         // A câmera em movimento: abre o campo de visão correndo, inclina nas curvas (fora da partida, nada)
         yard?.render(frameDt);
+        kunai.render(frameDt);
+        enemyMarks.update(frameDt, mapOf()?.enemies.enemies ?? [], camera, lock.target);
         lockMarker.update(lock.target, time);
         cam.lockFocus = lock.target ? lockFocus.set(lock.target.position.x, lock.target.position.y, lock.target.position.z) : null;
         cam.follow(game.playing ? Math.hypot(player.velocity.x, player.velocity.z) : 0, player.visualFacing, frameDt);

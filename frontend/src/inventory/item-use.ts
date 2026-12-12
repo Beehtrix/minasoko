@@ -23,6 +23,8 @@ export interface ItemUseContext {
   mogu?: MoguFeeding | null;
   /** A lanterna de papel (quem a tem no inventário a leva presa à faixa). */
   lantern?: CarriedLantern | null;
+  /** Quem joga a kunai (combat/kunai.ts). */
+  kunai?: { canThrow(): boolean; throw(): boolean } | null;
 }
 
 /** O que um item que vale na hora (o selo de tinta, as moedas) mexe ao ser pego. */

@@ -338,6 +338,14 @@ export class Mogu {
     this.searchWait = 8;
   }
 
+  /**
+   * Um kawauso se curvou para ele em `from`: responde com a reverência e derrama o prato inteiro
+   * (docs/design/mechanics.md). Devolve se respondeu. (Provisório: não responde.)
+   */
+  answerBow(_from: { x: number; y: number; z: number }): boolean {
+    return false;
+  }
+
   /** Derrama parte do prato (a reverência faz isso). */
   spill(amount: number): void {
     this.dish = Math.max(0, this.dish - amount);

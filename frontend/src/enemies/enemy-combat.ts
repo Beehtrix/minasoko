@@ -139,6 +139,11 @@ export class EnemyCombat {
     return this.body.ground.depthAt(p.x, p.z) > cfg.deepWater;
   }
 
+  /** Segundos desde o último golpe que contou (Infinity: nunca apanhou). */
+  get lastHit(): number {
+    return this.sinceHit;
+  }
+
   get collisionEnabled(): boolean {
     return this.collider?.isEnabled() ?? false;
   }
@@ -181,7 +186,7 @@ export class EnemyCombat {
    * Passo fixo: o recuo (contra paredes e troncos pelo `mover`), a mola, a guarda virado para a
    * Nagi (`nagi`: os pés dela; null fora do jogo), o desmaio e o refazer-se. Atualiza o colisor.
    */
-  fixedUpdate(dt: number, nagi: THREE.Vector3 | null, mover: KnockMover | null): void {
+  fixedUpdate(dt: number, nagi: Point | null, mover: KnockMover | null): void {
     const { body } = this;
     const p = body.position;
     this.time += dt;
@@ -266,7 +271,7 @@ export class EnemyCombat {
   }
 
   /** Vira para a Nagi (a nure-onna, enrolada na beira, não sai da posição). */
-  private face(nagi: THREE.Vector3 | null, dt: number): void {
+  private face(nagi: Point | null, dt: number): void {
     if (!nagi || this.body.kind.mover === 'serpent') return;
     const p = this.body.position;
     if (Math.hypot(nagi.x - p.x, nagi.z - p.z) < 0.2) return;
@@ -324,6 +329,9 @@ export class EnemyCombat {
     if (body.kind.mover === 'walker') p.y = body.ground.heightAt(p.x, p.z);
   }
 }
+
+/** Um ponto no mundo (os pés da Nagi, por exemplo). */
+export type Point = { readonly x: number; readonly y: number; readonly z: number };
 
 /** O controlador que empurra os inimigos (um só por mapa, só para consultas). */
 export function createKnockMover(physics: Physics): KnockMover {

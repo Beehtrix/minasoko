@@ -5,7 +5,14 @@ import { createFigure, referenceFigure, type Figure } from '../characters/figure
 import type { CombatTarget, CombatTargets, Hit } from '../combat/targets';
 import { Perlin } from '../core/noise';
 import type { Physics } from '../core/physics';
+import type { EnemyAiContext, EnemyStepResult, EnemyStrike, SenseReport } from './enemy-ai';
+import { emptySense } from './enemy-ai';
+import { EnemyAttacks } from './enemy-attacks';
+import { EnemyBrain } from './enemy-brain';
 import { EnemyCombat, createKnockMover, type CombatBody, type EnemyEvent, type KnockMover } from './enemy-combat';
+import { perceive } from './enemy-senses';
+import { tacticsOf, type Tactics } from './enemy-tactics';
+import { KawausoBow } from './kawauso-bow';
 import { ENEMY_KINDS, ENEMY_KIND_IDS, enemyModelUrl, type EnemyKind, type EnemyKindId } from './enemy-kinds';
 import { EnemyGround, planEnemies, type EnemyPost, type EnemyWorld } from './enemy-plan';
 
@@ -43,6 +50,16 @@ export class Enemy implements CombatTarget, CombatBody {
   readonly object = new THREE.Group();
   readonly position = new THREE.Vector3();
   readonly combat: EnemyCombat;
+  /** O jeito do tipo: cone, ouvido, distância de luta, ataques (enemy-tactics.ts). */
+  readonly tactics: Tactics;
+  /** A cabeça: ronda, suspeita, alerta, busca, volta (enemy-brain.ts). */
+  readonly brain = new EnemyBrain();
+  /** Os ataques (enemy-attacks.ts). */
+  readonly attacks: EnemyAttacks;
+  /** A reverência ao Mogu (só o kawauso a faz; kawauso-bow.ts). */
+  readonly bow = new KawausoBow();
+  /** O que percebeu no último passo. */
+  sense: SenseReport = emptySense();
   readonly lockable = true;
   state: EnemyState;
   facing: number;
@@ -91,6 +108,8 @@ export class Enemy implements CombatTarget, CombatBody {
     this.wait = post.route.length > 1 ? 0 : Infinity;
     this.next = post.route.length > 1 ? 1 : 0;
     this.combat = new EnemyCombat(this, physics);
+    this.tactics = tacticsOf(kind.id);
+    this.attacks = new EnemyAttacks(kind);
     this.update(0, 0);
     this.combat.syncCollider();
   }
@@ -108,7 +127,32 @@ export class Enemy implements CombatTarget, CombatBody {
   }
 
   takeHit(hit: Hit): boolean {
+    if (!this.combat.alive) return false;
+    this.brain.onHit(hit);
+    this.bow.interrupt();
+    this.attacks.cancel();
     return this.combat.takeHit(hit);
+  }
+
+  /** Para onde a cabeça vira, a mais do corpo (rad). */
+  get headYaw(): number {
+    return this.glance * DEG;
+  }
+
+  /**
+   * Passo fixo: percebe, pensa, apanha (recuo, guarda, desmaio) e ataca. `fallen`: onde estão os
+   * companheiros desmaiados. Devolve os golpes que pegaram a Nagi; `bowed` fica true no passo em
+   * que a reverência ao Mogu começa.
+   */
+  fixedUpdate(dt: number, ctx: EnemyAiContext, fallen: readonly { x: number; y: number; z: number }[], mover: KnockMover | null): { strikes: EnemyStrike[]; bowed: boolean } {
+    const alive = this.combat.alive;
+    this.sense = alive ? perceive(this, this.tactics, ctx, fallen) : this.sense;
+    if (alive) this.brain.fixedUpdate(dt, this.sense, ctx);
+    const bowed = alive && this.kind.id === 'kawauso' && this.bow.fixedUpdate(dt, this, this.sense);
+    this.combat.fixedUpdate(dt, ctx.nagi, mover);
+    if (!this.combat.alive) this.attacks.cancel();
+    const strikes = this.combat.alive ? this.attacks.fixedUpdate(dt, this, ctx.nagi) : [];
+    return { strikes, bowed };
   }
 
   /** Volta para a ronda: o ponto mais perto dela, contornando o que houver no caminho. */
@@ -161,12 +205,14 @@ export class Enemy implements CombatTarget, CombatBody {
     this.glance += (wanted - this.glance) * (1 - Math.exp(-dt * 2.5));
     pose.time = time + this.seed;
     pose.headYaw = this.glance;
+    pose.bow = this.bow.amount;
     pose.move += (Math.min(1, this.speed / kind.speed || 0) - pose.move) * (1 - Math.exp(-dt * 6));
     pose.phase = (pose.phase + (this.speed * dt * TAU) / kind.style.stride) % TAU;
     poseBiped(this.figure, kind.style, pose);
     this.finishPose(time);
     this.guard += ((combat.state === 'guard' || combat.state === 'hurt' ? 1 : 0) - this.guard) * (1 - Math.exp(-dt * 8));
     this.combatPose();
+    this.attacks.pose(this.figure);
 
     this.object.position.copy(this.position);
     this.turn.rotation.y = this.facing;
@@ -440,9 +486,16 @@ export class Enemies {
     for (const enemy of this.enemies) targets.add(enemy);
   }
 
-  /** Passo fixo: o combate de cada um. `nagi`: os pés dela (null fora do jogo). */
-  fixedUpdate(dt: number, nagi: THREE.Vector3 | null): void {
-    for (const enemy of this.enemies) enemy.combat.fixedUpdate(dt, nagi, this.mover);
+  /** Passo fixo: a IA e o combate de cada um. Devolve os golpes na Nagi e as reverências ao Mogu. */
+  fixedUpdate(dt: number, ctx: EnemyAiContext): EnemyStepResult {
+    const fallen = this.enemies.filter((e) => !e.alive).map((e) => e.position);
+    const out: EnemyStepResult = { strikes: [], bows: [] };
+    for (const enemy of this.enemies) {
+      const { strikes, bowed } = enemy.fixedUpdate(dt, ctx, fallen, this.mover);
+      out.strikes.push(...strikes);
+      if (bowed) out.bows.push(enemy.position);
+    }
+    return out;
   }
 
   /** `eye`: a câmera; quem está longe demais não é animado nem desenhado. `nagi`: os pés dela. */

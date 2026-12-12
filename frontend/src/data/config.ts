@@ -162,6 +162,24 @@ export const enemyConfig = {
   sunkTime: 4,
 };
 
+/** A furtividade: luz, postura, movimento, esconderijos e ruídos (world/stealth.ts, enemies/enemy-senses.ts). */
+export const stealthConfig = {};
+
+/** A cabeça dos inimigos: suspeita, alerta, busca, perseguição, turno de ataque (enemies/enemy-brain.ts). */
+export const enemyAiConfig = {};
+
+/** Os ataques dos inimigos: preparo, alcance, dano, empurrão (enemies/enemy-attacks.ts). */
+export const enemyAttackConfig = {};
+
+/** A kunai: velocidade, alcance, dano, ajuda de mira, ruído (combat/kunai.ts). */
+export const kunaiConfig = {};
+
+/** O jato do Mogu empurrando e o kawauso na água funda (enemies/jet-push.ts, enemy-combat.ts). */
+export const jetPushConfig = {};
+
+/** A reverência do kawauso ao Mogu (enemies/kawauso-bow.ts). */
+export const bowConfig = {};
+
 /** A trava de mira (player/lock-on.ts). */
 export const lockOnConfig = {
   /** Até onde (m) dá para travar, e a partir de quanto ela solta sozinha. */

@@ -1,3 +1,4 @@
+import type { CombatTarget } from '../combat/targets';
 import * as THREE from 'three';
 import { palette } from '../data/palette';
 import { flameMaterial } from '../render/flame-material';
@@ -193,4 +194,12 @@ export function nearestLantern(list: readonly Lantern[], x: number, z: number, r
 /** Os círculos de luz das lanternas acesas. */
 export function lightCircles(list: readonly Lantern[]): LightCircle[] {
   return list.filter((l) => l.lit).map((l) => ({ x: l.x, z: l.z, radius: lanternConfig.lightRadius }));
+}
+
+/**
+ * As lanternas como alvos dos golpes e da kunai (sem trava de mira): o golpe corta a corda e a
+ * lanterna cai e apaga (`onCut`). (Provisório: nenhuma.)
+ */
+export function lanternTargets(_lanterns: readonly Lantern[], _onCut: (lantern: Lantern) => void): CombatTarget[] {
+  return [];
 }

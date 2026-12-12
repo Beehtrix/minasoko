@@ -16,16 +16,28 @@ export const commandConfig = {
 const cfg = commandConfig;
 
 /** O que o comando faria agora: apagar uma lanterna com o jato, ou ir encher o prato na água (o ponto fica na superfície). */
-export type CommandTarget = { kind: 'lantern'; lantern: Lantern; point: THREE.Vector3 } | { kind: 'water'; point: THREE.Vector3 };
+export type CommandTarget =
+  | { kind: 'lantern'; lantern: Lantern; point: THREE.Vector3 }
+  | { kind: 'water'; point: THREE.Vector3 }
+  | { kind: 'enemy'; enemy: CommandEnemy; point: THREE.Vector3 };
+
+/** Um inimigo que o jato pode empurrar. */
+export interface CommandEnemy {
+  readonly position: THREE.Vector3;
+  readonly alive: boolean;
+}
 
 /** O que o comando faz, no aviso que aparece de perto ("F Apagar"). */
 export const COMMAND_LABELS: Record<CommandTarget['kind'], string> = {
   lantern: 'Apagar',
   water: 'Encher o prato',
+  enemy: 'Empurrar',
 };
 
 export interface CommandWorld {
   lanterns: readonly Lantern[];
+  /** Os inimigos do mapa (o jato os empurra). */
+  enemies?: readonly CommandEnemy[];
   /** Altura do chão em (x, z). */
   groundAt: (x: number, z: number) => number;
   /** Quanto de água tem acima do ponto (m). */
