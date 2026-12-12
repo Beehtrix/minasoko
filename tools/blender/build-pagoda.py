@@ -123,7 +123,7 @@ def spire(b, y):
              n=8, sharp=(1,))                                                            # tigela
     AD.lathe(b, S.BRONZE, 0, 0, [(0.06, y + 0.44), (0.2, y + 0.5), (0.28, y + 0.6), (0.24, y + 0.64), (0.05, y + 0.62)],
              n=8, sharp=(3,))                                                            # lótus
-    rings_y, gap, n = y + 0.75, 0.26, 9
+    rings_y, gap, n = y + 0.7, 0.26, 9
     top = rings_y + n * gap + 0.75
     AD.column(b, S.BRONZE, 0, 0, y + 0.6, top, 0.05, n=6)                                 # mastro
     with b.details():
