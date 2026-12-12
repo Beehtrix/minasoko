@@ -19,7 +19,10 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
    jogo todo: na Nagi a roupa é modelada em camadas e no Mogu a anatomia (olhos, bico, escudos do
    casco, dedos), com o relevo grande na malha e o pequeno num normal map. Os aldeões seguem a
    mesma receita num nível médio: faixa, mangas, lenço, nós e sandálias modelados, e as dobras
-   pequenas no normal map. As construções do kit 2 também modelam a forma da carpintaria (pilares
+   pequenas no normal map. Os inimigos (Kawauso, soldado Kurozumi, Funayūrei e Nure-onna) ficam
+   no mesmo nível dos aldeões: capuz, máscara, couraça de placas, quimono, cabelo e o corpo de
+   serpente modelados, escamas e tramas no normal map, e o pano rasgado e o cabelo recortados
+   pelo alfa. As construções do kit 2 também modelam a forma da carpintaria (pilares
    redondos, telhas, caibros, consolos, cordas e ornamentos), com relevo fino num normal map que
    se repete e a oclusão assada na cor de vértice. A luz continua só difusa, sem brilho.
 4. **Luz simples.** Uma luz principal (sol ou lua), luz ambiente e lanternas pontuais. Sem
@@ -35,7 +38,8 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
 | Protagonista | 10.000 a 12.000 | 2048 px de cor (com oclusão assada) + 2048 px de normal map; arquivo abaixo de 3 MB |
 | Companheiro (Mogu) | 7.000 a 8.000 | 1024 px de cor (com oclusão assada) + 1024 px de normal map; arquivo abaixo de 1,5 MB |
 | Aldeões | 3.500 a 4.500 | 512 px de cor (com oclusão assada) + 512 px de normal map; arquivo abaixo de 500 KB |
-| Inimigos e outros NPCs | 1.500 a 2.500 | 256 px |
+| Inimigos | 3.500 a 4.500 | 512 px de cor (com oclusão assada) + 512 px de normal map; arquivo abaixo de 500 KB |
+| Outros NPCs | 1.500 a 2.500 | 256 px |
 | Animais | 300 a 1.200 | 128 px |
 | Pássaros | 100 a 300 | 64 a 128 px |
 | Peixes | 100 a 250 | 1 atlas de 128 px para todas as pelagens |
@@ -89,7 +93,7 @@ Luz e hora do dia:
 | Relevo de colinas, vila e pano de fundo | aprovados em 2026-12-10 | `world-village.png`, `world-village-details.png` |
 | Texturas de bronze, bambu e pedra lavrada | aprovadas em 2026-12-10 | `architecture-textures.png` (fileira de baixo) |
 | Casa do chefe da vila | aprovada em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `house-chief.png`, `house-chief-back.png`, `house-chief-entrance.png`, `house-chief-far.png`, `house-chief-gable.png`, `house-chief-side-door.png`, `house-chief-veranda.png` |
-| Oficina (ferraria) | aprovada em 2026-12-10 | `workshop.png` |
+| Oficina (ferraria) | aprovada em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `workshop.png`, `workshop-anvil.png`, `workshop-bench.png`, `workshop-chimney.png`, `workshop-far.png`, `workshop-forge.png`, `workshop-front.png`, `workshop-gable.png`, `workshop-tools.png` |
 | Torre do sino | aprovada em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `bell-tower.png`, `bell-tower-bell.png`, `bell-tower-striker.png`, `bell-tower-under.png`, `bell-tower-eave.png`, `bell-tower-far.png` |
 | Torii | aprovado em 2026-12-10; versão detalhada (kit 2) aprovada em 2026-12-11 | `torii.png`, `torii-top.png`, `torii-base.png` |
 | Lanterna de pedra | aprovada em 2026-12-10 | `stone-lantern.png` |
@@ -101,9 +105,9 @@ Luz e hora do dia:
 | Salão de treino (dojo), postes e cabide de armas | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `dojo.png`, `dojo-drum.png`, `dojo-entrance.png`, `dojo-far.png`, `dojo-gable.png`, `dojo-gaku.png`, `dojo-post.png`, `dojo-rack.png`, `dojo-shoji.png`, `dojo-side.png` |
 | Celeiro de arroz | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `granary.png`, `granary-bales.png`, `granary-corner.png`, `granary-door.png`, `granary-far.png`, `granary-ridge.png`, `granary-side.png`, `granary-stakes.png` |
 | Casa de banho | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `bathhouse.png`, `bathhouse-back.png`, `bathhouse-entrance.png`, `bathhouse-far.png`, `bathhouse-side.png` |
-| Estábulo | aprovado em 2026-12-11 | `stable.png` |
-| Moinho d'água | aprovado em 2026-12-11 | `watermill.png` |
-| Cabana de pescador, píer, barco e varal de rede | aprovada em 2026-12-11 | `fishing-hut.png` |
+| Estábulo | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `stable.png`, `stable-charm.png`, `stable-corner.png`, `stable-eave.png`, `stable-far.png`, `stable-pegs.png`, `stable-roof.png`, `stable-stalls.png`, `stable-store.png`, `stable-yard.png` |
+| Moinho d'água | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `watermill.png`, `watermill-far.png`, `watermill-flume.png`, `watermill-front.png`, `watermill-ridge.png`, `watermill-wheel.png` |
+| Cabana de pescador, píer, barco e varal de rede | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `fishing-hut.png`, `fishing-hut-back.png`, `fishing-hut-bench.png`, `fishing-hut-boat.png`, `fishing-hut-bow.png`, `fishing-hut-entrance.png`, `fishing-hut-far.png`, `fishing-hut-left.png`, `fishing-hut-net-rack-back.png`, `fishing-hut-net-rack.png`, `fishing-hut-pier-deck.png`, `fishing-hut-pier-end.png`, `fishing-hut-roof.png`, `fishing-hut-side.png` |
 | Portão de templo (*nijūmon*) | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `temple-gate.png`, `temple-gate-brackets.png`, `temple-gate-upper.png`, `temple-gate-passage.png`, `temple-gate-eave.png`, `temple-gate-far.png` |
 | Oratório, jizō, fileira de jizō e komainu | aprovado em 2026-12-11 | `roadside-shrine.png` |
 | Quiosque do lago | aprovado em 2026-12-11 | `pavilion.png` |
@@ -114,7 +118,7 @@ Luz e hora do dia:
 | Casa geminada (*nagaya*) | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `row-house.png`, `row-house-back.png`, `row-house-doors.png`, `row-house-entrance.png`, `row-house-far.png`, `row-house-left.png`, `row-house-porch.png`, `row-house-right.png`, `row-house-roof.png` |
 | Loja de comerciante (*machiya*) | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `merchant-house.png`, `merchant-house-back.png`, `merchant-house-entrance.png`, `merchant-house-far.png`, `merchant-house-front.png`, `merchant-house-shop.png`, `merchant-house-udatsu.png` |
 | Tralha da vila (carroça, barris, fardos, varal de arroz, monte de feno, quadro de avisos) | aprovada em 2026-12-11 | `village-props.png` |
-| Forno de cerâmica (*noborigama*) | aprovado em 2026-12-11 | `kiln.png` |
+| Forno de cerâmica (*noborigama*) | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `kiln.png`, `kiln-far.png`, `kiln-front.png`, `kiln-side.png`, `kiln-woodpile.png`, `kiln-workshop.png` |
 | Mapa principal (Minasoko por bairros, caminhos de terra batida, vale plano) | aprovado em 2026-12-11 | [planta](../previews/world-map.png), [vista aérea](../previews/world-main-map.png), `world-main-map-districts.png` |
 | Rochedos (3 variações) | aprovados em 2026-12-11 | `rock-boulder.png`, `world-rocks-grass.png` |
 | Pedras de campo (3 variações) | aprovadas em 2026-12-11 | `rock-field.png`, `world-rocks-grass.png` |
@@ -130,10 +134,10 @@ Luz e hora do dia:
 | Tanuki | aprovado em 2026-12-11 | `animal-tanuki.png`, `animals-poses.png`, `world-animals.png` |
 | Javali (*inoshishi*) | aprovado em 2026-12-11 | `animal-boar.png`, `animals-poses.png`, `world-animals.png` |
 | Mogu (kappa) | versão detalhada em 2026-12-11 | `mogu.png`, `mogu-face.png`, `mogu-webs.png`, `mogu-before-after.png`, `mogu-in-game.png` |
-| Ninja Kawauso | aprovado em 2026-12-11 | `kawauso.png`, `world-kawauso.png` |
-| Soldado Kurozumi (*ashigaru*) | aprovado em 2026-12-11 | `kurozumi-soldier.png`, `world-kurozumi-soldier.png` |
-| Funayūrei (Afogado) | aprovado em 2026-12-11 | `funayurei.png`, `world-funayurei.png` |
-| Nure-onna (Afogada) | aprovada em 2026-12-11 | `nure-onna.png`, `world-nure-onna.png` |
+| Ninja Kawauso | aprovado em 2026-12-11; versão detalhada (camadas, normal map) aprovada em 2026-12-11 | `kawauso.png`, `kawauso-face.png`, `enemies-in-game.png` |
+| Soldado Kurozumi (*ashigaru*) | aprovado em 2026-12-11; versão detalhada (camadas, normal map) aprovada em 2026-12-11 | `kurozumi-soldier.png`, `kurozumi-soldier-torso.png`, `enemies-in-game.png` |
+| Funayūrei (Afogado) | aprovado em 2026-12-11; versão detalhada (camadas, normal map) aprovada em 2026-12-11 | `funayurei.png`, `funayurei-face.png`, `enemies-in-game.png` |
+| Nure-onna (Afogada) | aprovada em 2026-12-11; versão detalhada (camadas, normal map) aprovada em 2026-12-11 | `nure-onna.png`, `nure-onna-body.png`, `enemies-in-game.png` |
 | Aldeão (lavrador) | versão detalhada (roupa em camadas, normal map) aprovada em 2026-12-11 | `villager-man.png`, `villager-man-face.png`, `villagers-in-game.png` |
 | Aldeã | versão detalhada (roupa em camadas, normal map) aprovada em 2026-12-11 | `villager-woman.png`, `villager-woman-face.png`, `villagers-in-game.png` |
 | Lanterna de papel vermelha (*aka-chōchin*) num poste de rua | script pronto, falta gerar no Mac e aprovar | `paper-lantern.png` |

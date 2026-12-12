@@ -11,6 +11,17 @@ quarto vão (o da direita) é o depósito, aberto: monte de feno, cavalete com s
 forcado e balde. Na frente, a 1,5 m dos pilares, a trave de amarrar e um cocho d'água de pedra.
 Sem animais: eles são modelos à parte.
 
+Kit 2 (detalhado): telhado de tábuas com as ripas do kit descendo as águas, capa de tábuas na
+cumeeira e pedras arredondadas encostadas nas ripas; pilares chanfrados, os da frente sobre pedras;
+mãos-francesas curvas; mata-juntas na saia de tábuas e molduras nos respiros. Nas baias: meias-paredes
+com corrimão roliço e travessa, varas roliças apoiadas em ganchos (a do meio tem uma portinhola de
+tábuas com mão-francesa e dobradiças), cocho de tábuas inclinadas com cintas e pés. No depósito:
+fardos de feno amarrados e um monte solto em cima, sela com manta e estribos de laca no cavalete,
+régua de cavilhas com corda enrolada, cabresto, sandálias de palha do cavalo e foice; forcado roliço
+e baldes de aduelas com aros. Na frente: trave de amarrar roliça com argolas, concha de bambu no
+cocho de pedra, e a tabuinha da sorte (ferradura e amuleto) no pilar da entrada do depósito.
+Nada disso tem colisão: os 14 sólidos são os mesmos de antes.
+
 Jogo: a Nagi ENTRA andando no vão do depósito (1,66 m entre os pilares, 2,39 m livres sob o beiral).
 A colisão do telhado é própria e OCA (aba plana no beiral da frente + uma laje inclinada por água),
 para ela poder pular lá dentro: no meio da profundidade, onde o telhado é alto, ela pula as
@@ -30,6 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from mathutils import Vector  # noqa: E402
 
+from lib import arch_detail as AD  # noqa: E402
 from lib import arch_style as S  # noqa: E402
 from lib.architecture import FASCIA, Building, finish  # noqa: E402
 
@@ -58,6 +70,7 @@ RAFTER = 0.09                       # altura dos caibros sob o forro
 
 # Baias (três vãos da esquerda) e depósito (vão da direita)
 STALLS = [(-X1 + i * K, -X1 + (i + 1) * K) for i in range(3)]
+DOOR_STALL = 1                      # a baia do meio fecha com portinhola; as outras, com varas
 DIVIDERS = (-K, 0.0, K)             # meias-paredes; a última separa a baia 3 do depósito
 DIV_H = 1.2
 BAR, BAR_TOP, BAR_LOW = 0.09, 1.12, 0.6   # traves da frente das baias: seção, topo da de cima, eixo da de baixo
@@ -74,30 +87,117 @@ TROUGH = (0.25, RAIL_Z - 0.3, 1.55, RAIL_Z + 0.3)
 TROUGH_H = 0.48
 
 
-def drum(b, mat, x, z, r, y0, y1, sides=6, top=None, inner=None, taper=1.0):
+# =================== peças miúdas ===================
+def ring_pts(x, z, r, n, y):
+    """Pontos de um polígono regular horizontal de raio (até o vértice) r, com uma face olhando para +z."""
+    return [Vector((x + r * math.sin((j + 0.5) * 2 * math.pi / n), y, z + r * math.cos((j + 0.5) * 2 * math.pi / n)))
+            for j in range(n)]
+
+
+def bucket(b, x, z, r_bot, r_top, h, n=8, water=None, upside=False, hoops=(0.2, 0.75)):
     """
-    Prisma de `sides` lados (balde). `taper`: raio da base em relação ao da boca. `top`: material da
-    tampa, em y1 - (`inner` ou 0). `inner`: desenha também a parede de dentro até essa profundidade.
+    Balde de aduelas (faces retas: cada uma é uma aduela) com aros escuros. `water`: profundidade
+    da água abaixo da boca (desenha a parede de dentro e a água). `upside`: emborcado (fundo em cima).
     """
-    def ring(k):
-        return [(x + r * k * math.cos(2 * math.pi * (i + 0.5) / sides), z + r * k * math.sin(2 * math.pi * (i + 0.5) / sides))
-                for i in range(sides)]
+    lo_r, hi_r = (r_top, r_bot) if upside else (r_bot, r_top)
+    lo, hi = ring_pts(x, z, lo_r, n, 0.0), ring_pts(x, z, hi_r, n, h)
+    w = 2 * hi_r * math.sin(math.pi / n) / T
+    for j in range(n):
+        k = (j + 1) % n
+        a = (j + 1) * 2 * math.pi / n
+        out = (math.sin(a), 0, math.cos(a))
+        uvs = [(j * w, 0), ((j + 1) * w, 0), ((j + 1) * w, h / T), (j * w, h / T)]
+        b.quad(S.WOOD, [lo[j], lo[k], hi[k], hi[j]], uvs, out)
+        if water is not None:
+            wy = h - water
+            mid = [p.lerp(q, (wy) / h) for p, q in zip(lo, hi)]
+            b.quad(S.WOOD, [mid[j], mid[k], hi[k], hi[j]], uvs, tuple(-c for c in out))
+    if water is not None:
+        wy = h - water
+        pts = [p.lerp(q, wy / h) for p, q in zip(lo, hi)]
+        b.quad(S.DARK, pts, [(0.31 + p.x * 0.02, 0.47 + p.z * 0.02) for p in pts], (0, 1, 0))
+    elif upside:
+        b.quad(S.WOOD, hi, out=(0, 1, 0))
+    with b.details():
+        for f in hoops:   # aros: anel um tico mais largo que o balde, na mesma divisão
+            ya, yb = h * f - 0.022, h * f + 0.022
+            ra = lo_r + (hi_r - lo_r) * ya / h + 0.008
+            rb = lo_r + (hi_r - lo_r) * yb / h + 0.008
+            A, B = ring_pts(x, z, ra, n, ya), ring_pts(x, z, rb, n, yb)
+            for j in range(n):
+                k = (j + 1) % n
+                a = (j + 1) * 2 * math.pi / n
+                b.quad(S.DARK, [A[j], A[k], B[k], B[j]], out=(math.sin(a), 0, math.cos(a)))
 
-    lo, hi = ring(taper), ring(1.0)
-    for i in range(sides):
-        j = (i + 1) % sides
-        w = math.hypot(hi[j][0] - hi[i][0], hi[j][1] - hi[i][1]) / T
-        out = ((hi[i][0] + hi[j][0]) / 2 - x, 0, (hi[i][1] + hi[j][1]) / 2 - z)
-        uvs = [(i * w, y0 / T), ((i + 1) * w, y0 / T), ((i + 1) * w, y1 / T), (i * w, y1 / T)]
-        b.quad(mat, [(lo[i][0], y0, lo[i][1]), (lo[j][0], y0, lo[j][1]), (hi[j][0], y1, hi[j][1]), (hi[i][0], y1, hi[i][1])], uvs, out)
-        if inner:
-            b.quad(mat, [(hi[i][0], y1 - inner, hi[i][1]), (hi[j][0], y1 - inner, hi[j][1]), (hi[j][0], y1, hi[j][1]), (hi[i][0], y1, hi[i][1])],
-                   uvs, tuple(-c for c in out))
-    if top:
-        y = y1 - (inner or 0.0)
-        b.quad(top, [(px, y, pz) for px, pz in hi], [(0.31 + px * 0.02, 0.47 + pz * 0.02) for px, pz in hi], (0, 1, 0))
+
+def pole(b, mat, a, c, r, n=6, caps=True):
+    """Vara roliça reta de `a` até `c` (trave, cavilha, cabo)."""
+    AD.rope(b, mat, [a, c], r, n=n, caps=caps)
 
 
+def loop(b, mat, c, axes, rx, ry, r, n=10, sides=4, arc=(0.0, 2 * math.pi)):
+    """Laçada (corda enrolada, argola, aro): elipse de raios rx, ry no plano dos eixos `axes` = (u, v)."""
+    u, v = Vector(axes[0]), Vector(axes[1])
+    a0, a1 = arc
+    pts = [Vector(c) + u * (rx * math.cos(a0 + (a1 - a0) * i / n)) + v * (ry * math.sin(a0 + (a1 - a0) * i / n))
+           for i in range(n + 1)]
+    AD.rope(b, mat, pts, r, n=sides)
+
+
+def bale(b, x0, x1, y0, y1, z0, z1, ties=2):
+    """Fardo de feno: bloco de palha com as quinas de cima chanfradas e cintas de corda escura."""
+    c = 0.05
+    xa, xb = x0, x1
+    sec = [(z0, y0), (z1, y0), (z1, y1 - c), (z1 - c, y1), (z0 + c, y1), (z0, y1 - c)]
+    for (za, ya), (zb, yb) in zip(sec, sec[1:]):
+        if ya == yb == y0:
+            continue
+        n = Vector((0, -(zb - za), yb - ya))
+        # face da volta: normal para fora do centro da seção
+        mid = Vector((0, (ya + yb) / 2 - (y0 + y1) / 2, (za + zb) / 2 - (z0 + z1) / 2))
+        if n.dot(mid) < 0:
+            n = -n
+        out = tuple(n)
+        b.quad(S.THATCH, [(xa, ya, za), (xb, ya, za), (xb, yb, zb), (xa, yb, zb)], out=out)
+    for xe, sx in ((xa, -1), (xb, 1)):
+        b.quad(S.THATCH, [(xe, y, z) for z, y in sec], [(z / T, y / T) for z, y in sec], (sx, 0, 0))
+    with b.details():
+        for i in range(ties):
+            x = xa + (xb - xa) * (i + 1) / (ties + 1)
+            e = 0.012
+            ring = [(z0 - e, y0 + 0.01), (z0 - e, y1 - c), (z0 + c, y1 + e), (z1 - c, y1 + e), (z1 + e, y1 - c),
+                    (z1 + e, y0 + 0.01)]
+            AD.rope(b, S.DARK, [(x, y, z) for z, y in ring], 0.014, n=4)
+
+
+def stone(b, rng, x, z, base_y):
+    """Pedra arredondada do telhado (enfeite: sem colisão), achatada e um pouco enterrada nas tábuas."""
+    r = rng.uniform(0.13, 0.19)
+    h = r * rng.uniform(0.75, 0.95)
+    AD.lathe(b, S.STONE, x, z, [(r * 0.75, base_y - 0.04), (r, base_y + h * 0.3), (r * 0.8, base_y + h * 0.75),
+                                (0.0, base_y + h)], n=6, turn=rng.uniform(0, 1))
+
+
+def curved_brace(b, x, a, c, bow, w=0.085, depth=0.08, n=5):
+    """
+    Mão-francesa curva no plano z-y (de lado), de a = (z, y) a c = (z, y), com a barriga `bow`
+    para baixo e para fora (negativa: em arco, para cima e para dentro). Peça recortada do kit, com o veio ao comprido.
+    """
+    a, c = Vector(a), Vector(c)
+    d = (c - a).normalized()
+    nrm = Vector((d.y, -d.x))               # para baixo/fora
+    mid_line = [a.lerp(c, i / n) + nrm * (bow * math.sin(math.pi * i / n)) for i in range(n + 1)]
+    lower, upper = [], []
+    for i, p in enumerate(mid_line):
+        t = (mid_line[min(i + 1, n)] - mid_line[max(i - 1, 0)]).normalized()
+        m = Vector((t.y, -t.x))
+        lower.append(p + m * (w / 2))
+        upper.append(p - m * (w / 2))
+    prof = [(p.x, p.y) for p in lower] + [(p.x, p.y) for p in reversed(upper)]
+    AD.extrude(b, S.DARK, prof, (x, 0, 0), (0, 0, 1), (0, 1, 0), depth)
+
+
+# =================== do script anterior ===================
 def rafter(b, x, sign, eave, ridge, w=0.08, d=RAFTER):
     """
     Caibro sob o telhado, do beiral (ponto `eave` = (y, z) da face de baixo das tábuas) até a
@@ -116,28 +216,6 @@ def rafter(b, x, sign, eave, ridge, w=0.08, d=RAFTER):
            [(0, 0), (w / T, 0), (w / T, d / T), (0, d / T)], (0, 0, sign))
 
 
-def rock(b, rng, x, z, roof_y):
-    """Pedra sobre o telhado: tronco de pirâmide torto, com a base acompanhando a água."""
-    rx, rz, h = rng.uniform(0.17, 0.25), rng.uniform(0.13, 0.19), rng.uniform(0.11, 0.16)
-    yaw = rng.uniform(0, math.pi)
-    c, s = math.cos(yaw), math.sin(yaw)
-    ox, oz = rng.uniform(-0.03, 0.03), rng.uniform(-0.03, 0.03)
-
-    def corner(sx, sz, k, dx=0.0, dz=0.0):
-        px, pz = sx * rx * k + dx, sz * rz * k + dz
-        return x + px * c - pz * s, z + px * s + pz * c
-
-    signs = ((-1, -1), (1, -1), (1, 1), (-1, 1))
-    base = [(px, roof_y(pz) - 0.02, pz) for px, pz in (corner(sx, sz, 1.0) for sx, sz in signs)]
-    top = [(px, roof_y(z) + h * rng.uniform(0.8, 1.0), pz)
-           for px, pz in (corner(sx, sz, rng.uniform(0.5, 0.7), ox, oz) for sx, sz in signs)]
-    for i in range(4):
-        j = (i + 1) % 4
-        mid = ((base[i][0] + base[j][0]) / 2 - x, 0.3, (base[i][2] + base[j][2]) / 2 - z)
-        b.quad(S.STONE, [base[i], base[j], top[j], top[i]], out=mid)
-    b.quad(S.STONE, top, [(p[0] / T, p[2] / T) for p in top], (0, 1, 0))
-
-
 def col_slab(b, lo, hi, width, thick=SLAB):
     """
     Laje inclinada só de colisão: a face de cima vai do ponto `lo` ao `hi` (meio de cada borda) e tem
@@ -154,6 +232,7 @@ def col_slab(b, lo, hi, width, thick=SLAB):
     del mb.verts[nv:], mb.weights[nv:], mb.faces[nf:], mb.uvs[nf:], mb.smooth[nf:]
 
 
+# =================== paredes ===================
 def walls(b):
     """Três paredes: por fora saia de tábuas e barro, por dentro o mesmo; rodapé de pedra; colisão."""
     top = PLATE - TOP_BEAM
@@ -182,6 +261,21 @@ def walls(b):
         xa, xb = sorted((sign * X1, sign * (X1 + e)))
         b.box(S.STONE, (xa, 0, -Z1 - e), (xb, FOOT, Z1 + e), faces=out + 'zZY')
 
+    # Mata-juntas na saia de tábuas, por fora: quatro ripas por vão, entre os pilares (2,5 cm de relevo)
+    with b.details():
+        bw, bd = 0.045, 0.025
+        for i in range(NX):
+            for k in range(1, 5):
+                x = -X1 + i * K + k * K / 5
+                b.box(S.DARK, (x - bw / 2, FOOT, -Z1 - bd), (x + bw / 2, SKIRT - 0.03, -Z1), faces='xXzY')
+        for sign in (-1, 1):
+            for i in range(NZ):
+                for k in range(1, 5):
+                    z = -Z1 + i * K + k * K / 5
+                    xa, xb = sorted((sign * X1, sign * (X1 + bd)))
+                    b.box(S.DARK, (xa, FOOT, z - bw / 2), (xb, SKIRT - 0.03, z + bw / 2),
+                          faces=('X' if sign > 0 else 'x') + 'zZY')
+
     # Face de dentro das vigas do topo (frame() só desenha a de fora) nos quatro lados
     h = S.BEAM / 2
     b.box(S.DARK, (-X1, top, -Z1), (X1, PLATE, -Z1 + h), along='x', faces='Z')
@@ -189,12 +283,21 @@ def walls(b):
     b.box(S.DARK, (-X1, top, -Z1), (-X1 + h, PLATE, Z1), along='z', faces='X')
     b.box(S.DARK, (X1 - h, top, -Z1), (X1, PLATE, Z1), along='z', faces='x')
 
-    # Respiro de treliça no alto do fundo de cada baia (por fora e por dentro)
+    # Respiro de treliça no alto do fundo de cada baia (por fora e por dentro), com moldura e peitoril por fora
     for x0, x1 in STALLS:
         b.center = (0.0, 0.0)
         b.panel((x0 + 0.46, -Z1), (x1 - 0.46, -Z1), 1.5, 2.05, 'lattice')
         b.center = (0.0, -50.0)
         b.panel((x0 + 0.46, -Z1), (x1 - 0.46, -Z1), 1.5, 2.05, 'lattice', offset=INNER + 0.02)
+        xa, xb, m = x0 + 0.46, x1 - 0.46, 0.06
+        b.box(S.DARK, (xa - m, 2.05, -Z1 - 0.06), (xb + m, 2.05 + m, -Z1), along='x', faces='xXyYz')
+        b.box(S.DARK, (xa - m - 0.05, 1.5 - m, -Z1 - 0.09), (xb + m + 0.05, 1.5, -Z1), along='x', faces='xXyYz')
+        for xs in (xa - m, xb):
+            b.box(S.DARK, (xs, 1.5, -Z1 - 0.05), (xs + m, 2.05, -Z1), faces='xXz')
+        with b.details():   # varões da treliça em relevo, por fora
+            for k in range(1, 6):
+                xv = xa + (xb - xa) * k / 6
+                pole(b, S.DARK, (xv, 1.5, -Z1 - 0.035), (xv, 2.05, -Z1 - 0.035), 0.016, n=4, caps=False)
     b.center = (0.0, 0.0)
 
     # Colisão: uma placa por parede (as laterais cobrem os pilares de canto)
@@ -204,9 +307,10 @@ def walls(b):
     b.col_box((X1 - i, 0, -Z1 + i), (X1 + o, PLATE, Z1 + o))
 
 
+# =================== telhado ===================
 def roof_and_ceiling(b):
     """Telhado de tábuas com ripas e pedras; por baixo forro, caibros, terças, tirantes e mãos-francesas."""
-    roof = b.roof((-X1, -Z1, X1, ZP), PLATE, ROOF, gable_mat=S.WOOD, col=False)
+    roof = b.roof((-X1, -Z1, X1, ZP), PLATE, ROOF, gable_mat=S.WOOD, col=False, detail=True, rafters=False)
     ex, ez = roof['half']
     th, tan = ROOF['thickness'], math.tan(ROOF['pitch'])
     zf, zb = CZ + ez, CZ - ez               # bordas dos beirais da frente e de trás
@@ -229,8 +333,14 @@ def roof_and_ceiling(b):
     for sign in (-1, 1):
         x = sign * (X1 - S.BEAM / 2)
         b.quad(S.WOOD, [(x, PLATE, -Z1), (x, PLATE, ZP), (x, peak, CZ)], out=(-sign, 0, 0))
-        # Respiro de treliça no alto da empena, por fora
+        # Respiro de treliça no alto da empena, por fora, com moldura
         b.panel((sign * X1, CZ - 0.45), (sign * X1, CZ + 0.45), PLATE + 0.1, PLATE + 0.5, 'lattice')
+        xa, xb = sorted((sign * X1, sign * (X1 + 0.06)))
+        out = 'X' if sign > 0 else 'x'
+        for ya, yb in ((PLATE + 0.04, PLATE + 0.1), (PLATE + 0.5, PLATE + 0.56)):
+            b.box(S.DARK, (xa, ya, CZ - 0.51), (xb, yb, CZ + 0.51), along='z', faces=out + 'yYzZ')
+        for za, zc in ((CZ - 0.51, CZ - 0.45), (CZ + 0.45, CZ + 0.51)):
+            b.box(S.DARK, (xa, PLATE + 0.1, za), (xb, PLATE + 0.5, zc), faces=out + 'zZ')
 
     # Caibros do beiral à cumeeira, a cada meio vão (as pontas aparecem por fora, sob o beiral)
     for i in range(-3, 4):
@@ -245,16 +355,49 @@ def roof_and_ceiling(b):
         b.box(S.DARK, (xa, TIE_Y1, -Z1 - 0.07), (xb, PLATE, -Z1 + 0.07), along='x',
               faces=('X' if sign > 0 else 'x') + 'yzZ')
     # Tirantes do fundo até a terça do beiral (nas pontas, só o balanço), pendurais e mãos-francesas
+    # curvas do pilar até a ponta do tirante
     for i in range(NX + 1):
         x = -X1 + i * K
         inside = 0 < i < NX
         b.box(S.DARK, (x - 0.07, TIE_Y0, -Z1 + 0.07 if inside else Z1 + S.POST / 2), (x + 0.07, TIE_Y1, ZP + 0.14),
               along='z', faces='xXyZ')
         if inside:
-            b.post(x, CZ, TIE_Y1, peak - 0.24, size=0.12, col=False)
-        b.beam(S.DARK, (x, 1.92, Z1 + 0.04), (x, TIE_Y0 + 0.03, ZP + 0.02), 0.08, 0.08, ends=False)
+            b.post(x, CZ, TIE_Y1, peak - 0.24, size=0.12, col=False, shape='chamfer')
+        curved_brace(b, x, (Z1 + 0.06, 1.92), (ZP - 0.02, TIE_Y0 + 0.02), -0.06)
 
-    # Ripas ao comprido do telhado e pedras em cima, segurando as tábuas (enfeite: sem colisão)
+    # Capa da cumeeira: duas tábuas em V invertido por cima da junta das águas, com as pontas abertas
+    with b.details():
+        cap_w, cap_t = 0.2, 0.035
+        cy = crest + 0.01
+        for sign in (-1, 1):
+            za, zc = CZ, CZ + sign * cap_w
+            ya, yc = cy + cap_t, cy - tan * cap_w + cap_t
+            b.quad(S.DARK, [(-ex - 0.04, ya, za), (ex + 0.04, ya, za), (ex + 0.04, yc, zc), (-ex - 0.04, yc, zc)],
+                   [(0, 0), (2 * ex / T, 0), (2 * ex / T, cap_w / T), (0, cap_w / T)], (0, 1, sign))
+            b.quad(S.DARK, [(-ex - 0.04, yc, zc), (ex + 0.04, yc, zc), (ex + 0.04, yc - cap_t, zc), (-ex - 0.04, yc - cap_t, zc)],
+                   out=(0, 0, sign))
+        for sx in (-1, 1):
+            xe2 = sx * (ex + 0.04)
+            for sign in (-1, 1):
+                b.quad(S.DARK, [(xe2, cy, CZ), (xe2, cy - tan * cap_w, CZ + sign * cap_w),
+                                (xe2, cy - tan * cap_w + cap_t, CZ + sign * cap_w), (xe2, cy + cap_t, CZ)], out=(sx, 0, 0))
+        # Varas de amarrar a capa, a cada vão
+        for i in range(NX + 1):
+            x = -X1 + i * K
+            pole(b, S.DARK, (x, cy + cap_t + 0.012 - tan * 0.19, CZ - 0.19), (x, cy + cap_t + 0.03, CZ), 0.014, n=4, caps=False)
+            pole(b, S.DARK, (x, cy + cap_t + 0.03, CZ), (x, cy + cap_t + 0.012 - tan * 0.19, CZ + 0.19), 0.014, n=4, caps=False)
+
+    # Tábuas cruzadas nas pontas da cumeeira: seguem as águas e passam do cume (silhueta)
+    a = ROOF['pitch']
+    for sx in (-1, 1):
+        for sign in (-1, 1):
+            d = (0, math.sin(a), -sign * math.cos(a))
+            p = (0, math.cos(a), sign * math.sin(a))
+            AD.extrude(b, S.DARK, [(-0.55, 0.0), (0.42, 0.0), (0.48, 0.11), (-0.55, 0.11)],
+                       (sx * (ex + 0.03 + 0.04 * (sign > 0)), crest + 0.01, CZ), d, p, 0.04)
+
+    # Ripas ao comprido do telhado e pedras redondas encostadas nelas pelo lado de cima, segurando
+    # as tábuas (enfeite: sem colisão)
     rng = random.Random(23)
     for sign in (-1, 1):
         for row, d in enumerate((0.8, 1.9)):
@@ -264,116 +407,203 @@ def roof_and_ceiling(b):
             n = 3 if row == 0 else 2
             for k in range(n):
                 x = (k + 0.5) / n * 2 * (ex - 0.7) - (ex - 0.7) + rng.uniform(-0.4, 0.4)
-                rock(b, rng, x, z + rng.uniform(-0.03, 0.03), roof_y)
+                zs = z - sign * rng.uniform(0.17, 0.21)
+                stone(b, rng, x, zs, roof_y(zs) + 0.035)
     return roof, roof_y
 
 
+# =================== baias ===================
+def manger(b, xa, xb):
+    """Cocho de tábuas encostado no fundo: frente inclinada, cabeceiras em trapézio, cintas, pés e feno."""
+    m0, m1, depth = MANGER
+    zf0, zf1 = ZW + depth - 0.1, ZW + depth            # pé e boca da tábua da frente
+    b.quad(S.WOOD, [(xa, m0, zf0), (xb, m0, zf0), (xb, m1, zf1), (xa, m1, zf1)],
+           [(xa / T, 0), (xb / T, 0), (xb / T, 0.42 / T), (xa / T, 0.42 / T)], (0, -0.25, 1))
+    b.quad(S.WOOD, [(xa, m0, ZW), (xb, m0, ZW), (xb, m0, zf0), (xa, m0, zf0)], out=(0, -1, 0))
+    for xe, sx in ((xa, -1), (xb, 1)):
+        b.quad(S.WOOD, [(xe, m0, ZW), (xe, m0, zf0), (xe, m1, zf1), (xe, m1 + 0.03, ZW)], out=(sx, 0, 0))
+    with b.details():
+        # borda roliça na boca, cintas escuras e as pontas das cabeceiras
+        pole(b, S.DARK, (xa - 0.03, m1 + 0.015, zf1 + 0.01), (xb + 0.03, m1 + 0.015, zf1 + 0.01), 0.03)
+        for x in (xa + 0.25, xb - 0.25):
+            b.quad(S.DARK, [(x - 0.03, m0 - 0.005, zf0 + 0.012), (x + 0.03, m0 - 0.005, zf0 + 0.012),
+                            (x + 0.03, m1 - 0.01, zf1 + 0.012), (x - 0.03, m1 - 0.01, zf1 + 0.012)], out=(0, -0.25, 1))
+    for x in (xa + 0.12, xb - 0.12):    # pés chanfrados
+        AD.column(b, S.DARK, x, zf0 - 0.06, 0.0, m0, 0.04, shape='chamfer')
+    rim = [(xa, m1, ZW), (xb, m1, ZW), (xb, m1, zf1), (xa, m1, zf1)]
+    tip = ((xa + xb) / 2, m1 + 0.12, ZW + depth * 0.45)
+    for i, out in enumerate(((0, 1, -1), (1, 1, 0), (0, 1, 1), (-1, 1, 0))):
+        b.quad(S.THATCH, [rim[i], rim[(i + 1) % 4], tip], out=out)
+
+
+def stall_door(b, x0, x1):
+    """Portinhola de tábuas na frente da baia: travessas, mão-francesa, dobradiças e tranca."""
+    xa, xb = x0 + S.POST / 2 + 0.02, x1 - S.POST / 2 - 0.02
+    y0, y1 = 0.22, BAR_TOP
+    b.box(S.WOOD, (xa, y0, Z1 - 0.02), (xb, y1, Z1 + 0.02), along='y', faces='xXyYzZ')
+    with b.details():
+        zt = Z1 + 0.02
+        for k in range(1, 6):   # juntas das tábuas
+            x = xa + (xb - xa) * k / 6
+            b.quad(S.DARK, [(x - 0.006, y0, zt + 0.002), (x + 0.006, y0, zt + 0.002), (x + 0.006, y1, zt + 0.002),
+                            (x - 0.006, y1, zt + 0.002)], out=(0, 0, 1))
+        for ya in (y0 + 0.08, y1 - 0.18):   # travessas
+            b.box(S.DARK, (xa + 0.04, ya, zt), (xb - 0.04, ya + 0.1, zt + 0.025), along='x', faces='yYzZx' + 'X')
+        AD.chamfer_beam(b, S.DARK, (xa + 0.12, y0 + 0.18, zt + 0.0125), (xb - 0.12, y1 - 0.18, zt + 0.0125), 0.025, 0.08)
+        for ya in (y0 + 0.13, y1 - 0.13):   # dobradiças de ferro do lado da meia-parede da esquerda
+            b.box(S.DARK, (xa - 0.05, ya - 0.025, zt + 0.025), (xa + 0.3, ya + 0.025, zt + 0.035), along='x', faces='xXyYZ')
+        b.box(S.DARK, (xb - 0.1, 0.72, zt), (xb + 0.09, 0.78, zt + 0.05), along='x', faces='xXyYZ')   # tranca
+
+
 def stalls(b):
-    """Baias: meias-paredes de tábuas, traves de correr na frente, palha no chão e cocho no fundo."""
+    """Baias: meias-paredes de tábuas, varas na frente (ou a portinhola), palha no chão e cocho no fundo."""
     for x in DIVIDERS:
         b.box(S.WOOD, (x - 0.035, 0, ZW), (x + 0.035, DIV_H - 0.08, Z1 - S.POST / 2), faces='xX')
-        b.box(S.DARK, (x - 0.055, DIV_H - 0.08, ZW), (x + 0.055, DIV_H, Z1 - S.POST / 2), along='z', faces='xXyY')
+        # Corrimão roliço em cima e uma travessa de cada lado
+        pole(b, S.WOOD, (x, DIV_H - 0.045, ZW), (x, DIV_H - 0.045, Z1 - S.POST / 2), 0.05, n=6)
+        with b.details():
+            for s in (-1, 1):
+                xa, xb = sorted((x + s * 0.035, x + s * 0.06))
+                b.box(S.DARK, (xa, 0.5, ZW), (xb, 0.6, Z1 - S.POST / 2), along='z', faces=('X' if s > 0 else 'x') + 'yY')
         # A colisão vai até a frente do pilar: os pilares do meio da frente não têm colisão própria
         b.col_box((x - 0.08, 0, -Z1 + 0.1), (x + 0.08, DIV_H, Z1 + S.POST / 2))
 
-    h = BAR / 2
-    m0, m1, depth = MANGER
-    for x0, x1 in STALLS:
-        # Duas traves de correr entre os pilares
-        for y in (BAR_LOW, BAR_TOP - h):
-            b.box(S.WOOD, (x0 + S.POST / 2, y - h, Z1 - h), (x1 - S.POST / 2, y + h, Z1 + h), along='x', faces='yYzZ')
+    for i, (x0, x1) in enumerate(STALLS):
+        if i == DOOR_STALL:
+            stall_door(b, x0, x1)
+        else:
+            # Duas varas roliças apoiadas em ganchos de madeira presos aos pilares
+            for y in (BAR_LOW, BAR_TOP - BAR / 2):
+                pole(b, S.WOOD, (x0 + S.POST / 2 - 0.02, y, Z1), (x1 - S.POST / 2 + 0.02, y, Z1), BAR / 2, n=6)
+                with b.details():
+                    for xh, sx in ((x0 + S.POST / 2, 1), (x1 - S.POST / 2, -1)):
+                        xa, xb = sorted((xh, xh + sx * 0.07))
+                        b.box(S.DARK, (xa, y - BAR / 2 - 0.04, Z1 - 0.06), (xb, y - BAR / 2, Z1 + 0.06), faces='xXyYzZ')
+                        b.box(S.DARK, (xa, y - BAR / 2, Z1 + 0.045), (xb, y + BAR / 2 + 0.01, Z1 + 0.07), faces='xXYzZ')
         # Cama de palha
         b.box(S.THATCH, (x0 + 0.1, 0.03, ZW + 0.02), (x1 - 0.1, 0.045, Z1 - 0.2), along='x', faces='Y')
-        # Cocho sobre dois pés, cheio de feno
-        xa, xb = x0 + 0.22, x1 - 0.22
-        b.box(S.WOOD, (xa, m0, ZW), (xb, m1, ZW + depth), along='x', faces='xXZ')
-        for x in (xa + 0.1, xb - 0.18):
-            b.box(S.DARK, (x, 0, ZW + 0.06), (x + 0.08, m0, ZW + depth - 0.06), faces='xXZ')
-        rim = [(xa, m1, ZW), (xb, m1, ZW), (xb, m1, ZW + depth), (xa, m1, ZW + depth)]
-        tip = ((xa + xb) / 2, m1 + 0.12, ZW + depth * 0.45)
-        for i, out in enumerate(((0, 1, -1), (1, 1, 0), (0, 1, 1), (-1, 1, 0))):
-            b.quad(S.THATCH, [rim[i], rim[(i + 1) % 4], tip], out=out)
+        manger(b, x0 + 0.22, x1 - 0.22)
 
     # Colisão: as traves das três baias num prisma só (afina até o pilar do depósito, que a
     # meia-parede cobre) e os cochos numa cunha encostada no fundo
+    m0, m1, depth = MANGER
     xa, xb = -X1 + 0.1, K - 0.08
     b.col_prism([(xa, Z1 - 0.07), (xa, Z1 + 0.07), (xb, Z1)], 0, BAR_TOP)
     b.col_ramp(((xa + xb) / 2, m1, -Z1 + 0.1), '+z', xb - xa, depth - 0.06)
 
 
+# =================== depósito ===================
+def stirrup(b, x, y, z, sx):
+    """Estribo de laca (abumi) visto de lado: sola comprida e a frente em arco, pendurado numa tira."""
+    prof = [(-0.07, 0.0), (0.15, 0.0), (0.16, 0.03), (0.06, 0.05), (-0.02, 0.14), (-0.07, 0.16), (-0.09, 0.1)]
+    AD.extrude(b, S.LACQUER, [(u, v) for u, v in prof], (x, y - 0.42, z), (0, 0, 1), (0, 1, 0), 0.09)
+    b.quad(S.DARK, [(x, y - 0.27, z - 0.06), (x, y - 0.27, z - 0.02), (x, y, z - 0.02), (x, y, z - 0.06)], out=(sx, 0, 0))
+
+
 def store(b):
-    """Depósito: monte de feno e cavalete com sela no fundo, arreios na parede, forcado e balde."""
-    # Monte de feno encostado no fundo e na meia-parede: dois degraus tortos e um cume
+    """Depósito: fardos e feno no fundo, cavalete com sela, régua de cavilhas com arreios, forcado e balde."""
     x0, x1, z1 = HAY
-    base = [(x0, 0, ZW), (x1 + 0.12, 0, ZW), (x1, 0, z1), (x0, 0, z1 + 0.12)]
-    mid = [(x0, 0.62, ZW), (x1 - 0.06, 0.55, ZW), (x1 - 0.14, 0.5, z1 - 0.16), (x0, 0.58, z1 - 0.1)]
-    top = [(x0, 1.0, ZW), (x1 - 0.3, 0.94, ZW), (x1 - 0.42, 0.86, z1 - 0.5), (x0, 0.9, z1 - 0.42)]
-    for lo, hi in ((base, mid), (mid, top)):
-        for i, out in ((1, (1, 0.5, 0)), (2, (0, 0.5, 1))):
-            b.quad(S.THATCH, [lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i]], out=out)
-    tip = ((x0 + x1) / 2 - 0.2, 1.16, (ZW + z1) / 2 - 0.3)
+    # Fardos de feno amarrados: dois no chão encostados no fundo, um deitado em cima, e um monte solto
+    bale(b, x0, x0 + 0.9, 0.0, 0.42, ZW + 0.02, ZW + 0.5)
+    bale(b, x0 + 0.04, x0 + 0.92, 0.0, 0.42, ZW + 0.53, ZW + 1.0)
+    bale(b, x0 + 0.08, x0 + 0.96, 0.42, 0.82, ZW + 0.06, ZW + 0.52)
+    hx0, hx1, hz = x0 + 0.05, x0 + 0.9, ZW + 0.56   # monte solto em cima do fardo da frente
+    rim = [(hx0, 0.42, hz), (hx1, 0.42, hz), (hx1, 0.42, z1 - 0.06), (hx0, 0.42, z1 - 0.06)]
+    mid = [(hx0 + 0.1, 0.56, hz + 0.02), (hx1 - 0.14, 0.53, hz + 0.05), (hx1 - 0.22, 0.5, z1 - 0.14), (hx0 + 0.16, 0.54, z1 - 0.12)]
+    tip = ((hx0 + hx1) / 2 - 0.12, 0.62, (hz + z1) / 2 - 0.02)
     for i in range(4):
-        b.quad(S.THATCH, [top[i], top[(i + 1) % 4], tip], out=(0, 1, 0))
+        j = (i + 1) % 4
+        side = (Vector(rim[i]) + Vector(rim[j])) / 2 - Vector(tip)
+        side.y = 0.5
+        b.quad(S.THATCH, [rim[i], rim[j], mid[j], mid[i]], out=side)
+        b.quad(S.THATCH, [mid[i], mid[j], tip], out=(0, 1, 0))
     b.box(S.THATCH, (x0 + 0.1, 0.03, z1 + 0.05), (X1 - 0.5, 0.045, z1 + 0.7), along='x', faces='Y')  # feno solto no chão
 
     # Cavalete encostado na parede direita, com a sela em cima
     x, za, zc = RACK_X, ZW + 0.08, -0.62
-    b.box(S.DARK, (x - 0.05, 0.78, za), (x + 0.05, 0.88, zc), along='z', faces='xXYZ')
+    AD.chamfer_beam(b, S.DARK, (x, 0.83, za), (x, 0.83, zc), 0.1, 0.1)
     for z, bottom in ((zc - 0.1, True), (za + 0.1, False)):
         for sign in (-1, 1):
-            b.beam(S.DARK, (x + sign * 0.03, 0.8, z), (x + sign * 0.22, 0.0, z + 0.03), 0.06, 0.06, ends=False, bottom=bottom)
-    zs0, zs1 = -1.36, -0.84  # sela: manta de couro caída dos dois lados e os dois arções de laca
+            AD.chamfer_beam(b, S.DARK, (x + sign * 0.03, 0.8, z), (x + sign * 0.22, 0.0, z + 0.03), 0.06, 0.06, ends=bottom)
+    zs0, zs1 = -1.36, -0.84  # sela: manta de pano por baixo, couro caído dos dois lados e os dois arções de laca
     low, high = [(x - 0.23, 0.62), (x + 0.23, 0.62)], [(x - 0.12, 0.95), (x + 0.12, 0.95)]
+    for k, sx in ((0, -1), (1, 1)):
+        b.quad(S.CLOTH, [(low[k][0] + sx * 0.02, 0.55, zs0 - 0.06), (low[k][0] + sx * 0.02, 0.55, zs1 + 0.06),
+                         (high[k][0] + sx * 0.02, 0.93, zs1 + 0.06), (high[k][0] + sx * 0.02, 0.93, zs0 - 0.06)], out=(sx, 0.3, 0))
     b.quad(S.DARK, [(low[0][0], low[0][1], zs0), (low[0][0], low[0][1], zs1), (high[0][0], high[0][1], zs1), (high[0][0], high[0][1], zs0)], out=(-1, 0.3, 0))
     b.quad(S.DARK, [(low[1][0], low[1][1], zs0), (low[1][0], low[1][1], zs1), (high[1][0], high[1][1], zs1), (high[1][0], high[1][1], zs0)], out=(1, 0.3, 0))
     b.quad(S.DARK, [(high[0][0], 0.95, zs0), (high[1][0], 0.95, zs0), (high[1][0], 0.95, zs1), (high[0][0], 0.95, zs1)], out=(0, 1, 0))
     b.quad(S.DARK, [(low[0][0], 0.62, zs1), (low[1][0], 0.62, zs1), (high[1][0], 0.95, zs1), (high[0][0], 0.95, zs1)], out=(0, 0, 1))
-    for z, rise in ((zs1 - 0.05, 0.13), (zs0, 0.17)):
-        b.box(S.LACQUER, (x - 0.14, 0.9, z), (x + 0.14, 0.95 + rise, z + 0.05), along='x', faces='xXYzZ')
+    with b.details():
+        for z, rise in ((zs1 - 0.05, 0.13), (zs0, 0.17)):   # arções: perfil em arco de laca
+            prof = [(-0.15, 0.0), (0.15, 0.0), (0.13, rise * 0.7), (0.06, rise), (-0.06, rise), (-0.13, rise * 0.7)]
+            AD.extrude(b, S.LACQUER, prof, (x, 0.9, z + 0.025), (1, 0, 0), (0, 1, 0), 0.05)
+        for sx in (-1, 1):
+            stirrup(b, x + sx * 0.235, 0.66, (zs0 + zs1) / 2, sx)
     # Feno e cavalete numa colisão só, da meia-parede à parede direita
     b.col_box((K + 0.08, 0, -Z1 + 0.1), (X1 - 0.1, STORE_H, z1))
 
-    # Régua com pinos na parede direita: corda de palha enrolada, cabresto e rédeas
+    # Régua com cavilhas na parede direita: corda de palha enrolada, cabresto, sandálias de palha do
+    # cavalo e a foice. Tudo encostado na parede (no máximo 0,1 m para fora)
     xw = X1 - INNER
     b.box(S.DARK, (xw - 0.045, 1.74, 0.16), (xw, 1.83, 1.4), along='z', faces='xyYzZ')
-    xf = xw - 0.02
+    pegs = (0.3, 0.68, 1.06)
+    with b.details():
+        for z in pegs:
+            pole(b, S.WOOD, (xw - 0.045, 1.785, z), (xw - 0.13, 1.8, z), 0.016, n=5)
+            b.box(S.DARK, (xw - 0.14, 1.78, z - 0.02), (xw - 0.12, 1.83, z + 0.02), faces='xyYzZ')
+        # corda enrolada: três voltas de palha penduradas na primeira cavilha
+        for k, (ry, dz) in enumerate(((0.3, 0.0), (0.27, 0.025), (0.32, -0.02))):
+            loop(b, S.THATCH, (xw - 0.08 + 0.012 * k, 1.78 - ry, pegs[0] + dz), ((0, 1, 0), (0, 0, 1)), ry, 0.13, 0.025, n=10, sides=5)
+        # cabresto: laçadas de corda escura e a testeira de laca
+        z = pegs[1]
+        loop(b, S.DARK, (xw - 0.07, 1.58, z), ((0, 1, 0), (0, 0, 1)), 0.2, 0.11, 0.012, n=10, sides=4)
+        loop(b, S.DARK, (xw - 0.06, 1.38, z + 0.02), ((0, 1, 0), (0, 0, 1)), 0.1, 0.09, 0.012, n=8, sides=4)
+        b.box(S.LACQUER, (xw - 0.09, 1.5, z - 0.12), (xw - 0.07, 1.55, z + 0.12), along='z', faces='xyYzZ')
+        AD.rope(b, S.DARK, [(xw - 0.07, 1.77, z + 0.03), (xw - 0.06, 1.4, z + 0.16), (xw - 0.05, 1.05, z + 0.2)], 0.01, n=4)
+        # sandálias de palha do cavalo (umagutsu): duas solas ovais penduradas pelo cordão
+        z = pegs[2]
+        for k, dz in enumerate((-0.07, 0.08)):
+            c = Vector((xw - 0.055 - 0.02 * k, 1.5 - 0.03 * k, z + dz))
+            sole = [(0.11 * math.cos(2 * math.pi * j / 8), 0.075 * math.sin(2 * math.pi * j / 8)) for j in range(8)]
+            AD.extrude(b, S.THATCH, [(v, u) for u, v in sole], c, (0, 0, 1), (0, 1, 0), 0.04)
+            AD.rope(b, S.THATCH, [c + Vector((0, 0.1, 0)), Vector((xw - 0.1, 1.79, z))], 0.008, n=3)
+        # foice (kama) pendurada na régua, entre as cavilhas
+        zk = 0.87
+        pole(b, S.WOOD, (xw - 0.03, 1.73, zk), (xw - 0.03, 1.38, zk), 0.018, n=5)
+        AD.extrude(b, S.DARK, [(0.0, 0.0), (0.2, -0.02), (0.26, 0.04), (0.18, 0.02), (0.0, 0.03)],
+                   (xw - 0.03, 1.38, zk), (0, 0, 1), (0, 1, 0), 0.008)
 
-    def flat(mat, pts):
-        b.quad(mat, [(xf, py, pz) for py, pz in pts], out=(-1, 0, 0))
-
-    for z0, z1 in ((0.34, 0.39), (0.53, 0.58)):  # corda de palha pendurada em laçada
-        flat(S.THATCH, [(1.2, z0), (1.2, z1), (1.78, z1 - 0.06 * (z0 > 0.5)), (1.78, z0 + 0.06 * (z0 < 0.5))])
-    flat(S.THATCH, [(1.15, 0.34), (1.15, 0.58), (1.21, 0.58), (1.21, 0.34)])
-    flat(S.DARK, [(1.1, 0.84), (1.1, 0.9), (1.76, 0.9), (1.76, 0.84)])
-    flat(S.DARK, [(1.1, 1.0), (1.1, 1.06), (1.76, 1.06), (1.76, 1.0)])
-    flat(S.DARK, [(1.1, 0.84), (1.1, 1.06), (1.16, 1.06), (1.16, 0.84)])
-    flat(S.LACQUER, [(0.95, 1.22), (0.95, 1.3), (1.76, 1.3), (1.76, 1.22)])
-
-    # Forcado de madeira encostado no canto da frente
+    # Forcado de madeira encostado no canto da frente: cabo roliço e três dentes
     foot, head = Vector((xw - 0.42, 0.0, 1.35)), Vector((xw - 0.05, 1.5, 1.5))
-    b.beam(S.WOOD, foot, head, 0.04, 0.04, ends=False)
+    pole(b, S.WOOD, foot, head, 0.022, n=5)
     u = (head - foot).normalized()
     side = Vector((0, 0, 1))
-    for k in (-1, 0, 1):
-        a, c = head + side * (k * 0.1), head + side * (k * 0.13) + u * 0.36
-        b.quad(S.WOOD, [a - side * 0.015, a + side * 0.015, c + side * 0.012, c - side * 0.012], out=(-1, 0, 0))
-    b.quad(S.WOOD, [head - side * 0.12 - u * 0.02, head + side * 0.12 - u * 0.02, head + side * 0.12 + u * 0.03, head - side * 0.12 + u * 0.03],
-           out=(-1, 0, 0))
+    with b.details():
+        pole(b, S.WOOD, head - side * 0.13, head + side * 0.13, 0.02, n=4)
+        for k in (-1, 0, 1):
+            a = head + side * (k * 0.1)
+            pole(b, S.WOOD, a, a + side * (k * 0.03) + u * 0.36, 0.012, n=4, caps=False)
     # Balde emborcado ao lado do pilar
-    drum(b, S.WOOD, K + 0.42, 1.35, 0.17, 0, 0.3, top=S.WOOD, taper=1.12)
+    bucket(b, K + 0.42, 1.35, 0.17, 0.15, 0.3, upside=True)
 
 
+# =================== frente ===================
 def yard(b):
     """Na frente: trave de amarrar (dois postes e a barra), cocho d'água de pedra e um balde."""
     xa, xb = RAIL_X
     for x in (xa + 0.28, xb - 0.28):
-        b.post(x, RAIL_Z, 0, RAIL_H + 0.18, size=0.14, col=False)
-        b.box(S.DARK, (x - 0.07, RAIL_H + 0.17, RAIL_Z - 0.07), (x + 0.07, RAIL_H + 0.18, RAIL_Z + 0.07), faces='Y')
-    b.box(S.WOOD, (xa, RAIL_H - 0.1, RAIL_Z - 0.05), (xb, RAIL_H, RAIL_Z + 0.05), along='x')
-    # Corda de palha amarrada na barra, com a ponta caída
-    xr = (xa + xb) / 2 + 0.3
-    b.box(S.THATCH, (xr - 0.04, RAIL_H - 0.12, RAIL_Z - 0.07), (xr + 0.04, RAIL_H + 0.02, RAIL_Z + 0.07), faces='xXYzZ')
-    b.box(S.THATCH, (xr - 0.02, RAIL_H - 0.6, RAIL_Z + 0.07), (xr + 0.02, RAIL_H - 0.1, RAIL_Z + 0.075), faces='Z')
+        b.post(x, RAIL_Z, 0, RAIL_H + 0.18, size=0.14, col=False, shape='round')
+        AD.lathe(b, S.DARK, x, RAIL_Z, [(0.08, RAIL_H + 0.16), (0.085, RAIL_H + 0.2), (0.0, RAIL_H + 0.26)], n=8, sharp=(1,))
+    pole(b, S.WOOD, (xa, RAIL_H - 0.05, RAIL_Z), (xb, RAIL_H - 0.05, RAIL_Z), 0.055, n=6)
+    with b.details():
+        # Argolas de ferro na barra e a corda de palha amarrada, com a ponta caída
+        for xr in ((xa + xb) / 2 - 0.5, (xa + xb) / 2 + 0.3, xb - 0.6):
+            loop(b, S.DARK, (xr, RAIL_H - 0.16, RAIL_Z + 0.06), ((1, 0, 0), (0, 1, 0)), 0.05, 0.06, 0.01, n=8, sides=4)
+        xr = (xa + xb) / 2 + 0.3
+        loop(b, S.THATCH, (xr, RAIL_H - 0.05, RAIL_Z), ((0, 1, 0), (0, 0, 1)), 0.075, 0.075, 0.025, n=8, sides=5)
+        AD.rope(b, S.THATCH, [(xr, RAIL_H - 0.12, RAIL_Z + 0.07), (xr + 0.02, RAIL_H - 0.35, RAIL_Z + 0.09),
+                              (xr - 0.01, RAIL_H - 0.6, RAIL_Z + 0.085)], [0.022, 0.02, 0.018], n=5, caps=True)
     b.col_box((xa, 0, RAIL_Z - 0.07), (xb, RAIL_H, RAIL_Z + 0.07))
 
     # Cocho d'água: bloco de pedra lavrada escavado, com a água escura lá dentro
@@ -392,8 +622,42 @@ def yard(b):
     # Água: um ponto só da madeira escura, para ficar lisa e sem veio (como no poço)
     b.quad(S.DARK, [(px, wy, pz) for px, pz in inner], [(0.31 + px * 0.02, 0.47 + pz * 0.02) for px, pz in inner], (0, 1, 0))
     b.col_box((x0, 0, z0), (x1, h, z1))
+    with b.details():
+        # Concha de bambu atravessada na borda do cocho
+        hx = x1 - 0.35
+        pole(b, S.BAMBOO, (hx - 0.05, h + 0.02, z0 + 0.03), (hx + 0.08, h + 0.03, z1 - 0.2), 0.013, n=4)
+        AD.lathe(b, S.BAMBOO, hx + 0.08, z1 - 0.13, [(0.045, h - 0.02), (0.05, h + 0.06)], n=6, caps='y')
     # Balde com água ao lado do cocho
-    drum(b, S.WOOD, x1 + 0.3, z1 - 0.12, 0.17, 0, 0.3, top=S.DARK, inner=0.06, taper=0.88)
+    bucket(b, x1 + 0.3, z1 - 0.12, 0.15, 0.17, 0.3, water=0.06)
+
+
+def front_charms(b):
+    """
+    Tabuinha da sorte pregada na frente do pilar entre a baia 3 e o depósito, à vista de quem
+    chega: a ferradura de pontas para cima e o amuleto de papel embaixo. Encostada no pilar
+    (3 cm para fora), abaixo da mão-francesa.
+    """
+    zf = Z1 + S.POST / 2 + 0.005
+    x, y0, y1 = K, 1.46, 1.84
+    with b.details():
+        # tabuinha com o telhadinho de duas águas, como as de santuário
+        b.box(S.WOOD, (x - 0.1, y0, zf), (x + 0.1, y1, zf + 0.02), along='y', faces='xXyYZ')
+        for sx in (-1, 1):
+            b.quad(S.DARK, [(x, y1 + 0.07, zf), (x, y1 + 0.07, zf + 0.05), (x + sx * 0.13, y1 - 0.01, zf + 0.05),
+                            (x + sx * 0.13, y1 - 0.01, zf)], out=(sx, 1, 0))
+        # ferradura de ferro, pontas para cima
+        ro, ri = 0.07, 0.045
+        arc = [math.radians(a) for a in range(-35, 216, 25)]
+        prof = [(ro * math.cos(a), -ro * math.sin(a)) for a in arc] + [(ri * math.cos(a), -ri * math.sin(a)) for a in reversed(arc)]
+        AD.extrude(b, S.DARK, prof, (x, y1 - 0.1, zf + 0.03), (1, 0, 0), (0, 1, 0), 0.018)
+        # amuleto de papel com o carimbo (traços inventados) embaixo da ferradura
+        yp0, yp1 = y0 + 0.03, y1 - 0.2
+        b.quad(S.PAPER, [(x - 0.055, yp0, zf + 0.022), (x + 0.055, yp0, zf + 0.022), (x + 0.055, yp1, zf + 0.022), (x - 0.055, yp1, zf + 0.022)],
+               [(0.02, 0.02), (0.08, 0.02), (0.08, 0.12), (0.02, 0.12)], (0, 0, 1))
+        for k, (dx, h) in enumerate(((-0.02, 0.07), (0.0, 0.09), (0.02, 0.05))):
+            ya = yp1 - 0.025 - h
+            b.quad(S.LACQUER, [(x + dx - 0.006, ya, zf + 0.024), (x + dx + 0.006, ya, zf + 0.024), (x + dx + 0.006, yp1 - 0.025, zf + 0.024),
+                               (x + dx - 0.006, yp1 - 0.025, zf + 0.024)], out=(0, 0, 1))
 
 
 def build():
@@ -401,12 +665,15 @@ def build():
     # Chão de terra batida, um pouco para fora da frente (3 cm: sem colisão)
     b.box(S.EARTH, (-X1, 0, -Z1), (X1, 0.03, Z1 + 0.5), faces='YZ')
     # Corpo aberto: a estrutura não fecha a colisão; paredes, meias-paredes e móveis têm a sua
-    b.frame((-X1, -Z1, X1, Z1), 0, PLATE, NX, NZ, sill=False, col=False)
+    b.frame((-X1, -Z1, X1, Z1), 0, PLATE, NX, NZ, sill=False, col=False, post_shape='chamfer')
+    for i in range(NX + 1):   # os pilares da frente pousam em pedras
+        AD.stone_base(b, -X1 + i * K, Z1, 0.0, 0.13, 0.14, 0.11, n=7)
     walls(b)
     roof, roof_y = roof_and_ceiling(b)
     stalls(b)
     store(b)
     yard(b)
+    front_charms(b)
 
     # Conferência das medidas de jogo
     lip = roof['lip_y']
@@ -422,4 +689,14 @@ def build():
     return b
 
 
-finish(build(), budget=1100)
+CLOSE = [
+    ('stalls', dict(az=20, el=10, center=(-1.8, 1.0, 1.6), size=3.4)),
+    ('store', dict(az=-12, el=12, center=(2.8, 0.8, -0.6), size=2.6)),
+    ('pegs', dict(az=-40, el=5, center=(3.3, 1.45, 0.75), size=1.7)),
+    ('charm', dict(az=-15, el=5, center=(1.82, 1.75, 1.9), size=1.0)),
+    ('eave', dict(az=30, el=-8, center=(2.6, 2.5, 2.2), size=2.8)),
+    ('roof', dict(az=15, el=35, center=(0.0, 3.4, 0.4), size=4.0)),
+    ('corner', dict(az=80, el=5, center=(3.64, 1.9, 1.7), size=2.2)),
+    ('yard', dict(az=35, el=15, center=(-0.6, 0.7, 3.5), size=3.4)),
+]
+finish(build(), budget=8000, closeups=CLOSE)

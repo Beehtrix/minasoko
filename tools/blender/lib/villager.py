@@ -286,7 +286,19 @@ def tint(base, U, along, seed, girth=0.5, amount=0.08):
 
 
 class DetailedVillager(Villager):
-    """Mesmos parâmetros de `Villager`; gera o modelo com roupa em camadas, normal map e oclusão."""
+    """
+    Mesmos parâmetros de `Villager`; gera o modelo com roupa em camadas, normal map e oclusão.
+
+    Serve também de base a outros humanos detalhados (os inimigos): a subclasse troca os anéis
+    (`_rings`), o esqueleto (`bones`), as peças (`surfaces`, `painters`, `rects`) e o que vai para o
+    .json (`measures`), e reaproveita o resto (mãos, pés, sandálias, relevo de tecido, fechamento).
+    """
+    lx = LX                   # centro da perna esquerda (referência)
+    cutout = False            # o alfa da cor recorta a malha (cabelo, pano rasgado)
+    relaxed = RELAXED
+    test_poses = TEST_POSES
+    open_pose = OPEN          # pose da oclusão assada
+    ao_lift = {}              # retângulos com a oclusão enfraquecida (ver adjust_ao)
 
     def __init__(self, name, **kw):
         super().__init__(name, **kw)
@@ -571,12 +583,12 @@ class DetailedVillager(Villager):
 
     def toe_gaps(self, P):
         k = self.k
-        x, z = P[..., 0] / k - LX, P[..., 2] / k
+        x, z = P[..., 0] / k - self.lx, P[..., 2] / k
         return np.maximum.reduce([band(x, xx, 0.0016, 0.0016) for xx in (-0.012, 0.006, 0.020, 0.032)]) * smoothstep(0.138, 0.150, z)
 
     def foot_disp(self, U, V, P):
         k = self.k
-        x, z = P[..., 0] / k - LX, P[..., 2] / k
+        x, z = P[..., 0] / k - self.lx, P[..., 2] / k
         return -k * 0.0080 * gauss(x + 0.012, 0.0045) * smoothstep(0.130, 0.160, z)                          # o dedão separado
 
     def foot_micro(self, U, V, P):
@@ -821,6 +833,37 @@ class DetailedVillager(Villager):
             'tasuki': self.dpaint_tasuki,
         }
 
+    def closeups(self):
+        """Closes da prévia: (nome, altura do centro, altura enquadrada)."""
+        k = self.k
+        return [('face', 1.55 * k, 0.40), ('torso', 1.15 * k, 0.62), ('hands', 0.86 * k, 0.50), ('feet', 0.16 * k, 0.50)]
+
+    def fill(self):
+        """Cor do fundo do atlas (aparece nas bordas dos retângulos)."""
+        return self.c['kosode']
+
+    def measures(self, top):
+        k = self.k
+        return {
+            'height': round(top, 3), 'body': round(BODY * k, 3), 'eyes': round(EYE_Y * k, 3),
+            'grip': round(GRIP * k, 3), 'shoulder': round(self.ax * k, 3),
+        }
+
+    def adjust_ao(self, ao):
+        """
+        Retoca a oclusão assada antes de ir para a cor. O bake não vê o alfa: uma casca recortada (o
+        cabelo comprido) sombreia por inteiro o que cobre. `ao_lift` = {retângulo: quanto da oclusão fica}.
+        """
+        n = ao.shape[0]
+        for name, keep in self.ao_lift.items():
+            u0, v0, u1, v1 = self.rects[name]
+            part = ao[round(v0 * n):round(v1 * n), round(u0 * n):round(u1 * n)]
+            part[:] = np.where(part > 1.5, part, 1 - (1 - part) * keep)
+        return ao
+
+    def extra_sheets(self, arm_obj, prefix):
+        """Folhas de prévia a mais, depois das de sempre (a serpente da nure-onna não cabe nelas)."""
+
     def finish(self, clay=False):
         import bpy
 
@@ -845,36 +888,35 @@ class DetailedVillager(Villager):
         scene = bpy.context.scene
         top = max(v.y for v in builder.verts)
         low = min(v.y for v in builder.verts)
-        closeups = [('face', 1.55 * k, 0.40), ('torso', 1.15 * k, 0.62), ('hands', 0.86 * k, 0.50), ('feet', 0.16 * k, 0.50)]
+        closeups = self.closeups()
         stats = f'triangulos={builder.triangles} vertices={len(builder.verts)} altura={top:.3f} base={low:.3f}'
 
         if clay:
-            detailed.render_sheets(arm_obj, f'{name}-clay', closeups, RELAXED, TEST_POSES)
+            detailed.render_sheets(arm_obj, f'{name}-clay', closeups, self.relaxed, self.test_poses)
+            self.extra_sheets(arm_obj, f'{name}-clay')
             print(f'{tag}_CLAY_OK {stats} normal={DTEX}px')
             return
 
-        detailed.set_pose(arm_obj, OPEN)
-        ao = bake.bake_ao(mesh_obj, DAO, skip_faces=set(left_faces) | builder.skip_bake)
+        detailed.set_pose(arm_obj, self.open_pose)
+        ao = self.adjust_ao(bake.bake_ao(mesh_obj, DAO, skip_faces=set(left_faces) | builder.skip_bake))
         detailed.set_pose(arm_obj, {})
         scene.cycles.samples = 24
-        color = detailed.paint_color(owners, self.rects, self.painters(), DTEX, self.c['kosode'])
+        color = detailed.paint_color(owners, self.rects, self.painters(), DTEX, self.fill())
         color.multiply(ao, 0.85)
         image = color.to_image(name, os.path.join(textures, f'{name}.png'))
-        material = preview.make_material(name, image)
+        material = preview.make_material(name, image, cutout=self.cutout)
         bake.add_normal_map(material, normal)
         mesh_obj.data.materials.clear()
         mesh_obj.data.materials.append(material)
         bpy.data.materials.remove(work)
 
-        measures = {
-            'height': round(top, 3), 'body': round(BODY * k, 3), 'eyes': round(EYE_Y * k, 3),
-            'grip': round(GRIP * k, 3), 'shoulder': round(self.ax * k, 3),
-        }
+        measures = self.measures(top)
         export.write_json(
             os.path.join(ROOT, 'frontend', 'src', 'data', f'{name}-skeleton.json'),
             {'generatedBy': f'tools/blender/build-{name}.py', 'measures': measures, 'bones': rig.local_positions(bones)},
         )
         export.save_blend(os.path.join(ROOT, 'assets-src', f'{name}.blend'))
         size = export.export_glb(os.path.join(ROOT, 'frontend', 'public', 'assets', 'models', f'{name}.glb'), [arm_obj, mesh_obj], tangents=True, webp=88)
-        detailed.render_sheets(arm_obj, name, closeups, RELAXED, TEST_POSES)
+        detailed.render_sheets(arm_obj, name, closeups, self.relaxed, self.test_poses)
+        self.extra_sheets(arm_obj, name)
         print(f'{tag}_OK {stats} glb={size / 1024:.0f} KB textura={DTEX}px')
