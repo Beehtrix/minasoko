@@ -2,8 +2,8 @@
   "generatedBy": "tools/blender/build-bird-sparrow.py",
   "measures": {
     "span": 0.21,
-    "length": 0.14,
-    "height": 0.08,
+    "length": 0.141,
+    "height": 0.081,
     "legLength": 0.03
   },
   "bones": [

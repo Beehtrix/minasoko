@@ -285,9 +285,17 @@ def leg_rings(spec):
     hx, hy, hz = legs['hip']
     r = legs['radius']
     thigh = legs.get('thigh', 2.2)
-    pts = [(hy + 0.01, r * thigh * 1.1), (hy - 0.02, r * thigh), (hy * 0.82, r * 1.25), (hy * 0.6, r * 1.05),
-           (hy * 0.45, r * 1.25), (hy * 0.38, r * 1.0), (0.05 * hy, r * 0.95), (0.012, r * 1.05), (0.004, r * 0.9)]
+    f = foot_y(spec)
+    # folgas proporcionais ao quadril: em ave de perna curta os anéis não podem trocar de ordem
+    pts = [(hy + min(0.01, 0.12 * hy), r * thigh * 1.1), (hy - min(0.02, 0.15 * hy), r * thigh), (hy * 0.82, r * 1.25),
+           (hy * 0.6, r * 1.05), (hy * 0.45, r * 1.25), (hy * 0.38, r * 1.0), (max(0.05 * hy, 2 * f), r * 0.95),
+           (f, r * 1.05), (f / 3, r * 0.9)]
     return [ring((hx, y, hz), rr, rr, w={'leg_L': 1}, u_axis=(1, 0, 0), f_axis=(0, 0, 1)) for y, rr in pts]
+
+
+def foot_y(spec):
+    """Altura do tornozelo: 1,2 cm nas aves altas, menos nas de perna curta."""
+    return min(0.012, 0.12 * spec['legs']['hip'][1])
 
 
 def toe_rings(spec):
@@ -302,7 +310,8 @@ def toe_rings(spec):
         a = math.radians(ang)
         d = Vector((math.sin(a), 0, math.cos(a)))
         L = toes['length'] * length
-        pts = [Vector((hx, 0.010, hz)) + d * L * t + Vector((0, 0.004 * (1 - t) - 0.002 * t * t, 0)) for t in (0.0, 0.35, 0.7, 0.92, 1.0)]
+        f = foot_y(spec)
+        pts = [Vector((hx, f * 0.83, hz)) + d * L * t + Vector((0, f * 0.33 * (1 - t) - f * 0.17 * t * t, 0)) for t in (0.0, 0.35, 0.7, 0.92, 1.0)]
         radii = [r * 1.25, r, r * 0.85, r * 0.6, r * 0.15]
         out.append([ring(tuple(p), rr, rr * 0.8, w={'leg_L': 1}, u_axis=tuple(d.cross(Vector((0, 1, 0))).normalized()),
                          f_axis=(0, 1, 0)) for p, rr in zip(pts, radii)])

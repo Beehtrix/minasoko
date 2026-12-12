@@ -125,14 +125,14 @@ Luz e hora do dia:
 | Pedras da margem (3 variações) | aprovadas em 2026-12-11; versão detalhada (lascas, normal map) em 2026-12-11 | `rock-shore.png`, `rock-shore-before-after.png`, `world-rocks-grass.png` |
 | Pedrinhas (3 grupos) | aprovadas em 2026-12-11; versão detalhada (lascas, normal map) em 2026-12-11 | `rock-pebbles.png`, `rock-pebbles-before-after.png`, `world-rocks-grass.png` |
 | Grama (3 tufos) e capim alto (2) | aprovada em 2026-12-11; versão detalhada em 2026-12-11 | `grass.png`, `grass-before-after.png`, `world-rocks-grass.png` |
-| Corvo | aprovado em 2026-12-11 | `bird-crow.png`, `world-birds.png` |
-| Garça-branca | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `bird-heron.png`, `bird-heron-clay.png`, `bird-heron-head.png`, `world-birds.png` |
-| Pardal | aprovado em 2026-12-11 | `bird-sparrow.png`, `world-birds.png` |
-| Milhafre (*tobi*) | aprovado em 2026-12-11 | `bird-kite.png`, `world-birds.png` |
-| Cervo (*shika*) | aprovado em 2026-12-11 | `animal-deer.png`, `animals-poses.png`, `world-animals.png` |
-| Raposa (*kitsune*) | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `animal-fox.png`, `animal-fox-clay.png`, `animal-fox-head.png`, `animals-poses.png`, `world-animals.png` |
-| Tanuki | aprovado em 2026-12-11 | `animal-tanuki.png`, `animals-poses.png`, `world-animals.png` |
-| Javali (*inoshishi*) | aprovado em 2026-12-11 | `animal-boar.png`, `animals-poses.png`, `world-animals.png` |
+| Corvo | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `bird-crow.png`, `bird-crow-clay.png`, `bird-crow-head.png`, `world-birds.png` |
+| Garça-branca | aprovada em 2026-12-11; versão detalhada (kit 2) aprovada em 2026-12-11 | `bird-heron.png`, `bird-heron-clay.png`, `bird-heron-head.png`, `wildlife-kit2-in-game.png`, `world-birds.png` |
+| Pardal | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `bird-sparrow.png`, `bird-sparrow-clay.png`, `bird-sparrow-head.png`, `world-birds.png` |
+| Milhafre (*tobi*) | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `bird-kite.png`, `bird-kite-clay.png`, `bird-kite-head.png`, `world-birds.png` |
+| Cervo (*shika*) | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `animal-deer.png`, `animal-deer-clay.png`, `animal-deer-head.png`, `animals-poses.png`, `world-animals.png` |
+| Raposa (*kitsune*) | aprovada em 2026-12-11; versão detalhada (kit 2) aprovada em 2026-12-11 | `animal-fox.png`, `animal-fox-clay.png`, `animal-fox-head.png`, `animals-poses.png`, `world-animals.png` |
+| Tanuki | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `animal-tanuki.png`, `animal-tanuki-clay.png`, `animal-tanuki-head.png`, `animals-poses.png`, `world-animals.png` |
+| Javali (*inoshishi*) | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `animal-boar.png`, `animal-boar-clay.png`, `animal-boar-head.png`, `animals-poses.png`, `world-animals.png` |
 | Mogu (kappa) | versão detalhada em 2026-12-11 | `mogu.png`, `mogu-face.png`, `mogu-webs.png`, `mogu-before-after.png`, `mogu-in-game.png` |
 | Ninja Kawauso | aprovado em 2026-12-11; versão detalhada (camadas, normal map) aprovada em 2026-12-11 | `kawauso.png`, `kawauso-face.png`, `enemies-in-game.png` |
 | Soldado Kurozumi (*ashigaru*) | aprovado em 2026-12-11; versão detalhada (camadas, normal map) aprovada em 2026-12-11 | `kurozumi-soldier.png`, `kurozumi-soldier-torso.png`, `enemies-in-game.png` |
