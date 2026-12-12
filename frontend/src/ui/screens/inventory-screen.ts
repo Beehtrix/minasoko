@@ -65,6 +65,9 @@ export class InventoryScreen implements MenuScreen {
   private readonly infoName = el('h3', 'inv-info-name');
   private readonly infoKind = el('p', 'inv-info-kind');
   private readonly infoText = el('p', 'inv-info-text');
+  private readonly infoPending = el('p', 'inv-info-pending', t.pending);
+  /** As moedas, ao lado das abas. */
+  private readonly purse = el('span', 'inv-purse');
   private readonly dropButton = el('button', 'inv-drop', t.drop);
   private readonly hand = el('div', 'inv-hand');
   private tab: Tab = 'bag';
@@ -85,6 +88,8 @@ export class InventoryScreen implements MenuScreen {
       this.tabButtons.push(b);
       this.tabsEl.append(b);
     });
+    this.purse.title = t.mon;
+    this.tabsEl.append(this.purse);
 
     const grid = el('div', 'inv-grid');
     for (let cell = 0; cell < TOTAL_SLOTS; cell++) {
@@ -112,7 +117,7 @@ export class InventoryScreen implements MenuScreen {
     const info = el('div', 'inv-info');
     this.dropButton.type = 'button';
     this.dropButton.addEventListener('click', (e) => this.dropHere(e.shiftKey));
-    info.append(this.infoName, this.infoKind, this.infoText, this.dropButton);
+    info.append(this.infoName, this.infoKind, this.infoText, this.infoPending, this.dropButton);
     this.bag.append(grid, info);
 
     this.hand.setAttribute('aria-hidden', 'true');
@@ -211,6 +216,8 @@ export class InventoryScreen implements MenuScreen {
     this.bag.hidden = this.tab !== 'bag';
     this.keysEl.hidden = this.tab !== 'keys';
     if (this.tab === 'keys') this.paintKeys();
+    this.purse.textContent = `文 ${this.inventory.mon}`;
+    this.purse.setAttribute('aria-label', `${this.inventory.mon} ${t.mon}`);
     const b = this.settings.value.bindings;
     const keys = [b.hotbar1, b.hotbar2, b.hotbar3, b.hotbar4, b.hotbar5, b.hotbar6, b.hotbar7, b.hotbar8, b.hotbar9];
     this.cells.forEach((c, cell) => {
@@ -237,7 +244,9 @@ export class InventoryScreen implements MenuScreen {
       this.infoName.textContent = def.name;
       this.infoKind.textContent = `${t.kinds[def.kind]}${stack!.count > 1 ? ` · ${stack!.count}` : ''}${this.inventory.cursor ? ` · ${t.inHand}` : ''}`;
       this.infoText.textContent = def.description;
+      this.infoPending.hidden = !def.pending;
     } else {
+      this.infoPending.hidden = true;
       this.infoName.textContent = this.inventory.slots.every((s) => !s) ? t.emptyBag : '';
       this.infoKind.textContent = '';
       this.infoText.textContent = this.inventory.slots.every((s) => !s) ? t.emptyBagNote : '';
@@ -281,6 +290,7 @@ export class InventoryScreen implements MenuScreen {
       const li = el('li', 'inv-key-item');
       const text = el('div', 'inv-key-text');
       text.append(el('strong', '', def.name), el('span', '', def.description));
+      if (def.pending) text.append(el('span', 'inv-info-pending', t.pending));
       li.append(el('span', 'inv-icon', def.icon), text);
       list.append(li);
     }

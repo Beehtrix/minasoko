@@ -312,21 +312,37 @@ describe('vida própria no trabalho', () => {
 });
 
 describe('presentes dos aldeões', () => {
-  const greetFor = (act: VillagerAct, hurt = false): VillageCue[] => {
+  const greetFor = (act: VillagerAct, hurt = false, has: (item: string) => boolean = () => false): VillageCue[] => {
     const v = of(act);
     sense.nagi.feet.copy(before(v, 1.5));
-    const now = director.greet(v, hurt);
+    const now = director.greet(v, hurt, has);
     run(villageConfig.replyDelay + villageConfig.giftAt + 0.2);
     return [...now, ...cues.splice(0)];
   };
   const gifts = (list: VillageCue[]) => list.filter((c) => c.kind === 'gift').map((c) => c.kind === 'gift' && `${c.item}:${c.count}`);
 
-  it('o lavrador dá pepino; quem seca o arroz e o velho sentado dão onigiri; os outros, nada', () => {
+  it('o lavrador dá pepino; quem seca o arroz e o velho sentado, onigiri; o pescador, peixe; os outros, nada', () => {
     expect(gifts(greetFor('hoe'))).toEqual(['cucumber:2']);
     expect(gifts(greetFor('tend-rack'))).toEqual(['onigiri:1']);
     expect(gifts(greetFor('sit'))).toEqual(['onigiri:1']);
+    expect(gifts(greetFor('mend-net'))).toEqual(['grilled-fish:1']);
     expect(gifts(greetFor('sweep'))).toEqual([]);
+  });
+
+  it('a aldeã do poço dá a cabaça só a quem não tem uma (cheia ou vazia)', () => {
+    expect(gifts(greetFor('draw-water', false, (id) => id === 'gourd-empty'))).toEqual([]);
+    run(villageConfig.greetWait + 1);
+    expect(gifts(greetFor('draw-water', false, (id) => id === 'gourd'))).toEqual([]);
+    run(villageConfig.greetWait + 1);
+    expect(gifts(greetFor('draw-water'))).toEqual(['gourd:1']);
+  });
+
+  it('ferida, o peixe assado também vem mais cedo', () => {
+    expect(gifts(greetFor('mend-net'))).toHaveLength(1);
+    run(villageConfig.giftWaitHurt + 1);
     expect(gifts(greetFor('mend-net'))).toEqual([]);
+    run(villageConfig.greetWait + 1);
+    expect(gifts(greetFor('mend-net', true))).toHaveLength(1);
   });
 
   it('quem dá se curva oferecendo', () => {
@@ -426,7 +442,8 @@ describe('trocas com a Nagi', () => {
       if (k > 0) run(1);
       for (const l of lanterns) {
         for (const v of villagers.villagers) {
-          if (v.job === 'sit' || Math.hypot(v.position.x - l.x, v.position.z - l.z) > villageConfig.lanternHint) continue;
+          // Quem está andando pode sair do alcance antes de ela acender: só quem está parado
+          if (v.job === 'sit' || v.state === 'walk' || Math.hypot(v.position.x - l.x, v.position.z - l.z) > villageConfig.lanternHint) continue;
           const feet = before(v, 2);
           if (Math.hypot(feet.x - l.x, feet.z - l.z) <= villageConfig.lanternNear && Math.hypot(v.position.x - l.x, v.position.z - l.z) <= villageConfig.approveReach) pair = { v, l, feet };
         }

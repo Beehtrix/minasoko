@@ -338,6 +338,115 @@ describe('itens do jogo', () => {
   });
 });
 
+describe('itens novos', () => {
+  const setup = async () => {
+    const { GAME_ITEMS, registerItems, itemDef } = await import('../src/data/items');
+    const items = await import('../src/inventory/item-use');
+    registerItems(GAME_ITEMS);
+    items.registerGameUses();
+    return { GAME_ITEMS, itemDef, ...items };
+  };
+
+  it('os 23 da lista estão no catálogo, com ids únicos; item-chave tem pilha 1', async () => {
+    const { GAME_ITEMS } = await setup();
+    expect(GAME_ITEMS).toHaveLength(23);
+    expect(new Set(GAME_ITEMS.map((d) => d.id)).size).toBe(23);
+    for (const d of GAME_ITEMS) {
+      expect(d.icon.length, d.id).toBe(1);
+      expect(d.description.length, d.id).toBeGreaterThan(10);
+      if (d.kind === 'key') expect(d.maxStack).toBe(1);
+    }
+  });
+
+  it('peixe assado cura 2 pinceladas; água da fonte termal, a vida toda', async () => {
+    const { itemDef, useSelected } = await setup();
+    const inventory = new Inventory(itemDef);
+    inventory.add('grilled-fish', 1);
+    const health = new Health(10, 3);
+    expect(useSelected({ health, inventory })).toBe('used');
+    expect(health.current).toBe(7);
+    expect(inventory.has('grilled-fish')).toBe(false);
+    inventory.add('hot-spring-water', 1);
+    expect(useSelected({ health, inventory })).toBe('used');
+    expect(health.current).toBe(10);
+  });
+
+  it('chá de ervas cura aos poucos, um por vez; morrer acaba com ele', async () => {
+    const { itemDef, itemUseConfig, useSelected } = await setup();
+    const inventory = new Inventory(itemDef);
+    inventory.add('herb-tea', 2);
+    const health = new Health(10, 4);
+    expect(useSelected({ health, inventory })).toBe('used');
+    expect(health.current).toBe(4); // nada na hora
+    expect(useSelected({ health, inventory })).toBe('refused'); // um chá por vez
+    for (let t = 0; t < itemUseConfig.teaSeconds + 0.1; t += 0.1) health.update(0.1);
+    expect(health.current).toBe(4 + itemUseConfig.teaHeal);
+    expect(health.soothing).toBe(false);
+    expect(useSelected({ health, inventory })).toBe('used');
+    health.update(itemUseConfig.teaSeconds / itemUseConfig.teaHeal + 0.01);
+    expect(health.current).toBe(9);
+    health.kill('debug');
+    health.update(5);
+    expect(health.current).toBe(0);
+    expect(health.soothing).toBe(false);
+  });
+
+  it('a cabaça enche o prato do Mogu e fica vazia, no mesmo espaço; cheio, ela guarda a água', async () => {
+    const { itemDef, useSelected } = await setup();
+    const inventory = new Inventory(itemDef);
+    inventory.add('gourd', 1);
+    const health = new Health(10);
+    expect(useSelected({ health, inventory, mogu: null })).toBe('refused');
+    const mogu = { dish: 1, cheer: () => {} };
+    expect(useSelected({ health, inventory, mogu })).toBe('refused');
+    mogu.dish = 0.1;
+    expect(useSelected({ health, inventory, mogu })).toBe('used');
+    expect(mogu.dish).toBe(1);
+    expect(inventory.slots[0]).toEqual({ id: 'gourd-empty', count: 1 });
+    expect(useSelected({ health, inventory, mogu })).toBe('inert'); // vazia: enche na água
+    expect(inventory.replace('gourd-empty', 'gourd')).toBe(true);
+    expect(inventory.slots[0]).toEqual({ id: 'gourd', count: 1 });
+  });
+
+  it('a lanterna de papel acende e apaga; na água funda ou montada não acende', async () => {
+    const { itemDef, useSelected } = await setup();
+    const inventory = new Inventory(itemDef);
+    inventory.add('paper-lantern', 1);
+    const health = new Health(10);
+    const lantern = { lit: false, canLight: true };
+    expect(useSelected({ health, inventory, lantern })).toBe('used');
+    expect(lantern.lit).toBe(true);
+    expect(inventory.has('paper-lantern')).toBe(true); // ferramenta: não se gasta
+    useSelected({ health, inventory, lantern });
+    expect(lantern.lit).toBe(false);
+    lantern.canLight = false;
+    expect(useSelected({ health, inventory, lantern })).toBe('refused');
+  });
+
+  it('selo de tinta e moedas valem na hora e não entram na mochila', async () => {
+    const { itemDef, takeInstant } = await setup();
+    const inventory = new Inventory(itemDef);
+    const health = new Health(10, 7);
+    expect(inventory.add('ink-seal', 1)).toBe(1);
+    expect(takeInstant({ health, inventory }, 'ink-seal', 1)).toBe(0);
+    expect(health.max).toBe(12);
+    expect(health.current).toBe(9); // a pincelada nova vem cheia
+    expect(takeInstant({ health, inventory }, 'mon', 3)).toBe(0);
+    expect(inventory.mon).toBe(3);
+    expect(inventory.empty).toBe(true);
+    expect(takeInstant({ health, inventory }, 'onigiri', 1)).toBeNull();
+    const back = new Inventory(itemDef);
+    back.load(sanitizeInventory(JSON.parse(JSON.stringify(inventory.serialize())), itemDef));
+    expect(back.mon).toBe(3);
+  });
+
+  it('os que dependem de fases futuras ficam sem uso e marcados', async () => {
+    const { GAME_ITEMS, hasUse } = await setup();
+    for (const d of GAME_ITEMS.filter((x) => x.pending)) expect(hasUse(d.id), d.id).toBe(false);
+    for (const id of ['grilled-fish', 'herb-tea', 'hot-spring-water', 'gourd', 'paper-lantern']) expect(hasUse(id), id).toBe(true);
+  });
+});
+
 describe('largar da mochila', () => {
   it('larga um, ou a pilha toda; sem chão, nada sai', () => {
     const i = inv();

@@ -1,3 +1,4 @@
+import { healthConfig } from '../data/config';
 import type { Health } from '../player/health';
 import type { Inventory } from './inventory';
 
@@ -7,12 +8,27 @@ export interface MoguFeeding {
   cheer(): void;
 }
 
+/** A lanterna de papel que a Nagi leva presa à faixa: acesa ou não, e se dá para acender agora. */
+export interface CarriedLantern {
+  lit: boolean;
+  /** Na água funda ou montada no Mogu, não acende. */
+  readonly canLight: boolean;
+}
+
 /** O que um item pode mexer ao ser usado. Cresce conforme os itens pedirem (inimigos...). */
 export interface ItemUseContext {
   health: Health;
   inventory: Inventory;
   /** O Mogu, se estiver perto da Nagi (a até `itemUseConfig.moguReach`); senão, null. */
   mogu?: MoguFeeding | null;
+  /** A lanterna de papel (quem a tem no inventário a leva presa à faixa). */
+  lantern?: CarriedLantern | null;
+}
+
+/** O que um item que vale na hora (o selo de tinta, as moedas) mexe ao ser pego. */
+export interface PickupEffectContext {
+  health: Health;
+  inventory: Inventory;
 }
 
 export const itemUseConfig = {
@@ -22,10 +38,21 @@ export const itemUseConfig = {
   cucumberDish: 0.35,
   /** O Mogu precisa estar a até isto (m) para ganhar o pepino. */
   moguReach: 4,
+  /** Pontos que o peixe assado cura (2 pinceladas). */
+  fishHeal: 4,
+  /** O chá de ervas: pontos curados aos poucos, em tantos segundos. */
+  teaHeal: 4,
+  teaSeconds: 12,
+  /** A cabaça só se gasta com o prato abaixo disto (cheio, ela guarda a água). */
+  gourdBelow: 0.95,
+  /** A cabaça vazia enche com a Nagi em água a partir desta profundidade (m) nos pés. */
+  gourdRefillDepth: 0.25,
+  /** O círculo (m) da luz da lanterna de papel acesa, que o Mogu evita. */
+  lanternRadius: 3,
 };
 
 /** O gesto da Nagi ao usar um item (player/nagi-clips.ts): comer, ou dar ao Mogu. */
-export type ItemGesture = 'eat' | 'offer';
+export type ItemGesture = 'eat' | 'offer' | 'kindle';
 
 /**
  * O que um item faz ao ser usado. `can` decide na hora do botão (a recusa é imediata); `apply` é o
@@ -51,10 +78,32 @@ export interface PendingUse {
 export type UseResult = 'empty' | 'inert' | 'refused' | 'used';
 
 const USES = new Map<string, ItemUse>();
+const PICKUP_EFFECTS = new Map<string, (ctx: PickupEffectContext, count: number) => void>();
 
 /** O que um item faz ao ser usado. Cada item novo traz o seu (um arquivo pequeno, sem mexer no main). */
 export function registerUse(id: string, use: ItemUse): void {
   USES.set(id, use);
+}
+
+/** O item tem uso (algo acontece ao apertar Usar)? */
+export function hasUse(id: string): boolean {
+  return USES.has(id);
+}
+
+/** O que um item que vale na hora faz ao ser pego (data/items.ts, `instant`). */
+export function registerPickupEffect(id: string, effect: (ctx: PickupEffectContext, count: number) => void): void {
+  PICKUP_EFFECTS.set(id, effect);
+}
+
+/**
+ * Pega `count` de um item que vale na hora: aplica o efeito e devolve quanto sobrou no chão (0); um
+ * item comum não é com ele (devolve null, e vai para o inventário).
+ */
+export function takeInstant(ctx: PickupEffectContext, id: string, count: number): number | null {
+  const effect = PICKUP_EFFECTS.get(id);
+  if (!effect) return null;
+  effect(ctx, count);
+  return 0;
 }
 
 /**
@@ -97,4 +146,37 @@ export function registerGameUses(): void {
       mogu!.cheer();
     },
   });
+  const hurt = ({ health }: ItemUseContext): boolean => !health.dead && health.current < health.max;
+  // Peixe assado: cura 2 pinceladas
+  registerUse('grilled-fish', { gesture: 'eat', can: hurt, apply: ({ health }) => health.heal(itemUseConfig.fishHeal) });
+  // Chá de ervas: cura aos poucos, e ela segue andando; um chá por vez
+  registerUse('herb-tea', {
+    gesture: 'eat',
+    can: (ctx) => hurt(ctx) && !ctx.health.soothing,
+    apply: ({ health }) => health.soothe(itemUseConfig.teaHeal, itemUseConfig.teaSeconds),
+  });
+  // Água da fonte termal: vida cheia
+  registerUse('hot-spring-water', { gesture: 'eat', can: hurt, apply: ({ health }) => health.heal(health.max) });
+  // Cabaça d'água: enche o prato do Mogu, longe da água, e fica vazia (enche de novo na água)
+  registerUse('gourd', {
+    gesture: 'offer',
+    can: ({ mogu }) => !!mogu && mogu.dish < itemUseConfig.gourdBelow,
+    apply: ({ mogu, inventory }) => {
+      mogu!.dish = 1;
+      mogu!.cheer();
+      inventory.replace('gourd', 'gourd-empty');
+    },
+  });
+  // Lanterna de papel: acende (e apaga) a que ela leva presa à faixa
+  registerUse('paper-lantern', {
+    gesture: 'kindle',
+    can: ({ lantern }) => !!lantern && (lantern.lit || lantern.canLight),
+    apply: ({ lantern }) => {
+      lantern!.lit = !lantern!.lit;
+    },
+  });
+  // Selo de tinta, ao pegar: uma pincelada a mais no máximo
+  registerPickupEffect('ink-seal', ({ health }, count) => health.raiseMax(healthConfig.inkSeal * count));
+  // Moedas: para a bolsa, fora da mochila
+  registerPickupEffect('mon', ({ inventory }, count) => inventory.addMon(count));
 }

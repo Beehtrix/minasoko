@@ -24,19 +24,32 @@ export const MOGU_BOW_LINES = ['Ele não resiste a uma reverência.', 'Lá se fo
 export const MOGU_WARY_LINES = ['Calma, ele é comigo.', 'Ele não morde.', 'É só um kappa. Um educado.'];
 /** Quando a aldeã do poço enche o prato dele. */
 export const MOGU_WATER_LINES = ['Obrigada pela água.', 'Ela sempre guarda um balde para você, Mogu.'];
+/** Um presente: o item, quantos, e os itens que, se a Nagi já tiver, fazem o aldeão não dar. */
+export interface VillagerGift {
+  item: string;
+  count: number;
+  unlessHas?: readonly string[];
+}
 /**
  * O que cada aldeão dá à Nagi quando ela o cumprimenta: o lavrador, pepino da horta (para o Mogu);
- * quem seca o arroz e o velho sentado, um onigiri.
+ * quem seca o arroz e o velho sentado, um onigiri; o pescador, peixe assado; a aldeã do poço, uma
+ * cabaça d'água para o Mogu (só se ela não tiver uma).
  */
-export const VILLAGER_GIFTS: Partial<Record<VillagerAct, { item: string; count: number }>> = {
+export const VILLAGER_GIFTS: Partial<Record<VillagerAct, VillagerGift>> = {
   hoe: { item: 'cucumber', count: 2 },
   'tend-rack': { item: 'onigiri', count: 1 },
   sit: { item: 'onigiri', count: 1 },
+  'mend-net': { item: 'grilled-fish', count: 1 },
+  'draw-water': { item: 'gourd', count: 1, unlessHas: ['gourd', 'gourd-empty'] },
 };
+/** Presentes que curam: com a Nagi ferida, vêm mais cedo. */
+const HEALING_GIFTS: readonly string[] = ['onigiri', 'grilled-fish'];
 /** O agradecimento da Nagi, por item. */
 export const GIFT_LINES: Record<string, readonly string[]> = {
   onigiri: ['Para mim? Obrigada.', 'Ainda está quentinho. Obrigada!', 'Vou guardar para a estrada.'],
   cucumber: ['Pepino! O Mogu vai adorar.', 'Obrigada. Ele merece.', 'Da horta? Ele agradece.'],
+  'grilled-fish': ['Peixe assado! Que cheiro bom.', 'Do mar de hoje? Obrigada.', 'Ainda está estalando. Obrigada!'],
+  gourd: ['Uma cabaça? Assim o Mogu não seca na estrada.', 'Água para o caminho. Obrigada!'],
 };
 /** O que cada um aceita da Nagi (e agradece com uma reverência funda). Os outros recusam com a cabeça. */
 export const VILLAGER_WANTS: Partial<Record<VillagerAct, readonly string[]>> = {
@@ -82,7 +95,7 @@ export const villageConfig = {
   chatReach: 4.5,
   /** Esperas (s): por aldeão, para cada tipo de reação; e entre duas reações ao Mogu, no geral. */
   greetWait: 4,
-  /** Quem dá algo espera isto (s) para dar de novo; com a Nagi ferida, o onigiri vem mais cedo. */
+  /** Quem dá algo espera isto (s) para dar de novo; com a Nagi ferida, o que cura vem mais cedo. */
   giftWait: 240,
   giftWaitHurt: 90,
   /** O presente chega depois de a reverência começar (s). */
@@ -265,14 +278,15 @@ export class VillageDirector {
 
   /**
    * A Nagi cumprimentou `v` (Interagir): ela se curva e fala; ele responde com um gesto. Quem tem o
-   * que dar (VILLAGER_GIFTS) às vezes se curva oferecendo e dá: de tempos em tempos, e o onigiri mais
-   * cedo se ela estiver ferida.
+   * que dar (VILLAGER_GIFTS) às vezes se curva oferecendo e dá: de tempos em tempos, e o que cura mais
+   * cedo se ela estiver ferida. `has` diz se ela já leva um item (quem dá a cabaça não dá outra).
    */
-  greet(v: Villager, hurt = false): VillageCue[] {
+  greet(v: Villager, hurt = false, has: (item: string) => boolean = () => false): VillageCue[] {
     const cues: VillageCue[] = [{ kind: 'nagiBow' }, { kind: 'line', text: this.pick(`greet:${v.job}`, GREET_LINES[v.job]) }];
     if (!this.ready(`greet:${v.index}`, cfg.greetWait)) return cues;
-    const gift = VILLAGER_GIFTS[v.job];
-    const wait = hurt && gift?.item === 'onigiri' ? cfg.giftWaitHurt : cfg.giftWait;
+    const offer = VILLAGER_GIFTS[v.job];
+    const gift = offer?.unlessHas?.some(has) ? undefined : offer;
+    const wait = hurt && gift && HEALING_GIFTS.includes(gift.item) ? cfg.giftWaitHurt : cfg.giftWait;
     if (gift && this.clock - (this.gifts.get(v.index) ?? -Infinity) >= wait) {
       this.gifts.set(v.index, this.clock);
       this.after(cfg.replyDelay, () => v.play('bowDeep'));

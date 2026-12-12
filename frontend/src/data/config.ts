@@ -77,6 +77,9 @@ export const cameraConfig = {
 /** Vida da Nagi, em pontos: cada pincelada na tela vale 2 (dá para perder meia). */
 export const healthConfig = {
   max: 10,
+  // O máximo com os selos de tinta (cada um soma 2 pontos, uma pincelada)
+  maxCap: 20,
+  inkSeal: 2,
   // Depois de um golpe, quanto tempo (s) nada mais tira vida
   iframes: 0.8,
   // Ao voltar depois de cair, quanto tempo (s) nada a fere

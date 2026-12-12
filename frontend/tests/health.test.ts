@@ -104,3 +104,24 @@ describe('vida da Nagi', () => {
     expect(h.current).toBe(10);
   });
 });
+
+describe('selos de tinta', () => {
+  it('cada um soma uma pincelada (cheia) ao máximo, até o teto', () => {
+    const h = new Health(10, 6);
+    expect(h.raiseMax(2)).toBe(2);
+    expect([h.max, h.current]).toEqual([12, 8]);
+    expect(strokes(h.current, h.max)).toHaveLength(6);
+    h.raiseMax(100);
+    expect(h.max).toBe(healthConfig.maxCap);
+    expect(h.raiseMax(2)).toBe(0);
+  });
+
+  it('volta ao máximo salvo sem curar; o máximo menor corta a vida', () => {
+    const h = new Health(10, 7);
+    h.restoreMax(14);
+    expect([h.max, h.current]).toEqual([14, 7]);
+    h.restore(14);
+    h.restoreMax(10);
+    expect(h.current).toBe(10);
+  });
+});

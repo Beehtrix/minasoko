@@ -5,6 +5,7 @@ import { gateSite } from '../gates';
 import { carveBasin, levelSites, smoothstep, type Basin } from '../site-leveling';
 import type { Site } from '../village-layout';
 import type { MapDefinition, Mood } from './map-definition';
+import { HOMURA_PICKUPS } from './homura-pickups';
 
 /**
  * Homura, a província do fogo (rascunho): a encosta sul de um vulcão. O cume fica fora do mapa, ao
@@ -144,6 +145,7 @@ export const HOMURA: MapDefinition = {
   heightAt: ground.heightAt,
   siteHeight: ground.siteHeight,
   sites: SITES,
+  pickups: HOMURA_PICKUPS,
   places: [
     { name: 'Vila dos ferreiros', x: 14, z: 76 },
     { name: 'Lava', x: LAVA.x, z: LAVA.z },
