@@ -1,6 +1,7 @@
 import { Perlin } from '../core/noise';
 import { palette } from '../data/palette';
 import { MapCell, worldToMap, type MapData } from '../world/map-data';
+import { MAP_REFERENCE_SIZE } from './map-view';
 import type { MapWindow } from './map-view';
 import { hexToRgb } from './paper';
 import { text } from './strings';
@@ -23,6 +24,11 @@ function over(px: Float32Array, c: readonly number[], alpha: number): void {
  * zoom, com hachura, tracejado e curvas mais finas (vistos ampliados, voltam ao tamanho de sempre).
  */
 export const MAP_PAINT_SIZE = { overview: 640, detail: 1280 } as const;
+
+/** O papel de zoom de um mundo: cresce com ele, para o traço de perto não borrar. */
+export function detailPaintSize(worldSize: number): number {
+  return Math.round(MAP_PAINT_SIZE.detail * Math.min(2.25, Math.max(1, worldSize / MAP_REFERENCE_SIZE)));
+}
 
 /**
  * Pinta o mapa como tinta sobre papel: aguada azul na água, verde nos bosques, curvas de
@@ -207,9 +213,11 @@ function* paintSteps(canvas: HTMLCanvasElement, data: MapData, size: number): Ge
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = palette.ink;
-  const cell = size / 30;
-  for (let cy = 0; cy < 30; cy++) {
-    for (let cx = 0; cx < 30; cx++) {
+  // Num mundo maior cabem mais sinais, mas não tantos que virem pontinhos
+  const signs = Math.round(30 * Math.sqrt(data.size / MAP_REFERENCE_SIZE));
+  const cell = size / signs;
+  for (let cy = 0; cy < signs; cy++) {
+    for (let cx = 0; cx < signs; cx++) {
       const x = (cx + 0.2 + rand() * 0.6) * cell;
       const y = (cy + 0.2 + rand() * 0.6) * cell;
       const i = Math.floor(x) + Math.floor(y) * size;
@@ -295,7 +303,7 @@ export function paintMapPaths(ctx: CanvasRenderingContext2D, data: MapData, win:
     ctx.lineWidth = Math.min(7 * unit, Math.max(2.2 * unit, path.width * pxPerMeter * 0.45));
     ctx.beginPath();
     path.points.forEach(([x, z], i) => {
-      const { u, v } = worldToMap(data.size, x, z);
+      const { u, v } = worldToMap(data, x, z);
       const px = ((u - win.left) / win.size) * side;
       const py = ((v - win.top) / win.size) * side;
       if (i === 0) ctx.moveTo(px, py);

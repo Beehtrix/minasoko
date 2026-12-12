@@ -338,9 +338,9 @@ describe('dados do mapa', () => {
   });
 
   it('põe o norte em cima e o leste à direita', () => {
-    expect(worldToMap(200, 0, 0)).toEqual({ u: 0.5, v: 0.5 });
-    expect(worldToMap(200, 100, -100)).toEqual({ u: 1, v: 0 }); // nordeste = canto de cima à direita
-    expect(worldToMap(200, -500, 500)).toEqual({ u: 0, v: 1 }); // fora do mundo: preso na borda
+    expect(worldToMap({ size: 200 }, 0, 0)).toEqual({ u: 0.5, v: 0.5 });
+    expect(worldToMap({ size: 200 }, 100, -100)).toEqual({ u: 1, v: 0 }); // nordeste = canto de cima à direita
+    expect(worldToMap({ size: 200 }, -500, 500)).toEqual({ u: 0, v: 1 }); // fora do mundo: preso na borda
   });
 });
 

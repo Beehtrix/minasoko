@@ -1,6 +1,6 @@
 import { palette } from '../data/palette';
 import type { Corners, MapLabel, MapMarks } from '../world/map-marks';
-import type { MapWindow } from './map-view';
+import { MAP_REFERENCE_SIZE, type MapWindow } from './map-view';
 
 const FONT = '"Yuji Syuku", "Hiragino Mincho ProN", "Yu Mincho", serif';
 /** Tamanho das letras (px de CSS): bairro, portão, construção. */
@@ -13,6 +13,8 @@ const SMALL_ZOOM = 3.3;
 /** Onde estão a janela e a moldura: lado do mundo (m), janela, lado da moldura (px) e px por px de CSS. */
 export interface MarksView {
   worldSize: number;
+  /** Meio do mundo (m); sem isto, a origem. */
+  center?: { x: number; z: number };
   win: MapWindow;
   side: number;
   dpr: number;
@@ -26,8 +28,10 @@ const fadeIn = (zoom: number, from: number): number => Math.min(1, Math.max(0, (
  */
 export function paintMapMarks(ctx: CanvasRenderingContext2D, marks: MapMarks, view: MarksView, under?: () => void): void {
   const { worldSize, win, side, dpr } = view;
-  const zoom = 1 / win.size;
-  const toPx = (x: number, z: number): [number, number] => [((x / worldSize + 0.5 - win.left) / win.size) * side, ((z / worldSize + 0.5 - win.top) / win.size) * side];
+  const mid = view.center ?? { x: 0, z: 0 };
+  // Em metros: os nomes entram quando a janela mostra o mesmo pedaço de chão, seja qual for o mundo
+  const zoom = MAP_REFERENCE_SIZE / (worldSize * win.size);
+  const toPx = (x: number, z: number): [number, number] => [(((x - mid.x) / worldSize + 0.5 - win.left) / win.size) * side, (((z - mid.z) / worldSize + 0.5 - win.top) / win.size) * side];
   const polygon = (corners: Corners): void => {
     ctx.beginPath();
     corners.forEach(([x, z], i) => {
