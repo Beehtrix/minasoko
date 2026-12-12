@@ -9,6 +9,8 @@ Contrato de uma árvore (o jogo depende dele, ver frontend/src/world/forest.ts):
   - a base do tronco na origem, enterrada uns 10 cm (o chão do jogo é irregular); y = cima;
   - o tronco sobe perto do eixo vertical nos primeiros metros: o colisor é um cilindro na origem;
   - nada de osso nem atributo extra: o vento do jogo usa só a posição (altura e distância do eixo).
+  - opcional: um normal map (`HeightAtlas`), com o relevo da casca e dos tufos de folha. Com ele o
+    .glb leva tangentes e as duas imagens em WebP.
 """
 import fcntl
 import math
@@ -16,15 +18,53 @@ import os
 import tempfile
 
 import bpy
+import numpy as np
 from mathutils import Vector
 
-from . import export, preview
+from . import bake, export, preview
 from .architecture import _scale_figure
 from .mesh import to_bl
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-BUDGET = 600  # triângulos por variação
+BUDGET = 1200  # triângulos por variação
+
+
+class HeightAtlas:
+    """
+    Relevo do atlas, para o normal map. Usa os mesmos retângulos do `Canvas` da cor: `paint(rect, fn,
+    strength)` recebe a função (U, V) -> altura (0 a 1 é o normal; o que é alto é alto) e quanto o
+    relevo inclina a luz. A inclinação é medida dentro do retângulo, emendando as bordas dele (a casca
+    que repete não ganha costura). O que não for pintado fica liso.
+    """
+
+    def __init__(self, size):
+        self.size = size
+        self.n = np.zeros((size, size, 3))
+        self.n[..., 2] = 1
+
+    def paint(self, rect, fn, strength=4.0):
+        s = self.size
+        x0, y0 = int(round(rect[0] * s)), int(round(rect[1] * s))
+        x1, y1 = int(round(rect[2] * s)), int(round(rect[3] * s))
+        u = (np.arange(x0, x1) + 0.5 - x0) / (x1 - x0)
+        v = (np.arange(y0, y1) + 0.5 - y0) / (y1 - y0)
+        U, V = np.meshgrid(u, v)
+        h = np.asarray(fn(U, V), dtype=np.float64)
+        gx = (np.roll(h, -1, axis=1) - np.roll(h, 1, axis=1)) * 0.5
+        gy = (np.roll(h, -1, axis=0) - np.roll(h, 1, axis=0)) * 0.5
+        n = np.stack([-gx * strength, -gy * strength, np.ones_like(h)], axis=-1)
+        self.n[y0:y1, x0:x1] = n / np.linalg.norm(n, axis=-1, keepdims=True)
+
+    def to_image(self, name, path):
+        s = self.size
+        img = bpy.data.images.new(name, s, s, alpha=False, is_data=True)
+        rgba = np.concatenate([self.n * 0.5 + 0.5, np.ones((s, s, 1))], axis=2)
+        img.pixels.foreach_set(rgba.astype(np.float32).ravel())
+        img.filepath_raw = path
+        img.file_format = 'PNG'
+        img.save()
+        return img
 
 
 def bark_rect(rect, length, repeat):
@@ -57,10 +97,11 @@ def measure(mb):
     )
 
 
-def finish(species, variants, image, spacing=7.0, budget=BUDGET, angles=(0, 120)):
+def finish(species, variants, image, spacing=7.0, budget=BUDGET, angles=(0, 120), normal=None):
     """
     Fecha uma espécie. `variants`: dict nome ('a', 'b', 'c') -> MeshBuilder; `image`: o atlas
-    (bpy.types.Image já salvo em assets-src/textures/tree-<espécie>.png).
+    (bpy.types.Image já salvo em assets-src/textures/tree-<espécie>.png). `normal`: o normal map
+    (`HeightAtlas.to_image`, salvo em assets-src/textures/tree-<espécie>-normal.png), opcional.
     Gera:  assets-src/tree-<espécie>.blend · frontend/public/assets/models/tree-<espécie>.glb ·
            docs/previews/tree-<espécie>.png (as três variações lado a lado, vistas de dois ângulos,
            com um boneco de 1,60 m para escala).
@@ -69,6 +110,8 @@ def finish(species, variants, image, spacing=7.0, budget=BUDGET, angles=(0, 120)
     tag = name.upper().replace('-', '_')
     bpy.context.preferences.filepaths.save_version = 0  # sem .blend1
     material = preview.make_material(name, image, cutout=True)
+    if normal is not None:
+        bake.add_normal_map(material, normal)
 
     objects, sizes = [], {}
     for i, (key, mb) in enumerate(variants.items()):
@@ -85,7 +128,11 @@ def finish(species, variants, image, spacing=7.0, budget=BUDGET, angles=(0, 120)
     bpy.context.scene.camera.location.y = -60
 
     export.save_blend(os.path.join(ROOT, 'assets-src', f'{name}.blend'))
-    size = export.export_glb(os.path.join(ROOT, 'frontend', 'public', 'assets', 'models', f'{name}.glb'), objects)
+    glb = os.path.join(ROOT, 'frontend', 'public', 'assets', 'models', f'{name}.glb')
+    if normal is not None:
+        size = export.export_glb(glb, objects, tangents=True, webp=90)
+    else:
+        size = export.export_glb(glb, objects)
 
     px = 1000 / wide
     res = (1000, int(tall * px))

@@ -44,12 +44,14 @@ describe.each(TREE_SPECIES_IDS)('tree-%s.glb', (species) => {
     expect(readFileSync(path).length).toBeLessThan(300 * 1024);
   });
 
-  it.skipIf(!gltf)('usa um material só, com a textura dentro do arquivo e a folhagem recortada pelo alfa', () => {
+  it.skipIf(!gltf)('usa um material só, com a cor e o normal map dentro do arquivo e a folhagem recortada pelo alfa', () => {
     expect(gltf.materials).toHaveLength(1);
     expect(gltf.materials[0].name).toBe(`tree-${species}`);
     expect(gltf.materials[0].alphaMode).toBe('MASK');
     expect(gltf.materials[0].doubleSided).toBe(true);
-    expect(gltf.images).toHaveLength(1);
+    expect(gltf.materials[0].normalTexture).toBeDefined();
+    expect(gltf.images).toHaveLength(2);
+    for (const mesh of gltf.meshes) for (const p of mesh.primitives) expect(p.attributes.TANGENT, mesh.name).toBeDefined();
   });
 
   it.skipIf(!gltf)('tem a base na origem, um pouco enterrada, e a altura da espécie', () => {

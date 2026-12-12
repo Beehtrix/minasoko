@@ -18,16 +18,18 @@ describe.each(ROCK_KIND_IDS)('rock-%s.glb', (kind) => {
     expect(nodeNames(glb!).sort()).toEqual(variants);
     for (const name of variants) {
       expect(triangleCount(glb!, name), name).toBeLessThanOrEqual(spec.budget);
-      expect(triangleCount(glb!, name), name).toBeGreaterThanOrEqual(40);
+      expect(triangleCount(glb!, name), name).toBeGreaterThanOrEqual(200);
     }
-    expect(glb!.bytes).toBeLessThan(120 * 1024);
+    expect(glb!.bytes).toBeLessThan(200 * 1024);
   });
 
-  it.skipIf(!glb)('usa um material só, opaco, com a textura dentro do arquivo', () => {
+  it.skipIf(!glb)('usa um material só, opaco, com a cor e o normal map dentro do arquivo', () => {
     expect(glb!.json.materials).toHaveLength(1);
     expect(glb!.json.materials[0].name).toBe(`rock-${kind}`);
     expect(glb!.json.materials[0].alphaMode ?? 'OPAQUE').toBe('OPAQUE');
-    expect(glb!.json.images).toHaveLength(1);
+    expect(glb!.json.materials[0].normalTexture).toBeDefined();
+    expect(glb!.json.images).toHaveLength(2);
+    for (const mesh of glb!.json.meshes) for (const prim of mesh.primitives) expect(prim.attributes.TANGENT).toBeDefined();
   });
 
   it.skipIf(!glb)('assenta na origem, com uma parte enterrada, na altura do tipo, e bate com o .json da colisão', () => {

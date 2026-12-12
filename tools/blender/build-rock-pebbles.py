@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 from lib import export, rock  # noqa: E402
 from lib.rock import Rock  # noqa: E402
 
-BUDGET = 60
+BUDGET = 250
 HEIGHT = (0.08, 0.4)
 
 
@@ -35,7 +35,7 @@ def group(seed, stones):
 
 def main():
     export.reset_scene()
-    image = rock.paint('rock-pebbles', os.path.join(ROOT, 'assets-src', 'textures', 'rock-pebbles.png'), size=64,
+    image = rock.paint('rock-pebbles', os.path.join(ROOT, 'assets-src', 'textures', 'rock-pebbles.png'), size=128,
                        dark='#5d5b54', light='#9a978b', moss_amount=0.25, damp_to=0.3, seed=21)
     variants = {
         'a': group(5, [(0, 0, 0.26, 0.2), (0.42, 0.18, 0.16, 0.12), (-0.2, 0.4, 0.12, 0.09)]),

@@ -28,13 +28,13 @@ interface RockShape {
  */
 export const ROCK_KINDS = {
   /** Rochedos das colinas e da mata: mais altos que a Nagi. */
-  boulder: { budget: 200, height: [1.7, 3.2], shapes: boulderData as Record<string, RockShape> },
+  boulder: { budget: 800, height: [1.7, 3.2], shapes: boulderData as Record<string, RockShape> },
   /** Pedras da margem: escuras e molhadas, na costa e na beira do lago. */
-  shore: { budget: 120, height: [0.4, 1.4], shapes: shoreData as Record<string, RockShape> },
+  shore: { budget: 450, height: [0.4, 1.4], shapes: shoreData as Record<string, RockShape> },
   /** Pedras de campo: do joelho à cintura. */
-  field: { budget: 120, height: [0.45, 1.2], shapes: fieldData as Record<string, RockShape> },
+  field: { budget: 450, height: [0.45, 1.2], shapes: fieldData as Record<string, RockShape> },
   /** Pedrinhas: mais baixas que um degrau, sem colisão. */
-  pebbles: { budget: 60, height: [0.08, 0.4], shapes: pebblesData as Record<string, RockShape> },
+  pebbles: { budget: 250, height: [0.08, 0.4], shapes: pebblesData as Record<string, RockShape> },
 } as const satisfies Record<string, { budget: number; height: readonly [number, number]; shapes: Record<string, RockShape> }>;
 
 export type RockKindId = keyof typeof ROCK_KINDS;
