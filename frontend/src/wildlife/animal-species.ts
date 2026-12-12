@@ -72,7 +72,7 @@ export const ANIMAL_SPECIES = {
   /** Cervo: em pequenos grupos nos campos e na beira da mata; pasta e foge aos saltos, de cauda erguida. */
   deer: {
     skeleton: deerSkeleton as AnimalSkeleton,
-    budget: 1200,
+    budget: 3500,
     herds: 3,
     herdSize: 3,
     sites: [30, 999],
@@ -100,7 +100,7 @@ export const ANIMAL_SPECIES = {
   /** Raposa: sozinha, na mata perto dos caminhos; esquiva, some assim que vê a Nagi. */
   fox: {
     skeleton: foxSkeleton as AnimalSkeleton,
-    budget: 1200,
+    budget: 3500,
     herds: 2,
     herdSize: 1,
     sites: [18, 70],
@@ -128,7 +128,7 @@ export const ANIMAL_SPECIES = {
   /** Tanuki: aos pares, rondando a vila; anda devagar e foge trotando. */
   tanuki: {
     skeleton: tanukiSkeleton as AnimalSkeleton,
-    budget: 1200,
+    budget: 3500,
     herds: 2,
     herdSize: 2,
     sites: [6, 30],
@@ -156,7 +156,7 @@ export const ANIMAL_SPECIES = {
   /** Javali: nas colinas e na mata fechada, fuçando o chão; por enquanto só foge. */
   boar: {
     skeleton: boarSkeleton as AnimalSkeleton,
-    budget: 1200,
+    budget: 3500,
     herds: 2,
     herdSize: 2,
     sites: [35, 999],

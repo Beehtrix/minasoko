@@ -13,10 +13,11 @@ describe.each(BIRD_SPECIES_IDS)('bird-%s.glb', (id) => {
   const spec = BIRD_SPECIES[id];
   const glb = glbExists(path) ? readGlb(path) : null;
 
-  it.skipIf(!glb)('cabe no orçamento de pássaro: 100 a 300 triângulos e arquivo pequeno', () => {
+  // Kit 2 (detalhado): 800 triângulos ou mais e arquivo abaixo de 300 KB, com cor e normal map
+  it.skipIf(!glb)('cabe no orçamento de pássaro e o arquivo é pequeno', () => {
     expect(triangleCount(glb!, id)).toBeLessThanOrEqual(spec.budget);
-    expect(triangleCount(glb!, id)).toBeGreaterThanOrEqual(100);
-    expect(glb!.bytes).toBeLessThan(80 * 1024);
+    expect(triangleCount(glb!, id)).toBeGreaterThanOrEqual(800);
+    expect(glb!.bytes).toBeLessThan(300 * 1024);
   });
 
   it.skipIf(!glb)('usa um material só, com as penas recortadas pelo alfa, e não traz animação', () => {
@@ -24,7 +25,8 @@ describe.each(BIRD_SPECIES_IDS)('bird-%s.glb', (id) => {
     expect(glb!.json.materials[0].name).toBe(`bird-${id}`);
     expect(glb!.json.materials[0].alphaMode).toBe('MASK');
     expect(glb!.json.materials[0].doubleSided).toBe(true);
-    expect(glb!.json.images).toHaveLength(1);
+    expect(glb!.json.images).toHaveLength(2);
+    expect(glb!.json.materials[0].normalTexture).toBeDefined();
     expect(glb!.json.animations ?? []).toHaveLength(0);
   });
 

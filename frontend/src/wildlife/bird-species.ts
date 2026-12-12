@@ -54,7 +54,7 @@ export const BIRD_SPECIES = {
   /** Corvo: na vila e na mata; pousa em telhados, torii e rochedos. */
   crow: {
     skeleton: crowSkeleton as BirdSkeleton,
-    budget: 300,
+    budget: 2500,
     habitat: 'roof',
     flocks: 6,
     flockSize: 1,
@@ -76,7 +76,7 @@ export const BIRD_SPECIES = {
   /** Garça: parada na água rasa do lago; levanta voo devagar, com o pescoço recolhido. */
   heron: {
     skeleton: heronSkeleton as BirdSkeleton,
-    budget: 300,
+    budget: 2500,
     habitat: 'shallows',
     flocks: 3,
     flockSize: 1,
@@ -98,7 +98,7 @@ export const BIRD_SPECIES = {
   /** Pardal: em bando no chão da vila; revoa rápido, em saltos. */
   sparrow: {
     skeleton: sparrowSkeleton as BirdSkeleton,
-    budget: 300,
+    budget: 1400,
     habitat: 'ground',
     flocks: 3,
     flockSize: 6,
@@ -120,7 +120,7 @@ export const BIRD_SPECIES = {
   /** Milhafre: plana em círculos lá no alto e nunca pousa. */
   kite: {
     skeleton: kiteSkeleton as BirdSkeleton,
-    budget: 300,
+    budget: 2500,
     habitat: 'sky',
     flocks: 2,
     flockSize: 1,
