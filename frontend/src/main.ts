@@ -33,7 +33,7 @@ import { MOGU_SPOT, TitleScene } from './title/title-scene';
 import { MOGU_MODEL_URL, MOGU_SKELETON, Mogu, moguConfig } from './companion/mogu';
 import { type NagiEvent, BondDirector, type BondCue } from './companion/bond-director';
 import { Ride } from './companion/ride';
-import { CommandMarker, pickTarget, type CommandTarget } from './companion/mogu-command';
+import { COMMAND_LABELS, CommandMarker, pickTarget, type CommandTarget } from './companion/mogu-command';
 import { WaterJets } from './render/water-jet';
 import { lanternConfig, lightCircles, nearestLantern } from './world/lanterns';
 import { FULL_LINES, GIFT_LINES, RETURN_LINES, VillageDirector, type VillageCue, type VillageEvent } from './villagers/village-director';
@@ -677,6 +677,8 @@ async function main(): Promise<void> {
   const waypoint = new Waypoint(uiRoot);
   const compass = new Compass(uiRoot);
   const prompt = new InteractPrompt(uiRoot);
+  // De perto, o losango do comando vira este aviso, com a tecla do comando
+  const commandPrompt = new InteractPrompt(uiRoot, 'command');
   /** As teclas de uma dica: as do jogador no teclado, ou os botões do controle. */
   /** A tecla do jogador para uma ação (ou o botão do controle, jogando no controle). */
   const keyFor = (action: BindAction): string => (input.usingGamepad ? padLabels[action] : labelFor(settings.value.bindings[action]));
@@ -997,6 +999,7 @@ async function main(): Promise<void> {
     waypoint.setVisible(playing);
     compass.setVisible(playing);
     prompt.setVisible(playing);
+    commandPrompt.setVisible(playing);
     const onTitle = game.mode === 'title';
     // O vento de fundo sopra durante o jogo e, mais fraco, no acampamento da tela de início
     sounds.setWind(playing || (onTitle && !!title), onTitle ? 0.15 : (mapOf()?.def.wind ?? 0.5));
@@ -1795,7 +1798,8 @@ async function main(): Promise<void> {
           cam.yaw,
         );
         compass.update(cam.yaw);
-        marker.update(game.playing ? commandTarget() : null, time);
+        const commandNow = game.playing ? commandTarget() : null;
+        commandPrompt.update(marker.update(commandNow, player.feet, time), keyFor('command'), commandNow ? COMMAND_LABELS[commandNow.kind] : '', camera);
         sounds.update(frameDt);
         music.update();
         storyMusic.update();

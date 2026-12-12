@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Mogu, moguConfig } from '../src/companion/mogu';
-import { commandConfig, pickTarget } from '../src/companion/mogu-command';
+import { CommandMarker, commandConfig, pickTarget } from '../src/companion/mogu-command';
 import { Physics } from '../src/core/physics';
 import { PHYSICS_STEP, playerConfig } from '../src/data/config';
 import { lanternConfig, lightCircles, nearestLantern, siteLanterns, type Lantern } from '../src/world/lanterns';
@@ -93,6 +93,29 @@ describe('alvo do comando', () => {
     expect(water!.point.y).toBeCloseTo(LAKE.level, 1);
     const dry = pickTarget(shore, { x: 1, z: 0 }, { lanterns: [], groundAt: heightAt, waterDepth: depthAt });
     expect(dry).toBeNull();
+  });
+
+  it('de longe mostra o losango; de perto ele some e dá o lugar do aviso com a tecla, sem piscar na borda', () => {
+    const l = lanterns[0];
+    const target = { kind: 'lantern' as const, lantern: l, point: new THREE.Vector3(l.x, l.y, l.z) };
+    const marker = new CommandMarker();
+    const at = (south: number) => marker.update(target, on(l.x, l.z + south), 0);
+    expect(at(10)).toBeNull();
+    expect(marker.object.visible).toBe(true);
+    const near = at(4);
+    expect(marker.object.visible).toBe(false);
+    expect(near).not.toBeNull();
+    expect(near!.x).toBeCloseTo(l.x);
+    expect(near!.y).toBeCloseTo(l.ground + 2.5);
+    // Entre o raio de entrar e o de sair, continua perto
+    expect(at((commandConfig.promptReach + commandConfig.promptLeave) / 2)).not.toBeNull();
+    expect(at(commandConfig.promptLeave + 0.4)).toBeNull();
+    expect(marker.object.visible).toBe(true);
+    // Na mesma distância do meio, vindo de longe, ainda é o losango
+    expect(at((commandConfig.promptReach + commandConfig.promptLeave) / 2)).toBeNull();
+    // Sem alvo, nada
+    expect(marker.update(null, on(l.x, l.z + 4), 0)).toBeNull();
+    expect(marker.object.visible).toBe(false);
   });
 });
 
