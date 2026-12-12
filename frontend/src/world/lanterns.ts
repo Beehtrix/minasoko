@@ -3,7 +3,7 @@ import { palette } from '../data/palette';
 import { flameMaterial } from '../render/flame-material';
 import { fromSite, type Site } from './village-layout';
 
-/** As lanternas que têm fogo: as de pedra (tōrō) já existem; as de papel (chōchin) vêm depois. */
+/** As lanternas que têm fogo: as de pedra (tōrō) e as de papel (chōchin, ainda sem terreno que as use). */
 export type LanternKind = 'stone' | 'paper';
 
 /**

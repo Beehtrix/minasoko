@@ -1,8 +1,10 @@
 """
-Lanterna de papel vermelha (aka-chōchin) pendurada num poste de rua: o poste de madeira escura, um
-braço curto no alto e a lanterna em forma de barril, de papel laqueado de vermelho, com aro preto
-em cima e embaixo. É a luz das ruas, dos portões e dos postos de guarda: o Mogu apaga com o jato
-d'água e a Nagi acende de novo (frontend/src/world/lanterns.ts, `paper-lantern`, chama a 1,70 m).
+Lanterna de papel vermelha (aka-chōchin) pendurada num poste de rua: o poste de madeira escura,
+chanfrado, sobre um pé de pedra, um braço curto no alto com a mão-francesa por baixo, e a lanterna
+em forma de barril, de papel laqueado de vermelho, com as costelas de bambu marcando anéis no
+papel e aro preto em cima e embaixo. Pende de um gancho de ferro por um cordão. É a luz das ruas,
+dos portões e dos postos de guarda: o Mogu apaga com o jato d'água e a Nagi acende de novo
+(frontend/src/world/lanterns.ts, `paper-lantern`, chama a 1,62 m, 0,55 m para o lado).
 
 Jogo: o poste é um obstáculo fino (colisão do poste só); a lanterna fica acima da cabeça da Nagi
 quando ela passa por baixo do braço (2,30 m).
@@ -17,72 +19,87 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from lib import arch_detail as AD  # noqa: E402
 from lib import arch_style as S  # noqa: E402
 from lib.architecture import Building, finish  # noqa: E402
 
-T = S.TILE_M
-N = 8                              # lados da lanterna (o kit não tem cilindro)
+N = 16                             # lados da lanterna (redonda de perto)
 
-POST = 0.1                         # lado do poste
+POST = 0.1                         # lado do poste (a colisão continua a caixa antiga)
 POST_Y = 2.45                      # topo do poste
+BASE_H = 0.14                      # pé de pedra
 ARM_Y = 2.3                        # braço: altura e alcance (a lanterna pende na ponta)
 ARM_X = 0.55
-CORD = (2.3, 2.02)                 # cordão: do braço até o aro de cima
-# Corpo em barril: (apótema, altura) de baixo para cima; o aro preto fica nas pontas
-BODY = [(0.11, 1.45), (0.17, 1.52), (0.2, 1.62), (0.205, 1.7), (0.2, 1.78), (0.17, 1.88), (0.11, 1.95)]
-RIM_H = 0.035
+ARM_W, ARM_H = 0.06, 0.07
+HOOK_Y = ARM_Y - ARM_H / 2         # o gancho sai de baixo do braço
+# Corpo em barril, de 1,45 a 1,95 m (a chama fica um pouco abaixo do meio, na vela)
+BODY_Y0, BODY_Y1 = 1.45, 1.95
+BODY_R0, BODY_R1 = 0.112, 0.21     # raio nas bocas e na barriga
+RIBS = 10                          # costelas de bambu: cada uma levanta um anel sutil no papel
+RIB = 0.004                        # quanto a costela empurra o papel para fora
+RIM_H = 0.035                      # aro preto
 
 
-def ring(c, r, n, turn=0.5):
-    """Pontos de um polígono regular horizontal de `n` lados, de apótema r, em volta de c = (x, y, z)."""
-    x, y, z = c
-    rc = r / math.cos(math.pi / n)
-    step = 2 * math.pi / n
-    return [(x + rc * math.sin((i + turn) * step), y, z + rc * math.cos((i + turn) * step)) for i in range(n)]
+def body_r(t):
+    """Raio do barril na fração t (0 embaixo, 1 em cima): boca estreita e barriga cheia."""
+    return BODY_R0 + (BODY_R1 - BODY_R0) * math.sin(math.pi * t) ** 0.6
 
 
-def prism(b, mat, c0, c1, r0, r1=None, n=N, caps=''):
-    """Tronco de prisma de `n` lados, do anel (c0, r0) ao anel (c1, r1); 'y'/'Y' fecham embaixo/em cima."""
-    r1 = r0 if r1 is None else r1
-    lo, hi = ring(c0, r0, n), ring(c1, r1, n)
-    side = (r0 + r1) * math.tan(math.pi / n)
-    dy = c1[1] - c0[1]
-    v0 = c0[1] / T
-    v1 = v0 + math.hypot(dy, r1 - r0) / T
-    step = 2 * math.pi / n
-    for i in range(n):
-        j = (i + 1) % n
-        a = (i + 1) * step
-        out = (math.sin(a) * dy, r0 - r1, math.cos(a) * dy)
-        u0, u1 = i * side / T, (i + 1) * side / T
-        b.quad(mat, [lo[i], lo[j], hi[j], hi[i]], [(u0, v0), (u1, v0), (u1, v1), (u0, v1)], out=out)
-    if 'Y' in caps:
-        b.quad(mat, hi, out=(0, 1, 0))
-    if 'y' in caps:
-        b.quad(mat, lo, out=(0, -1, 0))
+def lantern(b, x):
+    """A lanterna inteira, no eixo (x, 0): barril de papel com as costelas e os dois aros."""
+    # Papel: um anel a cada costela (para fora, em aresta viva) e um no meio do vão (para dentro).
+    # A aresta na costela faz a luz mudar de uma faixa para a outra; liso, o anel não aparece
+    prof = []
+    rows = 2 * RIBS
+    for k in range(rows + 1):
+        t = k / rows
+        bump = RIB if k % 2 == 0 and 0 < k < rows else 0.0
+        prof.append((body_r(t) + bump, BODY_Y0 + (BODY_Y1 - BODY_Y0) * t))
+    AD.lathe(b, S.LACQUER, x, 0.0, prof, n=N, sharp=range(2, rows, 2))
+
+    # Aros pretos com espessura: a borda fica para fora do papel e a tampa fecha a boca
+    r = BODY_R0 + 0.014
+    y0, y1 = BODY_Y0, BODY_Y1
+    AD.lathe(b, S.DARK, x, 0.0, [(0.05, y0 - RIM_H - 0.008), (r - 0.012, y0 - RIM_H), (r, y0 - RIM_H + 0.005),
+                                 (r, y0 + 0.006), (BODY_R0 - 0.004, y0 + 0.012)],
+             n=N, sharp=(1, 2, 3), caps='y')
+    AD.lathe(b, S.DARK, x, 0.0, [(BODY_R0 - 0.004, y1 - 0.012), (r, y1 - 0.006), (r, y1 + RIM_H - 0.005),
+                                 (r - 0.012, y1 + RIM_H), (0.05, y1 + RIM_H + 0.008)],
+             n=N, sharp=(1, 2, 3), caps='Y')
 
 
 def build():
     b = Building('paper-lantern')
-    # Poste e braço, de madeira escura; uma base de pedra pequena no pé
-    b.box(S.GRANITE, (-0.12, 0, -0.12), (0.12, 0.12, 0.12), faces='xXzZY')
-    b.box(S.DARK, (-POST / 2, 0.12, -POST / 2), (POST / 2, POST_Y, POST / 2), faces='xXzZY')
-    b.beam(S.DARK, (0, ARM_Y, 0), (ARM_X + 0.06, ARM_Y, 0), 0.07, 0.07)
-    # Cordão até a lanterna
-    x = ARM_X
-    b.box(S.DARK, (x - 0.01, CORD[1], -0.01), (x + 0.01, CORD[0], 0.01), faces='xXzZ')
-    # Lanterna: aros pretos e o corpo de papel vermelho
-    at = lambda y: (x, y, 0.0)  # noqa: E731
-    lo_r, lo_y = BODY[0]
-    hi_r, hi_y = BODY[-1]
-    prism(b, S.DARK, at(lo_y - RIM_H), at(lo_y), lo_r + 0.015, lo_r + 0.015, caps='y')
-    for (r0, y0), (r1, y1) in zip(BODY, BODY[1:]):
-        prism(b, S.LACQUER, at(y0), at(y1), r0, r1)
-    prism(b, S.DARK, at(hi_y), at(hi_y + RIM_H), hi_r + 0.015, hi_r + 0.015, caps='Y')
+    # Pé de pedra, poste chanfrado de madeira escura (afina um pouco) e o braço atravessando o poste
+    AD.stone_base(b, 0.0, 0.0, 0.0, BASE_H, 0.135, 0.085, n=10)
+    AD.column(b, S.DARK, 0.0, 0.0, BASE_H - 0.02, POST_Y, POST / 2, POST * 0.45, shape='chamfer')
+    AD.chamfer_beam(b, S.DARK, (-0.085, ARM_Y, 0), (ARM_X + 0.06, ARM_Y, 0), ARM_W, ARM_H, cut=0.2)
+    # Chapéu do poste: tampa de tábua e um bico de quatro águas, para a chuva não entrar no veio
+    AD.block(b, S.DARK, (0.0, POST_Y + 0.025, 0.0), 0.06, 0.06, 0.025)
+    AD.lathe(b, S.DARK, 0.0, 0.0, [(0.088, POST_Y + 0.025), (0.0, POST_Y + 0.075)], n=4, smooth=False)
+    lantern(b, ARM_X)
+
+    with b.details():
+        # Cunha que trava o braço do outro lado do poste
+        AD.block(b, S.DARK, (-0.075, ARM_Y + 0.075, 0.0), 0.012, 0.025, 0.15, taper_h=0.05, taper=0.5)
+        # Mão-francesa: escora inclinada do poste até o meio do braço
+        AD.chamfer_beam(b, S.DARK, (0.02, ARM_Y - 0.34, 0), (0.33, ARM_Y - 0.02, 0), 0.04, 0.045, cut=0.2)
+        # Gancho de ferro embaixo da ponta do braço, em forma de J
+        x = ARM_X
+        hook = [(x, HOOK_Y + 0.01, 0), (x, HOOK_Y - 0.05, 0), (x + 0.004, HOOK_Y - 0.075, 0),
+                (x + 0.02, HOOK_Y - 0.088, 0), (x + 0.036, HOOK_Y - 0.078, 0), (x + 0.04, HOOK_Y - 0.06, 0)]
+        AD.rope(b, S.BRONZE, hook, 0.006, n=5)
+        # Cordão: do fundo do gancho até a argola da tampa, e a argola
+        top = BODY_Y1 + RIM_H + 0.008
+        AD.rope(b, S.DARK, [(x + 0.012, HOOK_Y - 0.084, 0), (x + 0.004, HOOK_Y - 0.13, 0), (x, top + 0.035, 0)],
+                0.006, n=5)
+        AD.lathe(b, S.DARK, x, 0.0, [(0.03, top - 0.004), (0.028, top + 0.012), (0.012, top + 0.035)], n=8,
+                 sharp=(1,))
 
     # Colisão: só o poste (a lanterna fica acima da cabeça)
     b.col_box((-0.12, 0, -0.12), (0.12, POST_Y, 0.12))
     return b
 
 
-finish(build(), budget=250)
+# De perto: o braço, o gancho e a lanterna (docs/previews/paper-lantern-close.png)
+finish(build(), budget=1500, closeups=[('close', dict(az=30, el=12, center=(0.3, 1.88, 0.0), size=1.3))])
