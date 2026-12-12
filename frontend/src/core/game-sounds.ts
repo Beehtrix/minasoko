@@ -195,6 +195,83 @@ export class GameSounds {
     }
   }
 
+  /**
+   * Os ataques dos inimigos (enemies/enemy-attacks.ts). O aviso do preparo, um de cada: o brilho
+   * do aço da lança (soldado), um chiado (kawauso), um gorgolejo d'água (funayūrei) e um chocalho
+   * (nure-onna). O golpe solto é um zunido; o acerto, o baque nela; `splash`, a água da concha
+   * caindo no chão.
+   */
+  enemyAttack(enemy: 'kawauso' | 'kurozumi-soldier' | 'funayurei' | 'nure-onna', phase: 'windup' | 'swing' | 'hit' | 'splash', strength = 1): void {
+    if (this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = 0.9 + Math.random() * 0.2;
+    const s = strength;
+    if (phase === 'windup') {
+      switch (enemy) {
+        case 'kurozumi-soldier':
+          // Tinido curto e claro do aço, com um raspar da lança na mão
+          for (const [freq, volume, decay] of [[3700, 0.06, 0.45], [5550, 0.035, 0.3], [7400, 0.015, 0.18]] as const) {
+            const osc = this.ctx.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.value = freq * vary;
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0.0001, t);
+            gain.gain.exponentialRampToValueAtTime(volume * s, t + 0.006);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+            osc.connect(gain).connect(this.output);
+            osc.start(t);
+            osc.stop(t + decay + 0.02);
+          }
+          return this.burst(t, 0.16, { type: 'bandpass', from: 2400 * vary, to: 3600, q: 2, volume: 0.05 * s, attack: 0.03 });
+        case 'kawauso':
+          // Chiado entre os dentes, que sobe e corta
+          this.burst(t, 0.36, { type: 'highpass', from: 3000 * vary, to: 5200, volume: 0.15 * s, attack: 0.08 });
+          return this.burst(t, 0.3, { type: 'bandpass', from: 3600 * vary, to: 4200, q: 3, volume: 0.06 * s, attack: 0.06 });
+        case 'funayurei': {
+          // Bolhas subindo na água: tons curtos que sobem, ao acaso, e um fundo grave
+          this.burst(t, 0.6, { type: 'lowpass', from: 500, to: 250, volume: 0.07 * s, attack: 0.1 });
+          for (let i = 0; i < 7; i++) {
+            const at = t + i * 0.075 + Math.random() * 0.03;
+            const f = (320 + Math.random() * 480) * vary;
+            this.burst(at, 0.06, { type: 'bandpass', from: f, to: f * 1.7, q: 7, volume: 0.13 * s, attack: 0.008 });
+          }
+          return;
+        }
+        case 'nure-onna':
+          // O chocalho: estalos secos cada vez mais juntos
+          for (let i = 0; i < 14; i++) {
+            const at = t + 0.55 * (1 - (1 - i / 14) ** 1.5);
+            this.burst(at, 0.025, { type: 'bandpass', from: 4400 * vary, to: 3000, q: 2.5, volume: 0.09 * s, attack: 0.002 });
+          }
+          return;
+      }
+    }
+    if (phase === 'swing') {
+      switch (enemy) {
+        case 'kurozumi-soldier':
+          return this.burst(t, 0.24, { type: 'bandpass', from: 380, to: 1500 * vary, q: 1.8, volume: 0.26 * s, attack: 0.06 });
+        case 'kawauso':
+          return this.burst(t, 0.14, { type: 'bandpass', from: 800, to: 2700 * vary, q: 2.6, volume: 0.24 * s, attack: 0.04 });
+        case 'funayurei':
+          // A água saindo da concha: um chacoalhar molhado
+          this.burst(t, 0.34, { type: 'bandpass', from: 1100 * vary, to: 420, q: 0.8, volume: 0.24 * s, attack: 0.03 });
+          return this.burst(t + 0.05, 0.3, { type: 'highpass', from: 2600, to: 1600, volume: 0.08 * s, attack: 0.05 });
+        case 'nure-onna':
+          // A cauda pesada cortando o ar, e o estalo do chicote no fim
+          this.burst(t, 0.32, { type: 'bandpass', from: 240, to: 900 * vary, q: 1.2, volume: 0.3 * s, attack: 0.1 });
+          return this.burst(t + 0.26, 0.05, { type: 'highpass', from: 3600 * vary, to: 2000, volume: 0.22 * s, attack: 0.002 });
+      }
+    }
+    if (phase === 'splash' || enemy === 'funayurei') {
+      this.thump(t, 115 * vary, 55, 0.1, 0.14 * s);
+      return this.burst(t, 0.45, { type: 'bandpass', from: 2300 * vary, to: 600, q: 0.6, volume: (phase === 'hit' ? 0.32 : 0.22) * s, attack: 0.01 });
+    }
+    // O golpe nela: a lança é seca e aguda; a cauda, grave e pesada
+    const heavy = enemy === 'nure-onna';
+    this.thump(t, (heavy ? 120 : enemy === 'kawauso' ? 200 : 165) * vary, heavy ? 45 : 70, heavy ? 0.16 : 0.1, (heavy ? 0.42 : 0.32) * s);
+    return this.burst(t, 0.07, { type: 'bandpass', from: (enemy === 'kurozumi-soldier' ? 2400 : 1500) * vary, to: 800, q: 1.4, volume: 0.2 * s, attack: 0.002 });
+  }
+
   /** Tinido leve do aço ao erguer a lâmina: dois tons agudos que somem devagar. */
   ring(): void {
     if (this.ctx.state !== 'running') return;
@@ -236,6 +313,42 @@ export class GameSounds {
     this.fireOn = on;
     this.fire.level.gain.cancelScheduledValues(t);
     this.fire.level.gain.setTargetAtTime(on ? 0.09 : 0.0001, t, on ? 0.6 : 0.25);
+  }
+
+  /**
+   * A kunai: o zunido curto de quando sai da mão, o baque seco cravando na madeira, o tilintar
+   * do aço no chão e o estalo da corda da lanterna partindo.
+   */
+  kunai(kind: 'throw' | 'wall' | 'ground' | 'rope', strength = 1): void {
+    if (this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = 0.9 + Math.random() * 0.2;
+    const s = strength;
+    switch (kind) {
+      case 'throw':
+        return this.burst(t, 0.16, { type: 'bandpass', from: 900, to: 3200 * vary, q: 2.2, volume: 0.2 * s, attack: 0.03 });
+      case 'wall':
+        this.thump(t, 320 * vary, 120, 0.07, 0.28 * s);
+        return this.burst(t, 0.06, { type: 'bandpass', from: 2200 * vary, to: 900, q: 1.6, volume: 0.2 * s, attack: 0.002 });
+      case 'ground':
+        // O aço batendo: dois parciais altos e curtos, sem casar (soa a metal, não a sino)
+        for (const [freq, volume, decay] of [[2900, 0.05, 0.22], [4630, 0.03, 0.14]] as const) {
+          const osc = this.ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.value = freq * vary;
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.exponentialRampToValueAtTime(volume * s, t + 0.004);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+          osc.connect(gain).connect(this.output);
+          osc.start(t);
+          osc.stop(t + decay + 0.02);
+        }
+        return this.burst(t, 0.05, { type: 'highpass', from: 3000, to: 1800, volume: 0.08 * s, attack: 0.002 });
+      case 'rope':
+        this.burst(t, 0.05, { type: 'bandpass', from: 1800 * vary, to: 900, q: 2.5, volume: 0.22 * s, attack: 0.002 });
+        return this.burst(t + 0.04, 0.4, { type: 'bandpass', from: 700, to: 1500 * vary, q: 0.8, volume: 0.08 * s, attack: 0.05 });
+    }
   }
 
   /** Todo frame, enquanto o mundo anda: as rajadas do vento e os estalos da fogueira. */

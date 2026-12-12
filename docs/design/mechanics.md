@@ -228,14 +228,61 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
 
 ## Furtividade
 
-- **Visibilidade da Nagi** = luz no ponto onde ela está (lanternas e lua) × postura (agachada ou
-  em pé) × movimento.
-- **Som:** água rasa, telhas de cerâmica e sinos fazem barulho; juncos e palha abafam.
-- **Inimigos:** cone de visão e barra de suspeita (laranja, depois vermelho, seguindo a paleta).
-  Estados: patrulha → suspeita → alerta → busca → volta à patrulha.
-- **Ferramentas:** apagar lanternas (jato do Mogu, ou a Nagi corta a corda e a lanterna cai na
-  água); esconderijos nos juncos e embaixo dos decks, entre as estacas.
-- **Ataque furtivo:** por trás e sem ser vista, derruba de uma vez.
+Feito (`world/stealth.ts`, `enemies/enemy-senses.ts`, `enemies/enemy-brain.ts`; números em
+`stealthConfig` e `enemyAiConfig`).
+
+- **Visibilidade da Nagi** (0 a 1) = luz × postura × movimento × água.
+  - **Luz:** os círculos das lanternas acesas, a lanterna de papel na mão e a luz do dia ou da noite
+    do mapa.
+  - **Postura e movimento:** agachada ×0,5; parada ×0,7; andando ×1; correndo (acima de 4,5 m/s)
+    ×1,5. Dentro d'água, ×0,8.
+  - **Escondida** (ninguém vê): agachada no capim alto, ou com algo sólido logo acima da cabeça
+    (debaixo de um deque, de um beiral baixo).
+- **Ruído:** cada som da Nagi tem um raio. Passo agachado 0,8 m, andando 3 m, correndo 6,5 m; pouso
+  de 4 a 9 m; golpe 6 m; acerto 10 m; kunai batendo 10 m. Água rasa faz mais barulho; capim alto,
+  menos (×0,6).
+- **Percepção dos inimigos:** cone de visão com raio do Rapier (paredes tapam; os corpos dos
+  inimigos e o da Nagi, não), mais o ouvido.
+
+  | Tipo | Vê | Ouve | Em alerta |
+  |---|---|---|---|
+  | Soldado Kurozumi | ±45°, 14 m | pouco (×0,7, o capacete) | avança firme e mantém ~2 m (o alcance da lança); vira devagar; chama os soldados a até 18 m |
+  | Kawauso | ±60°, 16 m | bem (×1,3) | corre, rodeia pelo lado, ataca e salta para trás; dois cercam por lados opostos |
+  | Funayūrei | ±50°, 12 m, só com a Nagi perto da água ou nela | ×1 | não sai da água funda: segue pela beira de dentro e joga água de longe |
+  | Nure-onna | sente quem chega a 8 m, até por trás | ×1 | não sai do lugar |
+
+- **O ciclo** (o mesmo para todos):
+
+  | Estado | O que faz | Como sai |
+  |---|---|---|
+  | Ronda | a ronda de sempre, a cabeça varrendo | a suspeita passa de 0,5 → suspeita |
+  | Suspeita (marca laranja) | para, vira e vai olhar o ponto devagar | a suspeita chega a 1 → alerta; ~4 s de calma → volta |
+  | Alerta (marca vermelha) | persegue pelo caminho livre, guarda a distância de luta, rodeia e pede vez para atacar; avisa os vizinhos com linha de visão | perde a Nagi de vista por ~3 s → busca |
+  | Busca | vai ao último ponto onde a viu e confere 2 ou 3 pontos perto | ~10 s sem achar → volta; a vê de novo → alerta |
+  | Volta | retoma a ronda; por 60 s a suspeita sobe mais depressa (×1,5) | chega à ronda → ronda |
+
+  - A suspeita sobe com a visibilidade, mais depressa de perto, e desce devagar.
+  - **Reações:** apanhar põe em alerta na hora, virado para quem bateu (uma kunai vinda do escuro
+    manda procurar de onde ela veio). Um companheiro desmaiado à vista, uma lanterna que se apaga
+    perto, o empurrão do jato do Mogu e os ruídos dão suspeita no ponto. Ruído sozinho não leva ao
+    alerta.
+  - **Desistir:** com a Nagi a mais de 40 m do posto, ele volta.
+  - **Turno de ataque:** no máximo dois atacando ao mesmo tempo no mapa; os outros esperam na
+    distância.
+- **Ataque furtivo:** golpe de espada por trás (mais de 110° da frente dele), com ele fora do
+  alerta, derruba de uma vez. Por trás na recuperação de um ataque dele, o golpe tira o dobro.
+- **Lanternas:** apagar com o jato do Mogu, ou cortar a corda (golpe ou kunai): a lanterna de papel
+  cai e apaga. Uma lanterna cortada não reacende. Por enquanto nenhum mapa usa a lanterna de papel
+  pendurada.
+- **Marcas acima da cabeça** (`ui/enemy-marks.ts`): a vida em traços de pincel vermelhos, um traço
+  a cada 2 pontos, quando ele apanha (somem 3 s depois) ou está na trava de mira; o "!" de pincel
+  da suspeita, laranja enchendo, vermelho no alerta; um brilho vermelho no rosto no aviso do ataque.
+  Nada aparece além de 25 m.
+- **Kawauso e o Mogu (reverência):** um kawauso que vê o Mogu a até 6 m, fora do alerta, se curva;
+  o Mogu se curva de volta e derrama o prato inteiro. Bater no kawauso interrompe. Uma vez a cada
+  90 s.
+- **Falta:** bomba de fumaça, pedrinha, makibishi, dardo do sono, máscara de kawauso, passe
+  *tegata* e aldeões como testemunhas.
 
 ## Combate
 
@@ -283,8 +330,7 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
     a volta rápida, uma vez por aviso.
   - Os números ficam em `data/config.ts` (`trainingConfig`, `lockOnConfig`) e na pasta "Combate" do
     painel de debug.
-- **Inimigos apanhando** (`enemies/enemy-combat.ts`; números em `enemyConfig`). Eles ainda não
-  atacam (fase 6); por enquanto levam golpe, reagem e caem.
+- **Inimigos apanhando** (`enemies/enemy-combat.ts`; números em `enemyConfig`).
   - **Vida:** kawauso 6, soldado 8, funayūrei 5, nure-onna 10. Um combo do chão tira 4.
   - **Tranco e recuo:** cada golpe pisca o corpo, joga o tronco para trás e o empurra para trás. O
     recuo para em parede, tronco e pedra, e quem anda não entra na água. A nure-onna não sai do lugar.
@@ -299,9 +345,27 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
     raso.
   - **Corpo:** cada um tem uma cápsula na física; a Nagi não atravessa, e quem está de ronda espera
     quando ela está no caminho.
-- **Ferramentas ninja:** kunai (dano leve ou distração) e bomba de fumaça (fuga e volta à
-  furtividade).
-- **O Mogu no combate:** empurra inimigos para a água com o jato.
+- **Inimigos atacando** (`enemies/enemy-attacks.ts`; números em `enemyAttackConfig`). Só em
+  alerta. Todo ataque tem preparo (a pose, um brilho vermelho e um som), golpe e recuperação (a
+  janela para bater). Depois do preparo ele trava a direção: passo de lado escapa. Rolando, a Nagi
+  não leva nada.
+
+  | Tipo | Ataque | Dano | Escapa |
+  |---|---|---|---|
+  | Soldado | estocada: recua a lança 0,6 s e avança 1,5 m, alcance 2,4 m | 2 | de lado, rolando |
+  | Soldado | varredura baixa, de um lado ao outro | 1 | pulando |
+  | Kawauso | investida com corte (preparo 0,35 s), às vezes um segundo corte, e salto para trás | 1 | rolando |
+  | Funayūrei | água da concha em arco, até 10 m, mirando onde ela vai estar (preparo 0,8 s) | 1 | mudando de rumo |
+  | Nure-onna | chicote da cauda, baixo, até 3,5 m | 2 | pulando |
+  | Nure-onna | bote: o tronco avança 2 m; depois demora 1 s para se recompor | 2 | rolando |
+- **Kunai** (`combat/kunai.ts`; `kunaiConfig`): R joga (gesto por cima do ombro). Vai no alvo
+  travado; sem trava, no mais perto num cone de 15° à frente, até 20 m; sem ninguém, reto. Voa a
+  30 m/s e tira 1 de vida. Na parede fica cravada e cai depois de 20 s; no chão fica para recolher.
+  Onde bate, faz barulho (10 m): um guarda perto vai olhar. Corta a corda da lanterna de papel.
+- **O Mogu no combate:** o comando (F) também mira inimigos ("Empurrar"). O jato empurra forte, sem
+  tirar vida, e pode levar quem anda até a água.
+- **Se debatendo na água:** kawauso ou soldado em água funda (mais de 0,9 m) se debate por 4 s
+  (soldado 2,5 s), não ataca, leva o dobro de dano e depois nada até a margem mais perto.
 - **Afogados:** dentro d'água se regeneram (já feito: o funayūrei, acima); só dá para derrotá-los em
   terra ou quando a maré baixa os expõe. A maré vira estratégia de combate.
 - **Kawauso:** fortes em terra; empurrados para a água funda, ficam vulneráveis.
@@ -411,7 +475,7 @@ oferecendo, e o item vai para o inventário, com "+2 Pepino" acima da barra e o 
 
 | Item | Pilha | O que faz | Fase |
 |---|---|---|---|
-| Kunai | 16 | Arremesso com dano leve; corta a corda de uma lanterna de longe; distrai guardas | sem uso até a 5 |
+| Kunai | 16 | Arremesso com dano leve; corta a corda de uma lanterna de longe; distrai guardas | pronta |
 | Bomba de fumaça | 8 | Fumaça que corta a visão dos inimigos: fuga e volta à furtividade | sem uso até a 6 |
 | Pedrinha | 16 | Jogada longe, faz barulho e atrai o guarda para lá | sem uso até a 6 |
 | *Makibishi* (estrepes) | 8 | Espalhados no chão, deixam lento quem pisa | sem uso até a 6 |

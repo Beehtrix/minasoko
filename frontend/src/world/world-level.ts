@@ -499,6 +499,22 @@ export class WorldLevel implements Level {
     return waterDepth(this.def.waters, this.ground.waterMasks, this.terrain, x, y, z);
   }
 
+  /** Tem capim alto (do sorteio da grama) a até `reach` m de (x, z)? Para a furtividade (world/stealth.ts). */
+  tallGrassAt(x: number, z: number, reach = 0.75): boolean {
+    return this.grass.tall.near(x, z, reach);
+  }
+
+  /**
+   * A luz de fundo agora, para a furtividade: 1 de dia; no crepúsculo cai na proporção do sol e do
+   * céu do `def.mood`. (Ainda não há noite: no jogo é sempre 1.)
+   */
+  ambientLight(): number {
+    const day = this.def.mood.day;
+    const full = day.sunIntensity + day.ambientIntensity;
+    if (full <= 0) return 1;
+    return THREE.MathUtils.clamp((this.sun.intensity + this.ambient.intensity) / full, 0, 1);
+  }
+
   /** Quanto do crepúsculo já entrou: 0 = a luz de dia do jogo, 1 = crepúsculo (tela de início). */
   get dusk(): number {
     return this.duskAmount;

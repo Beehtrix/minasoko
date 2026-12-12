@@ -68,7 +68,7 @@ import { Veil, wait } from './ui/veil';
 import { INTRO } from './story/intro-script';
 import { ScrollCutscene } from './story/scroll-cutscene';
 import { groveAt, trailAt } from './world/ground-cover';
-import { PHYSICS_STEP, cameraConfig, enemyConfig, healthConfig, lockOnConfig, playerConfig, trainingConfig } from './data/config';
+import { PHYSICS_STEP, cameraConfig, enemyConfig, healthConfig, stealthConfig, lockOnConfig, playerConfig, trainingConfig } from './data/config';
 import { KunaiThrower } from './combat/kunai';
 import { CombatTargets } from './combat/targets';
 import type { NoiseEvent } from './enemies/enemy-ai';
@@ -200,8 +200,8 @@ async function main(): Promise<void> {
   sightIgnored.add(player.collider.handle);
   const stealth = new StealthField(physics, {
     lights: () => moguLights(mapOf()?.lanterns ?? []),
-    ambient: () => 1,
-    tallGrassAt: () => false,
+    ambient: () => mapOf()?.ambientLight() ?? 1,
+    tallGrassAt: (x, z) => mapOf()?.tallGrassAt(x, z, stealthConfig.tallGrassReach) ?? false,
   });
   // A kunai: R joga no alvo travado (ou reto); crava, vira item no chão, corta corda de lanterna
   const kunai = new KunaiThrower({
@@ -212,6 +212,18 @@ async function main(): Promise<void> {
     lockTarget: () => lock.target,
     ignore: () => player.collider,
     drop: (at) => void pickups?.drop('kunai', 1, at),
+    models: itemModels,
+    // O acerto num inimigo já soa pelo combate dele; na lanterna, é a corda partindo
+    onEvent: (e) => {
+      if (!game.playing) return;
+      const d = Math.hypot(e.x - player.feet.x, e.z - player.feet.z);
+      if (d > 30) return;
+      const near = Math.max(0.3, 1 - d / 30);
+      if (e.kind === 'throw') sounds.kunai('throw');
+      else if (e.kind === 'wall') sounds.kunai('wall', near);
+      else if (e.kind === 'ground') sounds.kunai('ground', near);
+      else if (e.kind === 'target' && e.target && !e.target.lockable) sounds.kunai('rope', near);
+    },
   });
   // A vida e a suspeita acima dos inimigos
   const enemyMarks = new EnemyMarks(uiRoot);
@@ -566,7 +578,7 @@ async function main(): Promise<void> {
     if (!world || !game.playing || player.state !== 'move') return null;
     const feet = player.feet;
     const moguHere = !!mogu?.object.visible && !mogu.ridden;
-    const dark = player.grounded ? nearestLantern(world.lanterns, feet.x, feet.z, lanternConfig.kindleReach, (l) => !l.lit) : null;
+    const dark = player.grounded ? nearestLantern(world.lanterns, feet.x, feet.z, lanternConfig.kindleReach, (l) => !l.lit && !l.cut) : null;
     // Com um aldeão ao alcance, o botão é dele (mesmo com o Mogu colado nela, como quase sempre está)
     const neighbor = player.grounded ? village?.greetable(feet, null) ?? null : null;
     // A reverência só é oferecida quando sai de fato: ela parada, sem outra cena e fora da espera
@@ -1629,13 +1641,15 @@ async function main(): Promise<void> {
         const drop = input.consumeDrop();
         if (drop && inventory.dropFromSlot(inventory.selected, drop === 'all', (s) => canDrop() && (nagiAct('drop', null, () => dropAhead(s.id, s.count), s.id), true))) menuSounds.play('adjust');
         // Usar: a recusa é na hora; o efeito (e o som) vêm com o gesto. Um uso por vez
-        if (input.consume('useItem') && !acting.some((a) => a.gesture === 'eat' || a.gesture === 'offer' || a.gesture === 'kindle')) {
+        if (input.consume('useItem') && !acting.some((a) => a.gesture === 'eat' || a.gesture === 'offer' || a.gesture === 'kindle' || a.gesture === 'throw')) {
           const feeding = moguToFeed();
           const perform = (use: PendingUse): void => {
             const toMogu = use.gesture === 'offer' && mogu ? mogu.feet : null;
+            // A kunai vai no alvo travado: ela vira para ele antes de jogar
+            const face = toMogu ?? (use.gesture === 'throw' && lock.target ? lock.target.position : null);
             const run = () => {
               if (!use.run()) return;
-              menuSounds.play('confirm');
+              if (use.gesture !== 'throw') menuSounds.play('confirm');
               if (toMogu) feats.bump('fedMogu');
             };
             // Sem gesto, o efeito é na hora; com gesto, só na deixa dele (uma vez)
@@ -1644,7 +1658,7 @@ async function main(): Promise<void> {
               return;
             }
             // A lanterna vai na faixa: o gesto de acender é com a mão vazia
-            nagiAct(use.gesture, toMogu, run, use.gesture === 'kindle' ? null : use.item);
+            nagiAct(use.gesture, face, run, use.gesture === 'kindle' ? null : use.item);
             if (use.gesture === 'eat') {
               nagiEvents.push('eat');
               villageEvents.push({ kind: 'eat', item: use.item });
@@ -1771,6 +1785,19 @@ async function main(): Promise<void> {
           if (health.damage(s.damage, 'enemy')) player.knock(s.dirX, s.dirZ, s.knock, s.lift);
         }
         if (moguOn) for (const at of step.bows) mogu!.answerBow(at);
+        // O ataque furtivo: um golpe seco a mais, por cima do baque de quem cai
+        for (const e of foes.takeSneaks()) if (game.playing && Math.hypot(e.position.x - f.x, e.position.z - f.z) < 20) sounds.training('thwack');
+        // Os ataques: a água da concha do funayūrei voa pelos jatos; o aviso, o golpe e o acerto soam
+        for (const enemy of foes.enemies) {
+          for (const shot of enemy.attacks.takeShots()) jets.fire(shot.from, shot.to, () => {});
+          for (const ev of enemy.attacks.takeEvents()) {
+            const d = Math.hypot(ev.x - f.x, ev.z - f.z);
+            if (d > 30) continue;
+            if (ev.kind === 'splash' || (ev.kind === 'hit' && ev.attack === 'ladle')) footFx.splashAt(ev.x, ev.y, ev.z, 0.6, true);
+            if (!game.playing || (ev.kind !== 'hit' && d > 20)) continue;
+            sounds.enemyAttack(ev.enemy, ev.kind);
+          }
+        }
         for (const e of foes.takeEvents()) {
           const d = Math.hypot(e.x - f.x, e.z - f.z);
           if (d > 30) continue;
@@ -1782,6 +1809,8 @@ async function main(): Promise<void> {
           else if (e.kind === 'down') sounds.enemy(e.water ? 'splash' : 'fall');
           else if (e.kind === 'sink' || e.kind === 'surface') sounds.enemy('splash', e.kind === 'sink' ? 1 : 0.5);
           else if (e.kind === 'rise' && d < 20) sounds.enemy('rise');
+          else if (e.kind === 'splash') sounds.enemy('splash', 1);
+          else if (e.kind === 'ashore' && d < 20) sounds.enemy('splash', 0.35);
         }
       }
       const water = waterGuard.fixedUpdate();
@@ -1881,7 +1910,7 @@ async function main(): Promise<void> {
       doused.length = 0;
       if (game.playing) {
         for (const event of heard) {
-          const noise = noiseOf(event.name, event.strength, feet);
+          const noise = noiseOf(event.name, event.strength, feet, { grass: mapOf()?.tallGrassAt(feet.x, feet.z, stealthConfig.tallGrassReach) ?? false });
           if (noise) noises.push(noise);
         }
       }
@@ -2067,7 +2096,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, enemies: () => mapOf()?.enemies ?? null, targets, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, enemies: () => mapOf()?.enemies ?? null, targets, kunai, stealth, douse, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

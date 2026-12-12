@@ -198,6 +198,8 @@ export class Mogu {
   /** Montado, quanto ele está virando (rad/s), suavizado: ela se segura nas curvas. */
   turnRate = 0;
   private dodgeHeading = 0;
+  /** A reverência de agora é a resposta a um kawauso: ele fica parado e derrama o prato inteiro. */
+  private deepBow = false;
 
   /** `gltf`: o modelo; sem ele (nos testes) só o esqueleto. `nagi`: o colisor dela, que ele atravessa. */
   constructor(
@@ -278,6 +280,7 @@ export class Mogu {
       this.prevScale = this.release;
     }
     this.acting = act;
+    this.deepBow = false;
     this.actTime = 0;
     this.release = 1;
     this.releasing = false;
@@ -339,11 +342,17 @@ export class Mogu {
   }
 
   /**
-   * Um kawauso se curvou para ele em `from`: responde com a reverência e derrama o prato inteiro
-   * (docs/design/mechanics.md). Devolve se respondeu. (Provisório: não responde.)
+   * Um kawauso se curvou para ele em `from`: se está livre (solto, fora d'água, sem outro gesto nem
+   * ordem), vira de frente para o kawauso, para e responde com a reverência funda, que derrama o
+   * prato inteiro (docs/design/mechanics.md). Devolve se respondeu.
    */
-  answerBow(_from: { x: number; y: number; z: number }): boolean {
-    return false;
+  answerBow(from: { x: number; y: number; z: number }): boolean {
+    if (this.ridden || this.swimming || this.acting || this.goal !== 'follow' || this.dodgeLeft > 0) return false;
+    const p = this.currPos;
+    if (Math.hypot(from.x - p.x, from.z - p.z) > 0.05) this.facing = this.prevFacing = Math.atan2(from.x - p.x, from.z - p.z);
+    this.play('bow', from);
+    this.deepBow = true;
+    return true;
   }
 
   /** Derrama parte do prato (a reverência faz isso). */
@@ -476,7 +485,7 @@ export class Mogu {
       if (this.acting === 'snap' && crossed(SNAP_AT)) this.noises.push('clack');
       if (this.acting === 'spout' && crossed(SPOUT_AT) && this.swimming) this.noises.push('spout');
       if (this.acting === 'shake' && (crossed(0.2) || crossed(0.75))) this.noises.push('shake');
-      if (this.acting === 'bow' && before < BOW_SPILL_AT && this.actTime >= BOW_SPILL_AT && this.speed < 0.3 && !this.swimming) this.spill(cfg.bowSpill);
+      if (this.acting === 'bow' && before < BOW_SPILL_AT && this.actTime >= BOW_SPILL_AT && this.speed < 0.3 && !this.swimming) this.spill(this.deepBow ? this.dish : cfg.bowSpill);
       if (this.acting === 'jet' && before < JET_FIRE_AT && this.actTime >= JET_FIRE_AT && this.dish >= cfg.jetCost - 1e-6) {
         this.spill(cfg.jetCost);
         this.shots.push(this.jetTarget.clone());
@@ -507,6 +516,8 @@ export class Mogu {
       }
       this.chooseGoal(dt, nagi, away);
       [heading, wanted] = this.followIntent(p, nagi, wet);
+      // Respondendo à reverência de um kawauso, fica parado até o fim
+      if (this.deepBow && this.acting === 'bow') wanted = 0;
     }
     this.speed += (wanted - this.speed) * (1 - Math.exp(-dt * 6));
     // Sentado, levanta quando precisa andar
