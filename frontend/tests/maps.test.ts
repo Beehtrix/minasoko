@@ -40,8 +40,10 @@ function fakeBuildings(models: Map<string, Set<string>>): BuildingModel[] {
   }));
 }
 
+/** As texturas do chão, com os normal maps como o jogo carrega (o descarte tem de dar conta deles). */
 function fakeTextures(): TerrainTextures {
-  return { grass: new THREE.Texture(), dirt: new THREE.Texture(), rock: new THREE.Texture(), sand: new THREE.Texture() };
+  const four = () => ({ grass: new THREE.Texture(), dirt: new THREE.Texture(), rock: new THREE.Texture(), sand: new THREE.Texture() });
+  return { ...four(), normals: four() };
 }
 
 describe('portões', () => {

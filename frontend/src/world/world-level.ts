@@ -21,7 +21,7 @@ import { Rocks, addRockColliders, loadRockModels, rockShape, scatterRocks, type 
 import type { MapDefinition, WaterBody } from './maps/map-definition';
 import { MINASOKO } from './maps/minasoko';
 import { Terrain } from './terrain';
-import { createTerrainMesh, loadTerrainTextures, type TerrainTextures } from './terrain-mesh';
+import { createTerrainMesh, loadTerrainTextures, terrainTextureList, type TerrainTextures } from './terrain-mesh';
 import { yardOf } from './site-leveling';
 import { fromSite, type Site, type SitePiece } from './village-layout';
 import { LanternFlames, siteLanterns, type Lantern } from './lanterns';
@@ -425,7 +425,7 @@ export class WorldLevel implements Level {
     this.physics.remove(this.colliders);
     this.colliders.length = 0;
     disposeObject(this.root);
-    for (const texture of Object.values(this.textures)) texture.dispose();
+    for (const texture of terrainTextureList(this.textures)) texture.dispose();
     this.sun.dispose();
     this.debugFolder?.destroy();
     this.debugFolder = null;
