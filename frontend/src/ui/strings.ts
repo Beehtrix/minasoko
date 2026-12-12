@@ -119,7 +119,7 @@ export const text = {
       'Perto de alguém ou de algo com que dá para interagir, um aviso aparece em cima, com a tecla: cumprimentar, acender, subir no Mogu, reverência.',
       'A tigelinha no canto de baixo é o prato do Mogu; o risco marca o mínimo para o jato.',
       'No mapa, Enter ou um clique põe o marcador; de novo em cima dele, tira. A faixa no alto da tela aponta para ele.',
-      'Comando do Mogu: mire com a câmera. Numa lanterna acesa (o losango aparece em cima), ele vai até perto e apaga com um jato d\'água; na água, ele vai encher o prato.',
+      'Comando do Mogu: mire com a câmera. Numa lanterna acesa (o losango aparece em cima; de perto, ele vira a tecla do comando), ele vai até perto e apaga com um jato d\'água; na água, ele vai encher o prato.',
       'O jato gasta 30% do prato: sem água, o Mogu cobre a cabeça e não atira.',
       'Perto de uma lanterna apagada, interagir faz a Nagi acendê-la de novo.',
       'O Mogu evita a luz das lanternas: segue a Nagi pela beira da claridade.',

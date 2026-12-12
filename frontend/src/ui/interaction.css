@@ -13,4 +13,6 @@
   font: inherit; color: rgb(26 20 32); background: var(--paper); box-shadow: 0 2px 0 rgb(13 10 16 / 0.6);
   text-shadow: none;
 }
+/* O do comando do Mogu: a tecla na cor do losango que ele substitui */
+.interact.command kbd { background: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .interact { transition: none; } }

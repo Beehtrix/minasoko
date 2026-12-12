@@ -45,8 +45,9 @@ export class InteractPrompt {
   private readonly label = document.createElement('span');
   private shown = false;
 
-  constructor(ui: HTMLElement) {
-    this.root.className = 'interact';
+  /** `variant`: classe a mais no aviso (o do comando do Mogu usa `command`, com a tecla em caqui). */
+  constructor(ui: HTMLElement, variant?: string) {
+    this.root.className = variant ? `interact ${variant}` : 'interact';
     this.label.className = 'interact-label';
     this.root.append(this.key, this.label);
     ui.append(this.root);

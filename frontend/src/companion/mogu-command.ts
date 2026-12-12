@@ -9,11 +9,20 @@ export const commandConfig = {
   cone: (40 * Math.PI) / 180,
   /** Fundura mínima (m) de uma água que serve para encher o prato. */
   waterDepth: 0.5,
+  /** A essa distância (m, no chão) do alvo, o losango vira o aviso com a tecla; volta só depois de `promptLeave` (para não piscar na borda). */
+  promptReach: 5,
+  promptLeave: 5.6,
 };
 const cfg = commandConfig;
 
 /** O que o comando faria agora: apagar uma lanterna com o jato, ou ir encher o prato na água (o ponto fica na superfície). */
 export type CommandTarget = { kind: 'lantern'; lantern: Lantern; point: THREE.Vector3 } | { kind: 'water'; point: THREE.Vector3 };
+
+/** O que o comando faz, no aviso que aparece de perto ("F Apagar"). */
+export const COMMAND_LABELS: Record<CommandTarget['kind'], string> = {
+  lantern: 'Apagar',
+  water: 'Encher o prato',
+};
 
 export interface CommandWorld {
   lanterns: readonly Lantern[];
@@ -60,10 +69,13 @@ export function pickTarget(from: THREE.Vector3, forward: { x: number; z: number 
 
 /**
  * O marcador do alvo: um losango cor de caqui que gira e flutua acima do que o comando escolheria.
- * Some quando não há alvo.
+ * Some quando não há alvo. Com a Nagi perto do alvo, o losango some e dá lugar ao aviso com a tecla
+ * (quem desenha o aviso é a interface; aqui só se diz onde).
  */
 export class CommandMarker {
   readonly object: THREE.Mesh;
+  private near = false;
+  private readonly promptAt = new THREE.Vector3();
 
   constructor() {
     const geometry = new THREE.OctahedronGeometry(0.16, 0);
@@ -77,14 +89,25 @@ export class CommandMarker {
     this.object.visible = false;
   }
 
-  /** Todo frame. `target`: o alvo de agora (ou null). */
-  update(target: CommandTarget | null, time: number): void {
-    this.object.visible = target !== null;
-    if (!target) return;
+  /**
+   * Todo frame. `target`: o alvo de agora (ou null); `from`: os pés da Nagi. Retorna onde pôr o aviso
+   * com a tecla quando ela está perto (o losango some), ou null quando é para mostrar o losango (ou nada).
+   */
+  update(target: CommandTarget | null, from: THREE.Vector3, time: number): THREE.Vector3 | null {
+    if (!target) {
+      this.near = false;
+      this.object.visible = false;
+      return null;
+    }
     const p = target.point;
+    const d = Math.hypot(p.x - from.x, p.z - from.z);
+    this.near = d <= (this.near ? cfg.promptLeave : cfg.promptReach);
+    this.object.visible = !this.near;
     // Acima da lanterna (topo do chapéu) ou um palmo acima da água
     const lift = target.kind === 'lantern' ? target.lantern.ground + 2.5 - p.y : 0.7;
+    if (this.near) return this.promptAt.set(p.x, p.y + lift, p.z);
     this.object.position.set(p.x, p.y + lift + 0.08 * Math.sin(time * 3), p.z);
     this.object.rotation.y = time * 1.8;
+    return null;
   }
 }
