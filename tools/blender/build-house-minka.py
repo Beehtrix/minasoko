@@ -11,7 +11,8 @@ palha com rolos no beiral, nas beiradas e nos espigões, cumeeira em sela de pal
 varas cruzadas (karasu-odori) e a vara de cima, empenas de tábua com mata-juntas e o respiro de
 ripas, e as coisas de casa encostadas nas paredes: lenha empilhada, barril e cesto na porta dos
 fundos, tamancos na entrada, chapéu e capa de palha pendurados na parede do lado.
-A colisão é a mesma da versão anterior (só a malha visível mudou).
+A colisão é a da versão anterior (só a malha visível mudou), mais a cumeeira: sela de palha como piso
+e as varas em X como cerca que se pula.
 
 Rodar:  blender -b -P tools/blender/build-house-minka.py   (ou: npm run assets:build -- house-minka)
 Gera:   assets-src/house-minka.blend, frontend/public/assets/models/house-minka.glb,
@@ -210,6 +211,11 @@ def ridge(b, roof):
                 tip = mid + (mid - foot).normalized() * 0.55
                 AD.rope(b, S.DARK, [foot, tip], 0.055, n=5, caps=True)
         AD.rope(b, S.DARK, [(-half - 0.3, cross + 0.12, 0), (half + 0.3, cross + 0.12, 0)], 0.075, n=6, caps=True)
+    # Colisão: a sela é piso (os pés ficam em cima da palha, não 0,45 m dentro dela) e as varas em X
+    # com a vara de cima viram uma cerca fina ao longo da cumeeira, 0,6 m acima da sela (mais que o
+    # degrau que ela sobe sozinha): para passar para a outra água, ela pula por cima.
+    b.col_extrude([(z, y1 + y) for z, y in prof], -half, half)
+    b.col_box((-half - 0.3, y1 + 0.3, -0.1), (half + 0.3, cross + 0.12 + 0.075, 0.1))
 
 
 def gable(b, roof):

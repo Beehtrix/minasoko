@@ -32,6 +32,7 @@ a fornalha (com a coifa), o fole com as tinas e a bigorna têm colisão. Do chã
 beiral em qualquer lado (aba de colisão a ~2,9 m), sobe e anda pelas águas da frente e de trás até
 a cumeeira (pelas pontas, até a empena do irimoya). O monte de carvão é uma rampa: ela sobe nele.
 O feixe de barras é uma rampa íngreme (ela não sobe). A cuba e o banco de amolar são sólidos.
+No telhado, a chaminé é sólida até a ponta do chapéu, com a aba do chapéu (na altura da cabeça dela).
 
 Rodar:  blender -b -P tools/blender/build-smithy.py   (ou: npm run assets:build -- smithy)
 Gera:   assets-src/smithy.blend, frontend/public/assets/models/smithy.glb,
@@ -573,7 +574,13 @@ def chimney(b):
         p, q = cs[i], cs[(i + 1) % 4]
         mid = (p + q) / 2 - Vector((cx, yc, cz))
         b.quad(S.TILE, [p, q, apex], out=mid + UP * 0.3)
-    b.col_box((cx0, PLATE, cz0), (cx1, apex.y, cz1))
+    # Colisão: um sólido só, do frechal até a ponta do chapéu. Em z ele abre do corpo da chaminé
+    # até a borda do chapéu (que sai 0,17 m para cada lado, na altura da cabeça de quem está no
+    # telhado ao lado); em x fica no meio-termo entre o corpo e o chapéu (0,1 m para fora do corpo).
+    # Perfil de 5 pontos estendido em x: 16 triângulos.
+    edge = hz_ + m + 0.04
+    b.col_extrude([(cz0, PLATE), (cz1, PLATE), (cz + edge, yc + 0.04), (cz, apex.y), (cz - edge, yc + 0.04)],
+                  cx0 - 0.1, cx1 + 0.1)
     return apex.y
 
 

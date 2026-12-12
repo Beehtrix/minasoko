@@ -59,8 +59,12 @@ RAFTER = 0.09
 MX, MZ, MH = 1.8, 2.4, 1.9          # meia largura, meio comprimento e altura do monte
 PP, PV = 3.2, 2.3                   # expoentes da superelipse: planta (oval cheia) e seção (monte, não abóbada)
 SEG = 20                            # faces em volta
-# Colisão em três degraus: (meia largura, z de trás, z da frente, topo)
-STEPS = [(1.6, -2.25, 2.65, 0.7), (1.05, -1.6, 1.6, 1.3), (0.6, -1.0, 1.0, 1.78)]
+# Colisão em três degraus: (meia largura, z de trás, z da frente, topo). Ao comprido (z) os de cima vão
+# o mais longe que dá sem os cantos saírem do barro (ver a conferência em build_kiln), deixando pisos de
+# ~0,5 m para ela pousar. Na largura e na altura ficam onde estão, mesmo com o barro sobrando entre eles:
+# o segundo acima de 1,30 m faz o pulo cheio do chão parar na quina dele, e degraus mais largos fazem
+# ela, descendo do monte correndo, passar por cima do primeiro e agarrar a aba do beiral por dentro.
+STEPS = [(1.6, -2.25, 2.65, 0.7), (1.05, -1.7, 1.7, 1.3), (0.6, -1.2, 1.2, 1.78)]
 PORCH_W, PORCH_H = 0.75, 0.6        # alpendre da boca: meia largura e altura das ombreiras (abóbada por cima)
 PORCH_Z = (1.75, 2.6)
 MOUTH_W, MOUTH_H, RING = 0.38, 0.42, 0.15

@@ -22,7 +22,8 @@ Jogo: a Nagi ENTRA andando no alpendre pelo vão do meio (ou pelos lados), passa
 noren, que não tem colisão. A parte fechada é um bloco só. Os bancos têm colisão (ela sobe pulando).
 De fora, ela se pendura no beiral da frente ou no de trás (aba de colisão a ~2,8 m) e anda no
 telhado até a cumeeira. O guarda-sol e a bandeira saem de dentro dos bancos e ficam acima de 2,2 m;
-as lanternas do alpendre terminam a 2,2 m.
+as lanternas do alpendre terminam a 2,2 m. A lanterna do poste é sólida até o telhadinho (uma caixa
+da largura dela, do chão a 2,36 m): de cima do banco, a cabeça da Nagi fica na altura dela.
 
 Rodar:  blender -b -P tools/blender/build-teahouse.py   (ou: npm run assets:build -- teahouse)
 Gera:   assets-src/teahouse.blend, frontend/public/assets/models/teahouse.glb,
@@ -669,7 +670,11 @@ def signboard(b):
 def lantern(b):
     """Lanterna de papel alta (andon), num poste roliço ao lado da entrada, com um telhadinho de tábuas."""
     x, z = LANTERN
-    b.post(x, z, 0, 1.82, size=0.1, shape='round')
+    b.post(x, z, 0, 1.82, size=0.1, shape='round', col=False)
+    # Colisão: uma caixa só, do chão até a pirâmide do telhadinho (onde ela tem a largura da
+    # lanterna), em vez de só o poste: em cima do banco, a cabeça da Nagi fica na altura da
+    # lanterna (1,86 a 2,26 m) e entrava nela; pulando ao lado, o corpo atravessava.
+    b.col_box((x - 0.15, 0, z - 0.15), (x + 0.15, 2.36, z + 0.15))
     AD.stone_base(b, x, z, 0.0, 0.1, 0.13, 0.09, n=8)
     b.box(S.DARK, (x - 0.2, 1.82, z - 0.2), (x + 0.2, 1.86, z + 0.2), along='x')
     r, ya, yb = 0.15, 1.86, 2.26

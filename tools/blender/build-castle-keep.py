@@ -27,7 +27,9 @@ ela anda pela saliência de pedra em volta do 1º andar, debaixo do beiral.
 Colisão (limite de 160 triângulos): a base é um prisma reto e cada andar uma caixa; os
 telhados usam os sólidos do kit, mas pela função `tiled` daqui, que desenha o telhado curvo sem
 colisão e pede ao kit só a colisão de um telhado reto equivalente (aba + um tronco nas saias, dois
-no irimoya), que gasta menos. Frontões, guarda-corpo e enfeites não têm colisão.
+no irimoya), que gasta menos. Frontões, guarda-corpo e enfeites não têm colisão. Patamar e
+escadaria são um sólido só, largo até a face de fora das guias de pedra, e os pilares do pé das
+guias têm bloco próprio.
 
 Rodar:  blender -b -P tools/blender/build-castle-keep.py   (ou: npm run assets:build -- castle-keep)
 Gera:   assets-src/castle-keep.blend, frontend/public/assets/models/castle-keep.glb,
@@ -321,13 +323,20 @@ def entrance(b):
     z0 = CROWN[1]
     b.box(S.STONE, (-w, 0, z0), (w, y - 0.14, LAND_Z), faces='xXZ')
     b.box(S.GRANITE, (-w - 0.06, y - 0.14, z0), (w + 0.06, y, LAND_Z + 0.04), along='x', faces='xXyYZ')
-    b.col_box((-w, 0, z0), (w, y, LAND_Z))
-    b.steps((0, y - 0.0, LAND_Z), '+z', LAND_W, rise=RISE, run=RUN, mat=S.STONE)
+    b.steps((0, y - 0.0, LAND_Z), '+z', LAND_W, rise=RISE, run=RUN, mat=S.STONE, col=False)
     run = NSTEPS * RUN
     for e in (-1, 1):   # guias de pedra lavrada ao longo da escadaria
         x = e * (w + 0.08)
         b.beam(S.GRANITE, (x, y - 0.02, LAND_Z), (x, RISE - 0.02, LAND_Z + run - RUN), 0.3, 0.36, bottom=False)
         b.box(S.GRANITE, (x - 0.2, 0, LAND_Z + run - RUN - 0.1), (x + 0.2, 0.55, LAND_Z + run + 0.3), faces='xXzZY')
+        # pilar de pedra no pé da guia: bloco próprio (0,55 m, não se sobe andando; a passagem fica com 3,36 m)
+        b.col_box((x - 0.2, 0, LAND_Z + run - RUN - 0.1), (x + 0.2, 0.55, LAND_Z + run + 0.3))
+    # Colisão do patamar e da escadaria num sólido só (perfil em z/y estendido em x), largo até a
+    # face de fora das guias de pedra: sem isso ela andava pelas guias e, do chão ao lado da escada,
+    # entrava nelas. A rampa é a mesma da escada do kit (passa pela quina de cada degrau).
+    gx = w + 0.08 + 0.15 + 0.02
+    n = max(1, math.ceil(y / RISE - 1e-6))   # degraus, como em b.steps
+    b.col_extrude([(z0, 0.0), (z0, y), (LAND_Z, y), (LAND_Z + n * RUN, 0.0)], -gx, gx)
 
     # porta: duas folhas de tábuas, batente escuro, verga com ponteiras de bronze, soleira de pedra
     d, top = DOOR_W / 2, y + DOOR_H

@@ -19,7 +19,8 @@ tachas e as argolas, num berço; espadas de madeira curvas na parede; quadro de 
 Poste de treino redondo, com a corda de palha enrolada em espiral, amarras e topo arredondado.
 Cavalete chanfrado, com travessa de cima de pontas levantadas, ganchos recortados, naginata e lança
 de madeira com as pontas modeladas, bastão e espadas de madeira encostadas atrás.
-A colisão é a mesma da versão anterior (mesmas chamadas, mesmos números): só a malha mudou.
+A colisão é a mesma da versão anterior (mesmas chamadas, mesmos números), mais um prisma raso ao
+longo da cumeeira de telha, que é bem mais alta que a colisão do kit.
 
 Jogo: a Nagi não entra no salão. Sobe a escada andando, anda pela varanda inteira (as duas pontas
 são fechadas por um pano de parede; no canto direito fica o tambor) e, do chão, pendura na aba do
@@ -439,6 +440,15 @@ def build_dojo():
                   detail=True, fascia_mat=S.DARK)
     ridge = roof['ridge_y']
     half = roof['half'][0] - (roof['half'][1]) * HIP      # meia cumeeira
+    # Colisão da cumeeira: a de telha em camadas sobe até ~0,32 m acima do topo da colisão do kit
+    # (quem andava por cima afundava as canelas nela). Um prisma triangular raso ao longo dela, com
+    # o bico 17 cm abaixo do topo das telhas e as águas a 38,5 graus (ainda sobe andando e passa
+    # para a outra água), que encontra a colisão do telhado a ~1,8 m da cumeeira: no máximo ~0,17 m
+    # de diferença para o que se vê. Vai só até a empena (a colisão do kit acaba nela). 8 triângulos.
+    rslope = math.tan(math.radians(38.5))
+    apex, rw, rz = ridge - 0.17, 1.9, (ZB + ZF) / 2
+    b.col_extrude([(rz - rw, apex - rslope * rw), (rz, apex), (rz + rw, apex - rslope * rw)], -(half - 0.02), half - 0.02)
+    assert math.degrees(math.atan(rslope)) <= S.SLOPE_MAX, 'colisão da cumeeira íngreme demais'
     for sx in (1, -1):   # empena: respiro de treliça com moldura
         gx = sx * (half - 0.4)
         a, c = (gx, -0.7), (gx, 0.7)

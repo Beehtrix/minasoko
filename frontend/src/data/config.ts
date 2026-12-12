@@ -66,6 +66,10 @@ export const cameraConfig = {
   minPitch: -1.2,
   maxPitch: 1.1,
   collisionRadius: 0.2,
+  // Algo baixo (pedra, mureta) entre a câmera e o corpo dela, com o peito à vista: a câmera sobe
+  // por cima, até este tanto de inclinação a mais (rad), olhando a linha até esta altura dos pés (m)
+  occlusionLiftMax: 0.6,
+  occlusionHipHeight: 0.7,
   followLerp: 18,
   // Em movimento (desligado com "reduzir movimento")
   fovKick: 6, // graus a mais no campo de visão correndo
