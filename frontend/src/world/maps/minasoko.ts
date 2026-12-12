@@ -3,7 +3,7 @@ import { palette } from '../../data/palette';
 import { MINASOKO_TREES } from '../forest';
 import { LAKE, MARSH, POND, SEA_LEVEL, WEST_STREAM_CHANNEL, WORLD_BOUNDS, WORLD_CENTER, WORLD_SIZE, lakeDistance, pondDistance, siteHeight, terrainHeight } from '../terrain-shape';
 import { NORTH_GATE } from '../road-north';
-import { CAMP, FORT, SITES, VILLAGE_CENTER } from '../village-layout';
+import { CAMP, FORT, OUTSKIRTS, SITES, VILLAGE_CENTER } from '../village-layout';
 import { PATHS, villageTrailAt } from '../village-paths';
 import type { MapDefinition, Mood, WaterBody } from './map-definition';
 import { MINASOKO_VILLAGERS } from './minasoko-villagers';
@@ -72,10 +72,18 @@ export const MINASOKO: MapDefinition = {
     { name: 'Pouso do norte', x: 12, z: -64 },
     { name: 'Forte', x: FORT.x, z: FORT.z - 23 },
     { name: 'Mar', x: -10, z: 100 },
-    { name: 'Terras altas', x: -40, z: -360 },
+    { name: 'Terras altas', x: -110, z: -380 },
     { name: 'Nascente', x: POND.x, z: POND.z },
+    { name: 'Aldeia da Nascente', x: OUTSKIRTS.spring.x + 14, z: OUTSKIRTS.spring.z - 22 },
+    { name: 'Pouso da Subida', x: OUTSKIRTS.rest.x + 34, z: OUTSKIRTS.rest.z },
+    { name: 'Santuário da Mata', x: OUTSKIRTS.grove.x + 6, z: OUTSKIRTS.grove.z - 18 },
+    { name: 'Carvoaria', x: OUTSKIRTS.charcoal.x - 26, z: OUTSKIRTS.charcoal.z + 14 },
+    { name: 'Guarda do Portão', x: OUTSKIRTS.guard.x - 46, z: OUTSKIRTS.guard.z + 6 },
+    { name: 'Sítio do Poente', x: OUTSKIRTS.farm.x, z: OUTSKIRTS.farm.z - 26 },
+    { name: 'Enseada do Poente', x: OUTSKIRTS.cove.x, z: OUTSKIRTS.cove.z - 14 },
+    { name: 'Beira do Alagado', x: OUTSKIRTS.marsh.x - 34, z: OUTSKIRTS.marsh.z + 26 },
     { name: 'Portão de Iwane', x: NORTH_GATE.x + 26, z: NORTH_GATE.z + 12 },
-    { name: 'Colinas do poente', x: -215, z: -70 },
+    { name: 'Colinas do poente', x: -200, z: -130 },
     { name: 'Alagado', x: MARSH.west + 75, z: 20 },
   ],
   trailAt: villageTrailAt,

@@ -56,9 +56,21 @@ export const PATHS: Path[] = [
   { name: 'rua do pouso', width: ROAD, points: [[-15, -63], [0, -63.5], [8, -63], [22, -63], [38, -63]] },
   // Para fora do vale, pelas passagens das colinas
   // Sai da trilha das oficinas e contorna o forno pelo sul
-  { name: 'caminho do alagado', width: TRAIL, points: [[72, 27], [75, 34], [84, 37.5], [96, 36.5], [110, 35], [130, 34], [150, 34.5], [164, 35.5], [174, 36]] },
+  { name: 'caminho do alagado', width: TRAIL, points: [[72, 27], [75, 34], [84, 37.5], [96, 36.5], [110, 35], [130, 34], [150, 34.5], [164, 35.5], [174, 35], [180.5, 31]] },
+  { name: 'trilha do junco', width: TRAIL, points: [[174, 35], [176, 27], [179.5, 21.5], [184, 19]] },
   { name: 'caminho do poente', width: TRAIL, points: [[-77, -30], [-92, -31], [-110, -30], [-130, -31.5], [-150, -34], [-175, -37], [-200, -41]] },
-  { name: 'trilha da nascente', width: TRAIL, points: [[northRoadX(-290), -290], [-12, -294], [-40, -297], [-64, -295], [-74, -293]] },
+  // Sítio do Poente: a rua das casas, o mirante da lombada e a descida para a enseada
+  { name: 'rua do sítio', width: ROAD, points: [[-200, -41], [-215, -43], [-235, -44], [-252, -45], [-258, -45]] },
+  { name: 'trilha do mirante', width: TRAIL, points: [[-150, -34], [-152, -18], [-150, -4], [-146, 12], [-142, 30], [-139.5, 37.5]] },
+  { name: 'trilha da enseada', width: TRAIL, points: [[-246, -44.6], [-246, -22], [-248, 0], [-246, 24], [-242, 44], [-236, 58], [-228, 65], [-222, 69]] },
+  { name: 'trilha da ponta', width: TRAIL, points: [[-228, 65], [-238, 68], [-243, 69.5]] },
+  { name: 'trilha da torre da enseada', width: TRAIL, points: [[-242, 44], [-250, 52], [-255.5, 57.5]] },
+  { name: 'trilha da nascente', width: TRAIL, points: [[northRoadX(-290), -290], [-12, -294], [-40, -297], [-64, -295], [-74, -293], [-74, -289]] },
+  { name: 'trilha da casa do alto', width: TRAIL, points: [[-74, -293], [-73, -300], [-74, -308], [-78, -313]] },
+  // Terras altas: a carvoaria a oeste da estrada e o santuário da mata a leste
+  { name: 'trilha da carvoaria', width: TRAIL, points: [[northRoadX(-236), -236], [-25, -238], [-42, -238], [-52, -238.5]] },
+  { name: 'subida da mata', width: TRAIL, points: [[northRoadX(-300), -300], [36, -299], [50, -298], [58, -298], [66, -299], [75, -300]] },
+  { name: 'trilha do sino da mata', width: TRAIL, points: [[66, -299], [69, -290], [80, -283], [93, -280]] },
   // Forte
   { name: 'subida do forte', width: ROAD, points: [[38, -63], [50, -63], [57, -57], [66, -50.5], [74, -49], [78, -52], [78, -57.5]] },
 ];

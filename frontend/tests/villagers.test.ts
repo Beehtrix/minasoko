@@ -113,7 +113,7 @@ describe('aldeões de Minasoko', () => {
     );
     expect(villagers.villagers).toHaveLength(def.villagers!.length);
     expect(villagers.villagers.length).toBeGreaterThanOrEqual(8);
-    expect(villagers.villagers.length).toBeLessThanOrEqual(12);
+    expect(villagers.villagers.length).toBeLessThanOrEqual(24);
     for (const id of VILLAGER_KIND_IDS) expect(villagers.villagers.filter((v) => v.kind.id === id).length).toBeGreaterThanOrEqual(3);
     // todo trabalho tem alguém
     for (const act of VILLAGER_ACTS) expect(of(act).length, act).toBeGreaterThanOrEqual(1);

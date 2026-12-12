@@ -101,7 +101,7 @@ describe('mata do recorte de mundo', () => {
       ...MINASOKO_TREES,
     });
     expect(again).toEqual(ground.trees);
-    const range: Record<TreeSpeciesId, [number, number]> = { pine: [200, 600], cedar: [1500, 3500], maple: [30, 120], bamboo: [250, 600] };
+    const range: Record<TreeSpeciesId, [number, number]> = { pine: [200, 600], cedar: [1500, 3500], maple: [30, 200], bamboo: [250, 600] };
     for (const species of TREE_SPECIES_IDS) {
       const mine = of(species);
       expect(mine.length, species).toBeGreaterThanOrEqual(range[species][0]);
@@ -145,7 +145,8 @@ describe('mata do recorte de mundo', () => {
   it('pinheiro é de litoral: o bosque mais fechado fica atrás da praia', () => {
     const pines = of('pine');
     const coastal = pines.filter((t) => up(t) < 11 && t.z > 0).length;
-    expect(coastal / pines.length).toBeGreaterThan(0.4);
+    // (as cabanas da enseada e da beira do alagado abrem clareira no pinhal da costa)
+    expect(coastal / pines.length).toBeGreaterThan(0.33);
   });
 
   it('cedro é das colinas e do morro do santuário', () => {

@@ -1,5 +1,5 @@
 import type { BuildingName } from './buildings';
-import { NORTH_GATE } from './road-north';
+import { NORTH_GATE, northRoadX } from './road-north';
 
 /**
  * Onde ficam as construções do recorte de mundo. Só dados e contas de planta: o relevo
@@ -144,6 +144,68 @@ export const CAMP = {
 export const BRIDGES = {
   arched: { x: -65, z: -0.5, along: Math.atan2(-10, -9) },
   flat: { x: -86.5, z: 42, along: -Math.PI / 2 },
+};
+
+/**
+ * A cabana de pescador com tudo: varal de rede, barco em terra e píer. `reach` é a distância da
+ * cabana ao meio do píer, que precisa passar da faixa de areia e chegar na água.
+ */
+const fishingHut = (name: string, x: number, z: number, yaw: number, reach: number, extras: SitePiece[] = []): Site => ({
+  name,
+  x,
+  z,
+  yaw,
+  halfX: 5.5,
+  halfZ: 3.5,
+  blend: 4,
+  pieces: [
+    { model: 'fishing-hut', piece: 'fishing-hut', dx: -1.5 },
+    { model: 'fishing-hut', piece: 'net-rack', dx: 3.8, dz: 1, dyaw: 0.3 },
+    { model: 'fishing-hut', piece: 'boat', dx: 6.5, dz: 7, dyaw: 0.5, ground: [0, 0] },
+    { model: 'fishing-hut', piece: 'pier', dx: -2, dz: reach, ground: [0, -5] },
+    ...extras,
+  ],
+});
+
+/** Oratório de beira de caminho: o hokora e uma lanterna de pedra ao lado. */
+const wayside = (name: string, x: number, z: number, yaw: number): Site => ({
+  name,
+  mapLabel: false,
+  x,
+  z,
+  yaw,
+  halfX: 2.2,
+  halfZ: 1.6,
+  blend: 3,
+  pieces: [sacred('hokora', -0.6, 0), { model: 'stone-lantern', piece: 'stone-lantern', dx: 1.5 }],
+});
+
+/** Giro de um terreno atravessado pela estrada do norte em `z`: a passagem acompanha a estrada. */
+const alongNorthRoad = (z: number): number => Math.atan2(northRoadX(z + 8) - northRoadX(z - 8), 16);
+
+/**
+ * Os povoados de fora do vale (o meio de cada um): os caminhos (village-paths.ts) e os nomes do
+ * mapa (maps/minasoko.ts) partem daqui.
+ */
+export const OUTSKIRTS = {
+  /** Aldeia da Nascente, na margem leste da lagoa das terras altas. */
+  spring: { x: -62, z: -296 },
+  /** Pouso da Subida, na estrada do norte, a meio caminho do portão. */
+  rest: { x: 4, z: -258 },
+  /** Guarda do Portão, antes do portão de Iwane. */
+  guard: { x: northRoadX(-396), z: -396 },
+  /** Santuário da Mata, num espigão a leste da estrada. */
+  grove: { x: 88, z: -300 },
+  /** Carvoaria, na mata a oeste da estrada. */
+  charcoal: { x: -56, z: -240 },
+  /** Sítio do Poente, nas colinas do oeste. */
+  farm: { x: -236, z: -44 },
+  /** Mirante, no alto da lombada que olha o mar. */
+  lookout: { x: -138, z: 44 },
+  /** Enseada do Poente, na costa sudoeste. */
+  cove: { x: -234, z: 74 },
+  /** Beira do Alagado, na margem seca do sudeste. */
+  marsh: { x: 186, z: 24 },
 };
 
 /** Giro dos terrenos do morro sagrado: todos olham para o lago, no mesmo eixo. */
@@ -355,6 +417,90 @@ export const SITES: Site[] = [
       { model: 'village-props', piece: 'rice-bales', dx: 10.8, dz: -5, dyaw: 0.2 },
     ],
   },
+
+  // ======== Fora do vale: os povoados da terra em volta (as mesmas construções do vale) ========
+
+  // ---- Aldeia da Nascente: na margem leste da lagoa, ao longo da trilha da nascente ----
+  minka('casa da lagoa', -56, -307, 0, [...fenceLine(3, 1, 6.2), prop('haystack', 10.5, -2)]),
+  minka('casa do cedro', -58, -283.5, NORTH, [prop('rice-rack', -11.5, 3, 1.3)]),
+  minka('casa do alto', -80, -322, 0, [prop('barrels', 9.5, 3, 0.7)]),
+  { name: 'poço da nascente', mapLabel: false, x: -67.5, z: -300.5, yaw: 0, halfX: 2.5, halfZ: 2.5, blend: 4, pieces: [{ model: 'well', piece: 'well' }, sacred('hokora', 5.5, -5.5, -0.5)] },
+  { name: 'celeiro da nascente', mapLabel: false, x: -42, z: -288, yaw: NORTH, halfX: 4, halfZ: 4, blend: 5, pieces: [{ model: 'granary', piece: 'granary' }] },
+  // No patamar da margem, aberto para a água
+  { name: 'quiosque da nascente', x: -73, z: -283, yaw: WEST, halfX: 4, halfZ: 4, blend: 4, pieces: [{ model: 'pavilion', piece: 'pavilion' }] },
+
+  // ---- Pouso da Subida: parada na estrada do norte, a meio caminho do portão ----
+  { name: 'casa de chá da subida', x: 9.5, z: -248, yaw: WEST, halfX: 5.5, halfZ: 5.5, blend: 7, pieces: [{ model: 'teahouse', piece: 'teahouse' }, sacred('jizo-row', 8.5, 7.5, 0.3), prop('notice-board', -8, 7.5, -0.4)] },
+  { name: 'casa da subida', x: -7.5, z: -258, yaw: EAST, halfX: 8.5, halfZ: 4.5, blend: 7, pieces: [{ model: 'row-house', piece: 'row-house' }] },
+  { name: 'estábulo da subida', x: 19, z: -270, yaw: WEST, halfX: 6.5, halfZ: 6, blend: 8, pieces: [{ model: 'stable', piece: 'stable' }, prop('haystack', -9, 2.5), prop('cart', 9.5, 5, 0.6)] },
+
+  // ---- Estrada do norte: um torii a meio da subida ----
+  { name: 'torii da subida', mapLabel: false, x: northRoadX(-330), z: -330, yaw: alongNorthRoad(-330), halfX: 4.5, halfZ: 3, blend: 6, pieces: [{ model: 'torii', piece: 'torii' }, ...lanternPair(3.5, 0.6)] },
+
+  // ---- Guarda do Portão: o muro atravessa a estrada antes do portão de Iwane ----
+  { name: 'portão da guarda', x: OUTSKIRTS.guard.x, z: OUTSKIRTS.guard.z, yaw: alongNorthRoad(-396), halfX: 8.5, halfZ: 3.5, blend: 9, pieces: wallLine(1) },
+  { name: 'torre da guarda', x: 41.5, z: -383, yaw: 0, halfX: 4.5, halfZ: 4.5, blend: 7, pieces: [{ model: 'watchtower', piece: 'watchtower' }] },
+  {
+    name: 'armazém da guarda',
+    x: 22,
+    z: -375,
+    yaw: EAST,
+    halfX: 10.5,
+    halfZ: 6,
+    blend: 9,
+    pieces: [
+      { model: 'storehouse-kura', piece: 'storehouse-kura', dx: -4 },
+      { model: 'dojo', piece: 'weapon-rack', dx: 7.5, dz: 3, dyaw: 0.3 },
+      ...[6.5, 8.3].map((dx): SitePiece => ({ model: 'dojo', piece: 'training-post', dx, dz: -3 })),
+    ],
+  },
+
+  // ---- Santuário da Mata: num espigão a leste da estrada, olhando para ela ----
+  { name: 'torii da mata', mapLabel: false, x: 56, z: -298, yaw: WEST, halfX: 4.5, halfZ: 3, blend: 6, pieces: [{ model: 'torii', piece: 'torii' }, ...lanternPair(3.5, 0.6)] },
+  {
+    name: 'santuário da mata',
+    x: OUTSKIRTS.grove.x,
+    z: OUTSKIRTS.grove.z,
+    yaw: WEST,
+    halfX: 11,
+    halfZ: 11,
+    blend: 15,
+    // Um pouco abaixo do relevo: a subida da trilha fica suave e o fundo encosta no morro
+    height: 21.2,
+    pieces: [{ model: 'shrine-hall', piece: 'shrine-hall' }, ...lanternPair(2.7, 7.3), sacred('komainu', -5.2, 8.6, 0.25), sacred('komainu', 5.2, 8.6, -0.25)],
+  },
+  { name: 'sino da mata', x: 100, z: -278, yaw: WEST, halfX: 4.5, halfZ: 4.5, blend: 10, pieces: [{ model: 'bell-tower', piece: 'bell-tower' }] },
+
+  // ---- Carvoaria: forno e oficina na mata a oeste da estrada ----
+  { name: 'forno da mata', x: -62, z: -232, yaw: EAST, halfX: 4.3, halfZ: 5.8, blend: 7, pieces: [{ model: 'kiln', piece: 'kiln' }] },
+  { name: 'oficina da mata', x: -50, z: -248, yaw: 0.15, halfX: 6.5, halfZ: 5.5, blend: 8, pieces: [{ model: 'workshop', piece: 'workshop' }, prop('cart', 8.5, 5.5, 2.2), prop('barrels', -8, 4, 0.5)] },
+
+  // ---- Sítio do Poente: casas de lavoura dos dois lados da rua, nas colinas do oeste ----
+  minka('casa do campo', -214, -55, 0, [...fenceLine(3, 1, 6.2), prop('rice-rack', -11.5, 3, 1.3)]),
+  minka('casa da colina', -236, -55, 0, [prop('rice-bales', 10, 1.5, 0.3)]),
+  minka('casa do bambuzal', -212, -31, NORTH, [...fenceLine(3, 2, 6.2), prop('rice-rack', 12, 2, 1.45), prop('haystack', -11, 3)]),
+  minka('casa do poente', -256, -33, NORTH, [prop('haystack', 10.5, -3)]),
+  { name: 'poço do sítio', mapLabel: false, x: -234, z: -37.5, yaw: 0, halfX: 2.5, halfZ: 2.5, blend: 4, pieces: [{ model: 'well', piece: 'well' }, prop('cart', 6, 2.5, -0.9)] },
+  { name: 'celeiro do sítio', mapLabel: false, x: -254, z: -54.5, yaw: 0, halfX: 4, halfZ: 4, blend: 5, pieces: [{ model: 'granary', piece: 'granary' }] },
+  { name: 'armazém do sítio', x: -267, z: -48.5, yaw: EAST, halfX: 6.5, halfZ: 6, blend: 8, pieces: [{ model: 'storehouse-kura', piece: 'storehouse-kura' }, prop('rice-bales', -8, 3.5, 0.2)] },
+  { name: 'estábulo do sítio', x: -190, z: -51, yaw: 0, halfX: 6.5, halfZ: 6, blend: 8, pieces: [{ model: 'stable', piece: 'stable' }, prop('haystack', 9, 2.5)] },
+  // No alto da lombada do sul, de frente para o mar
+  { name: 'mirante', x: OUTSKIRTS.lookout.x, z: OUTSKIRTS.lookout.z, yaw: 0, halfX: 4, halfZ: 4, blend: 6, pieces: [{ model: 'pavilion', piece: 'pavilion' }] },
+
+  // ---- Enseada do Poente: pescadores no pé do barranco da costa sudoeste ----
+  fishingHut('cabana da enseada', -222, 76, 0, 12.5, [prop('barrels', -6.5, -1, 1.2)]),
+  fishingHut('cabana da ponta', -244, 77, 0, 12.5),
+  { name: 'torre da enseada', x: -262, z: 60, yaw: 0, halfX: 4.5, halfZ: 4.5, blend: 7, pieces: [{ model: 'watchtower', piece: 'watchtower' }] },
+
+  // ---- Beira do Alagado: a margem seca, de frente para a água (a Vila das Palafitas vem depois) ----
+  fishingHut('cabana do alagado', 188, 29, EAST, 13.5),
+  fishingHut('cabana do junco', 190, 16, EAST, 12.5, [prop('barrels', -6.5, -1, 0.4)]),
+  { name: 'torre do alagado', x: 168, z: 27, yaw: 0, halfX: 4.5, halfZ: 4.5, blend: 7, pieces: [{ model: 'watchtower', piece: 'watchtower' }, sacred('hokora', 6.5, 6, -0.6)] },
+
+  // ---- Oratórios de beira de caminho, um em cada passagem das colinas ----
+  wayside('oratório do norte', northRoadX(-140) + 4.6, -140, WEST),
+  wayside('oratório do leste', 120, 29.4, 0),
+  wayside('oratório do poente', -120, -26.4, NORTH),
 ];
 
 /** Ponto do mundo (x, z) no espaço do terreno: x para a direita de quem olha a fachada, z para a frente. */

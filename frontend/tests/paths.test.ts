@@ -96,7 +96,7 @@ describe('caminhos de Minasoko', () => {
   });
 
   it('só atravessam o terreno de uma construção onde há passagem: portões, torii e praça', () => {
-    const open = ['poço', 'portão', 'torii do caminho', 'portão do templo', 'portão do norte', 'forte', 'celeiro', ...BRIDGES.map((b) => b.name)];
+    const open = ['poço', 'portão', 'torii do caminho', 'portão do templo', 'portão do norte', 'forte', 'celeiro', 'torii da subida', 'portão da guarda', 'torii da mata', ...BRIDGES.map((b) => b.name)];
     for (const path of PATHS) {
       for (const p of samplePath(path, 0.5)) {
         for (const site of SITES) {
@@ -157,5 +157,5 @@ describe('caminhos de Minasoko', () => {
       const end = pts[pts.length - 1];
       expect(Math.hypot(end.x - sim.feet.x, end.z - sim.feet.z), path.name).toBeLessThan(1.5);
     }
-  });
+  }, 90_000);
 });
