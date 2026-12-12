@@ -184,6 +184,43 @@ describe('resposta ao controle', () => {
     sim.step(2.5);
     expect(sim.feet.y).toBeGreaterThan(1);
   });
+
+  // As escadas das construções colidem como rampa (a do castelo tem 35°). A perda do Rapier ao
+  // deslizar pela rampa não pode virar freio: antes ela caía para ~0,85 m/s e o animador andava.
+  it.each([
+    ['trotando', false, cfg.jogSpeed],
+    ['correndo', true, cfg.runSpeed],
+  ])('sobe a rampa de 40° %s sem perder o passo', (_, sprint, speed) => {
+    sim.placeAt(4, 2);
+    sim.input.sprint = sprint;
+    sim.move(0, 1);
+    let slowest = Infinity;
+    let top = 0;
+    sim.onStep = () => {
+      const z = sim.feet.z;
+      if (z < -6.6 && z > -10.2) slowest = Math.min(slowest, horizontalSpeed());
+      top = Math.max(top, sim.feet.y);
+    };
+    sim.step(3.5);
+    sim.onStep = null;
+    expect(slowest).toBeGreaterThan(speed * 0.7);
+    expect(top).toBeGreaterThan(3.5); // chegou ao patamar
+  });
+
+  it('desce a rampa de 40° correndo sem descolar do chão', () => {
+    sim.placeAt(4, -11.6, 3.86);
+    sim.input.sprint = true;
+    sim.move(0, -1);
+    let airborne = 0;
+    sim.onStep = () => {
+      const z = sim.feet.z;
+      if (z > -10 && z < -6.6 && !sim.player.grounded) airborne++;
+    };
+    sim.step(1.5);
+    sim.onStep = null;
+    expect(sim.feet.z).toBeGreaterThan(-5);
+    expect(airborne).toBe(0);
+  });
 });
 
 describe('rolamento', () => {

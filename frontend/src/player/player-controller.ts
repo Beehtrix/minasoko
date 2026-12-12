@@ -363,11 +363,21 @@ export class PlayerController {
     // travar em escadas e rampas).
     const desiredY = wasGrounded && this.velocity.y < 0 ? 0 : this.velocity.y * dt;
     const desired = { x: this.velocity.x * dt, y: desiredY, z: this.velocity.z * dt };
+    const len = Math.hypot(desired.x, desired.z);
+    // Subindo uma rampa (as escadas das construções colidem como rampa): o passo já vai no plano
+    // do chão, com o comprimento pedido. Só na horizontal, o Rapier o desliza pela rampa e devolve
+    // ~cos²θ dele; como a velocidade é medida pelo que andou, a perda se acumulava passo a passo
+    // e ela caía para menos de 1 m/s (o animador passava a andar).
+    const climb = wasGrounded && this.velocity.y <= 0 && len > 1e-5 ? this.climbSlope(desired.x / len, desired.z / len) : null;
+    if (climb) {
+      desired.x *= climb.cos;
+      desired.z *= climb.cos;
+      desired.y = len * climb.sin;
+    }
     this.cc.computeColliderMovement(this.collider, desired, QUERY_FLAGS);
     const moved = this.cc.computedMovement();
     // A parede mais de frente para o movimento (normal quase horizontal, contra o caminho)
     this.wallHit = null;
-    const len = Math.hypot(desired.x, desired.z);
     if (len > 1e-5) {
       let best = -0.6;
       for (let i = 0; i < this.cc.numComputedCollisions(); i++) {
@@ -386,10 +396,39 @@ export class PlayerController {
     if (this.grounded && this.velocity.y < 0) this.velocity.y = 0;
     if (this.velocity.y > 0 && moved.y < desired.y * 0.5) this.velocity.y = 0; // bateu a cabeça
     if (dt > 0) {
-      this.velocity.x = moved.x / dt;
-      this.velocity.z = moved.z / dt;
+      // Na rampa a velocidade é a do passo ao longo dela: o encurtamento pela inclinação (cos θ)
+      // não vira freio no passo seguinte; o que uma parede ou um obstáculo cortar, sim
+      const along = climb ? dt * climb.cos : dt;
+      this.velocity.x = moved.x / along;
+      this.velocity.z = moved.z / along;
     }
     return next;
+  }
+
+  /**
+   * A rampa subível logo à frente dos pés, na direção (dx, dz) (unitária): seno e cosseno da
+   * subida. null no plano, na descida, em parede ou rampa íngreme demais.
+   */
+  private climbSlope(dx: number, dz: number): { sin: number; cos: number } | null {
+    const t = this.body.translation();
+    const feetY = t.y - this.halfHeight - cfg.radius;
+    const ahead = cfg.radius * 0.5;
+    const hit = this.physics.world.castRayAndGetNormal(
+      new RAPIER.Ray({ x: t.x + dx * ahead, y: feetY + 0.5, z: t.z + dz * ahead }, { x: 0, y: -1, z: 0 }),
+      0.9,
+      true,
+      QUERY_FLAGS,
+      undefined,
+      this.collider,
+    );
+    if (!hit) return null;
+    const n = hit.normal;
+    if (n.y < Math.cos(THREE.MathUtils.degToRad(cfg.maxSlopeDeg)) || n.y > 0.995) return null;
+    // Quanto o chão sobe por metro andado nessa direção
+    const rise = -(n.x * dx + n.z * dz) / n.y;
+    if (rise <= 0) return null;
+    const cos = 1 / Math.hypot(1, rise);
+    return { sin: rise * cos, cos };
   }
 
   /** Caindo e já quase no chão? Aí o aperto de pulo fica guardado para o pulo normal ao pousar. */

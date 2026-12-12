@@ -222,7 +222,8 @@ describe('telhado de telha (folha de teste do kit)', () => {
 
     sim.move(0, 1);
     let top = 0;
-    for (let i = 0; i < 150; i++) {
+    // Até um pouco depois da cumeeira: no trote ela chega ao beiral de trás e cai de lá
+    for (let i = 0; i < 150 && sim.feet.z > -1.5; i++) {
       sim.step(1 / 60);
       top = Math.max(top, sim.feet.y);
       expect(sim.player.grounded).toBe(true); // anda no telhado, sem escorregar nem cair
