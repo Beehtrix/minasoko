@@ -36,16 +36,21 @@ export function objectivePoint(objective: Objective, def: MapDefinition): { x: n
 }
 
 export class ObjectiveTracker {
-  private index = 0;
+  private pos = 0;
 
   constructor(
     private readonly mapOf: (id: string) => MapDefinition | undefined,
     private readonly list: readonly Objective[] = OBJECTIVES,
   ) {}
 
+  /** Quantos já se cumpriram (a posição do atual na fila). */
+  get index(): number {
+    return this.pos;
+  }
+
   /** O objetivo atual; null quando todos já se cumpriram. */
   get current(): Objective | null {
-    return this.list[this.index] ?? null;
+    return this.list[this.pos] ?? null;
   }
 
   /** Para o save: o id do atual, ou `OBJECTIVES_DONE`. */
@@ -55,16 +60,16 @@ export class ObjectiveTracker {
 
   /** Jogo novo: do primeiro. */
   reset(): void {
-    this.index = 0;
+    this.pos = 0;
   }
 
   /** Do save. Um id que não existe (save antigo, objetivo removido) recomeça do primeiro. */
   restore(id: string | undefined): void {
     if (id === OBJECTIVES_DONE) {
-      this.index = this.list.length;
+      this.pos = this.list.length;
       return;
     }
-    this.index = Math.max(0, this.list.findIndex((o) => o.id === id));
+    this.pos = Math.max(0, this.list.findIndex((o) => o.id === id));
   }
 
   /**
@@ -77,7 +82,7 @@ export class ObjectiveTracker {
     const def = this.mapOf(goal.map);
     const at = def && objectivePoint(goal, def);
     if (!at || Math.hypot(at.x - x, at.z - z) > goal.radius) return null;
-    this.index++;
+    this.pos++;
     return goal;
   }
 }

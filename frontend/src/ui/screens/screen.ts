@@ -7,6 +7,8 @@ export interface MenuScreen {
   /** Linha de ajuda no rodapé. */
   readonly hint: string;
   readonly el: HTMLElement;
+  /** Como o menu a mostra: no rolo de pergaminho (o normal) ou de borda a borda da janela. */
+  readonly layout?: 'scroll' | 'full';
   /** A tela acabou de aparecer (ou voltou a ser a de cima). */
   open?(): void;
   close?(): void;
@@ -14,6 +16,10 @@ export interface MenuScreen {
   command(cmd: NavCommand): boolean;
   /** Tecla crua, antes de virar comando (a troca de teclas usa). True = a tela ficou com ela. */
   rawKey?(e: KeyboardEvent): boolean;
+  /** Todo frame, enquanto é a tela de cima (animações próprias). */
+  update?(dt: number): void;
+  /** O menu entrega a forma de pedir para redesenhar a moldura (título, rodapé) quando eles mudam. */
+  attach?(refresh: () => void): void;
 }
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', textContent = ''): HTMLElementTagNameMap[K] {

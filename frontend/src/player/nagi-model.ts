@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Assets } from '../core/assets';
 import skeleton from '../data/nagi-skeleton.json';
 import { itemArt, type ItemModels } from '../inventory/item-art';
@@ -346,10 +347,13 @@ export class NagiModel {
     }
   }
 
-  /** Carrega o modelo do Blender. */
+  /**
+   * Carrega o modelo do Blender. Cada chamada dá uma Nagi própria (cópia do esqueleto e das malhas):
+   * o GLTF do cache fica intacto, e a do mundo e a do inventário não se misturam.
+   */
   static async load(assets: Assets): Promise<NagiModel> {
     const gltf = await assets.loadGLTF(NAGI_MODEL_URL);
-    const rig = gltf.scene;
+    const rig = cloneSkinned(gltf.scene);
     applyRetroMaterials(rig);
     rig.traverse((obj) => {
       // A caixa de recorte de malhas com pele não acompanha a animação
