@@ -462,11 +462,14 @@ def tiled_roof(b, R):
             lo, hi = R.W(-L + 0.02 * i, ya, -w), R.W(L - 0.02 * i, yb, w)
             b.box(S.TILE, lo, hi, along=R.axis, faces='xXzZY')
         cap_y = y0 + rh * 0.72
+        # Telha de demônio proporcional ao telhado: numa cumeeira curta (o telhadinho de cima do
+        # castelo, um portão pequeno) a de tamanho cheio parece um bloco de pé.
+        k_oni = max(0.6, min(1.0, L / 2.2))
         rope(b, S.TILE, [R.W(-L, cap_y, 0), R.W(L, cap_y, 0)], rw * 0.3, n=6, caps=True)
         with b.details():
             for sgn in (1, -1):
-                onigawara(b, S.TILE, R.W(sgn * (L + 0.02), y0, 0), R.D(sgn, 0, 0), width=rw * 1.7, height=rh * 1.9,
-                          depth=0.14)
+                onigawara(b, S.TILE, R.W(sgn * (L + 0.02), y0, 0), R.D(sgn, 0, 0), width=rw * 1.7 * k_oni,
+                          height=rh * 1.9 * k_oni, depth=0.14)
         ridge_y += rh
     return ridge_y, tips
 
@@ -502,10 +505,32 @@ def _verges(b, R, mat, radius, lift=0.0, drop=0.0, n=5, swap_uv=False):
 
 
 def _gegyo(b, R, mat):
-    """Enfeite pendurado (gegyo) no alto de cada empena, logo abaixo da cumeeira."""
-    w = 0.32
-    prof = [(-w, 0.0), (-w * 0.7, -0.12), (-w * 0.35, -0.16), (0.0, -0.34), (w * 0.35, -0.16), (w * 0.7, -0.12), (w, 0.0)]
-    top = R.y(R.t_end) - 0.12
+    """
+    Enfeite pendurado (gegyo) no alto de cada empena. Fica rente à cumeeira quando cabe; numa
+    empena estreita (a recuada do irimoya), desce até onde o triângulo é mais largo que ele, para as
+    abas não furarem as águas que passam por cima; e encolhe se a empena for baixa demais para
+    descer, sem chegar à água da ponta. Se sobrar pouco, não entra.
+    """
+    y_top, y_low = R.y(R.t_end), R.y(R.v0)
+
+    def t_at_half(h):  # t em que a metade da largura do triângulo vale h (hz diminui com t)
+        lo, hi = R.v0, R.t_end
+        for _ in range(30):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if R.hz(mid) > h else (lo, mid)
+        return lo
+
+    s = min(1.0, max(0.0, y_top - y_low - 0.18) / 0.46)
+    while s >= 0.35:
+        w, d = 0.32 * s, 0.34 * s
+        top = min(y_top - 0.12, R.y(t_at_half(w * 1.2)))
+        if top - d >= y_low + 0.05:
+            break
+        s *= 0.85
+    else:
+        return
+    prof = [(-w, 0.0), (-w * 0.7, -d * 0.35), (-w * 0.35, -d * 0.47), (0.0, -d), (w * 0.35, -d * 0.47),
+            (w * 0.7, -d * 0.35), (w, 0.0)]
     for sgn in (1, -1):
         c = R.W(sgn * (R.xg + 0.03), top, 0.0)
         extrude(b, mat, prof, c, R.D(0, 0, 1), UP, 0.06)
