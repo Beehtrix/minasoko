@@ -42,8 +42,10 @@ SHINGLE = 'arch-shingle'      # telhado de lascas de madeira/casca de cipreste, 
 TILE = 'arch-tile'            # telha lisa, sem as fiadas pintadas: a do telhado detalhado, com as fiadas modeladas
 PAPER = 'arch-paper'          # papel de lanterna e de shide, com as varetas
 PANELS = 'arch-panels'        # atlas de painéis que não se repetem
+DRYSTONE = 'arch-drystone'    # pedra seca de Iwane: lascas claras, cor de ocre, empilhadas sem argamassa
+BASALT = 'arch-basalt'        # pedra de lava de Homura: blocos escuros e porosos, juntas de barro avermelhado
 MATERIALS = [WOOD, DARK, PLASTER, EARTH, THATCH, KAWARA, LACQUER, STONE, BRONZE, BAMBOO, GRANITE, CLOTH, SHINGLE,
-             TILE, PAPER, PANELS]
+             TILE, PAPER, PANELS, DRYSTONE, BASALT]
 
 # Retângulos (u0, v0, u1, v1) dentro de arch-panels
 PANEL = {

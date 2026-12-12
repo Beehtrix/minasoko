@@ -27,6 +27,8 @@ export const ARCHITECTURE_MATERIALS = [
   'arch-tile',
   'arch-paper',
   'arch-panels',
+  'arch-drystone',
+  'arch-basalt',
 ] as const;
 
 const cache = new Map<string, THREE.MeshLambertMaterial>();

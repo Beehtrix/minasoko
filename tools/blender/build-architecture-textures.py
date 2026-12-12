@@ -155,6 +155,70 @@ def stone(U, V):
     return col + grain(U.shape, 8, 0.05)
 
 
+def _courses(U, V, rows, cols, jitter, seed):
+    """
+    Fiadas de pedras de tamanho desigual: devolve (pedra, borda) com pedra = sorteio fixo (0 a 1) de
+    cada pedra e borda = distância até a junta mais próxima, em fração da pedra (0 na junta).
+    Repete sem emenda nos dois eixos.
+    """
+    rng = np.random.default_rng(seed)
+    wob_u = jitter * tile(U, V, 4, 4, 2, seed=seed + 1)
+    wob_v = jitter * tile(U, V, 4, 4, 2, seed=seed + 2)
+    v = (V + wob_v) % 1.0
+    # Fiadas de altura desigual: as linhas entre elas caem em pontos sorteados
+    cuts = np.sort(rng.uniform(0, 1, rows))
+    cuts = np.concatenate([cuts - 1, cuts, cuts + 1])
+    k = np.searchsorted(cuts, v, side='right') - 1
+    low, high = cuts[k], cuts[k + 1]
+    row = k % rows
+    cell_v = (v - low) / (high - low)
+    shift = rng.random(rows)[row]
+    u = (U + wob_u + shift) % 1.0
+    # Em cada fiada, pedras de largura desigual (os cortes valem para a fiada inteira)
+    widths = rng.uniform(0.6, 1.4, (rows, cols))
+    edges = np.cumsum(widths, axis=1) / widths.sum(axis=1, keepdims=True)
+    edges = np.concatenate([np.zeros((rows, 1)), edges], axis=1)
+    e = edges[row]
+    j = np.clip((u[..., None] >= e[..., :-1]).sum(axis=-1) - 1, 0, cols - 1)
+    left = np.take_along_axis(e, j[..., None], axis=-1)[..., 0]
+    right = np.take_along_axis(e, j[..., None] + 1, axis=-1)[..., 0]
+    cell_u = (u - left) / (right - left)
+    stone_id = rng.random(rows * cols)[row * cols + j]
+    # Pedra arredondada nas quinas: a borda conta a menor distância, achatada pela altura da fiada
+    aspect = (right - left) * rows / (high - low) / cols
+    edge = np.minimum(np.minimum(cell_u, 1 - cell_u) * aspect, np.minimum(cell_v, 1 - cell_v))
+    return stone_id, edge
+
+
+def drystone(U, V):
+    """Pedra seca de Iwane: lascas claras e achatadas, ocre e cinza, empilhadas sem argamassa."""
+    stone_id, edge = _courses(U, V, 7, 4, 0.025, seed=301)
+    col = mix(srgb('#9c8c6e'), srgb('#c8b892'), stone_id)
+    col = mix(col, srgb('#8d8a80'), smoothstep(0.55, 0.9, stone_id) * 0.6)  # algumas cinzentas
+    col = col * (0.88 + 0.2 * tile(U, V, 8, 8, 3, seed=303))[..., None]
+    # Poeira assentada no alto de cada pedra
+    col = mix(col, srgb('#d8c9a4'), smoothstep(0.55, 0.95, edge) * 0.18)
+    # Frestas fundas: sem argamassa, a junta é sombra
+    col = mix(col, srgb('#2e271d'), 1 - smoothstep(0.03, 0.12, edge))
+    return col + grain(U.shape, 304, 0.05)
+
+
+def basalt(U, V):
+    """Pedra de lava de Homura: blocos escuros e porosos, juntas de barro avermelhado queimado."""
+    stone_id, edge = _courses(U, V, 4, 3, 0.02, seed=311)
+    col = mix(srgb('#2c2729'), srgb('#4a4244'), stone_id)
+    col = col * (0.85 + 0.25 * tile(U, V, 6, 6, 3, seed=313))[..., None]
+    # Poros: pontinhos escuros
+    pores = smoothstep(0.55, 0.8, tile(U, V, 48, 48, 1, seed=314))
+    col = col * (1 - 0.35 * pores)[..., None]
+    # Fuligem e cinza clara em manchas
+    col = mix(col, srgb('#6d6662'), smoothstep(0.35, 0.8, tile(U, V, 4, 4, 3, seed=315)) * 0.3)
+    joint = 1 - smoothstep(0.04, 0.1, edge)
+    col = mix(col, srgb('#5a3226'), joint * 0.85)
+    col = mix(col, srgb('#1b1617'), (1 - smoothstep(0.0, 0.035, edge)) * 0.8)
+    return col + grain(U.shape, 316, 0.04)
+
+
 def bronze(U, V):
     """Bronze escuro de sino e ferragem, com manchas de pátina esverdeada."""
     col = mix(srgb('#3f3222'), srgb('#6e5a34'), smoothstep(-0.6, 0.6, tile(U, V, 4, 4, 3, seed=91)))
@@ -254,7 +318,7 @@ def paper(U, V):
 NORMAL_STRENGTH = {
     S.WOOD: 2.2, S.DARK: 1.4, S.PLASTER: 0.9, S.EARTH: 1.8, S.THATCH: 3.0, S.KAWARA: 2.4, S.LACQUER: 0.6,
     S.STONE: 3.2, S.BRONZE: 1.0, S.BAMBOO: 2.2, S.GRANITE: 1.6, S.CLOTH: 1.0, S.SHINGLE: 2.6, S.TILE: 2.0,
-    S.PAPER: 1.2, S.PANELS: 1.6,
+    S.PAPER: 1.2, S.PANELS: 1.6, S.DRYSTONE: 3.4, S.BASALT: 2.8,
 }
 
 
@@ -344,7 +408,7 @@ def main():
     tiling = {S.WOOD: wood, S.DARK: wood_dark, S.PLASTER: plaster, S.EARTH: earth,
               S.THATCH: thatch, S.KAWARA: kawara, S.LACQUER: lacquer, S.STONE: stone,
               S.BRONZE: bronze, S.BAMBOO: bamboo, S.GRANITE: granite, S.CLOTH: cloth, S.SHINGLE: shingle,
-              S.TILE: tile_plain, S.PAPER: paper}
+              S.TILE: tile_plain, S.PAPER: paper, S.DRYSTONE: drystone, S.BASALT: basalt}
     sheet = []
     for name, fn in tiling.items():
         px = np.clip(fn(U, V), 0, 1)
