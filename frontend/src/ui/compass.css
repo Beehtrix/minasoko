@@ -1,0 +1,22 @@
+/* A bússola: uma rosa de tinta no canto de cima, à direita, que gira com a câmera */
+.compass {
+  position: absolute; right: clamp(14px, 2vw, 28px); top: clamp(12px, 2.4vh, 24px);
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  opacity: 0; transition: opacity 0.6s ease; pointer-events: none;
+  font-family: "Yuji Syuku", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif; color: var(--paper);
+}
+.compass.visible { opacity: 1; }
+.compass svg { width: clamp(68px, 6vw, 92px); height: auto; overflow: visible; filter: drop-shadow(0 1px 2px rgb(13 10 16 / 0.9)); }
+.compass-disc { fill: rgb(26 20 32 / 0.55); stroke: var(--paper); stroke-width: 2; stroke-opacity: 0.7; }
+.compass-tick { stroke: var(--paper); stroke-width: 1.8; stroke-linecap: round; opacity: 0.75; }
+.compass-tick.minor { stroke-width: 1.1; opacity: 0.45; }
+.compass-letter {
+  fill: var(--paper); font-size: 15px; text-anchor: middle; dominant-baseline: central;
+  paint-order: stroke; stroke: rgb(13 10 16 / 0.85); stroke-width: 2.5px;
+}
+/* O norte em vermelho de selo, para achar de relance */
+.compass-letter.north { fill: var(--seal); font-size: 17px; stroke: var(--paper); stroke-width: 1px; }
+.compass-front { fill: var(--seal); stroke: var(--paper); stroke-width: 1.2; stroke-linejoin: round; }
+.compass-pivot { fill: var(--paper); opacity: 0.8; }
+.compass-name { font-size: 14px; letter-spacing: 0.12em; text-shadow: 0 0 3px rgb(13 10 16 / 0.95), 0 1px 2px rgb(13 10 16 / 0.95); }
+@media (prefers-reduced-motion: reduce) { .compass { transition: none; } }
