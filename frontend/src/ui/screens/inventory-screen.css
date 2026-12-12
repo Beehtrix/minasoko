@@ -57,6 +57,9 @@
   font-size: 28px; line-height: 1; color: var(--ink);
   filter: drop-shadow(0 2px 3px rgb(26 20 32 / 0.45));
 }
+.inv-icon.item-art { width: 88%; height: 88%; background: center / contain no-repeat; }
+.inv-key-item .inv-icon.item-art { width: 52px; height: 52px; background-size: 86%; }
+.inv-hand.item-art { width: 44px; height: 44px; margin: -22px 0 0 -22px; background: center / contain no-repeat; }
 .inv-hand::after {
   content: attr(data-count); position: absolute; right: -4px; bottom: -4px;
   font: 600 12px/1 system-ui, sans-serif; color: var(--ink);

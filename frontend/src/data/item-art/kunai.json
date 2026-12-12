@@ -1,0 +1,19 @@
+{
+  "generatedBy": "tools/blender/build-item-kunai.py",
+  "size": [
+    0.2264,
+    0.0115,
+    0.0365
+  ],
+  "center": [
+    -0.0002,
+    0.0056,
+    0.0
+  ],
+  "grip": [
+    -0.047,
+    0.0056,
+    0.0
+  ],
+  "triangles": 1308
+}

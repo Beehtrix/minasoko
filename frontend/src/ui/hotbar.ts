@@ -1,3 +1,4 @@
+import { paintItemIcon } from '../inventory/item-art';
 import { HOTBAR_SLOTS, type Catalog, type Inventory } from '../inventory/inventory';
 import { itemDef } from '../data/items';
 import './hotbar.css';
@@ -19,6 +20,9 @@ export const hotbarConfig = {
 const cfg = hotbarConfig;
 
 export interface HotbarCell {
+  /** O item do espaço (para o ícone desenhado), ou null. */
+  id: string | null;
+  /** O kanji, enquanto o item não tem ícone. */
   icon: string;
   /** Quantos há; vazio não mostra número, e um só também não. */
   count: string;
@@ -31,6 +35,7 @@ export function hotbarView(inventory: Inventory, catalog: Catalog = itemDef): Ho
   return inventory.slots.slice(0, HOTBAR_SLOTS).map((stack, i) => {
     const def = stack ? catalog(stack.id) : undefined;
     return {
+      id: def?.id ?? null,
       icon: def?.icon ?? '',
       count: stack && stack.count > 1 ? String(stack.count) : '',
       name: def?.name ?? '',
@@ -128,7 +133,7 @@ export class Hotbar {
     const view = hotbarView(this.inventory, this.catalog);
     view.forEach((cell, i) => {
       const c = this.cells[i];
-      c.icon.textContent = cell.icon;
+      paintItemIcon(c.icon, cell.id, cell.icon);
       c.count.textContent = cell.count;
       c.root.classList.toggle('selected', cell.selected);
       c.root.classList.toggle('filled', cell.icon !== '');

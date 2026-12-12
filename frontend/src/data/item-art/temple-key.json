@@ -1,0 +1,19 @@
+{
+  "generatedBy": "tools/blender/build-item-temple-key.py",
+  "size": [
+    0.2368,
+    0.0157,
+    0.0547
+  ],
+  "center": [
+    -0.0,
+    0.005,
+    -0.0007
+  ],
+  "grip": [
+    -0.059,
+    0.0045,
+    -0.0045
+  ],
+  "triangles": 1578
+}

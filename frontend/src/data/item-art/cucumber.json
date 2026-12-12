@@ -1,0 +1,19 @@
+{
+  "generatedBy": "tools/blender/build-item-cucumber.py",
+  "size": [
+    0.2139,
+    0.0255,
+    0.0314
+  ],
+  "center": [
+    0.0059,
+    0.0127,
+    0.002
+  ],
+  "grip": [
+    0.0,
+    0.0127,
+    0.005
+  ],
+  "triangles": 1044
+}

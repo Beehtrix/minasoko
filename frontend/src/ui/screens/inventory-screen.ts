@@ -1,3 +1,4 @@
+import { paintItemIcon } from '../../inventory/item-art';
 import type { SettingsStore } from '../../core/settings';
 import { labelFor } from '../../data/bindings';
 import { itemDef } from '../../data/items';
@@ -224,7 +225,7 @@ export class InventoryScreen implements MenuScreen {
       const slot = slotAt(cell);
       const stack = this.inventory.slots[slot];
       const def = stack ? this.catalog(stack.id) : undefined;
-      c.icon.textContent = def?.icon ?? '';
+      paintItemIcon(c.icon, def?.id ?? null, def?.icon ?? '');
       c.count.textContent = stack && stack.count > 1 ? String(stack.count) : '';
       c.root.classList.toggle('filled', !!def);
       c.root.classList.toggle('selected', slot === this.inventory.selected);
@@ -268,7 +269,7 @@ export class InventoryScreen implements MenuScreen {
     const def = stack ? this.catalog(stack.id) : undefined;
     this.hand.hidden = !def || this.tab !== 'bag';
     if (!def) return;
-    this.hand.textContent = def.icon;
+    paintItemIcon(this.hand, def.id, def.icon);
     this.hand.dataset.count = stack!.count > 1 ? String(stack!.count) : '';
     let at = this.mouse;
     if (!at) {
@@ -291,7 +292,9 @@ export class InventoryScreen implements MenuScreen {
       const text = el('div', 'inv-key-text');
       text.append(el('strong', '', def.name), el('span', '', def.description));
       if (def.pending) text.append(el('span', 'inv-info-pending', t.pending));
-      li.append(el('span', 'inv-icon', def.icon), text);
+      const icon = el('span', 'inv-icon');
+      paintItemIcon(icon, def.id, def.icon);
+      li.append(icon, text);
       list.append(li);
     }
     this.keysEl.replaceChildren(list);

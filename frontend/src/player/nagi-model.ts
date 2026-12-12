@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Assets } from '../core/assets';
 import skeleton from '../data/nagi-skeleton.json';
+import { itemArt, type ItemModels } from '../inventory/item-art';
 import { applyRetroMaterials } from '../render/retro-material';
 import { Scarf } from './scarf';
 
@@ -195,6 +196,17 @@ function makeHipLantern(): { root: THREE.Group; paper: THREE.MeshLambertMaterial
   return { root, paper, light };
 }
 
+/**
+ * Como cada item com modelo fica na mão (rotação em radianos, eixos do osso da mão: y sobe pelo
+ * antebraço, z sai do punho). Os modelos vêm deitados como no chão; os compridos (ao longo de x)
+ * giram para z, para sair do punho: ao longo de y ficariam escondidos dentro do braço.
+ */
+const HELD_TURN: Record<string, [number, number, number]> = {
+  cucumber: [0, Math.PI / 2, 0],
+  // O espeto sai do punho com o peixe na ponta (a pega é a ponta de baixo do espeto, em -x)
+  'grilled-fish': [0, -Math.PI / 2, 0],
+};
+
 export class NagiModel {
   /** Raiz do visual (vai dentro do PlayerController). */
   readonly object = new THREE.Group();
@@ -217,7 +229,8 @@ export class NagiModel {
   private readonly heldBundle: THREE.Object3D;
   /** A lanterna de papel na faixa (`setLantern`). */
   readonly hipLantern: THREE.Object3D;
-  private readonly lanternPaper: THREE.MeshLambertMaterial;
+  /** Os materiais que acendem com a lanterna (o papel; com o modelo, uma cópia dos dele). */
+  private lanternGlow: THREE.MeshLambertMaterial[];
   /** A luz da lanterna de papel: fica sempre na cena (apagada, intensidade zero). */
   readonly lanternLight: THREE.PointLight;
 
@@ -247,7 +260,7 @@ export class NagiModel {
     this.bones.hand_R.add(this.held);
     const hip = makeHipLantern();
     this.hipLantern = hip.root;
-    this.lanternPaper = hip.paper;
+    this.lanternGlow = [hip.paper];
     this.lanternLight = hip.light;
     this.bones.hips.add(this.hipLantern);
 
@@ -266,7 +279,7 @@ export class NagiModel {
       this.rig.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
         if (!mesh.isMesh) return;
-        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if ((m as THREE.MeshLambertMaterial).emissive && m !== this.lanternPaper) set.add(m as THREE.MeshLambertMaterial);
+        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if ((m as THREE.MeshLambertMaterial).emissive && !this.lanternGlow.includes(m as THREE.MeshLambertMaterial)) set.add(m as THREE.MeshLambertMaterial);
       });
       this.materials = [...set];
     }
@@ -289,7 +302,48 @@ export class NagiModel {
     this.hipLantern.visible = carried;
     const g = carried ? glow : 0;
     this.lanternLight.intensity = 6 * g;
-    this.lanternPaper.emissive.setRGB(0.95 * g, 0.55 * g, 0.22 * g);
+    for (const m of this.lanternGlow) m.emissive.setRGB(0.95 * g, 0.55 * g, 0.22 * g);
+  }
+
+  /**
+   * Troca as peças feitas em código pelos modelos dos itens (inventory/item-art.ts): na mão, cada
+   * item com modelo, segurado pelo ponto de pegar; na faixa, a lanterna de papel, que acende pela
+   * própria textura.
+   */
+  useItemModels(models: ItemModels): void {
+    for (const [id, old] of [...this.heldPieces]) {
+      if (!models.has(id)) continue;
+      old.removeFromParent();
+      this.heldPieces.delete(id);
+    }
+    for (const id of ['onigiri', 'cucumber', 'grilled-fish', 'herb-tea', 'hot-spring-water', 'gourd', 'gourd-empty', 'kunai', 'pebble', 'smoke-bomb']) {
+      const piece = models.instance(id, 'grip');
+      if (!piece) continue;
+      const turn = HELD_TURN[id];
+      if (turn) piece.rotation.set(...turn);
+      piece.visible = false;
+      this.held.add(piece);
+      this.heldPieces.set(id, piece);
+    }
+    const lantern = models.instance('paper-lantern', 'grip');
+    if (lantern) {
+      // A lanterna pendurada pela alça: some a feita em código, fica a luz
+      for (const child of [...this.hipLantern.children]) if (child !== this.lanternLight) child.visible = false;
+      const glow: THREE.MeshLambertMaterial[] = [];
+      lantern.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const m = (mesh.material as THREE.MeshLambertMaterial).clone();
+        m.emissiveMap = m.map;
+        mesh.material = m;
+        glow.push(m);
+      });
+      this.hipLantern.add(lantern);
+      this.lanternGlow = glow;
+      // A luz no meio do corpo da lanterna (o centro dela, a partir da alça)
+      const art = itemArt('paper-lantern');
+      if (art) this.lanternLight.position.y = art.center[1] - art.grip[1];
+    }
   }
 
   /** Carrega o modelo do Blender. */

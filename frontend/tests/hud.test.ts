@@ -95,8 +95,8 @@ describe('barra de atalhos', () => {
     inv.select(1);
     const view = hotbarView(inv, catalog);
     expect(view).toHaveLength(9);
-    expect(view[0]).toEqual({ icon: '石', count: '5', name: 'Pedra', selected: false });
-    expect(view[1]).toEqual({ icon: '守', count: '', name: 'Amuleto', selected: true });
-    expect(view[2]).toEqual({ icon: '', count: '', name: '', selected: false });
+    expect(view[0]).toEqual({ id: 'stone', icon: '石', count: '5', name: 'Pedra', selected: false });
+    expect(view[1]).toEqual({ id: 'charm', icon: '守', count: '', name: 'Amuleto', selected: true });
+    expect(view[2]).toEqual({ id: null, icon: '', count: '', name: '', selected: false });
   });
 });

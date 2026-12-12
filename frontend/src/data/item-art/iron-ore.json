@@ -1,0 +1,19 @@
+{
+  "generatedBy": "tools/blender/build-item-iron-ore.py",
+  "size": [
+    0.0969,
+    0.0699,
+    0.0744
+  ],
+  "center": [
+    -0.0011,
+    0.0386,
+    -0.0023
+  ],
+  "grip": [
+    0.0,
+    0.036,
+    0.0
+  ],
+  "triangles": 1380
+}

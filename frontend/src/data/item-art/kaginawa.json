@@ -1,0 +1,19 @@
+{
+  "generatedBy": "tools/blender/build-item-kaginawa.py",
+  "size": [
+    0.2629,
+    0.0693,
+    0.0959
+  ],
+  "center": [
+    -0.0002,
+    0.03,
+    0.0001
+  ],
+  "grip": [
+    0.0614,
+    0.0221,
+    0.0
+  ],
+  "triangles": 2024
+}

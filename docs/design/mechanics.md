@@ -284,7 +284,7 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
 - **Inventário estilo Minecraft:**
   - uma barra de 9 atalhos no centro de baixo (`ui/hotbar.ts`): teclas 1–9 (trocáveis em
     Configurações), roda do mouse ou d-pad ←/→ escolhem; **R** ou LT usa o item escolhido. Cada
-    espaço mostra a tecla, o item (um kanji, até ter arte) e quantos há; o escolhido tem a moldura
+    espaço mostra a tecla, o ícone do item e quantos há; o escolhido tem a moldura
     vermelha, e o nome do item aparece acima ao trocar. Item sem uso, ou que não serve agora (cura
     com a vida cheia), faz o espaço dar um tranco e não se gasta;
   - uma mochila 3×9, com pilhas (`ui/screens/inventory-screen.ts`). Abre com **I** (ou d-pad ↓, ou
@@ -312,12 +312,23 @@ Todos os itens da lista estão no catálogo (`data/items.ts`), com o uso em `inv
 ✅ = funciona hoje. "Sem uso" = já existe (inventário, debug), mas o efeito chega com a fase
 indicada; o inventário mostra "Ainda não dá para usar." (`pending` no catálogo). Os itens vêm do
 chão e dos aldeões (abaixo) e, em desenvolvimento, do painel de debug (pasta "Itens" → "Itens do
-jogo", uma pilha de cada). Por enquanto cada item aparece como um kanji; a arte (modelo 3D e ícone
-renderizado dele, no chão, na mão e na barra) vem em lotes depois.
+jogo", uma pilha de cada).
+
+**Arte dos itens:** cada item tem um modelo 3D feito por script do Blender
+(`tools/blender/build-item-<id>.py`, com o kit comum `tools/blender/lib/item.py`), em tamanho real e
+com textura pintada por código. O mesmo script exporta o `.glb` (`public/assets/models/items/`), o
+ícone renderizado dele (128 px, fundo transparente, `public/assets/icons/items/`), a prévia em
+`docs/previews/item-<id>.png` e um JSON com tamanho, centro e pega (`data/item-art/<id>.json`). No
+jogo (`inventory/item-art.ts`):
+- a barra, a mochila e a aba de itens-chave mostram o ícone (o kanji fica de reserva para item sem
+  arte, como os de teste);
+- no chão, o modelo gira devagar com o brilho quente; os pequenos crescem até ~28 cm para se verem;
+- na mão da Nagi, durante o gesto, o modelo preso pela pega (os compridos saem do punho); a
+  lanterna de papel pendurada na faixa é o modelo dela, que brilha quando acesa.
 
 **Itens no chão** (`world/pickups.ts`; os de cada mapa em `pickups` da definição, ex.
 `maps/minasoko-pickups.ts`):
-- Cada item aparece como uma plaquinha de papel com o kanji dele, flutuando com um brilho quente.
+- Cada item aparece como o modelo dele, girando devagar com um brilho quente.
 - Passar por cima pega (a até 1 m), como no Minecraft, com "+1 Pepino" acima da barra e um som.
 - Mochila cheia: o item fica no chão e aparece "Mochila cheia" (sem repetir a cada passo). Se couber
   só parte, o resto fica.
