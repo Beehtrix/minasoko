@@ -161,7 +161,7 @@ export const IWANE: MapDefinition = {
     far: '#9a8f86',
     closed: true,
     // Ao norte, longe, a montanha de Homura
-    mount: { x: 90, z: -940, radius: 480, height: 430, rock: '#6a5a58', cap: '#8a3f2c' },
+    mount: { x: 90, z: -940, radius: 480, height: 430, rock: '#6a5a58', cap: '#8a3f2c', model: 'mount-fire', haze: 0.45 },
   },
   score: SCORE,
   wind: 0.7,

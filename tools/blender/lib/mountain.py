@@ -6,6 +6,7 @@ Contrato de um monte (o jogo depende dele, ver frontend/src/render/distant-backd
     volta da origem e o cume em y = 1. O jogo estica para o raio e a altura de cada mapa;
   - a textura de cor (rocha, neve, mato, com a oclusão já pintada, mas sem a luz do sol) e um mapa
     de normais vão dentro do .glb. As duas são projetadas de cima: u = x, v = z;
+  - um vulcão leva ainda um mapa de brilho (a lava), que o jogo soma por cima da luz e da névoa;
   - o mapa de normais está no espaço do modelo unitário (não no espaço tangente): o jogo corrige a
     normal para a proporção do monte e aplica o sol do mapa, que muda no crepúsculo.
 
@@ -76,16 +77,19 @@ class Mount:
       peaks     os picos, (x, y, altura, cristas), na ordem em que a cumeeira os liga; y = norte.
                 O mais alto tem altura 1
       dome      quanto o alto dos picos é arredondado (0 = pontudo, 1 = cúpula)
+      crater    a cratera de um vulcão: (x, y, raio, fundura, rumo da brecha em rad, fundura da brecha).
+                A brecha é o lado por onde a borda cedeu e a lava escorre
       size      lado das texturas, em pixels
     """
 
-    def __init__(self, seed, aspect=1.1, peaks=((0.0, 0.0, 1.0, 7),), dome=0.5, size=1024):
+    def __init__(self, seed, aspect=1.1, peaks=((0.0, 0.0, 1.0, 7),), dome=0.5, crater=None, size=1024):
         self.seed = seed
         self.aspect = aspect
         self.size = size
         self.rng = np.random.default_rng(seed)
         self.peaks = peaks
         self.dome = dome
+        self.crater = crater
         self.segments = []  # (x0, y0, h0, x1, y1, h1) no plano do Blender (y = norte)
         self._lines()
         axis = (np.arange(size) + 0.5) / size * 2 * EXTENT - EXTENT
@@ -186,6 +190,13 @@ class Mount:
         H += on * (0.02 * crag + 0.005 * fbm2(X * 34, Y * 34, 3, seed=seed + 8))
         H = blur(np.maximum(H, 0), 1, passes=1)
         H *= 1.0 / H.max()
+        if self.crater:
+            cx, cy, radius, depth, toward, breach = self.crater
+            d = np.hypot(wx - cx, wy - cy) / radius
+            side = np.clip(np.cos(np.arctan2(wy - cy, wx - cx) - toward), 0, 1) ** 3
+            # Uma tigela cavada no cume; do lado da brecha a borda é mais baixa
+            H = np.minimum(H, (1 - depth) + (depth - breach * side) * d * d)
+            H *= 1.0 / H.max()
         return H
 
     # ---------- texturas ----------
@@ -238,7 +249,60 @@ class Mount:
         # Fora do monte, a cor do pé (o jogo cobre com a névoa)
         return np.clip(col, 0, 1), cover
 
-    def lit(self, color, sun, haze, haze_top=0.2):
+    def paint_fire(self, rock=('#3b3236', '#2b272b', '#54484a'), ash='#5e5757', rust='#5b3a32', lava='#e0562a', hot='#ffc76a'):
+        """
+        A cor de um vulcão aceso: rocha escura, cinza nas encostas suaves, a borda queimada e a lava na
+        cratera e nos veios que descem pela brecha. Devolve (cor em sRGB, brilho em sRGB).
+        """
+        X, Y, H, seed = self.X, self.Y, self.H, self.seed
+        steep = np.arctan(self.slope)
+        hollow = blur(H, 4) - H
+        wide = blur(H, 22) - H
+        cx, cy, radius, _, toward, _ = self.crater
+        d = np.hypot(X - cx, Y - cy)
+        side = np.clip(np.cos(np.arctan2(Y - cy, X - cx) - toward), 0, 1)
+
+        tone = fbm2(X * 4, Y * 4, 4, seed=seed + 20)
+        col = mix(srgb(rock[0]), srgb(rock[1]), smoothstep(-0.25, 0.3, tone))
+        strata = np.sin((H + 0.1 * X + 0.05 * fbm2(X * 3, Y * 3, 3, seed=seed + 21)) * 130)
+        col = mix(col, srgb(rock[2]), 0.15 * smoothstep(0.2, 0.9, strata) * smoothstep(0.45, 0.9, steep))
+        # Cinza assentada onde o chão é suave
+        settle = (1 - smoothstep(0.45, 0.8, steep)) * smoothstep(-0.1, 0.35, fbm2(X * 7 + 3, Y * 7, 3, seed=seed + 23))
+        col = mix(col, srgb(ash), 0.7 * settle * smoothstep(0.02, 0.15, H))
+        # Perto da boca a pedra é queimada, avermelhada
+        col = mix(col, srgb(rust), 0.6 * smoothstep(0.62, 0.95, H) * (0.6 + 0.4 * fbm2(X * 15, Y * 15, 2, seed=seed + 24)))
+        grain = fbm2(X * 60, Y * 60, 3, seed=seed + 22)
+        col = col * (1 + 0.12 * grain)[..., None]
+
+        # Lava: o fundo da cratera e os veios que escorrem pelas grotas, mais do lado da brecha
+        pool = 1 - smoothstep(radius * 0.35, radius * 0.8, d)
+        ang = np.arctan2(Y - cy, X - cx)
+        rng = np.random.default_rng(seed + 77)
+        vein = np.zeros_like(H)
+        for k in range(11):
+            # Cada veio sai da borda e desce serpenteando; os da brecha são mais largos e vão mais longe
+            main = k < 4
+            start = toward + (rng.normal(0, 0.28) if main else rng.uniform(-math.pi, math.pi))
+            length = rng.uniform(0.55, 0.85) if main else rng.uniform(0.3, 0.55)
+            width = rng.uniform(0.014, 0.022) if main else rng.uniform(0.007, 0.012)
+            bend = 0.35 * perlin2(d * 5.0, np.full_like(d, k * 7.3), seed=seed + 25)
+            off = np.abs((ang - start - bend + math.pi) % (2 * math.pi) - math.pi) * d
+            w = width * (1 - 0.6 * np.clip(d / length, 0, 1))
+            along = smoothstep(radius * 0.75, radius * 1.05, d) * (1 - smoothstep(length * 0.7, length, d))
+            cool = 1 - 0.55 * np.clip(d / length, 0, 1)
+            vein = np.maximum(vein, (1 - smoothstep(w * 0.45, w, off)) * along * cool)
+        vein *= 0.8 + 0.2 * fbm2(X * 50, Y * 50, 2, seed=seed + 27)
+        heat = np.clip(pool * (0.75 + 0.25 * fbm2(X * 40, Y * 40, 2, seed=seed + 26)) + vein, 0, 1)
+        # A crosta escura em volta do que ainda corre
+        col = mix(col, srgb(rock[1]) * 0.7, smoothstep(0.05, 0.4, blur(heat, 2)))
+        ao = 1 - np.clip(wide * 9, -0.12, 0.42) - np.clip(hollow * 14, -0.08, 0.2)
+        col = col * ao[..., None]
+        glow = mix(srgb(lava), srgb(hot), smoothstep(0.55, 1.0, heat)) * smoothstep(0.1, 0.6, heat)[..., None]
+        # O clarão na pedra em volta
+        glow = glow + srgb(lava) * (0.3 * blur(heat, 7))[..., None]
+        return np.clip(col, 0, 1), np.clip(glow, 0, 1)
+
+    def lit(self, color, sun, haze, haze_top=0.2, glow=None):
         """A cor como o jogo mostra: sol do mapa e névoa crescendo para o pé. Só para a prévia."""
         n = np.stack([-self.gx * self.aspect, np.ones_like(self.gx), self.gy * self.aspect], axis=2)
         n /= np.linalg.norm(n, axis=2, keepdims=True)
@@ -246,7 +310,10 @@ class Mount:
         s /= np.linalg.norm(s)
         lin = to_linear(color) * mix(SHADE, SUNLIT, np.clip(n @ s, 0, 1))
         t = np.clip(self.H, 0, 1)
-        lin = mix(lin, to_linear(srgb(haze)), haze_top + (1 - haze_top) * (1 - t) ** 2.6)
+        veil = haze_top + (1 - haze_top) * (1 - t) ** 2.6
+        lin = mix(lin, to_linear(srgb(haze)), veil)
+        if glow is not None:
+            lin = lin + to_linear(glow) * (1 - 0.7 * veil)[..., None]
         return to_srgb(lin)
 
     # ---------- malha ----------
@@ -309,12 +376,13 @@ def save_image(name, px, path, data=False):
     return img
 
 
-def finish(name, mount, color, sun, haze, budget=7000, sky='#8fb0d0', closeup=None):
+def finish(name, mount, color, sun, haze, budget=7000, sky='#8fb0d0', closeup=None, glow=None):
     """
     Fecha um monte: malha, texturas, .glb, .blend e a prévia.
       color     a cor pintada (sRGB), de `Mount.paint`
       sun       direção do sol do mapa, no espaço do jogo (para a prévia)
       haze      cor da névoa do mapa (para a prévia)
+      glow      a lava, de `Mount.paint_fire`: vai no .glb como textura de emissão
       closeup   quadro extra da prévia: (centro no Blender, tamanho)
     """
     tex_dir = os.path.join(ROOT, 'assets-src', 'textures')
@@ -323,11 +391,19 @@ def finish(name, mount, color, sun, haze, budget=7000, sky='#8fb0d0', closeup=No
     normal = save_image(f'{name}-normal', mount.normals() * 0.5 + 0.5, os.path.join(tex_dir, f'{name}-normal.png'), data=True)
     material = preview.make_material(name, image)
     bake.add_normal_map(material, normal)
+    if glow is not None:
+        lava = save_image(f'{name}-glow', glow, os.path.join(tex_dir, f'{name}-glow.png'))
+        nodes, links = material.node_tree.nodes, material.node_tree.links
+        bsdf = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED')
+        tex = nodes.new('ShaderNodeTexImage')
+        tex.image = lava
+        links.new(tex.outputs['Color'], bsdf.inputs['Emission Color'])
+        bsdf.inputs['Emission Strength'].default_value = 1.0
     obj.data.materials.append(material)
     glb = export.export_glb(os.path.join(ROOT, 'frontend', 'public', 'assets', 'models', f'{name}.glb'), [obj], webp=90)
 
     # Prévia: a mesma conta de luz e névoa do jogo, pintada na textura e mostrada sem luz do Blender
-    shown = save_image(f'{name}-preview', mount.lit(color, sun, haze), os.path.join(bpy.app.tempdir, f'{name}-preview.png'))
+    shown = save_image(f'{name}-preview', mount.lit(color, sun, haze, glow=glow), os.path.join(bpy.app.tempdir, f'{name}-preview.png'))
     look = bpy.data.materials.new(f'{name}-preview')
     look.use_nodes = True
     nodes, links = look.node_tree.nodes, look.node_tree.links
