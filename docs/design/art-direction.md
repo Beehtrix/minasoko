@@ -93,7 +93,7 @@ Luz e hora do dia:
 | Relevo de colinas, vila e pano de fundo | aprovados em 2026-12-10 | `world-village.png`, `world-village-details.png` |
 | Texturas de bronze, bambu e pedra lavrada | aprovadas em 2026-12-10 | `architecture-textures.png` (fileira de baixo) |
 | Casa do chefe da vila | aprovada em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `house-chief.png`, `house-chief-back.png`, `house-chief-entrance.png`, `house-chief-far.png`, `house-chief-gable.png`, `house-chief-side-door.png`, `house-chief-veranda.png` |
-| Oficina (ferraria) | aprovada em 2026-12-10 | `workshop.png` |
+| Oficina (ferraria) | aprovada em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `workshop.png`, `workshop-anvil.png`, `workshop-bench.png`, `workshop-chimney.png`, `workshop-far.png`, `workshop-forge.png`, `workshop-front.png`, `workshop-gable.png`, `workshop-tools.png` |
 | Torre do sino | aprovada em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `bell-tower.png`, `bell-tower-bell.png`, `bell-tower-striker.png`, `bell-tower-under.png`, `bell-tower-eave.png`, `bell-tower-far.png` |
 | Torii | aprovado em 2026-12-10; versão detalhada (kit 2) aprovada em 2026-12-11 | `torii.png`, `torii-top.png`, `torii-base.png` |
 | Lanterna de pedra | aprovada em 2026-12-10 | `stone-lantern.png` |
@@ -105,9 +105,9 @@ Luz e hora do dia:
 | Salão de treino (dojo), postes e cabide de armas | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `dojo.png`, `dojo-drum.png`, `dojo-entrance.png`, `dojo-far.png`, `dojo-gable.png`, `dojo-gaku.png`, `dojo-post.png`, `dojo-rack.png`, `dojo-shoji.png`, `dojo-side.png` |
 | Celeiro de arroz | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `granary.png`, `granary-bales.png`, `granary-corner.png`, `granary-door.png`, `granary-far.png`, `granary-ridge.png`, `granary-side.png`, `granary-stakes.png` |
 | Casa de banho | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `bathhouse.png`, `bathhouse-back.png`, `bathhouse-entrance.png`, `bathhouse-far.png`, `bathhouse-side.png` |
-| Estábulo | aprovado em 2026-12-11 | `stable.png` |
-| Moinho d'água | aprovado em 2026-12-11 | `watermill.png` |
-| Cabana de pescador, píer, barco e varal de rede | aprovada em 2026-12-11 | `fishing-hut.png` |
+| Estábulo | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `stable.png`, `stable-charm.png`, `stable-corner.png`, `stable-eave.png`, `stable-far.png`, `stable-pegs.png`, `stable-roof.png`, `stable-stalls.png`, `stable-store.png`, `stable-yard.png` |
+| Moinho d'água | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `watermill.png`, `watermill-far.png`, `watermill-flume.png`, `watermill-front.png`, `watermill-ridge.png`, `watermill-wheel.png` |
+| Cabana de pescador, píer, barco e varal de rede | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `fishing-hut.png`, `fishing-hut-back.png`, `fishing-hut-bench.png`, `fishing-hut-boat.png`, `fishing-hut-bow.png`, `fishing-hut-entrance.png`, `fishing-hut-far.png`, `fishing-hut-left.png`, `fishing-hut-net-rack-back.png`, `fishing-hut-net-rack.png`, `fishing-hut-pier-deck.png`, `fishing-hut-pier-end.png`, `fishing-hut-roof.png`, `fishing-hut-side.png` |
 | Portão de templo (*nijūmon*) | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `temple-gate.png`, `temple-gate-brackets.png`, `temple-gate-upper.png`, `temple-gate-passage.png`, `temple-gate-eave.png`, `temple-gate-far.png` |
 | Oratório, jizō, fileira de jizō e komainu | aprovado em 2026-12-11 | `roadside-shrine.png` |
 | Quiosque do lago | aprovado em 2026-12-11 | `pavilion.png` |
@@ -118,7 +118,7 @@ Luz e hora do dia:
 | Casa geminada (*nagaya*) | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `row-house.png`, `row-house-back.png`, `row-house-doors.png`, `row-house-entrance.png`, `row-house-far.png`, `row-house-left.png`, `row-house-porch.png`, `row-house-right.png`, `row-house-roof.png` |
 | Loja de comerciante (*machiya*) | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `merchant-house.png`, `merchant-house-back.png`, `merchant-house-entrance.png`, `merchant-house-far.png`, `merchant-house-front.png`, `merchant-house-shop.png`, `merchant-house-udatsu.png` |
 | Tralha da vila (carroça, barris, fardos, varal de arroz, monte de feno, quadro de avisos) | aprovada em 2026-12-11 | `village-props.png` |
-| Forno de cerâmica (*noborigama*) | aprovado em 2026-12-11 | `kiln.png` |
+| Forno de cerâmica (*noborigama*) | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `kiln.png`, `kiln-far.png`, `kiln-front.png`, `kiln-side.png`, `kiln-woodpile.png`, `kiln-workshop.png` |
 | Mapa principal (Minasoko por bairros, caminhos de terra batida, vale plano) | aprovado em 2026-12-11 | [planta](../previews/world-map.png), [vista aérea](../previews/world-main-map.png), `world-main-map-districts.png` |
 | Rochedos (3 variações) | aprovados em 2026-12-11 | `rock-boulder.png`, `world-rocks-grass.png` |
 | Pedras de campo (3 variações) | aprovadas em 2026-12-11 | `rock-field.png`, `world-rocks-grass.png` |
