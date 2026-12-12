@@ -2,7 +2,7 @@ import { strokes, type StrokeState } from '../player/health';
 import './health-strokes.css';
 
 /**
- * A vida da Nagi na tela: pinceladas de tinta vermelha acima da barra de atalhos, à esquerda, como
+ * A vida da Nagi na tela: pinceladas de tinta vermelha acima da barra de atalhos, da largura dela, como
  * os corações do Minecraft. Cada uma vale 2 pontos e se apaga pela metade. Discretas com a vida
  * cheia e parada; acendem quando a vida muda e pulsam com a vida no fim.
  */
