@@ -8,8 +8,12 @@ import { addCollisionSolids, splitCollision, type CollisionSolids } from './buil
 /**
  * Construções: cada .glb sai de um script tools/blender/build-<nome>.py e traz uma ou mais peças.
  * Cada peça tem a malha visível `<peça>` e a colisão `<peça>_col`, com a origem no centro da base,
- * no nível do chão, e a fachada olhando para +z.
+ * no nível do chão, e a fachada olhando para +z. As peças do kit 2 têm ainda um nó filho
+ * `<peça>_detail` (telhas, caibros, consolos, ornamentos), que some de longe (DETAIL_FAR).
  */
+
+/** Metros além dos quais o detalhe miúdo some (o mesmo S.DETAIL_FAR de tools/blender/lib/arch_style.py). */
+export const DETAIL_FAR = 55;
 export const BUILDINGS = [
   'house-minka',
   'storehouse-kura',
@@ -80,7 +84,9 @@ export async function loadBuilding(assets: Assets, name: string): Promise<Buildi
     obj.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
-      const swap = (m: THREE.Material): THREE.Material => architectureMaterial(m.name) ?? fallback;
+      // Oclusão assada na cor de vértice (kit 2): a variante do material que a multiplica
+      const ao = mesh.geometry.getAttribute('color') !== undefined;
+      const swap = (m: THREE.Material): THREE.Material => architectureMaterial(m.name, ao) ?? fallback;
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -116,7 +122,18 @@ export function placeBuilding(
   holder.rotation.y = yaw;
   const visual = piece.visual.clone();
   visual.position.set(0, 0, 0);
-  holder.add(visual);
+  if (visual.getObjectByName(`${piece.name}_detail`)) {
+    // Duas versões que dividem as malhas: inteira de perto, sem o detalhe de longe
+    const far = visual.clone();
+    far.getObjectByName(`${piece.name}_detail`)?.removeFromParent();
+    const lod = new THREE.LOD();
+    lod.name = `${piece.name}-lod`;
+    lod.addLevel(visual, 0);
+    lod.addLevel(far, DETAIL_FAR);
+    holder.add(lod);
+  } else {
+    holder.add(visual);
+  }
   if (piece.collision) {
     holder.updateMatrixWorld(true);
     const v = new THREE.Vector3();

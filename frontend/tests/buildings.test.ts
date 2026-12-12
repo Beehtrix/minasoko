@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ARCHITECTURE_MATERIALS } from '../src/render/architecture-materials';
@@ -7,17 +9,26 @@ import { SITES } from '../src/world/village-layout';
 import { addCollision, bounds, collisionSolids, fixturePath, glbExists, modelPath, nodeNames, readGlb, triangleCount } from './support/glb';
 import { PlayerSim } from './support/player-sim';
 
-/** Limite de triângulos por peça (docs/design/art-direction.md). */
+/**
+ * Limite de triângulos por peça, malha + nó `_detail` (docs/design/art-direction.md): marcos até
+ * 15.000, pequenas até 3.000, o resto (casas e oficinas) até 8.000.
+ */
+const LANDMARK = 15000;
+const SMALL = 3000;
+const HOUSE = 8000;
 const BUDGET: Record<string, number> = {
-  'shrine-hall': 2000,
-  pagoda: 2000,
-  inn: 2000,
-  dojo: 2000,
-  'temple-gate': 2000,
-  'castle-turret': 2000,
-  'castle-wall': 2000,
-  'castle-keep': 2500,
-  'merchant-house': 2000,
+  'shrine-hall': LANDMARK,
+  pagoda: LANDMARK,
+  inn: LANDMARK,
+  'temple-gate': LANDMARK,
+  'castle-keep': LANDMARK,
+  torii: SMALL,
+  'stone-lantern': SMALL,
+  fence: SMALL,
+  well: SMALL,
+  'roadside-shrine': SMALL,
+  'paper-lantern': SMALL,
+  'village-props': SMALL,
 };
 /** Peças que descem abaixo do chão de propósito (m): estacas dentro d'água, roda no canal. */
 const SUNK: Record<string, number> = { pier: 3.2, watermill: 1.2, 'bridge-arched': 2.5, 'bridge-flat': 2.5 };
@@ -50,10 +61,11 @@ describe('arquivos das construções (gerados por tools/blender/build-*.py)', ()
   it.each(built)('%s: peças dentro do orçamento, com colisão simples e origem no chão', (name) => {
     const glb = readGlb(modelPath(name));
     const names = nodeNames(glb);
-    const pieces = names.filter((n) => !n.endsWith('_col'));
+    const pieces = names.filter((n) => !n.endsWith('_col') && !n.endsWith('_detail'));
     expect(pieces.length).toBeGreaterThan(0);
     for (const piece of pieces) {
-      expect(triangleCount(glb, piece), piece).toBeLessThanOrEqual(BUDGET[name] ?? 1500);
+      const detail = names.includes(`${piece}_detail`) ? triangleCount(glb, `${piece}_detail`) : 0;
+      expect(triangleCount(glb, piece) + detail, piece).toBeLessThanOrEqual(BUDGET[name] ?? HOUSE);
       expect(triangleCount(glb, piece), piece).toBeGreaterThan(8);
       expect(names, `${piece}_col`).toContain(`${piece}_col`);
       expect(triangleCount(glb, `${piece}_col`), `${piece}_col`).toBeLessThanOrEqual(160);
@@ -80,7 +92,9 @@ describe('arquivos das construções (gerados por tools/blender/build-*.py)', ()
     expect(glb.json.images ?? []).toHaveLength(0);
     const allowed = [...ARCHITECTURE_MATERIALS, 'col'] as string[];
     for (const m of glb.json.materials) expect(allowed, m.name).toContain(m.name);
-    expect(glb.bytes).toBeLessThan(250 * 1024);
+    // O que vai pela rede é o arquivo comprimido (os vértices de faces chapadas repetem muito)
+    expect(glb.bytes).toBeLessThan(1.5 * 1024 * 1024);
+    expect(gzipSync(readFileSync(modelPath(name))).length).toBeLessThan(300 * 1024);
   });
 });
 

@@ -5,6 +5,13 @@ no pé; em cima, a viga dupla (shimaki embaixo, kasagi em cima) com as pontas cu
 uma capa escura; mais abaixo a travessa reta (nuki) que atravessa os pilares, presa com cunhas, e o
 montante central (gakuzuka) com a plaquinha na frente.
 
+Kit 2 (detalhado): pilares redondos torneados sobre a pedra arredondada, anel escuro no pé e anel
+de bronze (daiwa) no alto, viga de cima com a curva fina e as pontas encapadas de bronze, cunhas e
+pontas da nuki com ferragem, placa com moldura, telhadinho e o brasão, a corda sagrada (shimenawa)
+de dois fios torcidos com borlas de palha e tiras de papel (shide), e duas lanternas de papel
+penduradas nas pontas da nuki, por fora dos pilares. Nada disso tem colisão: os quatro sólidos são
+os mesmos de antes.
+
 Jogo: a Nagi passa por baixo (3,0 m livres entre os pilares na altura da nuki, 3,2 m no chão;
 3,4 m de altura sob a nuki, que fica fora do alcance do pulo). A colisão são quatro sólidos
 separados: um prisma por pilar, a nuki e a viga de cima. O vão fica livre.
@@ -16,8 +23,11 @@ import math
 import os
 import sys
 
+from mathutils import Vector
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from lib import arch_detail as AD  # noqa: E402
 from lib import arch_style as S  # noqa: E402
 from lib.architecture import Building, finish  # noqa: E402
 
@@ -41,7 +51,8 @@ KASAGI_H, KASAGI_HALF = 0.24, 0.215
 CAP_HALF, CAP_EDGE, CAP_PEAK = 0.26, 0.05, 0.12   # capa escura: meia largura, borda e cume
 TIP = 2.75                     # meia largura da kasagi no topo (5,5 m de ponta a ponta)
 END_LOW = 2.55                 # meia largura na face de baixo da shimaki (a ponta é cortada em viés)
-STATIONS = [0.7, 1.5, 2.2, TIP]   # onde a viga dobra; entre -0,7 e +0,7 ela é reta
+STATIONS = [0.7 + (TIP - 0.7) * k / 8 for k in range(9)]   # onde a viga dobra; entre -0,7 e +0,7 ela é reta
+METAL = 0.32                   # as pontas da viga de cima (esse tanto) são encapadas de bronze
 SORI = 0.26                    # quanto as pontas sobem
 POST_TOP = SHIMAKI_Y + 0.10    # o pilar entra na shimaki
 
@@ -100,9 +111,21 @@ def pillar(b, s):
     def c(y):
         return (s * axis(y), y, 0.0)
 
-    prism(b, S.GRANITE, c(0), c(y0), BASE_R + 0.06, BASE_R, caps='Y')
-    prism(b, S.DARK, c(y0), c(y1), radius(y0) + 0.035, radius(y1) + 0.03, caps='Y')
-    prism(b, S.LACQUER, c(y1), c(POST_TOP), radius(y1), radius(POST_TOP))
+    x0 = s * axis(0)
+    lean = (-s * LEAN, 0.0)
+    rc = 1.06   # do apótema do octógono antigo para o raio do redondo
+    AD.stone_base(b, x0, 0.0, 0.0, y0, (BASE_R + 0.06) * 1.04, BASE_R * 1.04, n=10)
+    with b.details():
+        AD.lathe(b, S.DARK, x0, 0.0, [(radius(y0) * rc + 0.04, y0), (radius(y0) * rc + 0.045, y0 + 0.04),
+                                       (radius(y1) * rc + 0.035, y1 - 0.04), (radius(y1) * rc + 0.02, y1)],
+                 n=12, caps='Y', base=lean, sharp=(1, 2))
+        AD.lathe(b, S.BRONZE, x0, 0.0, [(radius(y1) * rc + 0.025, y1 - 0.01), (radius(y1) * rc + 0.03, y1 + 0.05)],
+                 n=12, caps='Y', base=lean)
+        ya = SHIMAKI_Y - 0.34   # anel de bronze (daiwa) logo abaixo da viga
+        AD.lathe(b, S.BRONZE, x0, 0.0, [(radius(ya) * rc + 0.01, ya), (radius(ya) * rc + 0.045, ya + 0.04),
+                                         (radius(ya) * rc + 0.045, ya + 0.14), (radius(ya) * rc + 0.01, ya + 0.18)],
+                 n=12, base=lean, sharp=(1, 2))
+    AD.lathe(b, S.LACQUER, x0, 0.0, [(radius(y1) * rc, y1), (radius(POST_TOP) * rc, POST_TOP)], n=12, base=lean)
 
     # Colisão: um prisma de oito lados da largura do topo da pedra, do chão até a viga de cima.
     # Andando, a Nagi encosta na pedra de qualquer jeito; com o fuste da mesma largura não sobra
@@ -147,20 +170,23 @@ def top_beams(b):
         return (dist[k] / T, p[0] / T) if grain else (p[0] / T, dist[k] / T)
 
     xs = [-x for x in reversed(STATIONS)] + STATIONS
+    xs = sorted(set(xs) | {TIP - METAL, -(TIP - METAL)})
     for xa, xb in zip(xs, xs[1:]):
+        metal = min(abs(xa), abs(xb)) >= TIP - METAL - 1e-6
         for sz in (1, -1):
             for k, mat in enumerate(mats):
+                mat = S.BRONZE if metal else mat
                 pts = [pt(xa, k, sz), pt(xb, k, sz), pt(xb, k + 1, sz), pt(xa, k + 1, sz)]
                 grain = mat == S.DARK
                 out = [(0, 0, sz), (0, -1, 0), (0, 0, sz), (0, -1, sz), (0, 1, 0)][k]
                 b.quad(mat, pts, [uv(pts[0], k, grain), uv(pts[1], k, grain), uv(pts[2], k + 1, grain),
                                   uv(pts[3], k + 1, grain)], out=out)
-        b.quad(S.LACQUER, [pt(xa, 0, 1), pt(xb, 0, 1), pt(xb, 0, -1), pt(xa, 0, -1)], out=(0, -1, 0))
-    for sx in (1, -1):   # topos das pontas
+        b.quad(S.BRONZE if metal else S.LACQUER, [pt(xa, 0, 1), pt(xb, 0, 1), pt(xb, 0, -1), pt(xa, 0, -1)], out=(0, -1, 0))
+    for sx in (1, -1):   # topos das pontas, de bronze
         x = sx * TIP
-        b.quad(S.LACQUER, [pt(x, 0, 1), pt(x, 1, 1), pt(x, 1, -1), pt(x, 0, -1)], out=(sx, 0, 0))
-        b.quad(S.LACQUER, [pt(x, 2, 1), pt(x, 3, 1), pt(x, 3, -1), pt(x, 2, -1)], out=(sx, 0, 0))
-        b.quad(S.DARK, [pt(x, 3, 1), pt(x, 4, 1), pt(x, 5, 1), pt(x, 4, -1), pt(x, 3, -1)], out=(sx, 0, 0))
+        b.quad(S.BRONZE, [pt(x, 0, 1), pt(x, 1, 1), pt(x, 1, -1), pt(x, 0, -1)], out=(sx, 0, 0))
+        b.quad(S.BRONZE, [pt(x, 2, 1), pt(x, 3, 1), pt(x, 3, -1), pt(x, 2, -1)], out=(sx, 0, 0))
+        b.quad(S.BRONZE, [pt(x, 3, 1), pt(x, 4, 1), pt(x, 5, 1), pt(x, 4, -1), pt(x, 3, -1)], out=(sx, 0, 0))
     # Colisão: uma caixa só (ninguém alcança lá em cima; o topo plano serve se ela vier de um telhado)
     b.col_box((-TIP, SHIMAKI_Y, -CAP_HALF), (TIP, SHIMAKI_Y + total + CAP_PEAK, CAP_HALF))
 
@@ -185,8 +211,70 @@ def build():
     b.quad(S.WOOD, [(-0.16, nuki_top + 0.08, 0.125), (0.16, nuki_top + 0.08, 0.125),
                     (0.16, SHIMAKI_Y - 0.08, 0.125), (-0.16, SHIMAKI_Y - 0.08, 0.125)], out=(0, 0, 1))
 
+    # Pontas da nuki encapadas de bronze
+    for s in (1, -1):
+        x0, x1 = sorted((s * (NUKI_X - 0.12), s * (NUKI_X + 0.01)))
+        b.box(S.BRONZE, (x0, NUKI_Y - 0.01, -NUKI_HALF - 0.01), (x1, nuki_top + 0.01, NUKI_HALF + 0.01), along='x')
+
+    plaque(b, nuki_top)
     top_beams(b)
+    with b.details():
+        shimenawa(b, nuki_top)
+        for s in (1, -1):   # lanternas penduradas nas pontas da nuki, por fora dos pilares
+            AD.paper_lantern(b, s * (NUKI_X - 0.1), NUKI_Y, 0.0, r=0.16, h=0.4, cord=0.32, n=8)
     return b
 
 
-finish(build(), budget=450)
+def plaque(b, nuki_top):
+    """Placa (gaku) na frente do montante: moldura escura, tábua, telhadinho e o brasão de bronze."""
+    y0, y1 = nuki_top + 0.05, SHIMAKI_Y - 0.12
+    with b.details():
+        # telhadinho de duas águas sobre a placa
+        zf, zb, yr = 0.2, 0.06, y1 + 0.16
+        for sx in (1, -1):
+            b.quad(S.DARK, [(0, yr, zb), (0, yr, zf + 0.04), (sx * 0.3, y1 + 0.02, zf + 0.04), (sx * 0.3, y1 + 0.02, zb)],
+                   out=(sx, 1, 0))
+        b.quad(S.DARK, [(-0.3, y1 + 0.02, zf + 0.04), (0.3, y1 + 0.02, zf + 0.04), (0, yr, zf + 0.04)], out=(0, 0, 1))
+        # brasão: disco de bronze de três vírgulas, visto de frente (disco de 10 lados um pouco saliente)
+        cy = (y0 + y1) / 2 + 0.04
+        AD.extrude(b, S.BRONZE, [(0.075 * math.cos(2 * math.pi * k / 10), 0.075 * math.sin(2 * math.pi * k / 10))
+                                 for k in range(10)], (0, cy, 0.14), (1, 0, 0), (0, 1, 0), 0.02)
+
+
+def shimenawa(b, nuki_top):
+    """
+    Corda sagrada sob a nuki, de um pilar ao outro: dois fios de palha torcidos em hélice em volta
+    de uma curva caída, três borlas de palha penduradas e quatro tiras de papel em zigue-zague.
+    Fica na frente da nuki (z > 0) e acima de 3,1 m: a Nagi passa por baixo sem encostar.
+    """
+    x_end = axis(NUKI_Y) - radius(NUKI_Y) - 0.04
+    z = NUKI_HALF + 0.05
+    y_end, sag = NUKI_Y - 0.02, 0.3
+
+    def center(t):   # t de -1 a 1
+        return Vector((t * x_end, y_end - sag * (1 - t * t), z))
+
+    n = 22
+    for phase in (0.0, math.pi):
+        pts = []
+        for i in range(n + 1):
+            t = -1 + 2 * i / n
+            thick = 0.05 + 0.03 * (1 - t * t)   # mais grossa no meio
+            a = phase + t * 7 * math.pi
+            pts.append(center(t) + Vector((0, math.cos(a), math.sin(a))) * thick * 0.6)
+        radii = [0.035 + 0.025 * (1 - (-1 + 2 * i / n) ** 2) for i in range(n + 1)]
+        AD.rope(b, S.THATCH, pts, radii, n=5, twist=1.5)
+    for t in (-0.5, 0.0, 0.5):   # borlas de palha
+        c = center(t)
+        AD.lathe(b, S.THATCH, c.x, c.z, [(0.03, c.y - 0.05), (0.06, c.y - 0.2), (0.07, c.y - 0.42), (0.0, c.y - 0.44)],
+                 n=6)
+    for t in (-0.75, -0.25, 0.25, 0.75):   # tiras de papel
+        c = center(t)
+        AD.shide(b, c.x - 0.035, c.y - 0.03, c.z + 0.02, length=0.36, width=0.07)
+
+
+CLOSE = [
+    ('top', dict(az=-25, el=10, center=(1.6, 3.9, 0.0), size=3.2)),
+    ('base', dict(az=30, el=12, center=(1.8, 0.6, 0.0), size=1.8)),
+]
+finish(build(), budget=3000, closeups=CLOSE)

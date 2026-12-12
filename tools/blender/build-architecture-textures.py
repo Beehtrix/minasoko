@@ -1,13 +1,19 @@
 """
-Texturas das construções: onze texturas pequenas que se repetem sem emenda (madeira, reboco, palha,
-telha, laca, pedra, bronze, bambu, pedra lavrada) e um atlas de painéis (shoji, porta, treliça, porta de santuário). Todas as
-construções usam estas mesmas texturas; os .glb levam só o nome do material.
+Texturas das construções: quinze texturas pequenas que se repetem sem emenda (madeira, reboco, barro,
+palha, telha pintada e telha lisa, laca, pedra, bronze, bambu, pedra lavrada, pano, lasca, papel) e
+um atlas de painéis (shoji, porta, treliça, porta de santuário). Todas as construções usam estas
+mesmas texturas; os .glb levam só o nome do material.
+
+Cada textura ganha um normal map que também se repete (`<nome>-normal.png`), tirado do relevo da
+própria pintura: o claro sobe e o escuro (frestas, juntas, vãos entre camadas) desce. A força vem
+de NORMAL_STRENGTH. Convenção do glTF: verde aponta para +v.
 
 Convenção: nas texturas que se repetem, v é "para cima" na parede e "subindo o telhado"; as tábuas e
 o veio da madeira correm na direção de v. Cada repetição cobre TILE_M metros (lib/arch_style.py).
 
 Rodar:  blender -b -P tools/blender/build-architecture-textures.py
-Gera:   frontend/public/assets/textures/arch-*.png, docs/previews/architecture-textures.png
+Gera:   frontend/public/assets/textures/arch-*.png (e arch-*-normal.png),
+        docs/previews/architecture-textures.png
 """
 import os
 import sys
@@ -22,7 +28,7 @@ import numpy as np  # noqa: E402
 from lib import arch_style as S  # noqa: E402
 from lib.textures import fbm2, mix, smoothstep, srgb  # noqa: E402
 
-TEX = 128
+TEX = 256
 OUT = os.path.join(ROOT, 'frontend', 'public', 'assets', 'textures')
 PREVIEW = os.path.join(ROOT, 'docs', 'previews', 'architecture-textures.png')
 
@@ -214,6 +220,62 @@ def shingle(U, V):
     return col + grain(U.shape, 13, 0.04)
 
 
+def tile_plain(U, V):
+    """Telha lisa (as fiadas redondas são modeladas): 7 fiadas de telha plana por repetição,
+    a borda de cada uma com sombra, tons desencontrados e limo."""
+    rows, across = 7, 6
+    row = np.floor(V * rows).astype(int)
+    shifted = U + 0.5 * (row % 2) / across
+    cell = (np.floor(shifted * across).astype(int) % across) + row * across
+    tone = np.random.default_rng(15).random(rows * across)[cell]
+    col = mix(srgb('#3a3e45'), srgb('#5b6069'), tone[..., None])
+    # As 6 fiadas de telha redonda, no lugar exato das modeladas (S.TILE_PITCH): servem para o
+    # telhado visto de longe, quando o jogo esconde o detalhe
+    roll = np.cos((U * across - 0.5) * 2 * np.pi) * 0.5 + 0.5      # 1 no meio da fiada
+    col = mix(col, srgb('#1d2026'), smoothstep(0.08, 0.0, roll)[..., None] * 0.75)  # vão entre fiadas
+    col = mix(col, srgb('#6f757e'), smoothstep(0.75, 1.0, roll)[..., None] * 0.45)  # alto da telha
+    col = mix(col, srgb('#6c7179'), smoothstep(0.0, 0.6, tile(U, V, 4, 4, 3, seed=131))[..., None] * 0.35)
+    course = (V * rows) % 1.0
+    col = mix(col, srgb('#1b1d22'), (1 - smoothstep(0.0, 0.12, course))[..., None] * 0.8)
+    col = mix(col, srgb('#7a8088'), (smoothstep(0.12, 0.18, course) * (1 - smoothstep(0.18, 0.3, course)))[..., None] * 0.35)
+    col = mix(col, srgb('#4b5a46'), smoothstep(0.35, 0.75, tile(U, V, 3, 3, 3, seed=133))[..., None] * 0.3)  # limo
+    return col + grain(U.shape, 14, 0.03)
+
+
+def paper(U, V):
+    """Papel de lanterna: branco quente, fibras e as varetas de bambu em anéis (12 por repetição)."""
+    col = mix(srgb('#d9cfae'), srgb('#efe6c8'), smoothstep(-0.5, 0.5, tile(U, V, 6, 6, 3, seed=141)))
+    col = mix(col, srgb('#c4b38a'), smoothstep(0.3, 0.7, tile(U, V, 30, 30, 2, seed=143)) * 0.3)
+    col = mix(col, srgb('#8f7d58'), lines(V, 12, 0.06) * 0.7)
+    return col + grain(U.shape, 15, 0.025)
+
+
+# Quanto cada textura vira relevo no normal map (0 = liso)
+NORMAL_STRENGTH = {
+    S.WOOD: 2.2, S.DARK: 1.4, S.PLASTER: 0.9, S.EARTH: 1.8, S.THATCH: 3.0, S.KAWARA: 2.4, S.LACQUER: 0.6,
+    S.STONE: 3.2, S.BRONZE: 1.0, S.BAMBOO: 2.2, S.GRANITE: 1.6, S.CLOTH: 1.0, S.SHINGLE: 2.6, S.TILE: 2.0,
+    S.PAPER: 1.2, S.PANELS: 1.6,
+}
+
+
+def normal_map(px, strength, wrap=True):
+    """
+    Normal map a partir da cor: altura = luminância suavizada; inclinação pelas diferenças
+    centrais (com volta nas bordas se `wrap`, para repetir sem emenda). Linha 0 = v baixo.
+    """
+    lum = px[..., 0] * 0.3 + px[..., 1] * 0.55 + px[..., 2] * 0.15
+    mode = 'wrap' if wrap else 'edge'
+    pad = np.pad(lum, 1, mode=mode)
+    blur = (pad[:-2, 1:-1] + pad[2:, 1:-1] + pad[1:-1, :-2] + pad[1:-1, 2:] + 4 * pad[1:-1, 1:-1]) / 8
+    h = np.pad(blur, 1, mode=mode)
+    size = lum.shape[0]
+    dx = (h[1:-1, 2:] - h[1:-1, :-2]) * size / 256 * strength
+    dy = (h[2:, 1:-1] - h[:-2, 1:-1]) * size / 256 * strength
+    n = np.stack([-dx, -dy, np.ones_like(dx)], axis=-1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    return n * 0.5 + 0.5
+
+
 # ---------- painéis (não se repetem) ----------
 def frame(U, V, col, width, colour):
     edge = np.minimum(np.minimum(U, 1 - U), np.minimum(V, 1 - V))
@@ -266,10 +328,10 @@ def panel_shrine_door(U, V):
     return frame(U, V, col, 0.04, srgb('#5a1810'))
 
 
-def save(px, name, path):
+def save(px, name, path, data=False):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     h, w = px.shape[:2]
-    img = bpy.data.images.new(name, w, h, alpha=False)
+    img = bpy.data.images.new(name, w, h, alpha=False, is_data=data)
     rgba = np.concatenate([np.clip(px, 0, 1), np.ones((h, w, 1))], axis=2)
     img.pixels.foreach_set(rgba.astype(np.float32).ravel())
     img.filepath_raw = path
@@ -281,11 +343,13 @@ def main():
     U, V = grid()
     tiling = {S.WOOD: wood, S.DARK: wood_dark, S.PLASTER: plaster, S.EARTH: earth,
               S.THATCH: thatch, S.KAWARA: kawara, S.LACQUER: lacquer, S.STONE: stone,
-              S.BRONZE: bronze, S.BAMBOO: bamboo, S.GRANITE: granite, S.CLOTH: cloth, S.SHINGLE: shingle}
+              S.BRONZE: bronze, S.BAMBOO: bamboo, S.GRANITE: granite, S.CLOTH: cloth, S.SHINGLE: shingle,
+              S.TILE: tile_plain, S.PAPER: paper}
     sheet = []
     for name, fn in tiling.items():
-        px = fn(U, V)
+        px = np.clip(fn(U, V), 0, 1)
         save(px, name, os.path.join(OUT, f'{name}.png'))
+        save(normal_map(px, NORMAL_STRENGTH[name]), f'{name}-normal', os.path.join(OUT, f'{name}-normal.png'), data=True)
         sheet.append(np.tile(px, (2, 2, 1)))
 
     # Atlas de painéis: cada quadrante pintado com a sua grade de 0 a 1
@@ -297,7 +361,10 @@ def main():
         u0, v0, _, _ = S.PANEL[key]
         x0, y0 = int(u0 * half * 2), int(v0 * half * 2)
         atlas[y0:y0 + half, x0:x0 + half] = fn(Up, Vp)
+    atlas = np.clip(atlas, 0, 1)
     save(atlas, S.PANELS, os.path.join(OUT, f'{S.PANELS}.png'))
+    save(normal_map(atlas, NORMAL_STRENGTH[S.PANELS], wrap=False), f'{S.PANELS}-normal',
+         os.path.join(OUT, f'{S.PANELS}-normal.png'), data=True)
     sheet.append(atlas)
 
     # Prévia: 4 colunas, cada textura repetida 2 x 2 (o atlas inteiro no último quadro)
@@ -315,7 +382,7 @@ def main():
             rows.append(np.full((gap, rows[0].shape[1], 3), 0.1))
         rows.append(np.concatenate(cells, axis=1))
     save(np.concatenate(rows[::-1], axis=0), 'architecture-preview', PREVIEW)
-    size = sum(os.path.getsize(os.path.join(OUT, f'{n}.png')) for n in S.MATERIALS)
+    size = sum(os.path.getsize(os.path.join(OUT, f'{n}{k}.png')) for n in S.MATERIALS for k in ('', '-normal'))
     print(f'ARCHITECTURE_TEXTURES_OK texturas={len(S.MATERIALS)} total={size // 1024} KB')
 
 

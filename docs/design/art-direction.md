@@ -22,7 +22,9 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
    pequenas no normal map. Os inimigos (Kawauso, soldado Kurozumi, Funayūrei e Nure-onna) ficam
    no mesmo nível dos aldeões: capuz, máscara, couraça de placas, quimono, cabelo e o corpo de
    serpente modelados, escamas e tramas no normal map, e o pano rasgado e o cabelo recortados
-   pelo alfa. A luz continua só difusa, sem brilho.
+   pelo alfa. As construções do kit 2 também modelam a forma da carpintaria (pilares
+   redondos, telhas, caibros, consolos, cordas e ornamentos), com relevo fino num normal map que
+   se repete e a oclusão assada na cor de vértice. A luz continua só difusa, sem brilho.
 4. **Luz simples.** Uma luz principal (sol ou lua), luz ambiente e lanternas pontuais. Sem
    contorno e sem faixas de cor.
 5. **Névoa.** Esconde o limite do mapa e dá profundidade, como na época.
@@ -44,7 +46,7 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
 | Árvores | 200 a 600 | 128 a 256 px |
 | Pedras | rochedo até 200, pedra até 120, pedrinhas até 60 | 64 a 128 px |
 | Grama | 4 a 12 por tufo, até 24 no capim alto | 1 atlas de 128 px para tudo |
-| Construções | 300 a 1.500 (santuário e pagode: até 2.000) | 8 texturas de 128 px que se repetem + 1 atlas de painéis de 256 px, divididos por todas |
+| Construções (kit 2, malha + detalhe) | pequenas (torii, poço, lanterna, cerca, oratório) até 3.000; casas e oficinas 5.000 a 8.000; marcos (pagode, santuário, portão do templo, castelo, estalagem) 10.000 a 15.000. Arquivo até 300 KB comprimido (gzip) | 15 texturas de 256 px que se repetem + 15 normal maps de 256 px + atlas de painéis de 512 px (e o normal dele), divididos por todas; oclusão na cor de vértice |
 | Terreno | células de 2 m (recorte de 256 m: 32 mil) | 4 texturas de 256 px que se repetem |
 
 ## Paleta e clima
@@ -82,41 +84,41 @@ Luz e hora do dia:
 | Bordo (*momiji*, vermelho de outono, 3 variações) | aprovado em 2026-12-11 | `tree-maple.png`, `world-trees.png` |
 | Touceira de bambu (3 variações) | aprovada em 2026-12-11 | `tree-bamboo.png`, `world-trees.png` |
 | Texturas de arquitetura (primeiras 8 + atlas de painéis) | aprovados em 2026-12-10 | `architecture-textures.png`, `arch-kit-test.png` |
-| Casa de fazenda (*minka*) | aprovada em 2026-12-10 | `house-minka.png` |
-| Armazém (*kura*) | aprovado em 2026-12-10 | `storehouse-kura.png` |
+| Casa de fazenda (*minka*) | aprovada em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `house-minka.png`, `house-minka-back.png`, `house-minka-engawa.png`, `house-minka-entrance.png`, `house-minka-far.png`, `house-minka-ridge.png`, `house-minka-side.png` |
+| Armazém (*kura*) | aprovado em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `storehouse-kura.png`, `storehouse-kura-entrance.png`, `storehouse-kura-far.png`, `storehouse-kura-gable.png`, `storehouse-kura-namako.png`, `storehouse-kura-window.png` |
 | Torre de vigia | aprovada em 2026-12-10 | `watchtower.png` |
 | Portão, muro e pilar de canto | aprovados em 2026-12-10 | `gate-wall.png` |
-| Salão do santuário | aprovado em 2026-12-10 | `shrine-hall.png` |
-| Pagode de 3 andares | aprovado em 2026-12-10 | `pagoda.png` |
+| Salão do santuário | aprovado em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `shrine-hall.png`, `shrine-hall-entrance.png`, `shrine-hall-rope.png`, `shrine-hall-gable.png`, `shrine-hall-eave.png`, `shrine-hall-far.png` |
+| Pagode de 3 andares | aprovado em 2026-12-10; versão detalhada (kit 2) aprovada em 2026-12-11 | `pagoda.png`, `pagoda-eave.png`, `pagoda-brackets.png`, `pagoda-spire.png`, `pagoda-far.png` |
 | Relevo de colinas, vila e pano de fundo | aprovados em 2026-12-10 | `world-village.png`, `world-village-details.png` |
 | Texturas de bronze, bambu e pedra lavrada | aprovadas em 2026-12-10 | `architecture-textures.png` (fileira de baixo) |
-| Casa do chefe da vila | aprovada em 2026-12-10 | `house-chief.png` |
-| Oficina (ferraria) | aprovada em 2026-12-10 | `workshop.png` |
-| Torre do sino | aprovada em 2026-12-10 | `bell-tower.png` |
-| Torii | aprovado em 2026-12-10 | `torii.png` |
+| Casa do chefe da vila | aprovada em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `house-chief.png`, `house-chief-back.png`, `house-chief-entrance.png`, `house-chief-far.png`, `house-chief-gable.png`, `house-chief-side-door.png`, `house-chief-veranda.png` |
+| Oficina (ferraria) | aprovada em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `workshop.png`, `workshop-anvil.png`, `workshop-bench.png`, `workshop-chimney.png`, `workshop-far.png`, `workshop-forge.png`, `workshop-front.png`, `workshop-gable.png`, `workshop-tools.png` |
+| Torre do sino | aprovada em 2026-12-10; versão detalhada (kit 2) aguardando aprovação | `bell-tower.png`, `bell-tower-bell.png`, `bell-tower-striker.png`, `bell-tower-under.png`, `bell-tower-eave.png`, `bell-tower-far.png` |
+| Torii | aprovado em 2026-12-10; versão detalhada (kit 2) aprovada em 2026-12-11 | `torii.png`, `torii-top.png`, `torii-base.png` |
 | Lanterna de pedra | aprovada em 2026-12-10 | `stone-lantern.png` |
 | Cerca de bambu (módulo, mourão, porteira) | aprovada em 2026-12-10 | `fence.png` |
 | Poço | aprovado em 2026-12-10 | `well.png` |
 | Segundo lote no mundo | aprovado em 2026-12-10 | `world-second-batch.png`, `world-second-batch-shrine.png` |
-| Casa de chá | aprovada em 2026-12-11 | `teahouse.png` |
-| Hospedaria | aprovada em 2026-12-11 | `inn.png` |
-| Salão de treino (dojo), postes e cabide de armas | aprovado em 2026-12-11 | `dojo.png` |
-| Celeiro de arroz | aprovado em 2026-12-11 | `granary.png` |
-| Casa de banho | aprovada em 2026-12-11 | `bathhouse.png` |
-| Estábulo | aprovado em 2026-12-11 | `stable.png` |
-| Moinho d'água | aprovado em 2026-12-11 | `watermill.png` |
-| Cabana de pescador, píer, barco e varal de rede | aprovada em 2026-12-11 | `fishing-hut.png` |
-| Portão de templo (*nijūmon*) | aprovado em 2026-12-11 | `temple-gate.png` |
+| Casa de chá | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `teahouse.png`, `teahouse-back.png`, `teahouse-benches.png`, `teahouse-eave.png`, `teahouse-far.png`, `teahouse-porch.png`, `teahouse-sign.png`, `teahouse-umbrella.png`, `teahouse-window.png` |
+| Hospedaria | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `inn.png`, `inn-back.png`, `inn-balcony.png`, `inn-eave.png`, `inn-entrance.png`, `inn-far.png`, `inn-gable.png`, `inn-side.png` |
+| Salão de treino (dojo), postes e cabide de armas | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `dojo.png`, `dojo-drum.png`, `dojo-entrance.png`, `dojo-far.png`, `dojo-gable.png`, `dojo-gaku.png`, `dojo-post.png`, `dojo-rack.png`, `dojo-shoji.png`, `dojo-side.png` |
+| Celeiro de arroz | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `granary.png`, `granary-bales.png`, `granary-corner.png`, `granary-door.png`, `granary-far.png`, `granary-ridge.png`, `granary-side.png`, `granary-stakes.png` |
+| Casa de banho | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `bathhouse.png`, `bathhouse-back.png`, `bathhouse-entrance.png`, `bathhouse-far.png`, `bathhouse-side.png` |
+| Estábulo | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `stable.png`, `stable-charm.png`, `stable-corner.png`, `stable-eave.png`, `stable-far.png`, `stable-pegs.png`, `stable-roof.png`, `stable-stalls.png`, `stable-store.png`, `stable-yard.png` |
+| Moinho d'água | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `watermill.png`, `watermill-far.png`, `watermill-flume.png`, `watermill-front.png`, `watermill-ridge.png`, `watermill-wheel.png` |
+| Cabana de pescador, píer, barco e varal de rede | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `fishing-hut.png`, `fishing-hut-back.png`, `fishing-hut-bench.png`, `fishing-hut-boat.png`, `fishing-hut-bow.png`, `fishing-hut-entrance.png`, `fishing-hut-far.png`, `fishing-hut-left.png`, `fishing-hut-net-rack-back.png`, `fishing-hut-net-rack.png`, `fishing-hut-pier-deck.png`, `fishing-hut-pier-end.png`, `fishing-hut-roof.png`, `fishing-hut-side.png` |
+| Portão de templo (*nijūmon*) | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `temple-gate.png`, `temple-gate-brackets.png`, `temple-gate-upper.png`, `temple-gate-passage.png`, `temple-gate-eave.png`, `temple-gate-far.png` |
 | Oratório, jizō, fileira de jizō e komainu | aprovado em 2026-12-11 | `roadside-shrine.png` |
 | Quiosque do lago | aprovado em 2026-12-11 | `pavilion.png` |
 | Pontes (arqueada e pinguela, no riacho do oeste) | aprovadas em 2026-12-11 | `bridge.png` |
-| Torre de canto do castelo | aprovada em 2026-12-11 | `castle-turret.png` |
+| Torre de canto do castelo | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `castle-turret.png`, `castle-turret-shachi.png`, `castle-turret-roof.png`, `castle-turret-wall.png`, `castle-turret-base.png`, `castle-turret-door.png`, `castle-turret-far.png` |
 | Muralha, canto e portão do castelo | aprovada em 2026-12-11 | `castle-wall.png` |
-| Torre principal do castelo | aprovada em 2026-12-11 | `castle-keep.png` |
-| Casa geminada (*nagaya*) | aprovada em 2026-12-11 | `row-house.png` |
-| Loja de comerciante (*machiya*) | aprovada em 2026-12-11 | `merchant-house.png` |
+| Torre principal do castelo | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `castle-keep.png`, `castle-keep-top.png`, `castle-keep-fish.png`, `castle-keep-gable.png`, `castle-keep-windows.png`, `castle-keep-door.png`, `castle-keep-balcony.png`, `castle-keep-base.png`, `castle-keep-eave.png`, `castle-keep-far.png` |
+| Casa geminada (*nagaya*) | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `row-house.png`, `row-house-back.png`, `row-house-doors.png`, `row-house-entrance.png`, `row-house-far.png`, `row-house-left.png`, `row-house-porch.png`, `row-house-right.png`, `row-house-roof.png` |
+| Loja de comerciante (*machiya*) | aprovada em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `merchant-house.png`, `merchant-house-back.png`, `merchant-house-entrance.png`, `merchant-house-far.png`, `merchant-house-front.png`, `merchant-house-shop.png`, `merchant-house-udatsu.png` |
 | Tralha da vila (carroça, barris, fardos, varal de arroz, monte de feno, quadro de avisos) | aprovada em 2026-12-11 | `village-props.png` |
-| Forno de cerâmica (*noborigama*) | aprovado em 2026-12-11 | `kiln.png` |
+| Forno de cerâmica (*noborigama*) | aprovado em 2026-12-11; versão detalhada (kit 2) aguardando aprovação | `kiln.png`, `kiln-far.png`, `kiln-front.png`, `kiln-side.png`, `kiln-woodpile.png`, `kiln-workshop.png` |
 | Mapa principal (Minasoko por bairros, caminhos de terra batida, vale plano) | aprovado em 2026-12-11 | [planta](../previews/world-map.png), [vista aérea](../previews/world-main-map.png), `world-main-map-districts.png` |
 | Rochedos (3 variações) | aprovados em 2026-12-11 | `rock-boulder.png`, `world-rocks-grass.png` |
 | Pedras de campo (3 variações) | aprovadas em 2026-12-11 | `rock-field.png`, `world-rocks-grass.png` |
@@ -195,10 +197,24 @@ históricos genéricos, desenhados do zero.
   vigas, panos de parede, piso e varanda, escada, guarda-corpo e um telhado só, que faz duas águas,
   quatro águas, irimoya e pirâmide, reto ou curvo, de telha, palha ou tábua). As medidas ficam em
   `lib/arch_style.py`: vão de 1,82 m (*ken*), piso a 0,36 m, parede de 2,4 m.
-- **Texturas:** onze texturas pequenas que se repetem (tábuas, madeira escura, reboco, barro, palha,
-  telha, laca vermelha, muro de pedra, bronze, bambu, pedra lavrada) e um atlas de painéis (shoji, porta, treliça, porta de santuário),
-  pintadas com Perlin noise por `build-architecture-textures.py`. Todas as construções dividem as
-  mesmas; o `.glb` leva só o nome do material, e a textura é mapeada em metros (2 m por repetição).
+- **Kit 2 (detalhe, em `lib/arch_detail.py`):** sólidos de revolução (`lathe`: pilares redondos,
+  bases de pedra, pináculos, lanternas), cordas e rolos (`rope`), perfis recortados com espessura
+  (`extrude`: braços de consolo, telha de demônio, chama do pináculo), blocos de apoio (`block`),
+  vigas chanfradas, conjuntos de consolos (`bracket_set`), lanterna de papel, sino de vento, shide e
+  base de pedra. `roof(..., detail=True)` modela as fiadas de telha redonda (alinhadas com as que a
+  textura `arch-tile` pinta), os discos do beiral, a cumeeira em camadas com as telhas de demônio,
+  os espigões arredondados e os caibros; `frame(..., post_shape='round')` faz pilares redondos.
+  Peças miúdas vão dentro de `with b.details():` para o nó filho `<peça>_detail`, que o jogo
+  esconde além de 55 m (`DETAIL_FAR`); a silhueta fica na malha principal. Nada do kit 2 cria
+  colisão: a colisão de uma construção detalhada é a mesma da versão anterior.
+- **Oclusão:** `finish()` assa a oclusão ambiente (Cycles, com um chão provisório) na cor de vértice
+  de cada peça; o jogo usa a variante do material que multiplica por ela.
+- **Texturas:** quinze texturas de 256 px que se repetem (tábuas, madeira escura, reboco, barro,
+  palha, telha pintada, telha lisa, laca vermelha, muro de pedra, bronze, bambu, pedra lavrada, pano,
+  lasca, papel) e um atlas de painéis (shoji, porta, treliça, porta de santuário), pintadas com
+  Perlin noise por `build-architecture-textures.py`, cada uma com um normal map tirado da própria
+  pintura (`arch-*-normal.png`). Todas as construções dividem as mesmas; o `.glb` leva só o nome do
+  material, e a textura é mapeada em metros (2 m por repetição).
 - **Colisão:** cada peça do kit emite a sua, simples (até ~160 triângulos por construção), no objeto
   `<peça>_col` do mesmo `.glb`. Essa malha é uma coleção de **sólidos convexos** (caixas, prismas,
   rampas, troncos de telhado): o kit grava o número do sólido no UV e o jogo cria um colisor convexo
@@ -216,7 +232,8 @@ históricos genéricos, desenhados do zero.
   e sobe pelo beiral de tábuas; torre do sino, pelo patamar da escada; poço, pelo telhadinho; a
   cerca ela pula correndo; torii e lanterna só seguram (nada para agarrar).
 - **Prévia:** seis quadros (3/4 de frente e de trás, frente, lado, topo e a colisão em laranja), com
-  um boneco de 1,60 m para escala.
+  um boneco de 1,60 m para escala; no kit 2, também os closes pedidos (`closeups`) e
+  `<nome>-far.png`, como o jogo mostra a peça de longe (sem o detalhe).
 - **Produção em paralelo:** com o kit e a casa de exemplo prontos, as outras construções do lote
   foram escritas ao mesmo tempo, um script cada, e revisadas depois.
 
