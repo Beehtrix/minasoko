@@ -28,7 +28,7 @@ import { LanternFlames, siteLanterns, type Lantern } from './lanterns';
 import { bellsOf, cascadesOf, shoreline, type SoundMap } from './soundscape';
 import { loadBuilding, placeBuilding, type BuildingModel } from './buildings';
 import type { Footprint } from './map-marks';
-import { DistantBackdrop, backdropGroundLevel } from '../render/distant-backdrop';
+import { DistantBackdrop, backdropGroundLevel, mountModelOf, mountModelUrl, type MountModel } from '../render/distant-backdrop';
 
 /** Chão de um mapa: grade, colisão e onde cada água chega. Não desenha nada. */
 export interface WorldGround {
@@ -214,7 +214,8 @@ export class WorldLevel implements Level {
 
   static async load(def: MapDefinition, physics: Physics, scene: THREE.Scene, assets: Assets): Promise<WorldLevel> {
     const names = [...new Set(def.sites.flatMap((s) => s.pieces.map((p) => p.model)))];
-    const [textures, trees, rocks, grass, birds, animals, enemies, villagers, carps, ...models] = await Promise.all([
+    const mountName = def.backdrop?.mount?.model;
+    const [textures, trees, rocks, grass, birds, animals, enemies, villagers, carps, mount, ...models] = await Promise.all([
       loadTerrainTextures(),
       loadTreeModels((url) => assets.loadGLTF(url)),
       loadRockModels((url) => assets.loadGLTF(url)),
@@ -227,6 +228,16 @@ export class WorldLevel implements Level {
       loadEnemyModels((url) => assets.loadGLTF(url)),
       def.villagers?.length ? loadVillagerModels((url) => assets.loadGLTF(url)) : {},
       def.carps ? loadCarpModel((url) => assets.loadGLTF(url)) : null,
+      // Sem o modelo, o monte do horizonte sai na malha simples
+      mountName
+        ? assets.loadGLTF(mountModelUrl(mountName)).then(
+            (gltf) => mountModelOf(gltf.scene),
+            (err) => {
+              console.warn(`O monte "${mountName}" não carregou`, err);
+              return null;
+            },
+          )
+        : null,
       // Uma construção que ainda não foi gerada não derruba o mundo: só fica faltando
       ...names.map((name) =>
         loadBuilding(assets, name).catch((err) => {
@@ -235,7 +246,7 @@ export class WorldLevel implements Level {
         }),
       ),
     ]);
-    return new WorldLevel(def, physics, scene, textures, trees, models.filter((m): m is BuildingModel => m !== null), rocks, grass, birds, animals, enemies, villagers, carps);
+    return new WorldLevel(def, physics, scene, textures, trees, models.filter((m): m is BuildingModel => m !== null), rocks, grass, birds, animals, enemies, villagers, carps, mount);
   }
 
   constructor(
@@ -252,6 +263,7 @@ export class WorldLevel implements Level {
     enemies: EnemyModels = {},
     villagers: VillagerModels = {},
     carps: GLTF | null = null,
+    mountModel: MountModel | null = null,
   ) {
     const day = def.mood.day;
     // Tudo o que este construtor põe na física é deste mapa, e sai junto com ele
@@ -390,7 +402,7 @@ export class WorldLevel implements Level {
 
     const bounds = this.terrain.bounds;
     const groundY = backdropGroundLevel(bounds, (x, z) => this.terrain.heightAt(x, z), def.backdrop?.closed ?? false);
-    this.backdrop = new DistantBackdrop({ ...def.backdrop, bounds, groundY, haze: day.fog, sunDir: day.sunDir });
+    this.backdrop = new DistantBackdrop({ ...def.backdrop, bounds, groundY, haze: day.fog, sunDir: day.sunDir, mountModel });
     this.root.add(this.backdrop.object);
 
     this.sky = new RetroSky({
@@ -515,7 +527,7 @@ export class WorldLevel implements Level {
     mix(this.ambient.color, 'ambientSky');
     mix(this.ambient.groundColor, 'ambientGround');
     this.ambient.intensity = num('ambientIntensity');
-    mix(this.backdrop.material.color, 'backdrop');
+    this.backdrop.tint((color) => mix(color, 'backdrop'));
   }
 
   addDebug(gui: GUI): void {

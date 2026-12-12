@@ -35,7 +35,38 @@ export interface DistantBackdropOptions {
   /** Fecha o horizonte também ao sul. Sem isto, o sul é mar aberto. */
   closed?: boolean;
   /** O monte ao longe: onde fica, o tamanho e as cores da encosta e do cume. `null` = nenhum. */
-  mount?: { x: number; z: number; radius: number; height: number; rock?: string; cap?: string } | null;
+  mount?: { x: number; z: number; radius: number; height: number; rock?: string; cap?: string; model?: string } | null;
+  /**
+   * O modelo do monte (`mount.model`), já carregado. Sem ele o monte é a malha simples feita aqui
+   * (mapas sem modelo próprio, e os testes).
+   */
+  mountModel?: MountModel | null;
+}
+
+/** Um monte modelado (tools/blender/lib/mountain.py): tamanho unitário, texturas projetadas de cima. */
+export interface MountModel {
+  geometry: THREE.BufferGeometry;
+  /** Cor: rocha, neve e mato, sem a luz do sol. */
+  map: THREE.Texture;
+  /** Normais no espaço do modelo unitário. */
+  normalMap: THREE.Texture;
+}
+
+/** O .glb de um monte modelado. */
+export function mountModelUrl(name: string): string {
+  return `/assets/models/${name}.glb`;
+}
+
+/** Tira de um .glb carregado o que o pano de fundo usa. */
+export function mountModelOf(root: THREE.Object3D): MountModel | null {
+  let found: MountModel | null = null;
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (found || !mesh.isMesh) return;
+    const material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
+    if (material.map && material.normalMap) found = { geometry: mesh.geometry, map: material.map, normalMap: material.normalMap };
+  });
+  return found;
 }
 
 /**
@@ -49,6 +80,8 @@ export class DistantBackdrop {
   readonly object = new THREE.Group();
   /** As cores já vêm pintadas nos vértices; `color` tinge tudo de uma vez (ex.: no crepúsculo). */
   readonly material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide });
+  /** O material do monte modelado, quando há um. */
+  private mountMaterial: THREE.ShaderMaterial | null = null;
 
   constructor(opts: DistantBackdropOptions) {
     const haze = new THREE.Color(opts.haze);
@@ -72,12 +105,22 @@ export class DistantBackdrop {
     farHills.name = 'hills-far';
     this.object.add(ground, nearHills, farHills);
     if (mount) {
-      const peak = new THREE.Mesh(snowMount({ ...mount, haze, sun }), material);
+      const model = opts.mountModel;
+      if (model) this.mountMaterial = mountMaterial(model, mount, haze, sun);
+      const peak = model
+        ? new THREE.Mesh(model.geometry.clone().scale(mount.radius, mount.height, mount.radius).translate(mount.x, MOUNT_SUNK, mount.z), this.mountMaterial!)
+        : new THREE.Mesh(snowMount({ ...mount, haze, sun }), material);
       peak.name = 'mount';
       this.object.add(peak);
     }
     this.object.name = 'distant-backdrop';
     for (const mesh of this.object.children) mesh.frustumCulled = false;
+  }
+
+  /** Tinge o pano de fundo inteiro (o crepúsculo). */
+  tint(change: (color: THREE.Color) => void): void {
+    change(this.material.color);
+    if (this.mountMaterial) (this.mountMaterial.uniforms.uTint.value as THREE.Color).copy(this.material.color);
   }
 }
 
@@ -220,6 +263,76 @@ function hillRing(o: RingOptions): THREE.BufferGeometry {
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   return geo;
+}
+
+/** O pé do monte fica um pouco abaixo do zero, atrás das colinas. */
+const MOUNT_SUNK = -8;
+
+/**
+ * Material do monte modelado. A luz é do sol do mapa sobre o mapa de normais (a sombra puxa para o
+ * azul do céu); a névoa cresce do cume para o pé, como nas colinas. As mesmas contas estão em
+ * `Mount.lit`, que faz a prévia no Blender.
+ */
+function mountMaterial(
+  model: MountModel,
+  mount: { radius: number; height: number },
+  haze: THREE.Color,
+  sun: THREE.Vector3,
+): THREE.ShaderMaterial {
+  model.map.colorSpace = THREE.SRGBColorSpace;
+  model.normalMap.colorSpace = THREE.NoColorSpace;
+  for (const tex of [model.map, model.normalMap]) {
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = 4; // as encostas são vistas de raspão
+    tex.needsUpdate = true;
+  }
+  return new THREE.ShaderMaterial({
+    name: 'mount',
+    fog: false,
+    uniforms: {
+      uMap: { value: model.map },
+      uNormalMap: { value: model.normalMap },
+      uSun: { value: sun.clone() },
+      uHaze: { value: haze.clone() },
+      uTint: { value: new THREE.Color(1, 1, 1) },
+      uSize: { value: new THREE.Vector3(mount.radius, mount.height, mount.radius) },
+      uBase: { value: MOUNT_SUNK },
+    },
+    vertexShader: /* glsl */ `
+      uniform vec3 uSize;
+      uniform float uBase;
+      varying vec2 vUv;
+      varying float vHeight;
+      void main() {
+        vUv = uv;
+        vHeight = (position.y - uBase) / uSize.y;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform sampler2D uNormalMap;
+      uniform vec3 uSun;
+      uniform vec3 uHaze;
+      uniform vec3 uTint;
+      uniform vec3 uSize;
+      varying vec2 vUv;
+      varying float vHeight;
+      const vec3 SHADE = vec3(0.36, 0.43, 0.56);
+      const vec3 SUNLIT = vec3(1.08, 1.0, 0.9);
+      void main() {
+        // A normal foi assada no modelo unitário: esticado, ela se corrige pelo inverso do tamanho
+        vec3 n = normalize((texture2D(uNormalMap, vUv).xyz * 2.0 - 1.0) / uSize);
+        vec3 color = texture2D(uMap, vUv).rgb * mix(SHADE, SUNLIT, clamp(dot(n, uSun), 0.0, 1.0));
+        float t = clamp(vHeight, 0.0, 1.0);
+        // Menos névoa que nas colinas: é o relevo do monte que dá o horizonte
+        color = mix(color, uHaze, 0.2 + 0.8 * pow(1.0 - t, 2.6));
+        gl_FragColor = vec4(color * uTint, 1.0);
+        #include <colorspace_fragment>
+      }
+    `,
+  });
 }
 
 interface MountOptions {

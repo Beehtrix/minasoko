@@ -181,7 +181,7 @@ export const MINASOKO: MapDefinition = {
   streams: [WEST_STREAM_CHANNEL],
   fog: { near: 45, far: 330 },
   // O monte nevado, bem para lá das terras altas
-  backdrop: { mount: { x: -340, z: -1750, radius: 640, height: 900 } },
+  backdrop: { mount: { x: -340, z: -1750, radius: 860, height: 760, model: 'mount-snow' } },
   mood: { day: DAY, dusk: DUSK },
   trees: MINASOKO_TREES,
   gates: [{ id: 'norte', site: 'portão do norte', to: { map: 'iwane', gate: 'sul' } }],
