@@ -97,6 +97,9 @@ const HIDE_POSES: Record<VillagerKindId, HidePose> = {
   'villager-man': { hips: 20, spine: 25, chest: 20, neck: 15, head: 20, thigh: [-115, 18, 0], shin: 135, foot: -40, upperArm: [-100, 0, 24], forearm: -120, hand: [40, -40, -40] },
   'villager-woman': { hips: 20, spine: 18, chest: 16, neck: 18, head: 22, thigh: [-110, 4, 0], shin: 160, foot: 70, upperArm: [-100, 0, 24], forearm: -120, hand: [40, -40, -40] },
   tsubame: { hips: 20, spine: 18, chest: 16, neck: 18, head: 22, thigh: [-110, 4, 0], shin: 160, foot: 70, upperArm: [-100, 0, 24], forearm: -120, hand: [40, -40, -40] },
+  ume: { hips: 20, spine: 18, chest: 16, neck: 18, head: 22, thigh: [-110, 4, 0], shin: 160, foot: 70, upperArm: [-100, 0, 24], forearm: -120, hand: [40, -40, -40] },
+  shio: { hips: 20, spine: 18, chest: 16, neck: 18, head: 22, thigh: [-110, 4, 0], shin: 160, foot: 70, upperArm: [-100, 0, 24], forearm: -120, hand: [40, -40, -40] },
+  masu: { hips: 20, spine: 25, chest: 20, neck: 15, head: 20, thigh: [-115, 18, 0], shin: 135, foot: -40, upperArm: [-100, 0, 24], forearm: -120, hand: [40, -40, -40] },
 };
 /** Raio do joelho (m): ajoelhado, é ele que encosta no chão. */
 const KNEE_PAD = 0.06;

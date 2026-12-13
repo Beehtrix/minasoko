@@ -205,9 +205,19 @@ mão na boca, "desce daí", "não, não").
 Eles têm nome e falam: as conversas usam a caixa de diálogo com retratos
 ([mecânicas](mechanics.md#conversas)). Os aldeões sem nome continuam sem fala.
 
-- **Barqueira velha**: transporte entre regiões e dicas sobre a maré.
-- **Mergulhadora *ama***: encontra itens no fundo; ensina o jogador sobre o mundo submerso.
-- **Carpinteiro de palafitas**: constrói atalhos e melhorias na vila.
+Enquanto a Vila das Palafitas não existe, eles moram em Minasoko, cada um com modelo
+(`tools/blender/build-<id>.py`), retratos e conversa (`frontend/src/dialogue/conversations.ts`).
+
+- **Ume, a barqueira velha** (梅): transporte entre regiões e dicas sobre a maré. Pequena e magra,
+  de cabelo branco preso, kimono índigo desbotado e a corda do barco na cintura. Calma e seca, lê a
+  água há sessenta anos; remava os monges até o templo antes de ele afundar. Fica na Beira do
+  Alagado, ao pé do sino da maré.
+- **Shio, a mergulhadora *ama*** (潮): encontra itens no fundo; ensina o jogador sobre o mundo
+  submerso. Forte e queimada de sol, de roupa branca de mergulho, faixa com a estrela de proteção e
+  óculos antigos na testa. Direta e de bom humor. Fica na praia dos pescadores.
+- **Masu, o carpinteiro de palafitas** (枡): constrói atalhos e melhorias na vila. Magro, de casaco
+  de trabalho marrom, avental índigo e esquadro no cinto. Rabugento e caprichoso: "se fica de pé na
+  água, fui eu". Fica na oficina fora do portão da vila e quer madeira do templo afundado.
 - **Tsubame, a mensageira**: corre pelos telhados entregando cartas entre as vilas. Já está no
   jogo, andando pela praça do poço da vila de Minasoko enquanto a Vila das Palafitas não existe
   (modelo `tools/blender/build-tsubame.py`, conversa em `frontend/src/dialogue/conversations.ts`).

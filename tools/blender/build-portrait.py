@@ -3,7 +3,7 @@ Retratos da caixa de diálogo: busto do modelo do jogo, uma imagem por expressã
 frontend/src/dialogue/types.ts), olhando para a DIREITA da imagem (no lado direito da tela a caixa
 espelha). Fundo transparente, contorno de nanquim de 2 px, 600 × 800 em WebP.
 
-Rodar:  blender -b -P tools/blender/build-portrait.py -- nagi        (ou mogu, tsubame)
+Rodar:  blender -b -P tools/blender/build-portrait.py -- nagi        (ou mogu, tsubame, ume, shio, masu)
         npm run assets:build -- portrait     (sem id: todos os que têm .blend)
 Opções: --only happy,sad        só estas expressões
         --blend caminho.blend   outro .blend (por exemplo, testar a Tsubame num aldeão qualquer)
@@ -170,7 +170,23 @@ TSUBAME = villager('tsubame')
 TSUBAME['moods']['neutral'] = dict(pose={'head': (0, 8, -7)},
                                    face=dict(upper=(0.04, 0.02), brow=(0.30, 0.15), arch=0.15, gaze=(0.08, 0.0), smile=0.3))
 
-CHARACTERS = {'nagi': NAGI, 'mogu': MOGU, 'tsubame': TSUBAME}
+# Ume, a barqueira velha: calma de quem já viu muita maré; o olhar meio fechado, quase sorrindo
+UME = villager('ume')
+UME['moods']['neutral'] = dict(pose={'neck': (2, 0, 0), 'head': (3, 5, -3)},
+                               face=dict(upper=(0.36, 0.42), lower=(0.12, 0.16), brow=(0.05, -0.10), gaze=(0.04, -0.06), smile=0.45))
+
+# Shio, a mergulhadora (ama): direta e de bom humor; a cabeça alta, o olhar firme
+SHIO = villager('shio')
+SHIO['moods']['neutral'] = dict(pose={'chest': (-3, 0, 0), 'neck': (-2, 0, 0), 'head': (-5, 6, -2)},
+                                face=dict(upper=(0.14, 0.10), lower=(0.12, 0.12), brow=(0.10, 0.0), gaze=(0.06, 0.06), smile=0.55))
+
+# Masu, o carpinteiro de palafitas: rabugento e cuidadoso; mede tudo com os olhos antes de falar
+MASU = villager('masu')
+MASU['moods']['neutral'] = dict(pose={'neck': (3, 0, 0), 'head': (5, 3, 0)},
+                                face=dict(upper=(0.30, 0.22), lower=(0.16, 0.12), brow=(-0.45, -0.10), knit=0.35,
+                                          gaze=(0.0, 0.10), smile=-0.35))
+
+CHARACTERS = {'nagi': NAGI, 'mogu': MOGU, 'tsubame': TSUBAME, 'ume': UME, 'shio': SHIO, 'masu': MASU}
 
 
 def option(name):

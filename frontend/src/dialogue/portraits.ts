@@ -13,6 +13,9 @@ export const PORTRAIT_ART: Partial<Record<SpeakerId, readonly Mood[]>> = {
   nagi: MOODS,
   mogu: MOODS,
   tsubame: MOODS,
+  ume: MOODS,
+  shio: MOODS,
+  masu: MOODS,
 };
 
 /** Tamanho da silhueta provisória (px): a proporção do retrato, 3 por 4. */

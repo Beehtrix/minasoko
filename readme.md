@@ -157,8 +157,8 @@ Uma construção nova começa copiando `build-house-minka.py`; `build-arch-kit-t
 tipos de telhado e de parede e gera a peça que os testes usam (`frontend/tests/fixtures/`).
 Os ossos saem alinhados com o mundo, então as animações escritas em código valem direto no `.glb`.
 Os retratos das conversas saem do `.blend` do personagem, sem refazer o modelo:
-`npm run assets:build -- portrait` (ou `blender -b -P tools/blender/build-portrait.py -- nagi`, `mogu`,
-`tsubame`) gera um busto por expressão em `frontend/public/assets/portraits/` e a prévia
+`npm run assets:build -- portrait` (ou `blender -b -P tools/blender/build-portrait.py -- nagi`, `mogu`, `tsubame`, `ume`, `shio`,
+`masu`) gera um busto por expressão em `frontend/public/assets/portraits/` e a prévia
 `docs/previews/portraits-<id>.png`; o que muda a cara de cada expressão fica em `lib/portrait.py`.
 Orçamentos de triângulos e textura: [direção de arte](docs/design/art-direction.md).
 

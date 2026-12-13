@@ -65,7 +65,7 @@ import { MoguVoice } from './companion/mogu-voice';
 import { Subtitle } from './ui/subtitle';
 import { DialogueBox } from './ui/dialogue-box';
 import { CONVERSATIONS, type ConversationId } from './dialogue/conversations';
-import { DialogueFlags } from './dialogue/flags';
+import { DialogueFlags, type WorldFact } from './dialogue/flags';
 import { TalkVoice } from './dialogue/talk-voice';
 import type { LineStep } from './dialogue/types';
 import { BootScreen } from './ui/boot-screen';
@@ -1256,8 +1256,21 @@ async function main(): Promise<void> {
    * Começa a conversa `id` com quem está em `partner` (a posição, lida todo quadro: quem fala pode
    * se mexer). Ela para, vira para lá, e o jogo volta quando a conversa acaba.
    */
+  /** O que o mundo diz às conversas agora (dialogue/flags.ts, WORLD_FACTS). */
+  const worldFacts = (): WorldFact[] => {
+    const facts: WorldFact[] = [];
+    const gate = objectiveCtx.taken('minasoko/templo/porta');
+    if (gate || objectiveCtx.has('temple-key')) facts.push('@chave');
+    if (gate) facts.push('@templo');
+    if (objectiveCtx.has('mizugumo')) facts.push('@mizugumo');
+    if (objectiveCtx.taken('templo/abade')) facts.push('@abade');
+    if (tide.phase === 'low') facts.push('@mare-baixa');
+    if (tide.phase === 'high') facts.push('@mare-alta');
+    return facts;
+  };
   const startTalk = (id: ConversationId, partner: (() => THREE.Vector3) | null, onEnd?: () => void): boolean => {
     if (!game.playing || player.state !== 'move' || !game.set('dialogue')) return false;
+    talkFlags.setFacts(worldFacts());
     talkPartner = partner;
     if (partner) faceTarget(partner());
     void talk.play(CONVERSATIONS[id], talkFlags).then(() => {
