@@ -11,6 +11,11 @@ export type TextSpeed = 'slow' | 'normal' | 'fast' | 'instant';
 export const TEXT_SPEEDS: readonly TextSpeed[] = ['slow', 'normal', 'fast', 'instant'];
 /** Letras por segundo de cada velocidade. */
 export const TEXT_CPS: Record<TextSpeed, number> = { slow: 22, normal: 40, fast: 75, instant: Infinity };
+/** Reduzir movimento: `system` segue o `prefers-reduced-motion` do aparelho. */
+export type ReduceMotion = 'system' | 'on' | 'off';
+export const REDUCE_MOTION: readonly ReduceMotion[] = ['system', 'on', 'off'];
+/** Tamanhos do texto da interface (multiplica o tamanho base). */
+export const TEXT_SCALES: readonly number[] = [1, 1.25, 1.5];
 
 export interface Settings {
   graphics: {
@@ -38,6 +43,10 @@ export interface Settings {
     master: number;
     music: number;
     sfx: number;
+    /** O som do lugar: água, vento, bichos, trabalho dos aldeões (core/ambience.ts). */
+    ambience: number;
+    /** Vozes: o Mogu, as letras das conversas e os aldeões. */
+    voice: number;
     /** As falas da Nagi escritas na base da tela. */
     subtitles: boolean;
     /** As dicas que aparecem uma vez nos primeiros minutos (como andar, correr, chamar o Mogu). */
@@ -46,6 +55,18 @@ export interface Settings {
     textSpeed: TextSpeed;
     /** A conversa segue sozinha depois de cada fala (as escolhas sempre esperam). */
     autoAdvance: boolean;
+  };
+  /**
+   * Acessibilidade. As opções de texto (legendas, dicas, velocidade, avançar sozinho) continuam
+   * guardadas em `audio` por compatibilidade, mas aparecem na aba de acessibilidade.
+   */
+  access: {
+    /** Intensidade da tremida de câmera, de 0 (nenhuma) a 1 (como foi pensada). */
+    shake: number;
+    /** Menos movimento: sem tremida, sem balanço de câmera, transições mais curtas. */
+    reduceMotion: ReduceMotion;
+    /** Tamanho do texto da interface (um de `TEXT_SCALES`). */
+    textScale: number;
   };
   bindings: Bindings;
 }
@@ -56,7 +77,8 @@ export type SettingsSection = keyof Settings;
 export const SETTINGS_RANGE = {
   graphics: { resolution: [0.25, 2, 0.05], viewDistance: [0.5, 1.5, 0.05] },
   camera: { mouseSensitivity: [0.2, 3, 0.05], stickSensitivity: [0.2, 3, 0.05], fov: [40, 100, 1] },
-  audio: { master: [0, 1, 0.05], music: [0, 1, 0.05], sfx: [0, 1, 0.05] },
+  audio: { master: [0, 1, 0.05], music: [0, 1, 0.05], sfx: [0, 1, 0.05], ambience: [0, 1, 0.05], voice: [0, 1, 0.05] },
+  access: { shake: [0, 1, 0.05] },
 } as const;
 
 const SHADOWS: readonly ShadowQuality[] = ['off', 'low', 'high'];
@@ -81,9 +103,16 @@ export function createDefaults(pixelRatio = 1): Settings {
       showFps: false,
     },
     camera: { mouseSensitivity: 1, stickSensitivity: 1, invertY: false, fov: 60 },
-    audio: { master: 1, music: 0.8, sfx: 1, subtitles: true, hints: true, textSpeed: 'normal', autoAdvance: false },
+    audio: { master: 1, music: 0.8, sfx: 1, ambience: 1, voice: 1, subtitles: true, hints: true, textSpeed: 'normal', autoAdvance: false },
+    access: { shake: 1, reduceMotion: 'system', textScale: 1 },
     bindings: { ...DEFAULT_BINDINGS },
   };
+}
+
+/** Se o movimento deve ser reduzido agora (`system` pergunta ao aparelho). */
+export function motionReduced(settings: Readonly<Settings>, systemPrefers: boolean): boolean {
+  const m = settings.access.reduceMotion;
+  return m === 'on' || (m === 'system' && systemPrefers);
 }
 
 /** Mescla dados de fora com os padrões: o que falta ou não faz sentido volta ao padrão. */
@@ -91,7 +120,7 @@ export function sanitize(raw: unknown, defaults: Settings): Settings {
   const out = clone(defaults);
   if (typeof raw !== 'object' || raw === null) return out;
   const r = raw as Record<string, unknown>;
-  for (const section of ['graphics', 'camera', 'audio'] as const) {
+  for (const section of ['graphics', 'camera', 'audio', 'access'] as const) {
     const src = r[section];
     if (typeof src !== 'object' || src === null) continue;
     const ranges = SETTINGS_RANGE[section] as Record<string, readonly [number, number, number]>;
@@ -120,6 +149,12 @@ export function sanitize(raw: unknown, defaults: Settings): Settings {
   if (a && typeof a.hints === 'boolean') out.audio.hints = a.hints;
   if (a && TEXT_SPEEDS.includes(a.textSpeed as TextSpeed)) out.audio.textSpeed = a.textSpeed as TextSpeed;
   if (a && typeof a.autoAdvance === 'boolean') out.audio.autoAdvance = a.autoAdvance;
+  // Salvo antes de existirem os canais de ambiente e de vozes: eles herdam o volume dos efeitos
+  if (a && typeof a.sfx === 'number' && a.ambience === undefined) out.audio.ambience = out.audio.sfx;
+  if (a && typeof a.sfx === 'number' && a.voice === undefined) out.audio.voice = out.audio.sfx;
+  const x = r.access as Record<string, unknown> | undefined;
+  if (x && REDUCE_MOTION.includes(x.reduceMotion as ReduceMotion)) out.access.reduceMotion = x.reduceMotion as ReduceMotion;
+  if (x && TEXT_SCALES.includes(x.textScale as number)) out.access.textScale = x.textScale as number;
   const bindings = completeBindings(r.bindings);
   if (validBindings(bindings)) {
     // Copia só as ações conhecidas, na ordem dos padrões
@@ -203,6 +238,7 @@ function clone(s: Settings): Settings {
     graphics: { ...s.graphics },
     camera: { ...s.camera },
     audio: { ...s.audio },
+    access: { ...s.access },
     bindings: { ...s.bindings },
   };
 }

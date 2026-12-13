@@ -20,6 +20,10 @@ export interface MapPin {
  * d'água o Mogu leva no prato, a lanterna aonde ela volta se a vida acabar e o que ela carrega.
  */
 export interface SaveGame {
+  /** Versão do formato (`SAVE_VERSION`); um save sem isto é da versão 1. */
+  version?: number;
+  /** Tempo jogado, em segundos (só conta jogando: fora de pausa, menus e título). */
+  playTime?: number;
   /** Id do mapa (world/maps). */
   map: string;
   /** Pés da Nagi, num lugar seco em que ela pisou (o último lugar seguro). */
@@ -55,6 +59,8 @@ export interface SaveGame {
   talk?: string[];
 }
 
+/** A versão atual do formato do save. A chave do localStorage continua a mesma desde a v1. */
+export const SAVE_VERSION = 2;
 const STORAGE_KEY = 'minasoko.save.v1';
 /** Coordenadas fora disto são lixo (nenhum mapa chega perto). */
 const MAX_COORD = 10_000;
@@ -77,6 +83,8 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, ca
   const waters = sanitizeWaterLevels(r.waters);
   const talk = sanitizeFlags(r.talk);
   return {
+    version: SAVE_VERSION,
+    ...(num(r.playTime) && r.playTime >= 0 ? { playTime: r.playTime } : {}),
     map: r.map,
     x: r.x as number,
     y: r.y as number,

@@ -1,11 +1,11 @@
 import { healthConfig } from '../src/data/config';
 import { describe, expect, it } from 'vitest';
-import { SaveStore, sanitizeSave, type SaveGame } from '../src/core/save-game';
+import { SAVE_VERSION, SaveStore, sanitizeSave, type SaveGame } from '../src/core/save-game';
 import { MAPS } from '../src/world/maps';
 
 const known = (id: string): boolean => id in MAPS;
 
-const SAVE: SaveGame = { map: 'minasoko', x: 12.5, y: 3.2, z: -40, facing: 1.2, dish: 0.6, savedAt: 1_765_000_000_000 };
+const SAVE: SaveGame = { version: SAVE_VERSION, map: 'minasoko', x: 12.5, y: 3.2, z: -40, facing: 1.2, dish: 0.6, savedAt: 1_765_000_000_000 };
 
 /** Um localStorage de mentira. */
 function memoryStorage(): Storage & { data: Map<string, string> } {
