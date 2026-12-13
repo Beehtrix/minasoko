@@ -98,7 +98,7 @@ export class Ride implements Rescuer {
     const feet = this.player.feet;
     const surface = feet.y + Math.max(0, this.world.waterDepth(feet.x, feet.y, feet.z));
     this.hold.set(feet.x, surface - cfg.holdBelow, feet.z);
-    this.mogu.spill(cfg.rescueCost);
+    this.mogu.spill(cfg.rescueCost, false);
     this.mogu.dive(feet.x, feet.z, surface, this.player.facing);
     this.board(cfg.rescueTime);
     this.rescues++;

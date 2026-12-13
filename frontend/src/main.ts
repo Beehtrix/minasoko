@@ -24,6 +24,9 @@ import type { Level } from './world/level';
 import { NAGI_HD_MODEL_URL, NagiModel } from './player/nagi-model';
 import { NagiAnimator } from './player/nagi-animator';
 import { STAND_GESTURES, type StandGesture } from './player/nagi-clips';
+import { GAME_FEATURES } from './world/game-features';
+import type { FeatureContext, FeatureInteraction } from './world/map-features';
+import { WaterLevels, type WaterLevelsState } from './world/water-levels';
 import { EdgeSense, edgeConfig, edgeReaction } from './player/edge-sense';
 import { HintScout } from './companion/mogu-hints';
 import { FootFx } from './render/foot-fx';
@@ -463,6 +466,10 @@ async function main(): Promise<void> {
   if (tideParam === 'low' || tideParam === 'high') tide.jump(tideParam);
   else if (tideParam !== null && tideParam !== '' && Number.isFinite(Number(tideParam))) tide.progress = Number(tideParam);
   // --- fim da maré ---
+  // As águas controladas do mapa montado (world/water-levels.ts: sinos de comporta, o salão do chefe);
+  // `savedWaters` guarda as dos outros mapas, para o save não esquecê-las ao trocar de mapa
+  let waterLevels = new WaterLevels('', []);
+  let savedWaters: WaterLevelsState = {};
   /** A cada quadro: quem ouve é a Nagi (o lado é o da câmera), e cada fonte toca conforme a distância. */
   const listen = (frameDt: number): void => {
     const world = mapOf();
@@ -603,6 +610,82 @@ async function main(): Promise<void> {
   };
   // Itens no chão: quais já foram pegos (de todos os mapas, vai no save) e os do mapa atual
   const pickupLedger = new PickupLedger();
+  // --- features dos mapas (world/map-features.ts) ---
+  // Portas, sinos de comporta, balanças, o chefe: cada uma recebe este contexto nos ganchos
+  const featureCtx: FeatureContext = {
+    get world() {
+      return mapOf()!;
+    },
+    physics,
+    scene,
+    camera,
+    uiRoot,
+    player,
+    mogu,
+    ride,
+    health,
+    inventory,
+    ledger: pickupLedger,
+    get waters() {
+      return waterLevels;
+    },
+    targets,
+    get sounds() {
+      return sounds;
+    },
+    get ambience() {
+      return ambience;
+    },
+    hearing,
+    get playing() {
+      return game.playing;
+    },
+    nagiAct: (gesture, target, effect, held = null) => nagiAct(gesture, target, effect, held),
+    notify: (msg) => hotbar.notify(msg),
+    say: (line) => subtitle.show(line),
+    confirm: () => menuSounds.play('confirm'),
+    save: () => saveNow(),
+  };
+  /** Chama um gancho em cada feature, com o mapa montado (um erro numa não derruba as outras). */
+  const eachFeature = (run: (f: (typeof GAME_FEATURES)[number]) => void): void => {
+    if (!mapOf()) return;
+    for (const f of GAME_FEATURES) {
+      try {
+        run(f);
+      } catch (err) {
+        console.error(`A feature ${f.id} falhou`, err);
+      }
+    }
+  };
+  /** O mapa montado agora: as águas controladas dele, do save, e as features montam. */
+  const featuresIn = (): void => {
+    const world = mapOf();
+    if (!world) return;
+    waterLevels = new WaterLevels(world.def.id, world.def.waters);
+    waterLevels.restore(savedWaters);
+    for (const id of waterLevels.ids) world.setWaterLevel(id, waterLevels.levelOf(id));
+    eachFeature((f) => f.load?.(featureCtx));
+    eachFeature((f) => f.addDebug?.(debug.gui, featureCtx));
+  };
+  /** O mapa vai sair: as features desmontam e as águas dele ficam guardadas para o save. */
+  const featuresOut = (): void => {
+    if (!mapOf()) return;
+    eachFeature((f) => f.unload?.(featureCtx));
+    savedWaters = waterLevels.snapshot(savedWaters);
+  };
+  /** O que as features oferecem ao botão de interagir agora: a mais perto. */
+  const featureInteraction = (): FeatureInteraction | null => {
+    let best: FeatureInteraction | null = null;
+    let bestReach = Infinity;
+    eachFeature((f) => {
+      const offer = f.interaction?.(featureCtx);
+      if (!offer) return;
+      const d = interactionReach(player.feet, player.facing, offer.stand);
+      if (d < bestReach) [best, bestReach] = [offer, d];
+    });
+    return best;
+  };
+  // --- fim das features ---
   const pickupView = new PickupView(
     (id) => itemDef(id)?.icon ?? '?',
     (id) => {
@@ -682,11 +765,13 @@ async function main(): Promise<void> {
     // A mais perto vale (o que está atrás dela conta como mais longe)
     const reach = (to: { x: number; z: number }): number => interactionReach(feet, player.facing, to);
     const villagerReach = neighbor ? reach(neighbor.position) : null;
+    const feature = player.grounded ? featureInteraction() : null;
     const kind = chooseInteraction({
       mount: ride?.canMount() ? reach(mogu!.feet) : null,
       kindle: dark ? reach(dark) : null,
       ring: bellFree ? reach(tideBell!.stand) : null,
       open: chestShut ? reach(chest!.stand) : null,
+      use: feature ? reach(feature.stand) : null,
       give: giving ? villagerReach : null,
       greet: villagerReach,
       bow: moguNear ? reach(mogu!.feet) : null,
@@ -750,6 +835,10 @@ async function main(): Promise<void> {
             );
           },
         };
+      }
+      case 'use': {
+        const f = feature!;
+        return { kind, label: f.label, at: f.at, look: f.look, run: f.run };
       }
       case 'give': {
         const item = offered!.id;
@@ -1064,6 +1153,8 @@ async function main(): Promise<void> {
   let pin: MapPin | null = null;
   /** O rumo da história: aonde ir agora (vai junto no save). */
   const objectives = new ObjectiveTracker((id) => MAPS[id]);
+  /** O que os objetivos por acontecimento perguntam (ter um item, uma porta aberta, o chefe vencido). */
+  const objectiveCtx = { has: (id: string) => inventory.has(id), taken: (key: string) => pickupLedger.isTaken(key, Date.now()) };
   /** Os objetivos da história já cumpridos contam para as conquistas. */
   const reportStory = (): void => {
     for (const o of OBJECTIVES.slice(0, objectives.index)) feats.report(`goal:${o.id}` as FeatCounter, 1);
@@ -1076,7 +1167,7 @@ async function main(): Promise<void> {
     if (!world || !canSave() || swapping) return;
     // Montada, o último seco é onde ela subiu (pode ser do outro lado do lago): vale o seco ao lado dele
     const safe = ride?.landNear() ?? waterGuard.safe;
-    const ok = saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.promised, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, quests: questLog.serialize(), ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize(), tide: tide.snapshot() });
+    const ok = saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.promised, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, quests: questLog.serialize(), ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize(), tide: tide.snapshot(), waters: waterLevels.snapshot(savedWaters) });
     if (!ok && saveWarning === 'none') saveWarning = 'pending';
     warnSaveFailed();
   };
@@ -1131,6 +1222,9 @@ async function main(): Promise<void> {
         carried.lit = false;
         pickupLedger.clear();
         pickups?.clearDropped();
+        savedWaters = {};
+        waterLevels.reset();
+        for (const f of GAME_FEATURES) f.reset?.();
         freshVillage();
         if (mogu) mogu.dish = 1;
         objectives.reset();
@@ -1486,6 +1580,7 @@ async function main(): Promise<void> {
       title?.exit();
       title?.dispose();
       title = null;
+      featuresOut();
       level.dispose();
       lock.release();
       yard?.dispose();
@@ -1546,6 +1641,7 @@ async function main(): Promise<void> {
       // O mapa novo ainda compila shaders e monta a sombra: esses quadros não contam
       governor.hold();
       next.addDebug(debug.gui);
+      featuresIn();
     } finally {
       swapping = false;
     }
@@ -1669,6 +1765,9 @@ async function main(): Promise<void> {
       const world = mapOf()!;
       if (save.tide) tide.restore(save.tide);
       world.setTide(tide.level);
+      savedWaters = save.waters ?? {};
+      waterLevels.restore(savedWaters);
+      for (const id of waterLevels.ids) world.setWaterLevel(id, waterLevels.levelOf(id));
       const floor = world.terrain.heightAt(save.x, save.z) + 0.05;
       const at = new THREE.Vector3(save.x, Math.max(save.y, floor), save.z);
       player.teleport(at);
@@ -1706,6 +1805,9 @@ async function main(): Promise<void> {
       void veil.reveal();
     }
   };
+  // O mapa do começo já está montado: as features entram agora; e a reverência do Mogu chega a elas
+  featuresIn();
+  if (mogu) mogu.onSpill = (at, amount) => eachFeature((f) => f.moguSpill?.(featureCtx, at, amount));
   if (mapOf()) {
     const names = Object.fromEntries(Object.values(MAPS).map((m) => [m.name, m.id]));
     debug.gui
@@ -2117,7 +2219,7 @@ async function main(): Promise<void> {
       // Um selo de tinta aumentou a vida: conta para as conquistas
       if (health.max > healthConfig.max) feats.report('inkSeal', 1);
       // Chegou aonde a história mandava: entra o rumo seguinte
-      const reached = game.playing && world ? objectives.update(world.def.id, player.feet.x, player.feet.z) : null;
+      const reached = game.playing && world ? objectives.update(world.def.id, player.feet.x, player.feet.z, objectiveCtx) : null;
       if (reached) {
         reportStory();
         if (objectives.current) waypoint.announce();
@@ -2139,8 +2241,11 @@ async function main(): Promise<void> {
       // Atravessou um portão: viaja para o mapa do outro lado
       if (game.playing) {
         const gate = gates?.update(player.feet.x, player.feet.z);
-        if (gate) void travel(gate.to);
+        let open = true;
+        if (gate) eachFeature((f) => (open &&= f.gateOpen?.(featureCtx, gate) ?? true));
+        if (gate && open) void travel(gate.to);
       }
+      eachFeature((f) => f.fixedUpdate?.(featureCtx, dt));
       // Sons da Nagi: o rastreador acompanha sempre, mas só se ouve durante o jogo
       const feet = player.feet;
       const wetness = level.waterDepthAt?.(feet.x, feet.y, feet.z) ?? 0;
@@ -2262,9 +2367,13 @@ async function main(): Promise<void> {
         // A maré: o mar sobe e desce; na virada, o sino do templo toca (se o mapa tem mar)
         if (tide.update(frameDt) && mapOf()?.tidal) bellWait = Math.min(bellWait, 1.5);
         mapOf()?.setTide(tide.level);
+        // As águas controladas (dungeons) correm para o pedido
+        waterLevels.update(frameDt);
+        for (const id of waterLevels.ids) mapOf()?.setWaterLevel(id, waterLevels.levelOf(id));
         // A tampa dos baús da maré segue o registro do save (aberto fica aberto, também ao carregar)
         for (const c of mapOf()?.tideChests ?? []) mapOf()!.holdTideChest(c, pickupLedger.isTaken(c.key, Date.now()));
         level.update(frameDt, time, camera, player.feet);
+        eachFeature((f) => f.update?.(featureCtx, frameDt, time));
         // No acampamento da tela de início e na abertura, os itens do chão ficam escondidos
         pickupView.update(frameDt, time, game.mode === 'title' || game.mode === 'story' ? [] : (pickups?.visible(Date.now()) ?? []), nagi.bones.hand_R.getWorldPosition(handAt));
         jets.update(frameDt);

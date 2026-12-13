@@ -78,8 +78,9 @@ export function buildWorldGround(physics: Physics, def: MapDefinition = MINASOKO
  * fica (`covers`), só ali. Os poços de um riacho ficam cada um no seu trecho do canal.
  */
 function waterMask(terrain: Terrain, water: WaterBody): Uint8Array {
-  // A água da maré chega até onde a alta leva
-  const mask = terrain.flood(water.level + (water.tidal ? tideConfig.high : 0), water.source.x, water.source.z);
+  // A água da maré chega até onde a alta leva; a controlada, até o nível mais alto dela
+  const top = water.control ? water.control.max : water.level + (water.tidal ? tideConfig.high : 0);
+  const mask = terrain.flood(top, water.source.x, water.source.z);
   if (!water.covers) return mask;
   for (let i = 0; i < mask.length; i++) {
     if (!mask[i]) continue;
@@ -134,6 +135,8 @@ function flattestSpot(terrain: Terrain, x: number, z: number, reach: number): TH
  * Considera o nível parado; a onda (centímetros) fica para quando houver nado e boia.
  * `masks`: o alcance de cada água (WorldGround.waterMasks), para as que não dizem onde ficam.
  * `tide`: a maré agora (world/tide.ts), somada ao nível das águas `tidal`; sem isto, o mar médio.
+ * `levels`: o nível agora de cada água (mesma ordem de `waters`), lido só nas controladas
+ * (`control`, world/water-levels.ts); sem isto, elas ficam no `level`.
  */
 export function waterDepth(
   waters: WaterBody[],
@@ -143,6 +146,7 @@ export function waterDepth(
   y: number,
   z: number,
   tide = 0,
+  levels?: ArrayLike<number>,
 ): number {
   if (!terrain.contains(x, z)) {
     const open = waters.find((w) => w.open);
@@ -151,7 +155,7 @@ export function waterDepth(
   const ground = terrain.heightAt(x, z);
   for (let i = 0; i < waters.length; i++) {
     const water = waters[i];
-    const level = levelOf(water, tide);
+    const level = water.control && levels ? levels[i] : levelOf(water, tide);
     if (ground >= level) continue;
     if (water.covers ? water.covers(x, z) : masks !== null && floods(terrain, masks[i], x, z)) return level - y;
   }
@@ -254,6 +258,8 @@ export class WorldLevel implements Level {
    * vale a alta: rotas de quem anda e poleiros nascem onde a água nunca chega.
    */
   private tideLevel = tideConfig.high;
+  /** O nível agora de cada água controlada (mesma ordem de `def.waters`; as outras ficam no `level`). */
+  private readonly levels: Float64Array;
   /** A beira do mar em alguns níveis da maré (para o som das ondas seguir a água). */
   private readonly seaShores: { level: number; points: { x: number; z: number }[] }[];
   private readonly focus = new THREE.Vector3();
@@ -323,6 +329,8 @@ export class WorldLevel implements Level {
   ) {
     const day = def.mood.day;
     this.tideLevel = def.waters.some((w) => w.tidal) ? tideConfig.high : 0;
+    // As águas controladas começam no `start` (o main passa o nível do WaterLevels logo depois)
+    this.levels = Float64Array.from(def.waters, (w) => (w.control ? Math.min(w.control.max, Math.max(w.control.min, w.control.start ?? w.level)) : w.level));
     // Tudo o que este construtor põe na física é deste mapa, e sai junto com ele
     const mark = physics.mark();
     const ground = buildWorldGround(physics, def);
@@ -361,7 +369,7 @@ export class WorldLevel implements Level {
       grass
         ? scatterGrass(this.terrain, {
             grassWeight: (vertex) => splat.getX(vertex),
-            waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z, this.tideLevel),
+            waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z, this.tideLevel, this.levels),
             sites: def.sites,
             trailAt: def.trailAt,
             ...def.grass,
@@ -431,7 +439,7 @@ export class WorldLevel implements Level {
 
     this.birds = new Birds(birds, {
       terrain: this.terrain,
-      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z, this.tideLevel),
+      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z, this.tideLevel, this.levels),
       sites: def.sites,
       boulders: ground.rocks.filter((r) => r.kind === 'boulder'),
       topAt: (x, z) => topAt(physics, x, z),
@@ -441,7 +449,7 @@ export class WorldLevel implements Level {
 
     this.animals = new Animals(animals, {
       terrain: this.terrain,
-      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z, this.tideLevel),
+      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z, this.tideLevel, this.levels),
       sites: def.sites,
       ...groundObstacles(ground),
       seaLevel: def.seaLevel,
@@ -466,7 +474,7 @@ export class WorldLevel implements Level {
 
     this.enemies = new Enemies(enemies, {
       terrain: this.terrain,
-      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z, this.tideLevel),
+      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z, this.tideLevel, this.levels),
       sites: def.sites,
       gates: def.gates.map((gate) => gateSiteOf(def, gate)),
       ...groundObstacles(ground),
@@ -477,7 +485,7 @@ export class WorldLevel implements Level {
 
     this.villagers = new Villagers(villagers, {
       terrain: this.terrain,
-      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z, this.tideLevel),
+      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z, this.tideLevel, this.levels),
       sites: def.sites,
       ...groundObstacles(ground),
       posts: def.villagers ?? [],
@@ -514,6 +522,7 @@ export class WorldLevel implements Level {
     this.aimSun(this.spawn);
     // Montado o mapa, a maré começa no mar médio até o main dizer onde ela está
     this.setTide(0);
+    for (const w of def.waters) if (w.control) this.setWaterLevel(w.control.id, this.levels[def.waters.indexOf(w)]);
     // A marca da maré nas construções: até onde a alta chega neste mapa
     tideMarks.uTideHigh.value = this.tidal ? def.seaLevel + tideConfig.high : -1000;
   }
@@ -559,7 +568,7 @@ export class WorldLevel implements Level {
     const ground = this.terrain.heightAt(x, z);
     for (let i = 0; i < waters.length; i++) {
       const water = waters[i];
-      if (ground >= levelOf(water, this.tideLevel)) continue;
+      if (ground >= this.levelAt(i)) continue;
       if (water.covers ? water.covers(x, z) : floods(this.terrain, this.ground.waterMasks[i], x, z)) return i;
     }
     return -1;
@@ -639,18 +648,35 @@ export class WorldLevel implements Level {
     }
   }
 
+  /**
+   * O nível agora de uma água controlada (`control.id`, world/water-levels.ts): move a malha dela e a
+   * profundidade. O main passa o do `WaterLevels` a cada quadro.
+   */
+  setWaterLevel(id: string, level: number): void {
+    const i = this.def.waters.findIndex((w) => w.control?.id === id);
+    if (i < 0) return;
+    this.levels[i] = level;
+    this.waters[i].tide = level - this.def.waters[i].level;
+  }
+
+  /** O nível agora da água `i` de `def.waters` (maré e controle somados). */
+  levelAt(i: number): number {
+    const water = this.def.waters[i];
+    return water.control ? this.levels[i] : levelOf(water, this.tideLevel);
+  }
+
   /** O mapa tem maré? */
   get tidal(): boolean {
     return this.def.waters.some((w) => w.tidal);
   }
 
   waterDepthAt(x: number, y: number, z: number): number {
-    return waterDepth(this.def.waters, this.ground.waterMasks, this.terrain, x, y, z, this.tideLevel);
+    return waterDepth(this.def.waters, this.ground.waterMasks, this.terrain, x, y, z, this.tideLevel, this.levels);
   }
 
   /** A profundidade com uma maré qualquer (o mapa do menu desenha o mar médio e o lodo da alta). */
   waterDepthAtTide(x: number, y: number, z: number, tide: number): number {
-    return waterDepth(this.def.waters, this.ground.waterMasks, this.terrain, x, y, z, tide);
+    return waterDepth(this.def.waters, this.ground.waterMasks, this.terrain, x, y, z, tide, this.levels);
   }
 
   /** Tem capim alto (do sorteio da grama) a até `reach` m de (x, z)? Para a furtividade (world/stealth.ts). */

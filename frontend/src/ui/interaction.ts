@@ -7,13 +7,16 @@ import * as THREE from 'three';
  * a lanterna apagada e o aldeão (dar o item escolhido na barra, se ele aceita, ou cumprimentar).
  * Sem nada disso, a reverência ao Mogu; sem ele por perto, o botão chama o Mogu.
  */
-export type InteractionKind = 'mount' | 'kindle' | 'ring' | 'open' | 'give' | 'greet' | 'bow';
+export type InteractionKind = 'mount' | 'kindle' | 'ring' | 'open' | 'use' | 'give' | 'greet' | 'bow';
 
 export const INTERACTION_LABELS: Record<InteractionKind, string> = {
   mount: 'Subir no Mogu',
   kindle: 'Acender',
   ring: 'Tocar o sino',
   open: 'Abrir o baú',
+  // O das coisas dos mapas (world/map-features.ts): portas, sinos de comporta, baús do templo. O
+  // texto vem de cada uma (`label`)
+  use: 'Usar',
   give: 'Dar item',
   greet: 'Cumprimentar',
   bow: 'Reverência',
@@ -23,7 +26,7 @@ export const INTERACTION_LABELS: Record<InteractionKind, string> = {
 export type InteractionOptions = Record<InteractionKind, number | null>;
 
 /** No empate, esta ordem decide. A reverência fica de fora: é o que sobra (ver `chooseInteraction`). */
-const ORDER: InteractionKind[] = ['mount', 'kindle', 'ring', 'open', 'give', 'greet'];
+const ORDER: InteractionKind[] = ['mount', 'kindle', 'ring', 'open', 'use', 'give', 'greet'];
 /** O que está atrás dela conta como se estivesse isto (m) mais longe. */
 const BEHIND = 1.5;
 

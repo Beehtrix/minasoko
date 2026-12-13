@@ -4,6 +4,7 @@ import { sanitizeCheckpoint, type Checkpoint } from '../player/checkpoint';
 import { sanitizeQuests, type QuestData } from '../story/quest-log';
 import { sanitizePickups } from '../world/pickups';
 import { sanitizeTide, type TideState } from '../world/tide';
+import { sanitizeWaterLevels, type WaterLevelsState } from '../world/water-levels';
 import type { SettingsStorage } from './settings';
 
 /** O marcador que o jogador pôs no mapa: um só, em qualquer mapa. */
@@ -47,6 +48,8 @@ export interface SaveGame {
   quests?: QuestData;
   /** Onde a maré estava (world/tide.ts); sem isto, no começo do ciclo. */
   tide?: TideState;
+  /** Os níveis das águas controladas das dungeons (world/water-levels.ts), por `mapa/id`. */
+  waters?: WaterLevelsState;
 }
 
 const STORAGE_KEY = 'minasoko.save.v1';
@@ -68,6 +71,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, ca
   const pickups = sanitizePickups(r.pickups);
   const quests = sanitizeQuests(r.quests);
   const tide = sanitizeTide(r.tide);
+  const waters = sanitizeWaterLevels(r.waters);
   return {
     map: r.map,
     x: r.x as number,
@@ -88,6 +92,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, ca
     ...(typeof r.objective === 'string' && r.objective.length <= 64 ? { objective: r.objective } : {}),
     ...(quests ? { quests } : {}),
     ...(tide ? { tide } : {}),
+    ...(waters ? { waters } : {}),
   };
 }
 

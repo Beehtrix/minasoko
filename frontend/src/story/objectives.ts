@@ -14,6 +14,19 @@ export interface Objective {
   at: { x: number; z: number } | { site: string };
   /** Chegar a menos disto (m) cumpre. */
   radius: number;
+  /**
+   * Cumpre-se por um acontecimento, não pela chegada (ter um item, abrir uma porta, vencer o chefe):
+   * vale em qualquer mapa, e `at` só serve para a faixa de rumo e o mapa mostrarem aonde ir.
+   */
+  done?: (ctx: ObjectiveContext) => boolean;
+}
+
+/** O que os objetivos por acontecimento podem perguntar ao jogo. */
+export interface ObjectiveContext {
+  /** A Nagi tem este item (mochila, barra ou itens-chave)? */
+  has(item: string): boolean;
+  /** Esta chave está no registro de itens pegos (baús, portas, chefes: PickupLedger)? */
+  taken(key: string): boolean;
 }
 
 /** Rascunho aprovado em 2026-12-11: os primeiros passos, com o que já existe no mundo. */
@@ -74,11 +87,18 @@ export class ObjectiveTracker {
 
   /**
    * A Nagi está em (x, z) do mapa `mapId`. Devolve o objetivo cumprido agora, se algum (um por
-   * vez: o seguinte só conta a partir da próxima chamada).
+   * vez: o seguinte só conta a partir da próxima chamada). `ctx`: para os que se cumprem por
+   * acontecimento (`done`); sem isto, eles esperam.
    */
-  update(mapId: string, x: number, z: number): Objective | null {
+  update(mapId: string, x: number, z: number, ctx?: ObjectiveContext): Objective | null {
     const goal = this.current;
-    if (!goal || goal.map !== mapId) return null;
+    if (!goal) return null;
+    if (goal.done) {
+      if (!ctx || !goal.done(ctx)) return null;
+      this.pos++;
+      return goal;
+    }
+    if (goal.map !== mapId) return null;
     const def = this.mapOf(goal.map);
     const at = def && objectivePoint(goal, def);
     if (!at || Math.hypot(at.x - x, at.z - z) > goal.radius) return null;

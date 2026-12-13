@@ -65,6 +65,12 @@ export interface WaterBody {
    * Sem isto, vale o alcance da inundação a partir de `source`.
    */
   covers?: (x: number, z: number) => boolean;
+  /**
+   * Água controlada (dungeons: sinos de comporta, comportas, o salão do chefe): o nível sobe e desce
+   * entre `min` e `max` (m, absolutos) pelo `WaterLevels` (world/water-levels.ts), começando em
+   * `start` (sem isto, `level`). O alcance (`source`) é medido no `max`. Não se soma à maré.
+   */
+  control?: { id: string; min: number; max: number; start?: number };
 }
 
 /** Uma passagem para outro mapa: um torii na borda. */
@@ -74,6 +80,17 @@ export interface Gate {
   site: string;
   /** Para onde leva: o mapa e o portão de chegada lá. */
   to: { map: string; gate: string };
+  /**
+   * O que fica no terreno: o torii (padrão) ou uma porta (`temple-door`), que só deixa passar
+   * aberta. A zona de travessia e a chegada são as mesmas.
+   */
+  kind?: 'torii' | 'door';
+  /**
+   * Porta trancada: só abre com este item (que fica com a Nagi) e, aberta, fica aberta pela chave
+   * `key` no registro de itens pegos (PickupLedger, vai no save). Sem isto, a porta abre e fecha à
+   * toa (como um torii).
+   */
+  lock?: { item: string; key: string };
 }
 
 export type Element = 'water' | 'earth' | 'fire';
@@ -132,8 +149,8 @@ export interface MapDefinition {
   animals?: Pick<AnimalWorld, 'herds' | 'salt'>;
   /** Carpas: em qual água (pelo `name`) e quantas. Sem isto, o mapa não tem peixe. */
   carps?: { water: string; count: number; salt?: number };
-  /** Quantos inimigos de cada tipo, no máximo (sem isto, os de Minasoko). */
-  enemies?: Pick<EnemyWorld, 'counts' | 'salt' | 'avoid'>;
+  /** Quantos inimigos de cada tipo, no máximo (sem isto, os de Minasoko), e os postos à mão (`posts`). */
+  enemies?: Pick<EnemyWorld, 'counts' | 'salt' | 'avoid' | 'posts'>;
   /** Os aldeões e o que cada um faz (sem isto, o mapa não tem gente). */
   villagers?: VillagerPostDef[];
   /** O que boia na água do mapa (world/floaters.ts, peças do flotsam.glb). */

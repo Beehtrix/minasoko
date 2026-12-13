@@ -27,6 +27,8 @@ export interface EnemyWorld {
   avoid?: readonly Blocker[];
   /** Quantos de cada, no máximo (sem isto: 2 rondas Kawauso, sentinelas em todo portão, 2 funayūrei, 1 nure-onna). */
   counts?: Partial<Record<EnemyKindId, number>>;
+  /** Postos à mão (dungeons): entram como estão, além do sorteio (que `counts` pode zerar). */
+  posts?: readonly EnemyPost[];
   salt?: number;
 }
 
@@ -198,7 +200,7 @@ export class EnemyGround {
 export function planEnemies(world: EnemyWorld, ground = new EnemyGround(world)): EnemyPost[] {
   const want = { ...DEFAULTS, ...world.counts };
   const salt = world.salt ?? 0;
-  const posts: EnemyPost[] = [];
+  const posts: EnemyPost[] = [...(world.posts ?? [])];
   const off = (x: number, z: number): boolean => !world.avoid?.some((a) => Math.hypot(x - a.x, z - a.z) < a.radius);
   const far = (x: number, z: number): boolean => Math.hypot(x - world.spawn.x, z - world.spawn.z) > AWAY && off(x, z);
 
