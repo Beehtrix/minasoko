@@ -769,13 +769,14 @@ AO_FLOOR = 0.42      # o canto mais fechado fica com 42% da luz (cor de vértice
 AO_DISTANCE = 1.6    # metros que o raio de oclusão procura
 
 
-def _bake_ao(objects, occluders=(), ground=None, tint=None, owner=None):
+def _bake_ao(objects, occluders=(), ground=None, tint=None, owner=None, color_steps=None):
     """
     Oclusão assada na cor de vértice (`COLOR_0` no .glb), como no PS2: escurece debaixo do beiral,
     entre caibros e consolos, nos cantos e no pé das paredes. Um chão provisório dá a sombra de
     contato. Funciona com as texturas que se repetem, porque não usa o UV.
     `ground`: retângulos (x0, z0, x1, z1, y) do chão provisório, no espaço do jogo (padrão: um chão
     enorme a -0,01). `tint`: ver `finish`; `owner`: nome do objeto -> nome da peça.
+    `color_steps`: ver `finish`.
     """
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
@@ -816,6 +817,8 @@ def _bake_ao(objects, occluders=(), ground=None, tint=None, owner=None):
         px[:, 3] = 1
         if tint is not None:
             _apply_tint(obj, px, tint, (owner or {}).get(obj.name, obj.name))
+        if color_steps:
+            px[:, :3] = np.round(px[:, :3] * color_steps) / color_steps
         data.foreach_set('color', px.ravel())
     for o in hidden:
         o.hide_render = False
@@ -881,7 +884,7 @@ def _scale_figure(material):
 
 
 def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540), models_dir=None, sunk=(), ao=True,
-           closeups=(), lod_preview=True, ao_ground=None, tint=None):
+           closeups=(), lod_preview=True, ao_ground=None, tint=None, color_steps=None):
     """
     Fecha uma construção (ou uma lista de peças que vão no mesmo .glb, cada uma com a sua origem):
       assets-src/<name>.blend · frontend/public/assets/models/<name>.glb · docs/previews/<name>.png
@@ -897,6 +900,9 @@ def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540)
     o plano no 0 escureceria o lado de dentro. Peça fora do dict fica sem chão.
     `tint`: função (peça, material, ponto, normal, centro da face) -> (r, g, b) ou None que multiplica
     a oclusão em cada canto (espaço do jogo, relativo à peça): mancha de maré, limo, musgo.
+    `color_steps`: arredonda a cor de vértice final para esse número de degraus por canal (32 = 5 bits,
+    como no PS2). Com `tint` de ruído, cada canto sai com uma cor diferente e o .glb comprime mal;
+    em degraus ele fica bem menor e a diferença não aparece.
     """
     buildings = list(buildings) if isinstance(buildings, (list, tuple)) else [buildings]
     name = name or buildings[0].name
@@ -950,7 +956,8 @@ def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540)
         if ao_ground is not None:
             ground = [(x0 + off.x, z0 + off.z, x1 + off.x, z1 + off.z, y)
                       for b, off in zip(buildings, offsets) for x0, z0, x1, z1, y in ao_ground.get(b.name, ())]
-        _bake_ao(visuals + details + nodes, occluders=colliders, ground=ground, tint=tint, owner=owner)
+        _bake_ao(visuals + details + nodes, occluders=colliders, ground=ground, tint=tint, owner=owner,
+                 color_steps=color_steps)
     place(True)
     glb = os.path.join(models_dir or os.path.join(ROOT, 'frontend', 'public', 'assets', 'models'), f'{name}.glb')
     size = export.export_glb(glb, visuals + details + nodes + colliders, images=False, colors=ao)

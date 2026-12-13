@@ -26,6 +26,7 @@ const BUDGET: Record<string, number> = {
   'canyon-tower': LANDMARK,
   'tatara-furnace': LANDMARK,
   'fire-shrine': LANDMARK,
+  'temple-hall': LANDMARK,
   torii: SMALL,
   'stone-lantern': SMALL,
   fence: SMALL,
@@ -891,5 +892,20 @@ describe.skipIf(!glbExists(modelPath('house-chief')))('casa do chefe no jogo', (
       top = Math.max(top, sim.feet.y);
     }
     expect(top).toBeGreaterThan(5.0);
+  });
+});
+
+describe.skipIf(!glbExists(modelPath('temple-cloister')))('claustro do templo no jogo', () => {
+  // Sacada: pódio de pedra até 2,2 m, piso com meia largura de 1,45 m, guarda-corpo da frente aberto no meio
+  let sim: PlayerSim;
+  beforeAll(async () => {
+    sim = await yard([{ path: modelPath('temple-cloister'), piece: 'temple-cloister-balcony' }]);
+    sim.step(1 / 60);
+  });
+
+  it('do chão, pendura na borda da sacada pela abertura do guarda-corpo e sobe', () => {
+    const [top] = climbEaves(sim, 'z', 1, 0, 1.45, 1);
+    expect(top).toBeGreaterThan(2.1);
+    expect(top).toBeLessThan(2.4);
   });
 });
