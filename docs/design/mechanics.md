@@ -288,20 +288,24 @@ Feito (`world/stealth.ts`, `enemies/enemy-senses.ts`, `enemies/enemy-brain.ts`; 
 - **Ferramentas** (na barra, usadas com R; o arco comum é `combat/lob.ts`):
   - **Pedrinha** (`combat/pebble.ts`): voa em arco até 15 m, no alvo travado ou 12 m à frente. Onde
     bate faz um ruído forte (14 m): quem ouve desconfia e vai olhar ali. Não machuca; batendo num
-    corpo, quica e o ruído é aos pés dele.
+    corpo, quica e o ruído é aos pés dele. Na água, faz um respingo e um "ploc" no lugar do estalo.
   - **Bomba de fumaça** (`combat/smoke-bomb.ts`, `world/smoke.ts`, `render/smoke-fx.ts`):
     - **Onde estoura:** onde cai, ou aos pés dela se o alvo travado está a menos de 2 m.
     - **A nuvem:** chega a 4 m de raio em ~0,7 s e dura 8 s. Nos últimos 2,5 s afina e encolhe.
     - **O efeito:** nenhuma linha de visão atravessa a nuvem, nem de dentro para fora; só passa por
       cima, de uma torre, por exemplo. Dentro dela a Nagi fica escondida, em pé ou agachada, e quem
       estava em alerta e a perde de vista passa à busca. Ela começa a valer 0,2 s depois do estouro.
+      Dentro dela, quem chega perto não a sente pelo toque (que fora dela vale a 1 m): só esbarrando,
+      a menos de 0,5 m.
     - **Limite:** no máximo 4 nuvens.
   - **Makibishi** (`combat/caltrops.ts`): espalhados num círculo de 1,5 m a ~2 m à frente (gesto
-    por baixo). Quem anda a pé por cima toma 1 de dano uma vez por mancha, fica a 35% da velocidade
+    por baixo). Com a trava de mira ela se vira para o alvo, mas eles caem à frente dela, no caminho
+    dele, nunca em cima dele. Quem anda a pé por cima toma 1 de dano uma vez por mancha, fica a 35% da velocidade
     por 4 s e solta um ruído de dor (8 m). Somem em 60 s.
   - **Dardo de sono** (`combat/sleep-dart.ts`): voo reto a 40 m/s, sem barulho, no alvo travado ou
     com a ajuda de mira da kunai (gesto da zarabatana à boca).
-    - **Fora do alerta:** o alvo dorme 45 s, caído, sem alarme; ao acordar, a vida volta cheia.
+    - **Fora do alerta:** o alvo dorme 45 s, caído, sem alarme; acorda com a vida que tinha (o sono
+      não cura, ao contrário do desmaio).
     - **Em alerta:** só fica tonto, a 50% da velocidade por 3 s.
     - **Imune:** a nure-onna.
 - **Disfarces:**
@@ -311,12 +315,12 @@ Feito (`world/stealth.ts`, `enemies/enemy-senses.ts`, `enemies/enemy-brain.ts`; 
       soldados, o funayūrei e a nure-onna não são enganados.
     - **Quando cai:** ao correr, rolar, atacar, apanhar, ou depois de um kawauso encará-la a até
       3 m por 3 s. Ela volta para a mochila, com a legenda "A máscara caiu.", e só dá para pôr de
-      novo 10 s depois.
+      novo 10 s depois (a espera corre também com o inventário aberto).
     - **De onde vem:** cai do primeiro kawauso derrubado ou adormecido, se ela ainda não tem uma.
   - **Salvo-conduto (*tegata*)** (`enemies/pass-sense.ts`; item-chave, passivo):
     - **O efeito:** os soldados Kurozumi não desconfiam dela andando ou parada à vista.
-    - **Vale a regra normal:** correndo, agachada, rolando, ou com o soldado já em alerta ou
-      buscando.
+    - **Vale a regra normal:** correndo, agachada, rolando, no ar (pulando, caindo, pendurada),
+      nadando (água a partir de 0,8 m), ou com o soldado já em alerta ou buscando.
     - **Quando perde o valor:** se ela bate em qualquer inimigo, o passe não vale mais naquele mapa
       até ela carregar o jogo.
     - **Onde está:** na porta do quartel da guarda de Minasoko, perto dos dois guardas do portão do

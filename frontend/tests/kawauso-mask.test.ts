@@ -67,6 +67,15 @@ describe('máscara kawauso: pôr e tirar', () => {
     expect(mask.on).toBe(true);
   });
 
+  it('com o jogo pausado (inventário aberto), a espera continua correndo', () => {
+    const mask = masked();
+    mask.fixedUpdate(DT, { ...CALM, running: true });
+    expect(mask.canToggle()).toBe(false);
+    for (let t = 0; t < maskConfig.cooldown + 0.1; t += 1 / 30) mask.tickWait(1 / 30);
+    expect(mask.cooldown).toBe(0);
+    expect(mask.toggle()).toBe(true);
+  });
+
   it('sem a máscara no rosto, correr e apanhar não fazem nada', () => {
     const mask = new KawausoMask();
     expect(run(mask, 1, { running: true, hurt: true, seenBy: 1 })).toEqual([]);

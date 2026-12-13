@@ -6,8 +6,9 @@ import type { EnemyKindId } from './enemy-kinds';
  * Quanto o salvo-conduto (tegata) acalma quem vê (multiplica o quanto ele a vê): 1 não acalma, 0 ela
  * passa sem levantar suspeita. Os soldados Kurozumi (`passConfig.kinds`) a deixam passar à vista
  * quando ela leva o passe ainda válido (`nagi.pass`) e anda (ou está parada) com calma:
- * - correndo (acima de `stealthConfig.runSpeed`, com a folga `passConfig.runSlack`), agachada ou
- *   rolando, vale a regra normal: quem anda assim tem algo a esconder;
+ * - correndo (acima de `stealthConfig.runSpeed`, com a folga `passConfig.runSlack`), agachada,
+ *   rolando, no ar (pulando, caindo, pendurada) ou nadando (`passConfig.swimDepth`), vale a regra
+ *   normal: quem anda assim tem algo a esconder;
  * - quem já está em alerta ou procurando (viu de outro jeito, ou ela bateu em alguém) não se acalma
  *   com o papel; só desconfiado (de um ruído, de um vulto) ainda se acalma ao ver o selo;
  * - os outros tipos não leem o selo.
@@ -19,6 +20,7 @@ export function passFactor(kind: EnemyKindId, nagi: NagiStealth, _distance: numb
   if (!nagi.pass || !passConfig.kinds.includes(kind)) return 1;
   if (awareness === 'alert' || awareness === 'search') return 1;
   if (nagi.crouching || nagi.dodging) return 1;
+  if (!nagi.grounded || nagi.water >= passConfig.swimDepth) return 1;
   if (nagi.speed > stealthConfig.runSpeed + passConfig.runSlack) return 1;
   return 0;
 }

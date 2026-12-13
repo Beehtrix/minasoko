@@ -185,6 +185,7 @@ export const stealthConfig = {
   // Vista: o alcance encolhe com a visibilidade (alcance × (base + (1 − base) × visibilidade))
   rangeBase: 0.35,
   touch: 1, // a menos disto (m), sente até escondida
+  smokeTouch: 0.5, // dentro da fumaça, só esbarrando (m): a fumaça arde nos olhos
   eyeHeight: 0.92, // os olhos, em fração da altura de quem olha
   chestHeight: 0.7, // o alvo, em fração da altura dela
   moguRange: 8,
@@ -555,6 +556,11 @@ export const passConfig = {
    * fica bem em cima dele e não pode piscar entre "andando" e "correndo".
    */
   runSlack: 0.3,
+  /**
+   * Água acima dos pés (m) a partir da qual ela já está nadando, não passando: quem chega a nado, ou
+   * pulando muro, não tem o ar de quem leva o passe (vale a regra normal).
+   */
+  swimDepth: 0.8,
 };
 
 /** Os aldeões como testemunhas (villagers/witnesses.ts). */

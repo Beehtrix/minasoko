@@ -71,6 +71,11 @@ export class KawausoMask {
     return true;
   }
 
+  /** Com o jogo pausado (inventário, menu): só a espera para pôr de novo corre, no tempo do quadro. */
+  tickWait(dt: number): void {
+    this.wait = Math.max(0, this.wait - dt);
+  }
+
   /** Passo fixo: devolve o que aconteceu (ou null). */
   fixedUpdate(dt: number, watch: MaskWatch): MaskEvent | null {
     this.wait = Math.max(0, this.wait - dt);

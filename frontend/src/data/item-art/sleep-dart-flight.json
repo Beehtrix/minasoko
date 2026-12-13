@@ -1,0 +1,19 @@
+{
+  "generatedBy": "tools/blender/build-item-sleep-dart-flight.py",
+  "size": [
+    0.1028,
+    0.0132,
+    0.0132
+  ],
+  "center": [
+    -0.0002,
+    0.0066,
+    0.0
+  ],
+  "grip": [
+    0.0,
+    0.0066,
+    0.0
+  ],
+  "triangles": 224
+}

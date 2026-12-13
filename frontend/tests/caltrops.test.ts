@@ -75,6 +75,31 @@ describe('makibishi: as manchas de estrepes', () => {
     expect(field.takeEvents()).toEqual([]);
   });
 
+  it('com um alvo travado, caem à frente dela do mesmo jeito (no caminho dele, não em cima dele)', async () => {
+    const physics = await Physics.create();
+    physics.addFixedBox(new THREE.Vector3(100, 1, 100), new THREE.Vector3(0, -0.5, 0));
+    const nagi = physics.world.createCollider(RAPIER.ColliderDesc.capsule(0.5, 0.3).setTranslation(0, 0.8, 0));
+    physics.step(dt);
+    const scene = new THREE.Scene();
+    const foe = { position: { x: 3, y: 0, z: 7 }, radius: 0.4, height: 1.7, alive: true, lockable: true, takeHit: () => true };
+    const targets = new CombatTargets();
+    targets.add(foe);
+    const lob = new Lobber({
+      physics,
+      scene,
+      targets,
+      origin: () => ({ from: new THREE.Vector3(0, 1.35, 0.35), facing: 0 }),
+      lockTarget: () => foe,
+      ignore: () => nagi,
+    });
+    const field = new CaltropField(scene);
+    expect(new MakibishiThrower({ lob, field }).use()).toBe(true);
+    for (let t = 0; t < 2; t += dt) lob.fixedUpdate(dt);
+    expect(field.patches).toHaveLength(1);
+    expect(field.patches[0].z).toBeLessThan(3.2);
+    expect(Math.abs(field.patches[0].x)).toBeLessThan(0.2);
+  });
+
   it('quem anda a pé e pisa leva 1 de dano uma vez só, fica lento e solta um ruído de dor', () => {
     const field = new CaltropField(new THREE.Scene());
     field.scatter({ x: 0, y: 0, z: 5 }, 0, 1);

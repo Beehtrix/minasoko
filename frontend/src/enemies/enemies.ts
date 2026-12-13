@@ -44,9 +44,11 @@ const SIDE_LIFT = 0.17;
  * A arma de cada um, nos eixos do osso `weapon`: para onde ela comprida aponta e quanto vai da mão
  * até a ponta (m). Caído, ela deita ao longo do corpo e desce da mão até a ponta encostar no chão.
  */
-const WEAPON_LAY: Partial<Record<EnemyKindId, { axis: THREE.Vector3; reach: number }>> = {
+const WEAPON_LAY: Partial<Record<EnemyKindId, { axis: THREE.Vector3; reach: number; clear?: number }>> = {
   'kurozumi-soldier': { axis: Y, reach: 1.45 }, // a lança, em pé na mão
-  funayurei: { axis: Z, reach: 0.46 }, // o cabo da concha, para a frente
+  // O cabo da concha, para a frente; o copo pende abaixo do cabo: a ponta fica `clear` m acima do
+  // chão, para o copo assentar nele em vez de entrar
+  funayurei: { axis: Z, reach: 0.46, clear: 0.32 },
 };
 const grip = new THREE.Vector3();
 
@@ -812,7 +814,7 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
     }
     const height = this.lift() - (grip.x * dirX + grip.z * dirZ);
     const lay = WEAPON_LAY[this.kind.id] ?? { axis: Y, reach: 0 };
-    const dip = lay.reach > 0 ? Math.asin(THREE.MathUtils.clamp(height / lay.reach, 0, 0.6)) : 0;
+    const dip = lay.reach > 0 ? Math.asin(THREE.MathUtils.clamp((height - (lay.clear ?? 0)) / lay.reach, lay.clear ? -0.6 : 0, 0.6)) : 0;
     aim.set(dirX * Math.sin(dip), Math.cos(dip), dirZ * Math.sin(dip));
     want.setFromUnitVectors(lay.axis, aim).premultiply(rel.invert());
     // Parte do descanso (ou da lança apontada pela guarda neste quadro): levantando, volta aos poucos

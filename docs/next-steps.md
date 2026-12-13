@@ -166,17 +166,6 @@ Em ordem, cada um termina com algo jogável.
    - os números da IA (rapidez da suspeita, ruído, distância de luta);
    - o empurrão do jato (hoje ~4 m em terra, porque a água funda fica longe da margem);
    - o tamanho das marcas acima da cabeça;
-   - **o salvo-conduto no ar e nadando:** hoje conta como andar calma; decidir se pular, nadar ou
-     escalar à vista também deveria valer a regra normal;
-   - **a pedrinha na água:** cai sem respingo nem som próprio;
-   - **os makibishi travados num alvo:** com a trava de mira, o lançamento mira o inimigo e vira um
-     ataque de 1 de dano à distância;
-   - **o dormir:** ao acordar a vida volta cheia, como no desmaio;
-   - **o dardo em voo:** é um modelo feito em código, não o do item;
-   - **a espera da máscara:** o jogo pausa com o inventário aberto, então a contagem de 10 s fica
-     parada lá;
-   - **a fumaça e o toque:** parada dentro da nuvem, o soldado que vem até onde a viu a sente pelo
-     toque a menos de 1 m; é preciso sair do lugar.
 3. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
    *mizugumo*, chefe Abade).
 4. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e

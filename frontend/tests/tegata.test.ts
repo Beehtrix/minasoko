@@ -39,6 +39,12 @@ describe('o fator do salvo-conduto', () => {
     expect(passFactor('kurozumi-soldier', walker({ dodging: true }), 5)).toBe(1);
   });
 
+  it('no ar ou nadando, vale a regra normal; com água pelas canelas, o passe ainda vale', () => {
+    expect(passFactor('kurozumi-soldier', walker({ grounded: false }), 5)).toBe(1);
+    expect(passFactor('kurozumi-soldier', walker({ water: passConfig.swimDepth }), 5)).toBe(1);
+    expect(passFactor('kurozumi-soldier', walker({ water: 0.3 }), 5)).toBe(0);
+  });
+
   it('sem o passe (ou já sem valor), nada muda', () => {
     expect(passFactor('kurozumi-soldier', walker({ pass: false }), 5)).toBe(1);
   });
