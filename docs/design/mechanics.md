@@ -170,7 +170,7 @@ mergulha e a traz à tona. Se não, ela volta à última borda segura e perde vi
 - Na **água rasa** a Nagi anda mais devagar: a partir de 0,25 m, até a metade da velocidade com a
   água no peito (1,1 m).
 - Ficam para depois: o jato empurrando inimigos para a água (combate, fase 5), a reverência
-  despejando água em mecanismos (roda d'água, balança, recipiente de sino: fase 4 e dungeon) e as
+  despejando água em mecanismos (roda d'água, balança, recipiente de sino: dungeon) e as
   lanternas de papel penduradas, que esperam o modelo (`tools/blender/build-paper-lantern.py`, para
   gerar no Mac) e já entram no mesmo sistema (`paper-lantern`, chama a 1,62 m).
 
@@ -219,12 +219,43 @@ dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
 
 ## Maré
 
-- **Mundo aberto:** ciclo automático de cerca de 6 minutos (baixa, subindo, alta, descendo).
-  Variação irregular feita com Perlin noise, para não parecer um relógio.
+- **Mundo aberto:** ciclo automático de 6 minutos (`tideConfig` em `data/config.ts`): 75 s parada
+  na baixa (−0,9 m), 105 s subindo, 75 s parada na alta (+0,8 m), 105 s descendo. Perlin 1D mexe
+  ±0,08 m no nível e ±10% no ritmo, para não parecer relógio. Só o mar tem maré (`tidal` na água do
+  mapa): lago, nascente e riacho ficam no nível de sempre. A maré corre até na tela de início e vai
+  no save. Na virada (chegou à baixa ou à alta), o sino do templo toca.
+- **Sino da maré** (`world/tide-bells.ts`, no alto da Beira do Alagado): "Tocar o sino" (Interagir)
+  faz a Nagi puxar a corda do badalo; ele bate no sino e a maré corre para a próxima virada
+  (subindo ou na baixa → alta; descendo ou na alta → baixa) em 20 s, segura 60 s e o ciclo segue
+  dali. Correndo, o sino não muda nada. É o primeiro passo do controle da maré da dungeon.
+- **O caminho da maré baixa** (`world/tide-flats.ts`): do pé do sino sai um banco de areia (topo em
+  −0,4 m) até a ilhota do porão afundado, entre dois canais e cercada por um fosso (−2,3 m). Na
+  baixa o banco fica seco e os canais com água dos lados; no mar médio, raso; na alta, com 1,2 m,
+  fundo demais para ela (a água a devolve à beira). O fosso não dá pé nem na baixa.
+- **Porão afundado** (`sunken-cellar`, `world/tide-chest.ts`): na ilhota, de porta para o banco,
+  um patamar de pedra leva à porta e a escada desce a um piso em −0,8 m (o chão em volta da planta é
+  cavado: `cellarPit`). Na alta, a sala fica funda. No fundo, sobre um altar, o baú: "Abrir o baú"
+  (Interagir) só funciona com a água a menos de 20 cm acima da base dele (mar abaixo de −0,4 m, da
+  metade da vazante até a metade da enchente); mais cheio, ela tenta e "a tampa não cede debaixo
+  d'água". Dentro, a **chave do templo** (item-chave da fase 7). Aberto, fica aberto (no save, junto
+  dos itens pegos).
+- **Marcas:** as estacas de maré (`tide-post`, com a base no mar médio: os riscos valem para a maré
+  de verdade) ficam na ponta do píer do Alagado, na casa de barcos e ao lado do patamar do porão; nas construções, tudo
+  abaixo da máxima fica escuro de molhado, com lodo e uma linha mais escura na máxima
+  (`render/tide-marks.ts`). O chão entre as marés é areia escura e lodo; no mapa do menu, é margem.
+- **O que boia** (`world/floaters.ts`, peças do `flotsam`): barris, caixotes, tábuas, bóias e uma
+  jangadinha sobem e descem com a maré e a onda (a mesma `heightAt` do shader), derivam devagar numa
+  corrente de Perlin presa a cada um e assentam no lodo, meio tortos, quando a água baixa. Dá para
+  subir na jangada.
+- **Quem mora na água acompanha:** a profundidade (`waterDepth`) é a da maré de agora para a Nagi,
+  o Mogu, a montaria, os inimigos e os sons. Rotas de quem anda e poleiros das garças nascem com a
+  alta (a água nunca chega neles); os funayūrei e as nure-onna que a baixa deixa no seco ficam
+  expostos (sem se refazer). O Mogu indo encher o prato reconfere se a água ainda está lá.
 - **Dungeons:** o jogador controla o nível com sinos e comportas.
-- As marcas nas paredes e estacas mostram o nível máximo, para o jogador planejar.
-- **Técnico:** um sistema de água com `level` (maré) mais ondas. A física pergunta
-  `heightAt(x, z)` para saber se o ponto é seco, raso ou fundo, e para fazer objetos boiarem.
+- **Técnico:** `world/tide.ts` (o relógio) passa o nível ao `WorldLevel.setTide`, que move a malha
+  do mar (`uTide` no shader, a mesma conta no `heightAt`) e a profundidade. A máscara do mar é medida
+  na alta a partir do sul, então buracos de dentro do mapa não enchem. Debug: pasta "Maré" (fase,
+  ponto do ciclo, velocidade, ir para a baixa ou a alta, tocar o sino) e `?tide=low|high|0..1` na URL.
 
 ## Furtividade
 
@@ -573,7 +604,7 @@ oferecendo, e o item vai para o inventário, com "+2 Pepino" acima da barra e o 
 | Item | Tipo | O que faz | Fase |
 |---|---|---|---|
 | Sapatos *mizugumo* | Passivo | Andar sobre a água por alguns segundos (Templo dos Sinos) | sem uso até a 7 |
-| Chave do templo | — | Abre a porta da dungeon | sem uso até a 7 |
+| Chave do templo | — | Abre a porta da dungeon. Fica no baú do porão afundado, que só a maré baixa abre (4) | sem uso até a 7 |
 | Gancho *kaginawa* | Ativo, com atalho na barra | Alcançar telhados e atravessar vãos (Cidade-Castelo) | sem uso, depois |
 | ✅ Salvo-conduto (*tegata*) | Passivo | Os soldados Kurozumi não desconfiam dela andando à vista; perde o valor no mapa se ela bate em alguém. Na porta do quartel da guarda de Minasoko | ✅ |
 | ✅ Máscara Kawauso | Ativo (Pôr/Tirar no inventário) | Disfarce: de longe, os kawauso não a veem; cai ao correr, rolar, atacar, apanhar ou ser encarada. Do primeiro kawauso derrubado | ✅ |
@@ -637,7 +668,7 @@ Cada fase termina com algo jogável. Situação atual e próximos passos: [next-
 3. **Água e Mogu:** módulo de Perlin noise, água com ondas, raso e fundo, Mogu seguindo, montaria,
    resgate e prato d'água.
    *Pronta quando atravessar a vila com o Mogu for natural.*
-4. **Maré:** ciclo automático, sino que controla o nível, objetos que boiam.
+4. **Maré** ✅ pronta: ciclo automático, sino que controla o nível, objetos que boiam, marcas.
    *Pronta quando um caminho só existir na maré baixa e o jogador perceber sozinho.*
 5. **Combate:** espada, vida, knockback, invencibilidade, trava de mira, kunai.
    *Pronta quando bater num boneco de treino for satisfatório.*
