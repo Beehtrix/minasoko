@@ -165,6 +165,18 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
     return this.combat.takeHit(damage === hit.damage ? hit : { ...hit, damage, finisher: hit.finisher || sneak });
   }
 
+  // --- dardo de sono (agente "Dardo de sono") ---
+  /** O dardo de sono: fora do alerta, dorme sem alarme; em alerta, só fica tonto. Devolve se fez efeito. */
+  sleep(_seconds: number, _from: { readonly x: number; readonly z: number }): boolean {
+    return false;
+  }
+  // --- fim do dardo de sono ---
+
+  // --- makibishi (agente "Makibishi") ---
+  /** Anda a `factor` da velocidade por `seconds` (os estrepes; o dardo em alerta). */
+  slow(_factor: number, _seconds: number): void {}
+  // --- fim da makibishi ---
+
   /** O golpe veio de mais de `sneakAngle` da frente dele? (quem bateu está do lado contrário ao empurrão) */
   fromBehind(hit: Hit): boolean {
     const ax = -hit.dirX;
@@ -779,7 +791,7 @@ export class Enemies {
 
   /** O que aconteceu com eles desde a última vez (para o som e o efeito). */
   takeEvents(): EnemyEvent[] {
-    return this.enemies.flatMap((e) => e.combat.takeEvents());
+    return this.enemies.flatMap((e) => e.combat.takeEvents().map((ev) => ({ ...ev, enemy: e.kind.id })));
   }
 
   dispose(): void {

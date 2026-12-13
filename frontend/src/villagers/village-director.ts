@@ -4,7 +4,12 @@ import type { Lantern } from '../world/lanterns';
 import type { VillagerAct } from './villager-acts';
 import type { RoutePoint } from './villager-plan';
 import { BREAK_GESTURES, HAND_AT, KINDLE_AT, POUR_AT, SHOO_AT, STOOP_AT, type VillagerGesture } from './villager-gestures';
+import { HEALING_GIFTS, VILLAGER_GIFTS } from './villager-gifts';
 import type { Villager, Villagers } from './villagers';
+import type { WitnessInput } from './witnesses';
+import type { NoiseEvent } from '../enemies/enemy-ai';
+
+export { GIFT_LINES, VILLAGER_GIFTS, type VillagerGift } from './villager-gifts';
 
 /** As falas da Nagi para os aldeões, pelo trabalho de cada um. Eles não falam: respondem com gestos. */
 export const GREET_LINES: Record<VillagerAct, readonly string[]> = {
@@ -24,33 +29,6 @@ export const MOGU_BOW_LINES = ['Ele não resiste a uma reverência.', 'Lá se fo
 export const MOGU_WARY_LINES = ['Calma, ele é comigo.', 'Ele não morde.', 'É só um kappa. Um educado.'];
 /** Quando a aldeã do poço enche o prato dele. */
 export const MOGU_WATER_LINES = ['Obrigada pela água.', 'Ela sempre guarda um balde para você, Mogu.'];
-/** Um presente: o item, quantos, e os itens que, se a Nagi já tiver, fazem o aldeão não dar. */
-export interface VillagerGift {
-  item: string;
-  count: number;
-  unlessHas?: readonly string[];
-}
-/**
- * O que cada aldeão dá à Nagi quando ela o cumprimenta: o lavrador, pepino da horta (para o Mogu);
- * quem seca o arroz e o velho sentado, um onigiri; o pescador, peixe assado; a aldeã do poço, uma
- * cabaça d'água para o Mogu (só se ela não tiver uma).
- */
-export const VILLAGER_GIFTS: Partial<Record<VillagerAct, VillagerGift>> = {
-  hoe: { item: 'cucumber', count: 2 },
-  'tend-rack': { item: 'onigiri', count: 1 },
-  sit: { item: 'onigiri', count: 1 },
-  'mend-net': { item: 'grilled-fish', count: 1 },
-  'draw-water': { item: 'gourd', count: 1, unlessHas: ['gourd', 'gourd-empty'] },
-};
-/** Presentes que curam: com a Nagi ferida, vêm mais cedo. */
-const HEALING_GIFTS: readonly string[] = ['onigiri', 'grilled-fish'];
-/** O agradecimento da Nagi, por item. */
-export const GIFT_LINES: Record<string, readonly string[]> = {
-  onigiri: ['Para mim? Obrigada.', 'Ainda está quentinho. Obrigada!', 'Vou guardar para a estrada.'],
-  cucumber: ['Pepino! O Mogu vai adorar.', 'Obrigada. Ele merece.', 'Da horta? Ele agradece.'],
-  'grilled-fish': ['Peixe assado! Que cheiro bom.', 'Do mar de hoje? Obrigada.', 'Ainda está estalando. Obrigada!'],
-  gourd: ['Uma cabaça? Assim o Mogu não seca na estrada.', 'Água para o caminho. Obrigada!'],
-};
 /** O que cada um aceita da Nagi (e agradece com uma reverência funda). Os outros recusam com a cabeça. */
 export const VILLAGER_WANTS: Partial<Record<VillagerAct, readonly string[]>> = {
   sit: ['cucumber', 'onigiri'],
@@ -302,6 +280,16 @@ export class VillageDirector {
     if (best && mogu && Math.hypot(mogu.x - feet.x, mogu.z - feet.z) < bestD) return null;
     return best;
   }
+
+  // --- testemunhas (agente "Testemunhas") ---
+  /** A cada passo fixo: o que os aldeões podem ver (villagers/witnesses.ts). */
+  witness(_input: WitnessInput): void {}
+
+  /** Os gritos de quem viu, desde a última leitura: ruídos que os guardas ouvem. */
+  takeShouts(): NoiseEvent[] {
+    return [];
+  }
+  // --- fim das testemunhas ---
 
   /**
    * A Nagi cumprimentou `v` (Interagir): ela se curva e fala; ele responde com um gesto. Quem tem o

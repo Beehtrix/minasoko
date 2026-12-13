@@ -315,6 +315,31 @@ export class GameSounds {
     this.fire.level.gain.setTargetAtTime(on ? 0.09 : 0.0001, t, on ? 0.6 : 0.25);
   }
 
+  // --- pedrinha (agente "Pedrinha") ---
+  /** A pedrinha: saindo da mão, e batendo onde cai. */
+  pebble(_kind: 'throw' | 'land', _strength = 1): void {}
+  // --- fim da pedrinha ---
+
+  // --- bomba de fumaça (agente "Bomba de fumaça") ---
+  /** A bomba de fumaça: saindo da mão, e o estouro com o chiado da fumaça. */
+  smoke(_kind: 'throw' | 'burst', _strength = 1): void {}
+  // --- fim da bomba de fumaça ---
+
+  // --- makibishi (agente "Makibishi") ---
+  /** Os estrepes: espalhando no chão, e alguém pisando. */
+  caltrops(_kind: 'scatter' | 'step', _strength = 1): void {}
+  // --- fim da makibishi ---
+
+  // --- dardo de sono (agente "Dardo de sono") ---
+  /** O dardo: o sopro da zarabatana, e o acerto (baixinho). */
+  dart(_kind: 'blow' | 'hit', _strength = 1): void {}
+  // --- fim do dardo de sono ---
+
+  // --- máscara kawauso (agente "Máscara kawauso") ---
+  /** A máscara: pôr, tirar, e cair do rosto. */
+  mask(_kind: 'on' | 'off' | 'fell'): void {}
+  // --- fim da máscara ---
+
   /**
    * A kunai: o zunido curto de quando sai da mão, o baque seco cravando na madeira, o tilintar
    * do aço no chão e o estalo da corda da lanterna partindo.

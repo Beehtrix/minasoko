@@ -70,6 +70,15 @@ import { ScrollCutscene } from './story/scroll-cutscene';
 import { groveAt, trailAt } from './world/ground-cover';
 import { PHYSICS_STEP, cameraConfig, enemyConfig, healthConfig, stealthConfig, lockOnConfig, playerConfig, trainingConfig } from './data/config';
 import { KunaiThrower } from './combat/kunai';
+import { CaltropField, MakibishiThrower } from './combat/caltrops';
+import { Lobber, type ToolUser } from './combat/lob';
+import { PebbleThrower } from './combat/pebble';
+import { SleepDartShooter } from './combat/sleep-dart';
+import { SmokeBombThrower } from './combat/smoke-bomb';
+import { TegataPass } from './enemies/pass-sense';
+import { KawausoMask } from './player/kawauso-mask';
+import { SmokeFx } from './render/smoke-fx';
+import { SmokeField } from './world/smoke';
 import { CombatTargets } from './combat/targets';
 import type { NoiseEvent } from './enemies/enemy-ai';
 import { jetPush } from './enemies/jet-push';
@@ -196,12 +205,15 @@ async function main(): Promise<void> {
   const doused: { x: number; y: number; z: number }[] = [];
   /** Os ruídos deste passo (passos, pouso, golpe, kunai): os inimigos que ouvem vêm ver. */
   const noises: NoiseEvent[] = [];
+  /** Os gritos das testemunhas: saem num passo e os guardas ouvem no seguinte. */
+  const shouts: NoiseEvent[] = [];
   // A furtividade: quão visível a Nagi está e o que os inimigos enxergam dela (o corpo dela não tapa a visão)
   sightIgnored.add(player.collider.handle);
   const stealth = new StealthField(physics, {
     lights: () => moguLights(mapOf()?.lanterns ?? []),
     ambient: () => mapOf()?.ambientLight() ?? 1,
     tallGrassAt: (x, z) => mapOf()?.tallGrassAt(x, z, stealthConfig.tallGrassReach) ?? false,
+    smoke: () => smoke,
   });
   // A kunai: R joga no alvo travado (ou reto); crava, vira item no chão, corta corda de lanterna
   const kunai = new KunaiThrower({
@@ -225,6 +237,26 @@ async function main(): Promise<void> {
       else if (e.kind === 'target' && e.target && !e.target.lockable) sounds.kunai('rope', near);
     },
   });
+  // As ferramentas da barra: a pedrinha, a bomba de fumaça e os estrepes voam em arco (combat/lob.ts);
+  // o dardo de sono voa reto, como a kunai
+  const handOrigin = (): { from: THREE.Vector3; facing: number } => ({
+    from: player.feet.clone().add(new THREE.Vector3(Math.sin(player.facing) * 0.35, 1.35, Math.cos(player.facing) * 0.35)),
+    facing: player.facing,
+  });
+  const lob = new Lobber({ physics, scene, targets, origin: handOrigin, lockTarget: () => lock.target, ignore: () => player.collider, models: itemModels });
+  const smoke = new SmokeField();
+  const smokeFx = new SmokeFx(scene);
+  const caltrops = new CaltropField(scene, itemModels);
+  const toolUsers: Record<string, ToolUser> = {
+    pebble: new PebbleThrower({ lob }),
+    'smoke-bomb': new SmokeBombThrower({ lob, smoke }),
+    makibishi: new MakibishiThrower({ lob, field: caltrops }),
+    'sleep-dart': new SleepDartShooter({ physics, scene, targets, origin: handOrigin, lockTarget: () => lock.target, ignore: () => player.collider, models: itemModels }),
+  };
+  const tools = { can: (id: string) => toolUsers[id]?.can() ?? false, use: (id: string) => toolUsers[id]?.use() ?? false };
+  // Os disfarces: a máscara kawauso no rosto e o salvo-conduto (vale até ela bater em alguém no mapa)
+  const mask = new KawausoMask();
+  const tegata = new TegataPass();
   // A vida e a suspeita acima dos inimigos
   const enemyMarks = new EnemyMarks(uiRoot);
   if (level instanceof WorldLevel) addMapTargets(level);
@@ -1327,6 +1359,11 @@ async function main(): Promise<void> {
       yard = makeYard();
       addMapTargets(next);
       kunai.clear();
+      lob.clear();
+      for (const t of Object.values(toolUsers)) t.clear();
+      smoke.clear();
+      caltrops.clear();
+      tegata.reset();
       enemyMarks.clear();
 
       const gate = def.gates.find((g) => g.id === gateId);
@@ -1641,15 +1678,16 @@ async function main(): Promise<void> {
         const drop = input.consumeDrop();
         if (drop && inventory.dropFromSlot(inventory.selected, drop === 'all', (s) => canDrop() && (nagiAct('drop', null, () => dropAhead(s.id, s.count), s.id), true))) menuSounds.play('adjust');
         // Usar: a recusa é na hora; o efeito (e o som) vêm com o gesto. Um uso por vez
-        if (input.consume('useItem') && !acting.some((a) => a.gesture === 'eat' || a.gesture === 'offer' || a.gesture === 'kindle' || a.gesture === 'throw')) {
+        if (input.consume('useItem') && !acting.some((a) => a.gesture === 'eat' || a.gesture === 'offer' || a.gesture === 'kindle' || a.gesture === 'throw' || a.gesture === 'blow' || a.gesture === 'scatter')) {
           const feeding = moguToFeed();
           const perform = (use: PendingUse): void => {
             const toMogu = use.gesture === 'offer' && mogu ? mogu.feet : null;
             // A kunai vai no alvo travado: ela vira para ele antes de jogar
-            const face = toMogu ?? (use.gesture === 'throw' && lock.target ? lock.target.position : null);
+            const aimed = use.gesture === 'throw' || use.gesture === 'blow' || use.gesture === 'scatter';
+            const face = toMogu ?? (aimed && lock.target ? lock.target.position : null);
             const run = () => {
               if (!use.run()) return;
-              if (use.gesture !== 'throw') menuSounds.play('confirm');
+              if (!aimed) menuSounds.play('confirm');
               if (toMogu) feats.bump('fedMogu');
             };
             // Sem gesto, o efeito é na hora; com gesto, só na deixa dele (uma vez)
@@ -1664,7 +1702,7 @@ async function main(): Promise<void> {
               villageEvents.push({ kind: 'eat', item: use.item });
             }
           };
-          const result = useSelected({ health, inventory, mogu: feeding, lantern: inventory.has('paper-lantern') ? carried : null, kunai }, perform);
+          const result = useSelected({ health, inventory, mogu: feeding, lantern: inventory.has('paper-lantern') ? carried : null, kunai, tools, mask }, perform);
           if (result !== 'used' && result !== 'empty') hotbar.refuse();
         }
       }
@@ -1761,17 +1799,29 @@ async function main(): Promise<void> {
       }
       // A kunai em voo: o que ela acerta, e o barulho de onde bate
       noises.push(...kunai.fixedUpdate(dt));
+      // As ferramentas: o arco comum, cada uma (os ruídos de onde bateram), a fumaça; os gritos de
+      // quem viu algo no passo anterior
+      lob.fixedUpdate(dt);
+      for (const t of Object.values(toolUsers)) noises.push(...t.fixedUpdate(dt));
+      smoke.fixedUpdate(dt);
+      const bursts = smoke.takeBursts();
+      noises.push(...shouts.splice(0));
+      let seenByKawauso = Infinity;
+      let struck = false;
       // Os inimigos: percebem, pensam, apanham, atacam; os golpes deles pegam a Nagi
       const foes = mapOf()?.enemies;
       if (foes) {
         const f = player.feet;
-        const nagiNow =
+        noises.push(...caltrops.fixedUpdate(dt, foes.enemies));
+        const seen =
           game.playing && !health.dead && player.state !== 'ride'
             ? stealth.describe(
                 { feet: f, velocity: player.velocity, crouching: player.crouching, dodging: player.dodging, grounded: player.grounded, radius: playerConfig.radius, height: 2 * (player.collider.halfHeight() + playerConfig.radius) },
                 level.waterDepthAt?.(f.x, f.y, f.z) ?? 0,
               )
             : null;
+        // Os disfarces: a máscara no rosto, o salvo-conduto ainda válido neste mapa
+        const nagiNow = seen && { ...seen, masked: mask.on, pass: inventory.has('tegata') && tegata.valid };
         const mf = mogu?.feet;
         const step = foes.fixedUpdate(dt, {
           nagi: nagiNow,
@@ -1782,7 +1832,15 @@ async function main(): Promise<void> {
         });
         for (const s of step.strikes) {
           // A invencibilidade de quem acabou de apanhar segura também o empurrão
-          if (health.damage(s.damage, 'enemy')) player.knock(s.dirX, s.dirZ, s.knock, s.lift);
+          if (health.damage(s.damage, 'enemy')) {
+            player.knock(s.dirX, s.dirZ, s.knock, s.lift);
+            struck = true;
+          }
+        }
+        // Quem vê a Nagi de máscara: o kawauso de pé mais perto que a enxerga
+        for (const e of foes.enemies) {
+          if (e.kind.id !== 'kawauso' || !e.combat.canAct || !e.sense.sees) continue;
+          seenByKawauso = Math.min(seenByKawauso, Math.hypot(e.position.x - f.x, e.position.z - f.z));
         }
         if (moguOn) for (const at of step.bows) mogu!.answerBow(at);
         // O ataque furtivo: um golpe seco a mais, por cima do baque de quem cai
@@ -1798,7 +1856,29 @@ async function main(): Promise<void> {
             sounds.enemyAttack(ev.enemy, ev.kind);
           }
         }
-        for (const e of foes.takeEvents()) {
+        const events = foes.takeEvents();
+        const hits: { x: number; y: number; z: number }[] = step.strikes.map((s) => ({ x: s.x, y: s.y, z: s.z }));
+        for (const e of events) {
+          // Ela acertou alguém: o salvo-conduto perde o valor neste mapa
+          if (e.kind === 'hit') {
+            tegata.onStrike();
+            hits.push({ x: e.x, y: e.y, z: e.z });
+          }
+          // O primeiro kawauso derrubado deixa a máscara
+          if (e.kind === 'down' && e.enemy && mask.dropsFrom(e.enemy, inventory.has('kawauso-mask'))) void pickups?.drop('kawauso-mask', 1, new THREE.Vector3(e.x, e.y, e.z));
+        }
+        // As testemunhas: quem viu a luta, um caído ou a fumaça grita (ouvido no próximo passo) e foge
+        if (village) {
+          village.witness({
+            nagi: f,
+            strikes: hits,
+            fallen: foes.enemies.filter((e) => !e.alive).map((e) => e.position),
+            smoke: bursts,
+            lineOfSight: (ax, ay, az, bx, by, bz) => stealth.lineOfSight(ax, ay, az, bx, by, bz),
+          });
+          shouts.push(...village.takeShouts());
+        }
+        for (const e of events) {
           const d = Math.hypot(e.x - f.x, e.z - f.z);
           if (d > 30) continue;
           if (e.kind === 'hit') footFx.dustAt(e.x, e.y, e.z, 0.4 + 0.4 * e.strength);
@@ -1813,6 +1893,15 @@ async function main(): Promise<void> {
           else if (e.kind === 'ashore' && d < 20) sounds.enemy('splash', 0.35);
         }
       }
+      // A máscara: cai ao correr, rolar, atacar, apanhar ou ser encarada de perto
+      const maskEvent = mask.fixedUpdate(dt, {
+        running: Math.hypot(player.velocity.x, player.velocity.z) > stealthConfig.runSpeed,
+        rolling: player.state === 'roll',
+        attacking: player.state === 'attack',
+        hurt: struck,
+        seenBy: seenByKawauso,
+      });
+      if (maskEvent && game.playing) sounds.mask(maskEvent);
       const water = waterGuard.fixedUpdate();
       if (water === 'returned') shakeIn = 0.3;
       if (water === 'rescued') rescuedRide = true;
@@ -1971,6 +2060,9 @@ async function main(): Promise<void> {
         // A câmera em movimento: abre o campo de visão correndo, inclina nas curvas (fora da partida, nada)
         yard?.render(frameDt);
         kunai.render(frameDt);
+        lob.render(frameDt);
+        for (const t of Object.values(toolUsers)) t.render(frameDt);
+        smokeFx.update(frameDt, smoke);
         enemyMarks.update(frameDt, mapOf()?.enemies.enemies ?? [], camera, lock.target);
         lockMarker.update(lock.target, time);
         cam.lockFocus = lock.target ? lockFocus.set(lock.target.position.x, lock.target.position.y, lock.target.position.z) : null;
@@ -2096,7 +2188,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, enemies: () => mapOf()?.enemies ?? null, targets, kunai, stealth, douse, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, enemies: () => mapOf()?.enemies ?? null, targets, kunai, stealth, douse, lob, smoke, caltrops, toolUsers, mask, tegata, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

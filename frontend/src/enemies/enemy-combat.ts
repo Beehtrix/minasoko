@@ -3,7 +3,7 @@ import type { Hit } from '../combat/targets';
 import { RAPIER, type Physics } from '../core/physics';
 import { enemyConfig as cfg, jetPushConfig as wet } from '../data/config';
 import { sightIgnored } from '../world/stealth';
-import type { EnemyKind } from './enemy-kinds';
+import type { EnemyKind, EnemyKindId } from './enemy-kinds';
 import type { EnemyGround } from './enemy-plan';
 
 /**
@@ -28,6 +28,8 @@ export interface EnemyEvent {
   dirZ: number;
   strength: number;
   water: boolean;
+  /** Quem (o tipo): o `Enemies.takeEvents` preenche. */
+  enemy?: EnemyKindId;
 }
 
 /** O lado do inimigo de que o combate precisa. */
@@ -180,6 +182,13 @@ export class EnemyCombat {
   get collisionEnabled(): boolean {
     return this.collider?.isEnabled() ?? false;
   }
+
+  // --- dardo de sono (agente "Dardo de sono") ---
+  /** Dorme por `seconds` (o dardo de sono), sem alarme. Devolve se dormiu. */
+  sleep(_seconds: number): boolean {
+    return false;
+  }
+  // --- fim do dardo de sono ---
 
   takeHit(hit: Hit): boolean {
     if (!this.alive) return false;

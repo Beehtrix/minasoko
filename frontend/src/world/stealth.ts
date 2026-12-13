@@ -3,6 +3,7 @@ import { stealthConfig } from '../data/config';
 import type { NagiStealth, NoiseEvent, NoiseSource, StealthWorld } from '../enemies/enemy-ai';
 import type { PlayerSoundName } from '../player/player-sound-events';
 import type { LightCircle } from './lanterns';
+import type { SightBlocker } from './smoke';
 
 /**
  * Colisores que não tapam a visão (os corpos dos inimigos, o da Nagi, o do Mogu), por `handle`:
@@ -18,6 +19,8 @@ export interface StealthSource {
   ambient(): number;
   /** Tem capim alto em (x, z)? */
   tallGrassAt(x: number, z: number): boolean;
+  /** A fumaça (world/smoke.ts): nenhuma visão a atravessa, e quem está dentro fica escondido. */
+  smoke?(): SightBlocker | null;
 }
 
 /** O que a furtividade precisa saber da Nagi (o PlayerController serve, mais a água nos pés). */
@@ -47,6 +50,7 @@ export class StealthField implements StealthWorld {
   ) {}
 
   lineOfSight(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+    if (this.source.smoke?.()?.blocks(ax, ay, az, bx, by, bz)) return false;
     if (!this.physics) return true;
     const dx = bx - ax;
     const dy = by - ay;
@@ -72,8 +76,10 @@ export class StealthField implements StealthWorld {
 
   /** Agachada no capim alto, ou com algo sólido logo acima da cabeça (debaixo de um deque)? */
   hiddenAt(body: StealthBody): boolean {
-    if (!body.crouching) return false;
     const f = body.feet;
+    // Dentro da fumaça, em pé ou agachada
+    if (this.source.smoke?.()?.inside(f.x, f.y + body.height * 0.5, f.z)) return true;
+    if (!body.crouching) return false;
     if (this.source.tallGrassAt(f.x, f.z)) return true;
     if (!this.physics) return false;
     // O raio sai de dentro dela (o corpo dela está em `sightIgnored`) e sobe até um pouco acima da cabeça
@@ -112,6 +118,9 @@ export class StealthField implements StealthWorld {
       water: wet,
       visibility,
       hidden,
+      // Os disfarces vêm do main.ts (a máscara no rosto, o salvo-conduto válido)
+      masked: false,
+      pass: false,
     };
   }
 }

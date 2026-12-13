@@ -39,10 +39,14 @@ export interface NagiStealth {
   readonly visibility: number;
   /** Escondida (agachada no capim alto, debaixo de um deque): ninguém a vê, nem de perto. */
   readonly hidden: boolean;
+  /** De máscara kawauso no rosto (player/kawauso-mask.ts): de longe, os kawauso não desconfiam. */
+  readonly masked: boolean;
+  /** Leva o salvo-conduto ainda válido neste mapa (enemies/pass-sense.ts): os soldados a deixam passar. */
+  readonly pass: boolean;
 }
 
 /** De onde veio um ruído. */
-export type NoiseSource = 'step' | 'run' | 'land' | 'attack' | 'hit' | 'splash' | 'kunai' | 'lantern' | 'other';
+export type NoiseSource = 'step' | 'run' | 'land' | 'attack' | 'hit' | 'splash' | 'kunai' | 'lantern' | 'pebble' | 'shout' | 'caltrops' | 'other';
 
 /** Um ruído no mundo: atrai quem ouve, dentro do raio, proporcional à força. */
 export interface NoiseEvent {
@@ -136,7 +140,7 @@ export const OPEN_WORLD: StealthWorld = {
 
 /** A Nagi parada em `at` (testes, e o ponto de partida do main.ts): à vista, em pé, sem pressa. */
 export function nagiAt(at: { x: number; y: number; z: number }, over: Partial<NagiStealth> = {}): NagiStealth {
-  return { x: at.x, y: at.y, z: at.z, vx: 0, vz: 0, speed: 0, radius: 0.3, height: 1.6, crouching: false, dodging: false, grounded: true, water: 0, visibility: 1, hidden: false, ...over };
+  return { x: at.x, y: at.y, z: at.z, vx: 0, vz: 0, speed: 0, radius: 0.3, height: 1.6, crouching: false, dodging: false, grounded: true, water: 0, visibility: 1, hidden: false, masked: false, pass: false, ...over };
 }
 
 /** Um passo sem ruído, sem Mogu e sem lanterna apagando; a Nagi em `nagi` (ou fora do jogo). */

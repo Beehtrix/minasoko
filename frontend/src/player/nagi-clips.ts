@@ -85,6 +85,9 @@ export const STAND_GESTURES = [
   'handsOnKnees',
   'give',
   'throw',
+  // A zarabatana à boca (o dardo de sono) e jogar por baixo (os estrepes makibishi)
+  'blow',
+  'scatter',
 ] as const;
 export type StandGesture = (typeof STAND_GESTURES)[number];
 
@@ -115,6 +118,12 @@ export const STAND_CUES: Record<StandGesture, { at?: number; hold?: [number, num
   give: { at: 0.78, hold: [0.32, 0.8] },
   // A kunai sai da mão no fim do arremesso (combat/kunai.ts); o resto é a volta do braço
   throw: { at: 0.32, hold: [0.04, 0.32] },
+  // --- dardo de sono (agente "Dardo de sono"): o dardo sai no sopro ---
+  blow: { at: 0.32, hold: [0.04, 0.32] },
+  // --- fim do dardo de sono ---
+  // --- makibishi (agente "Makibishi"): os estrepes saem da mão no fim do lance por baixo ---
+  scatter: { at: 0.32, hold: [0.04, 0.32] },
+  // --- fim da makibishi ---
 };
 
 /**
@@ -2476,6 +2485,32 @@ export function createNagiClips(): Record<NagiClipName, THREE.AnimationClip> {
       ],
       { plant: true },
     ),
+    // --- dardo de sono (agente "Dardo de sono"): a zarabatana à boca; por enquanto, o arremesso ---
+    blow: makeClip(
+      'blow',
+      [
+        [0, idleA],
+        [0.2, throwWind],
+        [0.3, throwRelease],
+        [0.46, throwFollow],
+        [0.9, idleA],
+      ],
+      { plant: true },
+    ),
+    // --- fim do dardo de sono ---
+    // --- makibishi (agente "Makibishi"): o lance por baixo; por enquanto, o arremesso ---
+    scatter: makeClip(
+      'scatter',
+      [
+        [0, idleA],
+        [0.2, throwWind],
+        [0.3, throwRelease],
+        [0.46, throwFollow],
+        [0.9, idleA],
+      ],
+      { plant: true },
+    ),
+    // --- fim da makibishi ---
     climb: makeClip('climb', [
       [0, hangA],
       [0.18, climbPull],

@@ -387,6 +387,49 @@ export const bowConfig = {
   turn: 6,
 };
 
+/**
+ * O arremesso em arco (combat/lob.ts), comum à pedrinha, à bomba de fumaça e aos estrepes: a
+ * gravidade do voo, o tempo de voo (pela distância, entre `minFlight` e `maxFlight`), o raio do
+ * objeto contra os alvos e a ajuda de mira (o mesmo cone da kunai).
+ */
+export const lobConfig = {
+  gravity: 14,
+  /** Voa a esta velocidade média (m/s): o tempo de voo é a distância dividida por ela. */
+  pace: 14,
+  minFlight: 0.3,
+  maxFlight: 1.1,
+  hitRadius: 0.08,
+  sampleStep: 0.1,
+  /** A ajuda de mira: o alvo travável mais perto neste meio-cone (graus), até este alcance (m). */
+  assistCone: 15,
+  assistRange: 20,
+  /** Some se não pousar em tanto tempo (s), ou caindo abaixo do mundo. */
+  maxLife: 4,
+  /** Espera entre um arremesso e outro (s). */
+  cooldown: 0.35,
+};
+
+/** A pedrinha (combat/pebble.ts). */
+export const pebbleConfig = {};
+
+/** A bomba de fumaça e a nuvem (combat/smoke-bomb.ts, world/smoke.ts, render/smoke-fx.ts). */
+export const smokeConfig = {};
+
+/** Os estrepes makibishi (combat/caltrops.ts). */
+export const caltropConfig = {};
+
+/** O dardo de sono (combat/sleep-dart.ts) e o sono dos inimigos. */
+export const sleepConfig = {};
+
+/** A máscara kawauso (player/kawauso-mask.ts, enemies/mask-sense.ts). */
+export const maskConfig = {};
+
+/** O salvo-conduto tegata (enemies/pass-sense.ts). */
+export const passConfig = {};
+
+/** Os aldeões como testemunhas (villagers/witnesses.ts). */
+export const witnessConfig = {};
+
 /** A trava de mira (player/lock-on.ts). */
 export const lockOnConfig = {
   /** Até onde (m) dá para travar, e a partir de quanto ela solta sozinha. */
