@@ -2,14 +2,18 @@ import { noise } from '../core/noise';
 import { hexToRgb } from '../ui/paper';
 import { palette } from '../data/palette';
 import { SPEAKERS, type SpeakerId } from './speakers';
-import type { Mood } from './types';
+import { MOODS, type Mood } from './types';
 
 /**
- * Os retratos já renderizados (tools/blender/build-portrait.py), por quem e por expressão. Quem
- * não está aqui aparece como silhueta de nanquim, pintada na hora. Todos olham para a direita
- * (feitos para o lado esquerdo da tela); no lado direito a caixa espelha a imagem.
+ * Os retratos já renderizados (tools/blender/build-portrait.py, WebP 600 × 800 com alfa), por quem e
+ * por expressão. Quem não está aqui aparece como silhueta de nanquim, pintada na hora. Todos olham
+ * para a direita (feitos para o lado esquerdo da tela); no lado direito a caixa espelha a imagem.
  */
-export const PORTRAIT_ART: Partial<Record<SpeakerId, readonly Mood[]>> = {};
+export const PORTRAIT_ART: Partial<Record<SpeakerId, readonly Mood[]>> = {
+  nagi: MOODS,
+  mogu: MOODS,
+  tsubame: MOODS,
+};
 
 /** Tamanho da silhueta provisória (px): a proporção do retrato, 3 por 4. */
 const W = 360;
@@ -24,7 +28,7 @@ const placeholders = new Map<string, string>();
 export function portrait(who: SpeakerId, mood: Mood = 'neutral', side: 'left' | 'right' = 'left'): { src: string; flip: boolean } {
   const art = PORTRAIT_ART[who];
   const pick = art?.includes(mood) ? mood : art?.includes('neutral') ? 'neutral' : null;
-  if (pick) return { src: `/assets/portraits/${who}-${pick}.png`, flip: side === 'right' };
+  if (pick) return { src: `/assets/portraits/${who}-${pick}.webp`, flip: side === 'right' };
   const key = `${who}:${side}`;
   let src = placeholders.get(key);
   if (!src) {

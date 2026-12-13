@@ -159,18 +159,17 @@ escondido dentro do braço.
 ✅ **Caixa de diálogo:** conversas com retrato de cada lado (quem fala aceso), caixa de papel com o
 nome no selo, letras entrando com voz, ações entre colchetes (o Mogu só responde assim), escolhas
 com marcas no save, a câmera enquadrando os dois, velocidade do texto e avanço automático nas
-configurações ([mecânicas](design/mechanics.md#conversas)). Os retratos ainda são silhuetas de
-nanquim e as conversas, de teste (painel de desenvolvimento).
+configurações ([mecânicas](design/mechanics.md#conversas)). Os retratos são renders do Blender
+(Nagi, Mogu e Tsubame, cinco expressões cada) e a primeira conversa de verdade é a da Tsubame, a
+mensageira, que anda pela praça de Minasoko: "Conversar" no botão de interagir, escolhas que ela
+lembra no save e o histórico das falas (L / X).
 
 ## 5. Próximos passos
 
 Em ordem, cada um termina com algo jogável.
 
-1. **Retratos das conversas no Blender:** expressões no rosto da Nagi (shape keys de olhos,
-   sobrancelhas e boca em `build-nagi.py`), um `build-portrait.py` que renderiza o busto com contorno
-   de tinta para cada expressão (no esquema do ícone de item), depois o Mogu; cada um com prévia para
-   aprovar. Depois: a primeira conversa de verdade (Tsubame ou outro NPC da Vila das Palafitas, com o
-   modelo dele e o gatilho "Conversar" no botão de interagir) e o histórico das falas.
+1. **Mais conversas:** os outros NPCs da Vila das Palafitas, cada um com modelo, retratos
+   (`build-portrait.py`) e conversa; e uma conversa da Tsubame que muda depois do templo.
 
 2. **Ajustes da maré no jogo:** a duração do ciclo e da espera do sino, a altura do banco (hoje dá
    para vadear com a maré até +0,7 m), quantos destroços e onde, se a Nagi comenta quando vê o

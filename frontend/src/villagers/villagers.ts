@@ -96,6 +96,7 @@ interface HidePose {
 const HIDE_POSES: Record<VillagerKindId, HidePose> = {
   'villager-man': { hips: 20, spine: 25, chest: 20, neck: 15, head: 20, thigh: [-115, 18, 0], shin: 135, foot: -40, upperArm: [-100, 0, 24], forearm: -120, hand: [40, -40, -40] },
   'villager-woman': { hips: 20, spine: 18, chest: 16, neck: 18, head: 22, thigh: [-110, 4, 0], shin: 160, foot: 70, upperArm: [-100, 0, 24], forearm: -120, hand: [40, -40, -40] },
+  tsubame: { hips: 20, spine: 18, chest: 16, neck: 18, head: 22, thigh: [-110, 4, 0], shin: 160, foot: 70, upperArm: [-100, 0, 24], forearm: -120, hand: [40, -40, -40] },
 };
 /** Raio do joelho (m): ajoelhado, é ele que encosta no chão. */
 const KNEE_PAD = 0.06;
@@ -153,6 +154,8 @@ export class Villager {
   glance = 0;
   /** Como ele trata o Mogu (sorteado, sempre o mesmo para o mesmo aldeão). */
   readonly temperament: Temperament;
+  /** Conversando com a Nagi (a caixa de diálogo aberta): para o que faz e fica de frente para ela. */
+  talking = false;
 
   private readonly pose = restBipedPose();
   private readonly act: ActPose;
@@ -205,7 +208,8 @@ export class Villager {
     this.info = ACTS[def.act];
     this.seed = index * 5.77 + 2.3;
     this.figure = gltf ? createFigure(gltf, this.kind.skeleton) : referenceFigure(this.kind.skeleton);
-    const color = VILLAGER_TINTS[Math.floor(this.random() * VILLAGER_TINTS.length)];
+    const drawn = VILLAGER_TINTS[Math.floor(this.random() * VILLAGER_TINTS.length)];
+    const color = this.kind.named ? '#ffffff' : drawn;
     this.figure.object.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh) mesh.material = tint(mesh.material as THREE.Material, color);
@@ -359,7 +363,7 @@ export class Villager {
       this.greet = GREET;
       this.cooldown = 22 + 14 * this.random();
     }
-    const greeting = this.greet > 0;
+    const greeting = this.greet > 0 || this.talking;
 
     if (this.errand) this.runErrand(dt);
     else if (walker) this.walk(dt, greeting || this.gesture !== null);
@@ -373,6 +377,12 @@ export class Villager {
         const turn = angleDiff(this.facing, Math.atan2(tx - position.x, tz - position.z));
         this.facing += THREE.MathUtils.clamp(turn * ease(5, dt), -4 * dt, 4 * dt);
       }
+    }
+
+    // Na conversa, parado, ele vira o corpo para ela (entre um gesto e outro)
+    if (this.talking && !this.gesture && player && this.speed < 0.2) {
+      const turn = angleDiff(this.facing, Math.atan2(player.x - position.x, player.z - position.z));
+      this.facing += THREE.MathUtils.clamp(turn * ease(4, dt), -3 * dt, 3 * dt);
     }
 
     // Cabeça: o alvo do gesto, ou o que ele está olhando, ou a Nagi se ela está perto e à vista; senão,

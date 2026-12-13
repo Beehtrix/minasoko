@@ -687,11 +687,14 @@ async function main(): Promise<void> {
     // A mais perto vale (o que está atrás dela conta como mais longe)
     const reach = (to: { x: number; z: number }): number => interactionReach(feet, player.facing, to);
     const villagerReach = neighbor ? reach(neighbor.position) : null;
+    // Quem tem nome e conversa (a Tsubame): o botão abre a conversa, no lugar do cumprimento
+    const talker = neighbor?.post.def.talk ?? null;
     const kind = chooseInteraction({
       mount: ride?.canMount() ? reach(mogu!.feet) : null,
       kindle: dark ? reach(dark) : null,
       ring: bellFree ? reach(tideBell!.stand) : null,
       open: chestShut ? reach(chest!.stand) : null,
+      talk: talker ? villagerReach : null,
       give: giving ? villagerReach : null,
       greet: villagerReach,
       bow: moguNear ? reach(mogu!.feet) : null,
@@ -753,6 +756,21 @@ async function main(): Promise<void> {
               },
               opens ? TIDE_CHEST.item : null,
             );
+          },
+        };
+      }
+      case 'talk': {
+        const v = neighbor!;
+        const head = new THREE.Vector3();
+        return {
+          kind,
+          at: new THREE.Vector3(v.position.x, v.position.y + 2.1, v.position.z),
+          look: new THREE.Vector3(v.position.x, v.position.y + 1.45, v.position.z),
+          run: () => {
+            // Ela para e fica de frente; a câmera enquadra o rosto dela, que pode estar se virando
+            v.talking = true;
+            const started = startTalk(talker!, () => head.set(v.position.x, v.position.y + 1.45, v.position.z), () => (v.talking = false));
+            if (!started) v.talking = false;
           },
         };
       }
@@ -1122,6 +1140,7 @@ async function main(): Promise<void> {
     interactCode: () => settings.value.bindings.interact,
     pauseCode: () => settings.value.bindings.pause,
     nextKey: () => keyFor('interact'),
+    logKey: () => (input.usingGamepad ? 'X' : 'L'),
     reducedMotion,
     onLine: talkLine,
     onPause: () => pause(),
@@ -1137,12 +1156,13 @@ async function main(): Promise<void> {
    * Começa a conversa `id` com quem está em `partner` (a posição, lida todo quadro: quem fala pode
    * se mexer). Ela para, vira para lá, e o jogo volta quando a conversa acaba.
    */
-  const startTalk = (id: ConversationId, partner: (() => THREE.Vector3) | null): boolean => {
+  const startTalk = (id: ConversationId, partner: (() => THREE.Vector3) | null, onEnd?: () => void): boolean => {
     if (!game.playing || player.state !== 'move' || !game.set('dialogue')) return false;
     talkPartner = partner;
     if (partner) faceTarget(partner());
     void talk.play(CONVERSATIONS[id], talkFlags).then(() => {
       talkPartner = null;
+      onEnd?.();
       if (game.mode === 'dialogue') game.set('playing');
     });
     return true;
@@ -2432,7 +2452,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, enemies: () => mapOf()?.enemies ?? null, targets, kunai, stealth, douse, lob, smoke, caltrops, toolUsers, mask, tegata, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage, talk: devTalk, talkFlags } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, enemies: () => mapOf()?.enemies ?? null, targets, kunai, stealth, douse, lob, smoke, caltrops, toolUsers, mask, tegata, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage, talk: devTalk, talkFlags, interactionNow } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

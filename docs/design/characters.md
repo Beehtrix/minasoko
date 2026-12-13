@@ -204,7 +204,9 @@ Eles têm nome e falam: as conversas usam a caixa de diálogo com retratos
 - **Barqueira velha**: transporte entre regiões e dicas sobre a maré.
 - **Mergulhadora *ama***: encontra itens no fundo; ensina o jogador sobre o mundo submerso.
 - **Carpinteiro de palafitas**: constrói atalhos e melhorias na vila.
-- **Tsubame, a mensageira**: corre pelos telhados entregando cartas entre as vilas.
+- **Tsubame, a mensageira**: corre pelos telhados entregando cartas entre as vilas. Já está no
+  jogo, andando pela praça do poço da vila de Minasoko enquanto a Vila das Palafitas não existe
+  (modelo `tools/blender/build-tsubame.py`, conversa em `frontend/src/dialogue/conversations.ts`).
   É a fonte de boatos, do mapa e das missões secundárias (entregas e cartas perdidas). Segredo:
   ela lê todas as cartas e vende informação também para os Kawauso. A descoberta é um momento de
   escolha para a Nagi: confiar nela de novo ou não.

@@ -93,6 +93,44 @@ describe('conversas do jogo', () => {
   });
 });
 
+describe('a Tsubame', () => {
+  /** Percorre a conversa escolhendo sempre a opção `pick` (ou a última, se não houver tantas). */
+  const walk = (flags: DialogueFlags, pick: number): string[] => {
+    const d = new DialogueDirector(CONVERSATIONS.tsubame, flags);
+    const said: string[] = [];
+    for (let i = 0; i < 100 && !d.done; i++) {
+      if (d.choices) d.choose(Math.min(pick, d.choices.length - 1));
+      else {
+        said.push(d.text);
+        d.advance();
+        d.advance();
+      }
+    }
+    return said;
+  };
+
+  it('no primeiro encontro se apresenta; depois, só lembra', () => {
+    const flags = new DialogueFlags();
+    const first = walk(flags, 2);
+    expect(first.join(' ')).toContain('Tsubame. Mensageira.');
+    expect(flags.has('tsubame:conheceu')).toBe(true);
+    const again = walk(flags, 1);
+    expect(again.join(' ')).not.toContain('Tsubame. Mensageira.');
+    expect(again.length).toBeLessThan(first.length);
+  });
+
+  it('ouvir o boato marca o templo; desconfiar dela muda o tom dali em diante', () => {
+    const curious = new DialogueFlags();
+    walk(curious, 0);
+    expect(curious.has('tsubame:templo')).toBe(true);
+    expect(walk(curious, 0).join(' ')).toContain('sinos');
+    const wary = new DialogueFlags();
+    walk(wary, 1);
+    expect(wary.has('tsubame:desconfia')).toBe(true);
+    expect(walk(wary, 0).join(' ')).toContain('E lê.');
+  });
+});
+
 describe('diretor da conversa', () => {
   it('começa na primeira fala, ainda sem letra nenhuma', () => {
     const d = new DialogueDirector(talk([{ who: 'nagi', text: 'Oi.' }]), new DialogueFlags());

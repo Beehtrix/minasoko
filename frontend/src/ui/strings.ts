@@ -186,7 +186,16 @@ export const text = {
   feat: { label: 'Conquista' },
 
   /** A caixa das conversas: {key} é a tecla (ou botão) de continuar. */
-  talk: { label: 'Conversa', next: '{key} continuar', hold: 'segure para acelerar', choose: '↑ ↓ escolher · {key} confirmar' },
+  talk: {
+    label: 'Conversa',
+    next: '{key} continuar',
+    hold: 'segure para acelerar',
+    choose: '↑ ↓ escolher · {key} confirmar',
+    log: 'Histórico',
+    logKey: '{key} histórico',
+    logHint: '↑ ↓ rolar · {key} fechar',
+    logChoice: 'escolheu',
+  },
 
   waypoint: { east: '東', south: '南', west: '西', via: 'Portão para' },
 

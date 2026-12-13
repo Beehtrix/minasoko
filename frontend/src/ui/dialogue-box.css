@@ -130,3 +130,27 @@
   .talk-choice.selected { transform: none; }
   .talk-next.visible { animation: none; }
 }
+
+/* O histórico: um rolo de papel no meio da tela, com as falas desta sessão; a caixa fica atrás */
+.talk.reading .talk-box, .talk.reading .talk-choices, .talk.reading .talk-act.visible { opacity: 0.25; }
+.talk-log {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2;
+  display: grid; grid-template-rows: auto 1fr auto; box-sizing: border-box;
+  width: min(760px, 88vw); height: min(72vh, 640px); padding: 26px 34px 18px;
+  color: var(--ink); background: var(--paper) var(--paper-img) 0 0 / 512px 512px;
+  border-top: 8px solid var(--wood-dark); border-bottom: 8px solid var(--wood-dark);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.55), inset 0 0 26px rgb(120 84 40 / 0.35);
+  pointer-events: auto;
+}
+.talk-log[hidden] { display: none; }
+.talk-log-title {
+  margin: 0 0 12px; font-size: calc(var(--talk-fs) * 1.05); font-weight: 400; letter-spacing: 0.12em;
+  padding-bottom: 8px; background: var(--stroke-thin-img) left bottom / 60% 6px no-repeat;
+}
+.talk-log-list { margin: 0; padding: 0 8px 0 0; list-style: none; overflow-y: auto; display: grid; gap: 12px; align-content: start; }
+.talk-log-list li { display: grid; gap: 2px; font-size: calc(var(--talk-fs) * 0.82); line-height: 1.45; letter-spacing: 0.03em; }
+.talk-log-name { font-size: 0.78em; letter-spacing: 0.1em; color: var(--seal); }
+.talk-log-act .talk-log-text { color: rgb(26 20 32 / 0.62); }
+.talk-log-choice .talk-log-name { color: var(--indigo); }
+.talk-log-choice .talk-log-text { padding-left: 10px; border-left: 3px solid var(--indigo); }
+.talk-log-hint { margin-top: 10px; font-size: 12px; letter-spacing: 0.06em; opacity: 0.55; text-align: right; }

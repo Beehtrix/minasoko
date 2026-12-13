@@ -7,7 +7,7 @@ import type { TalkVoice } from '../dialogue/talk-voice';
 import type { Conversation, LineStep } from '../dialogue/types';
 
 export interface DialogueBoxOptions {
-  text: { label: string; next: string; hold: string; choose: string };
+  text: { label: string; next: string; hold: string; choose: string; log: string; logKey: string; logHint: string; logChoice: string };
   /** Virar a fala e escolher (o MenuSounds serve). */
   sounds: { play(sound: 'move' | 'confirm'): void };
   voice: TalkVoice;
@@ -19,6 +19,8 @@ export interface DialogueBoxOptions {
   pauseCode: () => string;
   /** O nome da tecla (ou botão) de continuar, para a dica. */
   nextKey: () => string;
+  /** O nome da tecla (ou botão) do histórico, para a dica. */
+  logKey: () => string;
   reducedMotion?: boolean;
   /** Uma fala entrou: o gesto e o som de quem fala acontecem no mundo. */
   onLine?: (line: LineStep) => void;
@@ -35,6 +37,18 @@ const HOLD_SPEED = 4;
 const STICK_STEP = 0.6;
 
 const ADVANCE_KEYS = new Set(['Enter', 'NumpadEnter', 'Space']);
+/** O histórico abre e fecha com L (ou o X do controle). */
+const LOG_KEY = 'KeyL';
+/** Quantas falas o histórico guarda (da sessão, de todas as conversas). */
+const LOG_SIZE = 80;
+
+/** Uma linha do histórico: quem disse o quê, ou a opção que ela escolheu. */
+interface LogEntry {
+  name: string;
+  text: string;
+  acting: boolean;
+  choice: boolean;
+}
 const UP_KEYS = new Set(['ArrowUp', 'KeyW']);
 const DOWN_KEYS = new Set(['ArrowDown', 'KeyS']);
 
@@ -93,6 +107,11 @@ export class DialogueBox {
   private readonly hint = document.createElement('span');
   private readonly choicesEl = document.createElement('ol');
   private readonly reader = document.createElement('span');
+  private readonly logPanel = document.createElement('div');
+  private readonly logList = document.createElement('ol');
+  private readonly logHint = document.createElement('span');
+  private readonly log: LogEntry[] = [];
+  private logOpen = false;
   private director: DialogueDirector | null = null;
   private resolve: (() => void) | null = null;
   private closing = false;
@@ -102,6 +121,8 @@ export class DialogueBox {
   private mouseHeld = false;
   private held = 0;
   private padHeld = true;
+  /** O botão de continuar do controle está apertado (segurar acelera). */
+  private padNext = false;
   private padStep = 0;
   private renderedSaid = -1;
 
@@ -137,7 +158,19 @@ export class DialogueBox {
     this.box.append(this.name, this.textEl, this.next, this.hint, this.reader);
     this.choicesEl.className = 'talk-choices';
 
-    this.root.append(this.slots.left.root, this.slots.right.root, this.choicesEl, this.box);
+    // O histórico: as falas desta sessão num rolo de papel por cima de tudo
+    this.logPanel.className = 'talk-log';
+    this.logPanel.hidden = true;
+    this.logPanel.setAttribute('role', 'log');
+    this.logPanel.setAttribute('aria-label', opts.text.log);
+    const logTitle = document.createElement('h2');
+    logTitle.className = 'talk-log-title';
+    logTitle.textContent = opts.text.log;
+    this.logList.className = 'talk-log-list';
+    this.logHint.className = 'talk-log-hint';
+    this.logPanel.append(logTitle, this.logList, this.logHint);
+
+    this.root.append(this.slots.left.root, this.slots.right.root, this.choicesEl, this.box, this.logPanel);
     ui.append(this.root);
 
     window.addEventListener('keydown', this.onKeyDown);
@@ -171,6 +204,7 @@ export class DialogueBox {
     this.slots.left.action = this.slots.right.action = null;
     this.root.hidden = false;
     this.root.classList.toggle('away', !this.shown);
+    this.toggleLog(false);
     const promise = new Promise<void>((resolve) => (this.resolve = resolve));
     this.render(this.director.done ? 'end' : this.director.choices ? 'choice' : 'line');
     requestAnimationFrame(() => this.root.classList.add('showing'));
@@ -198,12 +232,19 @@ export class DialogueBox {
     }
   }
 
+  /** As falas guardadas no histórico (as mais antigas primeiro). */
+  get history(): readonly LogEntry[] {
+    return this.log;
+  }
+
   /** Todo quadro: as letras, a voz, o avanço automático e o controle. */
   update(dt: number): void {
     const d = this.director;
     if (!d || !this.resolve || this.closing || !this.shown) return;
     this.pollPad();
-    const holding = this.heldKeys.size > 0 || this.mouseHeld || this.padHeld;
+    // Com o histórico aberto a conversa espera
+    if (this.logOpen) return;
+    const holding = this.heldKeys.size > 0 || this.mouseHeld || this.padNext;
     this.held = holding ? this.held + dt : 0;
     const pace = this.opts.pace();
     const typed = d.type(dt, pace.cps * (this.held > HOLD_AFTER ? HOLD_SPEED : 1));
@@ -214,7 +255,7 @@ export class DialogueBox {
 
   private advance(): void {
     const d = this.director;
-    if (!d || this.closing || !this.shown) return;
+    if (!d || this.closing || !this.shown || this.logOpen) return;
     const now = performance.now();
     if (now - this.lastAdvance < ADVANCE_GAP) return;
     this.lastAdvance = now;
@@ -224,12 +265,14 @@ export class DialogueBox {
 
   private choose(index: number): void {
     const d = this.director;
-    if (!d?.choices || this.closing || !this.shown || index >= d.choices.length) return;
+    if (!d?.choices || this.closing || !this.shown || this.logOpen || index >= d.choices.length) return;
     this.lastAdvance = performance.now();
+    this.remember({ name: SPEAKERS.nagi.name, text: d.choices[index].text, acting: false, choice: true });
     this.step(d.choose(index));
   }
 
   private move(delta: number): void {
+    if (this.logOpen) return void this.scrollLog(delta);
     const d = this.director;
     if (!d?.choices || this.closing || !this.shown) return;
     d.move(delta);
@@ -264,6 +307,7 @@ export class DialogueBox {
       this.nameText.textContent = speaker.name;
       this.textEl.classList.toggle('acting', !line.text);
       this.reader.textContent = `${speaker.name}: ${d.text}`;
+      this.remember({ name: speaker.name, text: d.text, acting: !line.text, choice: false });
       this.opts.voice.reset();
       this.renderedSaid = -1;
       this.opts.onLine?.(line);
@@ -284,7 +328,8 @@ export class DialogueBox {
     const waiting = d.complete && !d.choices;
     this.next.classList.toggle('visible', waiting);
     const key = this.opts.nextKey();
-    this.hint.textContent = d.choices ? this.opts.text.choose.replace('{key}', key) : `${this.opts.text.next.replace('{key}', key)} · ${this.opts.text.hold}`;
+    const log = this.opts.text.logKey.replace('{key}', this.opts.logKey());
+    this.hint.textContent = `${d.choices ? this.opts.text.choose.replace('{key}', key) : `${this.opts.text.next.replace('{key}', key)} · ${this.opts.text.hold}`} · ${log}`;
   }
 
   private renderChoices(): void {
@@ -327,7 +372,43 @@ export class DialogueBox {
     });
   }
 
+  private remember(entry: LogEntry): void {
+    this.log.push(entry);
+    if (this.log.length > LOG_SIZE) this.log.splice(0, this.log.length - LOG_SIZE);
+  }
+
+  /** Abre (ou fecha) o histórico; aberto, rola até a fala mais nova. */
+  private toggleLog(open = !this.logOpen): void {
+    if (open === this.logOpen) return;
+    this.logOpen = open;
+    this.logPanel.hidden = !open;
+    this.root.classList.toggle('reading', open);
+    if (!open) return;
+    this.opts.sounds.play('move');
+    this.logList.replaceChildren(
+      ...this.log.map((e) => {
+        const li = document.createElement('li');
+        li.className = e.choice ? 'talk-log-choice' : e.acting ? 'talk-log-act' : '';
+        const name = document.createElement('span');
+        name.className = 'talk-log-name';
+        name.textContent = e.choice ? `${e.name} ${this.opts.text.logChoice}` : e.name;
+        const words = document.createElement('span');
+        words.className = 'talk-log-text';
+        words.textContent = e.text;
+        li.append(name, words);
+        return li;
+      }),
+    );
+    this.logHint.textContent = this.opts.text.logHint.replace('{key}', this.opts.logKey());
+    this.logList.scrollTop = this.logList.scrollHeight;
+  }
+
+  private scrollLog(delta: number): void {
+    this.logList.scrollBy({ top: delta * 60 });
+  }
+
   private close(now: boolean): void {
+    this.toggleLog(false);
     this.closing = true;
     this.root.classList.remove('showing', 'choosing');
     const resolve = this.resolve;
@@ -354,6 +435,16 @@ export class DialogueBox {
       e.preventDefault();
       return this.opts.onPause?.();
     }
+    if (e.code === LOG_KEY) {
+      e.preventDefault();
+      if (!e.repeat) this.toggleLog();
+      return;
+    }
+    if (this.logOpen && (e.code === 'Backspace' || ADVANCE_KEYS.has(e.code))) {
+      e.preventDefault();
+      if (!e.repeat) this.toggleLog(false);
+      return;
+    }
     const advances = ADVANCE_KEYS.has(e.code) || e.code === this.opts.interactCode();
     if (advances) {
       e.preventDefault();
@@ -378,24 +469,35 @@ export class DialogueBox {
   };
 
   private readonly onWheel = (e: WheelEvent): void => {
-    if (!this.listening || !this.director?.choices || e.deltaY === 0) return;
+    if (!this.listening || e.deltaY === 0) return;
+    // A roda rola o histórico sozinha (ele tem barra de rolagem)
+    if (this.logOpen || !this.director?.choices) return;
     this.move(Math.sign(e.deltaY));
   };
 
-  /** Controle: A continua e escolhe; o direcional ou o analógico mudam a opção; Start pausa. */
+  /**
+   * Controle: A (ou Y, o de interagir) continua e escolhe; o direcional ou o analógico mudam a opção;
+   * X abre o histórico (B fecha); Start pausa.
+   */
   private pollPad(): void {
     const pad = navigator.getGamepads?.().find((p) => p && p.connected);
     if (!pad) {
-      this.padHeld = false;
+      this.padHeld = this.padNext = false;
       return;
     }
-    const next = !!pad.buttons[0]?.pressed;
+    const next = !!pad.buttons[0]?.pressed || !!pad.buttons[3]?.pressed;
+    const log = !!pad.buttons[2]?.pressed;
+    const back = !!pad.buttons[1]?.pressed;
     const start = !!pad.buttons[9]?.pressed;
     if (!this.padHeld) {
       if (start) return void this.opts.onPause?.();
-      if (next) this.advance();
+      if (log) this.toggleLog();
+      else if (back && this.logOpen) this.toggleLog(false);
+      else if (next && this.logOpen) this.toggleLog(false);
+      else if (next) this.advance();
     }
-    this.padHeld = next || start;
+    this.padHeld = next || start || log || back;
+    this.padNext = next;
     const y = pad.axes[1] ?? 0;
     const dir = pad.buttons[12]?.pressed || y < -STICK_STEP ? -1 : pad.buttons[13]?.pressed || y > STICK_STEP ? 1 : 0;
     if (dir !== this.padStep && dir !== 0) this.move(dir);

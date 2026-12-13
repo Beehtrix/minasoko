@@ -149,7 +149,9 @@ describe('testemunha de um golpe', () => {
     expect(v.occupied).toBe(false);
     expect(flat(v.position, home)).toBeLessThan(0.6);
     run(20);
-    expect(['work', 'rest']).toContain(v.state);
+    // De volta ao trabalho: trabalhando, descansando ou num gesto da pausa (enxugar a testa)
+    expect(['work', 'rest', 'gesture']).toContain(v.state);
+    expect(v.hiding).toBe(false);
   });
 });
 

@@ -233,10 +233,16 @@ diálogo (`frontend/src/dialogue/` e `frontend/src/ui/dialogue-box.ts`):
   no mundo e o som dele.
 - **Escolhas:** tiras de papel acima da caixa, à direita; a destacada vira pincelada de tinta. Uma
   escolha pode deixar uma marca ("tsubame:desconfia") que vai no save e muda conversas depois.
-- **Controle:** Enter, Espaço, a tecla de interagir, o clique ou o A continuam. Com a fala ainda
-  saindo, o primeiro toque mostra ela inteira. Segurar acelera as letras. Na escolha valem ↑ ↓
-  (ou W S, a roda e o direcional) e os números escolhem direto. Esc, a tecla de pausa e o Start
+- **Controle:** Enter, Espaço, a tecla de interagir, o clique, o A ou o Y continuam. Com a fala
+  ainda saindo, o primeiro toque mostra ela inteira. Segurar acelera as letras. Na escolha valem
+  ↑ ↓ (ou W S, a roda e o direcional) e os números escolhem direto. Esc, a tecla de pausa e o Start
   pausam, e a conversa volta de onde estava.
+- **Histórico:** L (ou o X do controle) abre um rolo de papel com as últimas 80 falas da sessão,
+  de todas as conversas, com as escolhas dela marcadas. A conversa espera enquanto ele está aberto;
+  ↑ ↓ e a roda rolam, e L, Enter, Backspace ou B fecham.
+- **Quem conversa:** quem tem nome e fala tem uma conversa no posto (`talk` em
+  `villager-plan.ts`). Perto dele, o botão de interagir vira "Conversar", no lugar de cumprimentar
+  ou dar item. Durante a conversa ele para o que faz e fica de frente para ela.
 - **No mundo:** a Nagi para e vira para quem fala com ela. A câmera chega perto, por cima do ombro
   dela, e enquadra os dois acima da caixa. Os aldeões seguem a vida em volta; a maré, as missões, o
   vínculo com o Mogu e o salvamento automático esperam o fim da conversa.
@@ -245,8 +251,13 @@ diálogo (`frontend/src/dialogue/` e `frontend/src/ui/dialogue-box.ts`):
 
 Os retratos são renderizados no Blender a partir dos modelos, com uma expressão por fala (neutra,
 feliz, séria, surpresa, triste). Enquanto um retrato não existe, aparece uma silhueta de nanquim com
-o kanji do nome. Por enquanto só há conversas de teste, abertas pelo painel de desenvolvimento
-(pasta "Conversa").
+o kanji do nome (`tools/blender/build-portrait.py`; ver o [readme](../../readme.md)).
+
+A primeira conversa de verdade é a da **Tsubame**, a mensageira, que anda pela praça do poço da vila
+de Minasoko: no primeiro encontro ela se apresenta, conta que os Kawauso perguntam pela dupla e,
+se a Nagi quiser ouvir, o boato do templo dos sinos e dos sapatos *mizugumo*. A Nagi pode
+desconfiar dela ("E o que você contou a eles?"), e isso muda o tom dos encontros seguintes. Há
+também uma conversa de teste com o Mogu no painel de desenvolvimento (pasta "Conversa").
 
 ## Maré
 
