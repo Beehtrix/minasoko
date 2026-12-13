@@ -29,6 +29,11 @@ export interface SitePiece {
    * estaca de maré, o porão afundado), cujas marcas valem para a maré de verdade.
    */
   y?: number;
+  /**
+   * Nome próprio da peça, para um mecanismo achá-la (`MapDefinition.mechanisms`, a peça do chefe):
+   * "sino do átrio", "comporta". Único no mapa.
+   */
+  tag?: string;
 }
 
 export interface Site {

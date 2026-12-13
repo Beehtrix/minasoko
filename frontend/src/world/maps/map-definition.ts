@@ -1,4 +1,5 @@
 import type { FloaterSpot } from '../floaters';
+import type { MechanismDef } from '../mechanism-defs';
 import type * as THREE from 'three';
 import type { Score } from '../../core/generative-music';
 import type { DistantBackdropOptions } from '../../render/distant-backdrop';
@@ -157,6 +158,8 @@ export interface MapDefinition {
   floaters?: FloaterSpot[];
   /** Itens no chão, pegos ao passar por cima (world/pickups.ts). */
   pickups?: PickupDef[];
+  /** Os mecanismos das dungeons: sinos de comporta, balanças, comportas, baús (world/mechanism-defs.ts). */
+  mechanisms?: readonly MechanismDef[];
   backdrop?: Omit<DistantBackdropOptions, 'haze' | 'sunDir' | 'bounds' | 'groundY'>;
   score?: Score;
   /** Força do som do vento (0 a 1). */
