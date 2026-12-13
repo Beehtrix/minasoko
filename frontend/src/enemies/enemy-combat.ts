@@ -186,6 +186,8 @@ export class EnemyCombat {
   // --- dardo de sono (agente "Dardo de sono") ---
   /** Quanto dura o sono de agora (s, contado da queda); 0: o desmaio de sempre (ou de pé). */
   private sleepFor = 0;
+  /** Acordou do sono (não do desmaio): levanta com a vida que tinha, sem encher. */
+  private slept = false;
 
   /** No chão dormindo (o dardo de sono), não desmaiado. */
   get asleep(): boolean {
@@ -196,7 +198,7 @@ export class EnemyCombat {
    * Dorme por `seconds` (o dardo de sono), sem alarme e sem perder vida. Cai de lado como no
    * desmaio (`down`: sem corpo na física, fora da trava e dos golpes, e o evento 'down', para quem
    * vir o corpo desconfiar), mas quem acorda é o relógio do sono, com a Nagi perto ou longe; daí
-   * levanta como sempre (`rising`, que devolve a vida inteira, como depois do desmaio). `from`: de
+   * levanta como sempre (`rising`), mas com a vida que tinha: o sono não cura. `from`: de
    * onde veio o dardo (ele tomba para o lado contrário). Só dorme quem está de pé e fora da água
    * funda (`canAct`). O funayūrei sobre a água funda não fica boiando dormindo: afunda e volta no
    * posto, como no desmaio. Devolve se dormiu.
@@ -230,6 +232,7 @@ export class EnemyCombat {
     if (this.sleepFor <= 0) return this.time >= cfg.wakeAfter && away > cfg.wakeDistance;
     if (this.time < this.sleepFor) return false;
     this.sleepFor = 0;
+    this.slept = true;
     return true;
   }
   // --- fim do dardo de sono ---
@@ -330,7 +333,9 @@ export class EnemyCombat {
         break;
       case 'rising':
         if (this.time >= cfg.riseTime) {
-          this.hp = this.maxHp;
+          // Do desmaio volta inteiro; do sono, com a vida que tinha
+          if (!this.slept) this.hp = this.maxHp;
+          this.slept = false;
           this.enter('ok');
           body.resume();
         }

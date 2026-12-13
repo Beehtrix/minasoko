@@ -555,6 +555,11 @@ export const passConfig = {
    * fica bem em cima dele e não pode piscar entre "andando" e "correndo".
    */
   runSlack: 0.3,
+  /**
+   * Água acima dos pés (m) a partir da qual ela já está nadando, não passando: quem chega a nado, ou
+   * pulando muro, não tem o ar de quem leva o passe (vale a regra normal).
+   */
+  swimDepth: 0.8,
 };
 
 /** Os aldeões como testemunhas (villagers/witnesses.ts). */

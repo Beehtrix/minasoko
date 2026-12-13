@@ -179,8 +179,9 @@ export interface MakibishiDeps {
 }
 
 /**
- * Joga os estrepes (o gesto de espalhar, por baixo): voam no arco comum (combat/lob.ts) até os pés
- * do alvo travado (até `range` m) ou a `ahead` m à frente dela, e viram uma mancha onde pousam. Não
+ * Joga os estrepes (o gesto de espalhar, por baixo): voam no arco comum (combat/lob.ts) a `ahead` m
+ * à frente dela (com trava, ela já está virada para o alvo: caem no caminho dele, não em cima), e
+ * viram uma mancha onde pousam. Não
  * fazem barulho para os inimigos: o som de espalhar é só para ela (`CaltropField.takeEvents`).
  */
 export class MakibishiThrower implements ToolUser {
@@ -196,7 +197,8 @@ export class MakibishiThrower implements ToolUser {
       item: 'makibishi',
       range: cfg.range,
       ahead: cfg.ahead,
-      aimAt: 'feet',
+      // Sempre à frente dela (o main a vira para o alvo travado): no caminho dele, não em cima
+      aheadOnly: true,
       spin: 200,
       onLand: (l) => {
         // Bateu numa parede: escorrega para o chão ao pé dela (um palmo para trás)

@@ -321,13 +321,19 @@ export class GameSounds {
    * pequena, sem lâmina cortando o ar); batendo onde cai, o estalo seco de pedra (um clique agudo com
    * um corpo curto e grave por baixo) e um quique menor logo depois, como pedra que pula uma vez.
    */
-  pebble(kind: 'throw' | 'land', strength = 1): void {
+  pebble(kind: 'throw' | 'land' | 'water', strength = 1): void {
     if (this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime + 0.005;
     const vary = 0.9 + Math.random() * 0.2;
     const s = strength;
     if (kind === 'throw') {
       return this.burst(t, 0.12, { type: 'bandpass', from: 600, to: 2000 * vary, q: 1.8, volume: 0.11 * s, attack: 0.025 });
+    }
+    if (kind === 'water') {
+      // Na água: o "ploc" (um grave que sobe rápido, a bolha) e o respingo chiado por cima
+      this.thump(t, 260 * vary, 620 * vary, 0.08, 0.22 * s);
+      this.burst(t + 0.01, 0.16, { type: 'bandpass', from: 2600 * vary, to: 1200, q: 1.2, volume: 0.12 * s, attack: 0.004 });
+      return;
     }
     // O estalo: o clique da pedra (agudo, curtíssimo) e o corpo dela (grave, seco, sem ressoar)
     this.burst(t, 0.035, { type: 'bandpass', from: 3400 * vary, to: 1800, q: 2.4, volume: 0.24 * s, attack: 0.001 });

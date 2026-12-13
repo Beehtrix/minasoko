@@ -60,8 +60,13 @@ export interface LobShot {
   readonly ahead: number;
   /** Bate nos alvos no caminho (senão os atravessa e só para no mundo). */
   readonly hitsTargets?: boolean;
-  /** Mira o peito do alvo (a pedrinha) ou os pés (a bomba, os estrepes). */
+  /** Mira o peito do alvo (a pedrinha) ou os pés (a bomba). */
   readonly aimAt?: 'chest' | 'feet';
+  /**
+   * Ignora o alvo travado e a ajuda de mira: cai sempre a `ahead` m à frente (os estrepes, que são
+   * para o caminho dele, não para cima dele: no alvo, viravam um golpe de 1 de dano à distância).
+   */
+  readonly aheadOnly?: boolean;
   /** Gira no ar (graus por segundo; 0 voa de pé, como a bomba). */
   readonly spin?: number;
   onLand(landing: LobLanding): void;
@@ -156,8 +161,8 @@ export class Lobber {
    * longe que `range`, o ponto vem para `range`. O tempo de voo é a distância no ritmo `pace`.
    */
   private aim(shot: LobShot, from: THREE.Vector3, facing: number): THREE.Vector3 {
-    const locked = this.deps.lockTarget();
-    const target = locked && locked.alive ? locked : this.assist(from, facing);
+    const locked = shot.aheadOnly ? null : this.deps.lockTarget();
+    const target = shot.aheadOnly ? null : locked && locked.alive ? locked : this.assist(from, facing);
     const to = new THREE.Vector3();
     if (target) {
       const up = shot.aimAt === 'chest' ? target.height * CHEST : 0;

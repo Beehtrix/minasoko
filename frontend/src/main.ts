@@ -251,14 +251,17 @@ async function main(): Promise<void> {
     pebble: new PebbleThrower({
       lob,
       origin: handOrigin,
-      // A pedrinha: o zunido ao sair da mão e o estalo de pedra onde bate (mais abafado num corpo)
+      // A pedrinha: o zunido ao sair da mão e o estalo de pedra onde bate (mais abafado num corpo);
+      // caindo na água, um respingo na superfície e o "ploc" no lugar do estalo
       onEvent: (e) => {
         if (!game.playing) return;
         if (e.kind === 'throw') return sounds.pebble('throw');
+        const depth = e.struck ? 0 : (mapOf()?.waterDepthAt(e.x, e.y, e.z) ?? 0);
+        if (depth > 0.05) footFx.splashAt(e.x, e.y + depth, e.z, 0.35, true);
         const d = Math.hypot(e.x - player.feet.x, e.z - player.feet.z);
         if (d > 30) return;
         const near = Math.max(0.3, 1 - d / 30);
-        sounds.pebble('land', e.struck ? near * 0.6 : near);
+        sounds.pebble(depth > 0.05 ? 'water' : 'land', e.struck ? near * 0.6 : near);
       },
     }),
     'smoke-bomb': new SmokeBombThrower({
@@ -2228,6 +2231,8 @@ async function main(): Promise<void> {
         while (performance.now() < until);
       }
       debug.update();
+      // Pausado (inventário aberto), a espera da máscara continua correndo, para o botão "Pôr (N s)"
+      if (game.mode === 'paused') mask.tickWait(frameDt);
       menu.update(frameDt);
       featToast.update(frameDt);
       if (debug.enabled) hud.setStatus(

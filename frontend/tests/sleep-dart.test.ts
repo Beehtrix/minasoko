@@ -253,6 +253,17 @@ describe('dardo de sono: os inimigos (Minasoko)', () => {
     expect(e.brain.awareness).not.toBe('alert');
   });
 
+  it('o sono não cura: ferido antes, levanta com a vida que tinha', () => {
+    fresh();
+    const e = of('kurozumi-soldier');
+    e.combat.hp = 3;
+    e.sleep(5, behind(e));
+    const far = { x: e.position.x + 40, y: e.position.y, z: e.position.z };
+    for (let t = 0; t < 5.2 + enemyConfig.riseTime + 0.2; t += PHYSICS_STEP) e.combat.fixedUpdate(PHYSICS_STEP, far, null);
+    expect(e.combat.state).toBe('ok');
+    expect(e.combat.hp).toBe(3);
+  });
+
   it('acorda pelo relógio do sono, mesmo com a Nagi do lado (o desmaio esperaria ela se afastar)', () => {
     fresh();
     const e = of('kurozumi-soldier');

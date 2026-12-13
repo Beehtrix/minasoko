@@ -291,6 +291,14 @@ export class InventoryScreen implements MenuScreen {
 
   update(dt: number): void {
     this.stage?.update(dt);
+    // Os botões dos itens-chave mudam com o tempo (a espera da máscara conta com a tela aberta)
+    this.keysEl.querySelectorAll<HTMLButtonElement>('.inv-key-use').forEach((button) => {
+      const id = button.dataset.item;
+      if (!id) return;
+      const label = this.keyFocus.label(id);
+      if (button.textContent !== label) button.textContent = label;
+      button.disabled = !this.keyFocus.ready(id);
+    });
   }
 
   command(cmd: NavCommand): boolean {
@@ -524,6 +532,7 @@ export class InventoryScreen implements MenuScreen {
         li.classList.add('usable');
         const button = el('button', 'inv-key-use', this.keyFocus.label(def.id));
         button.type = 'button';
+        button.dataset.item = def.id;
         button.disabled = !this.keyFocus.ready(def.id);
         button.addEventListener('click', () => {
           this.keyFocus.focus(index);
