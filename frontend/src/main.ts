@@ -2414,7 +2414,9 @@ async function main(): Promise<void> {
       nagiEvents.length = 0;
     },
     (alpha, frameDt) => {
-      if (game.mode !== 'paused') {
+      // Na troca de mapa o mapa que saiu já foi descartado (os colisores dos inimigos dele não
+      // existem mais na física): só se desenha a cena, sem atualizar o mundo, até o novo entrar
+      if (game.mode !== 'paused' && !swapping) {
         time += frameDt;
         player.render(alpha);
         // O impacto: a pose para um instante; o clarão apaga
@@ -2584,7 +2586,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, enemies: () => mapOf()?.enemies ?? null, targets, kunai, stealth, douse, lob, smoke, caltrops, toolUsers, mask, tegata, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage, waters: () => waterLevels, objectives, talk: devTalk, talkFlags, interactionNow } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, enemies: () => mapOf()?.enemies ?? null, targets, kunai, stealth, douse, lob, smoke, caltrops, toolUsers, mask, tegata, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage, waters: () => waterLevels, objectives, talk: devTalk, talkFlags, interactionNow, world: () => mapOf(), featureCtx, features: GAME_FEATURES } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

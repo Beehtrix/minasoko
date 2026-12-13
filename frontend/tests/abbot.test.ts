@@ -263,7 +263,12 @@ describe('o Abade', () => {
     ringAll(f);
     f.abbot.takeHit(hit(999));
     run(f, DT * 2);
-    until(f, () => f.abbot.alive, 20);
+    // Levantando e quebrando o selo, o golpe não pega: a fase 3 é na água funda
+    expect(f.abbot.act).toBe('rise');
+    const hp = f.abbot.hp;
+    expect(f.abbot.takeHit(hit(999))).toBe(false);
+    expect(f.abbot.hp).toBe(hp);
+    until(f, () => f.director.sealBroken && f.abbot.act === 'exposed', 40);
     f.abbot.takeHit(hit(999));
     run(f, DT);
     expect(f.director.stage).toBe('defeat');
