@@ -24,6 +24,12 @@ const META: Record<string, ItemArtMeta> = Object.fromEntries(
   ]),
 );
 
+/**
+ * Modelos que saem pelo mesmo kit dos itens mas não são itens do catálogo (não vão para o inventário
+ * nem usam o ícone): peças que o jogo põe na cena, como o dardo em voo da zarabatana.
+ */
+export const MODEL_ONLY_ART: readonly string[] = ['sleep-dart-flight'];
+
 /** As medidas do modelo do item, se ele tiver arte. */
 export function itemArt(id: string): ItemArtMeta | undefined {
   return META[id];

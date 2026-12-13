@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { GAME_ITEMS } from '../src/data/items';
-import { itemArt, itemIconUrl, itemModelUrl, itemsWithArt } from '../src/inventory/item-art';
+import { MODEL_ONLY_ART, itemArt, itemIconUrl, itemModelUrl, itemsWithArt } from '../src/inventory/item-art';
 
 const PUBLIC = resolve(__dirname, '../public');
 
@@ -16,9 +16,18 @@ describe('arte dos itens', () => {
     }
   });
 
-  it('só há arte de itens que existem no catálogo', () => {
+  it('só há arte de itens que existem no catálogo (ou dos modelos avulsos, que não são itens)', () => {
     const known = new Set(GAME_ITEMS.map((d) => d.id));
-    for (const id of itemsWithArt()) expect(known.has(id), id).toBe(true);
+    for (const id of itemsWithArt()) expect(known.has(id) || MODEL_ONLY_ART.includes(id), id).toBe(true);
+  });
+
+  it('os modelos avulsos têm modelo e medidas, mas ficam fora do catálogo', () => {
+    const known = new Set(GAME_ITEMS.map((d) => d.id));
+    for (const id of MODEL_ONLY_ART) {
+      expect(known.has(id), id).toBe(false);
+      expect(itemArt(id), id).toBeDefined();
+      expect(existsSync(PUBLIC + itemModelUrl(id)), `${id}.glb`).toBe(true);
+    }
   });
 
   it('os modelos são leves, de tamanho de item, e o ponto de pegar fica dentro deles', () => {

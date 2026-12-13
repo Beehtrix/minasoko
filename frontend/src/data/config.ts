@@ -185,6 +185,7 @@ export const stealthConfig = {
   // Vista: o alcance encolhe com a visibilidade (alcance × (base + (1 − base) × visibilidade))
   rangeBase: 0.35,
   touch: 1, // a menos disto (m), sente até escondida
+  smokeTouch: 0.5, // dentro da fumaça, só esbarrando (m): a fumaça arde nos olhos
   eyeHeight: 0.92, // os olhos, em fração da altura de quem olha
   chestHeight: 0.7, // o alvo, em fração da altura dela
   moguRange: 8,

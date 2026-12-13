@@ -295,6 +295,8 @@ Feito (`world/stealth.ts`, `enemies/enemy-senses.ts`, `enemies/enemy-brain.ts`; 
     - **O efeito:** nenhuma linha de visão atravessa a nuvem, nem de dentro para fora; só passa por
       cima, de uma torre, por exemplo. Dentro dela a Nagi fica escondida, em pé ou agachada, e quem
       estava em alerta e a perde de vista passa à busca. Ela começa a valer 0,2 s depois do estouro.
+      Dentro dela, quem chega perto não a sente pelo toque (que fora dela vale a 1 m): só esbarrando,
+      a menos de 0,5 m.
     - **Limite:** no máximo 4 nuvens.
   - **Makibishi** (`combat/caltrops.ts`): espalhados num círculo de 1,5 m a ~2 m à frente (gesto
     por baixo). Com a trava de mira ela se vira para o alvo, mas eles caem à frente dela, no caminho

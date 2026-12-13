@@ -84,8 +84,8 @@ function seeNagi(eye: Eye, tactics: Tactics, ctx: EnemyAiContext, nagi: NagiStea
   const dx = nagi.x - eye.x;
   const dz = nagi.z - eye.z;
   const d = Math.hypot(dx, dz);
-  // Encostada: sente até escondida, e sem olhar
-  if (d < cfg.touch) return 1;
+  // Encostada: sente até escondida, e sem olhar; na fumaça, só esbarrando nela
+  if (d < (nagi.smoked ? cfg.smokeTouch : cfg.touch)) return 1;
   if (nagi.hidden) return 0;
   if (Number.isFinite(tactics.seesNearWater) && nagi.water <= 0 && d > tactics.seesNearWater) return 0;
 

@@ -39,6 +39,11 @@ export interface NagiStealth {
   readonly visibility: number;
   /** Escondida (agachada no capim alto, debaixo de um deque): ninguém a vê, nem de perto. */
   readonly hidden: boolean;
+  /**
+   * Dentro de uma nuvem de fumaça (world/smoke.ts): além de escondida, quem chega perto não a sente
+   * pelo toque (`stealthConfig.touch`), só esbarrando (`smokeTouch`): a fumaça arde nos olhos.
+   */
+  readonly smoked?: boolean;
   /** De máscara kawauso no rosto (player/kawauso-mask.ts): de longe, os kawauso não desconfiam. */
   readonly masked: boolean;
   /** Leva o salvo-conduto ainda válido neste mapa (enemies/pass-sense.ts): os soldados a deixam passar. */

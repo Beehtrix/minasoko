@@ -31,8 +31,8 @@ export interface SleepDartDeps {
   ignore(): unknown;
   /**
    * Os modelos dos itens. O sleep-dart.glb é o jogo inteiro (a zarabatana de 35 cm e dois dardos),
-   * que não serve para o voo: no ar vai um dardinho feito aqui (agulha e cone de papel, ~10 cm).
-   * Se um dia houver um modelo só do dardo (`sleep-dart-flight`), ele é usado.
+   * que não serve para o voo: no ar vai o modelo só do dardo (`sleep-dart-flight`, de
+   * tools/blender/build-item-sleep-dart-flight.py). Sem modelos (nos testes), um dardinho feito aqui.
    */
   models?: ItemModels | null;
   /** Avisa o que aconteceu (o sopro, a picada). */

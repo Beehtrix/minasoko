@@ -95,6 +95,7 @@ export class StealthField implements StealthWorld {
     const speed = Math.hypot(body.velocity.x, body.velocity.z);
     const wet = Math.max(0, water);
     const hidden = this.hiddenAt(body);
+    const smoked = !!this.source.smoke?.()?.inside(f.x, f.y + body.height * 0.5, f.z);
     const cfg = stealthConfig;
     let visibility = 0;
     if (!hidden) {
@@ -118,6 +119,7 @@ export class StealthField implements StealthWorld {
       water: wet,
       visibility,
       hidden,
+      smoked,
       // Os disfarces vêm do main.ts (a máscara no rosto, o salvo-conduto válido)
       masked: false,
       pass: false,
