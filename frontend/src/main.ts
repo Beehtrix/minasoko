@@ -33,6 +33,8 @@ import { FootFx } from './render/foot-fx';
 import { chooseLook } from './player/look-target';
 import { IdleDirector } from './player/nagi-idle';
 import { DeepWaterGuard } from './player/deep-water-guard';
+import { WaterStride, mizugumoConfig } from './player/mizugumo';
+import { StrideRing } from './ui/stride-ring';
 import { PlayerSoundTracker } from './player/player-sound-events';
 import { Hud } from './ui/hud';
 import { MOGU_SPOT, TitleScene } from './title/title-scene';
@@ -341,17 +343,21 @@ async function main(): Promise<void> {
   };
   // Na água rasa ela anda mais devagar
   player.waterDepthAt = (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0;
+  /** A água parada das dungeons (`WaterBody.noRide`): ali o Mogu não a leva nas costas. */
+  const moguNoRide = (x: number, z: number): boolean => mapOf()?.def.waters.some((w) => w.noRide && w.covers?.(x, z)) ?? false;
+  // Os sapatos mizugumo (passivos): com eles na bolsa, a água funda aguenta o peso dela por um fôlego
+  const stride = new WaterStride(physics, player, (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0, () => inventory.has('mizugumo'));
   // O Mogu acompanha a Nagi pelo mundo aberto; sem o modelo, o jogo segue sem ele
   const mogu =
     level instanceof WorldLevel
       ? await assets
           .loadGLTF(MOGU_MODEL_URL)
-          .then((gltf) => new Mogu(physics, { waterDepth: (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0, lights: () => moguLights(mapOf()?.lanterns ?? []) }, level.spawn, gltf, player.collider))
+          .then((gltf) => new Mogu(physics, { waterDepth: (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0, lights: () => moguLights(mapOf()?.lanterns ?? []), noRide: moguNoRide }, level.spawn, gltf, player.collider))
           .catch((err) => (console.warn('O Mogu não carregou', err), null))
       : null;
   if (mogu) scene.add(mogu.object);
   // Na água funda o Mogu a busca e a leva nas costas; no acampamento da tela de início ele não está
-  const ride = mogu ? new Ride(player, mogu, { waterDepth: (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0 }, () => mogu.object.visible) : null;
+  const ride = mogu ? new Ride(player, mogu, { waterDepth: (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0, noRide: moguNoRide }, () => mogu.object.visible) : null;
   waterGuard.setRescuer(ride);
   /** Sentada nas costas dele ou de pé: a pose acompanha a montaria. */
   let seated = false;
@@ -583,6 +589,8 @@ async function main(): Promise<void> {
   const douse = (at: THREE.Vector3, from?: THREE.Vector3): void => {
     const world = mapOf();
     if (world && from) jetPush(world.enemies.enemies, at, from);
+    // O chefe (uma feature do mapa) também sente o jato
+    if (from) eachFeature((f) => f.moguJet?.(featureCtx, at, from));
     const lantern = nearestLantern(world?.lanterns ?? [], at.x, at.z, 0.8, (l) => l.lit);
     if (!lantern) return;
     lantern.lit = false;
@@ -828,7 +836,7 @@ async function main(): Promise<void> {
               box,
               () => {
                 if (!opens) return void hotbar.notify(text.inventory.chestFlooded);
-                if (inventory.add(TIDE_CHEST.item, 1) > 0) hotbar.notify(`+1 ${itemDef(TIDE_CHEST.item)?.name ?? TIDE_CHEST.item}`);
+                if (inventory.add(TIDE_CHEST.item, 1) === 0) hotbar.notify(`+1 ${itemDef(TIDE_CHEST.item)?.name ?? TIDE_CHEST.item}`);
                 menuSounds.play('confirm');
               },
               opens ? TIDE_CHEST.item : null,
@@ -993,6 +1001,7 @@ async function main(): Promise<void> {
   let tutorial = false;
   // O prato do Mogu no canto da tela, e o aviso do botão de interagir em cima de quem recebe
   const dishMeter = new DishMeter(uiRoot);
+  const strideRing = new StrideRing(uiRoot);
   const healthStrokes = new HealthStrokes(uiRoot);
   const hotbar = new Hotbar(uiRoot, inventory);
   const HOTBAR_KEYS = ['hotbar1', 'hotbar2', 'hotbar3', 'hotbar4', 'hotbar5', 'hotbar6', 'hotbar7', 'hotbar8', 'hotbar9'] as const;
@@ -1347,6 +1356,7 @@ async function main(): Promise<void> {
     subtitle.setVisible(playing);
     tipBox.setVisible(playing);
     dishMeter.setVisible(playing);
+    strideRing.setVisible(playing);
     healthStrokes.setVisible(playing);
     hotbar.setVisible(playing);
     waypoint.setVisible(playing);
@@ -1388,6 +1398,7 @@ async function main(): Promise<void> {
       ride?.reset();
       if (!title) player.teleport(level.spawn);
       soundTracker.reset();
+      stride.reset();
       bond.reset();
       scout.reset();
       subtitle.clear();
@@ -1538,6 +1549,7 @@ async function main(): Promise<void> {
     ).name('Largar onigiri aqui perto');
     gi.add({ reset: () => pickupLedger.clear() }, 'reset').name('Itens do chão de volta');
   }
+  stride.addDebug(debug.gui);
   // Troca de cena: recarrega a página com ?scene=...
   const SCENES: Record<string, string> = {
     'Fase de movimento': 'test',
@@ -1623,6 +1635,7 @@ async function main(): Promise<void> {
       footFx.clear();
       pickups = makePickups();
       soundTracker.reset();
+      stride.reset();
       bond.reset();
       scout.reset();
       subtitle.clear();
@@ -2155,6 +2168,14 @@ async function main(): Promise<void> {
       });
       if (maskEvent && game.playing) sounds.mask(maskEvent);
       if (maskEvent === 'fell' && game.playing) subtitle.show('A máscara caiu.');
+      // Os mizugumo: o fôlego sobre a água funda; acabou, ela afunda (e a guarda abaixo a resgata)
+      const strideEvent = stride.fixedUpdate(dt);
+      if (strideEvent === 'deep') nagiEvents.push('stride');
+      if (strideEvent === 'sink' && game.playing) {
+        const f = player.feet;
+        sounds.play({ name: 'splash', strength: 1, variant: 0 });
+        footFx.splashAt(f.x, f.y + mizugumoConfig.sinkIn, f.z, 0.9, true);
+      }
       const water = waterGuard.fixedUpdate();
       if (water === 'returned') shakeIn = 0.3;
       if (water === 'rescued') rescuedRide = true;
@@ -2203,6 +2224,7 @@ async function main(): Promise<void> {
               depth: depthAt(f.x, f.y, f.z),
               near: edgeSense.probe(f, player.facing, edgeConfig.near, depthAt),
               far: edgeSense.probe(f, player.facing, edgeConfig.far, depthAt),
+              striding: stride.ready,
             })
           : { wary: false, teeter: false };
         animator.hold('wary', edge.wary ? 1 : 0);
@@ -2395,6 +2417,7 @@ async function main(): Promise<void> {
         if (locked) animator.lookAt(lookAt.set(locked.position.x, locked.position.y + locked.height * 0.8, locked.position.z), true);
         else animator.lookAt(look ? lookAt.set(look.at.x, look.at.y, look.at.z) : null, look?.attentive ?? false);
         dishMeter.update(frameDt, game.playing && mogu?.object.visible ? mogu.dish : null);
+        strideRing.update(game.playing && stride.showing ? stride.breath : null);
         healthStrokes.update(frameDt, game.playing ? health.current : null, health.max);
         hotbar.update(frameDt, game.playing, input.usingGamepad ? [] : HOTBAR_KEYS.map((a) => labelFor(settings.value.bindings[a])));
         const world = mapOf();
@@ -2459,7 +2482,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, enemies: () => mapOf()?.enemies ?? null, targets, kunai, stealth, douse, lob, smoke, caltrops, toolUsers, mask, tegata, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, enemies: () => mapOf()?.enemies ?? null, targets, kunai, stealth, douse, lob, smoke, caltrops, toolUsers, mask, tegata, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage, waters: () => waterLevels, objectives } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

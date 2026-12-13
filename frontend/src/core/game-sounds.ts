@@ -272,6 +272,119 @@ export class GameSounds {
     return this.burst(t, 0.07, { type: 'bandpass', from: (enemy === 'kurozumi-soldier' ? 2400 : 1500) * vary, to: 800, q: 1.4, volume: 0.2 * s, attack: 0.002 });
   }
 
+  // --- o Abade (enemies/abbot.ts) ---
+  /**
+   * Os sons do Abade, o chefe do templo:
+   *   windup   o cajado erguido: as seis argolas do shakujō chacoalham (tinidos de metal ao acaso)
+   *   swing    o golpe do cajado: um zunido grave e pesado, com as argolas batendo no fim
+   *   hit      o cajado nela: um baque surdo de madeira encharcada
+   *   hurt     ele levou golpe: um baque molhado e um gemido grave de bronze
+   *   veil     o golpe bateu no véu d'água: um esguicho que escorre
+   *   bell     o sino rachado das costas: grave, desafinado (parciais que batem entre si) e com o
+   *            zumbido da rachadura; `strength` < 1 é o mesmo sino mais longe (os sinos laterais usam o deles)
+   *   land     o salto caindo: o baque do corpo e do sino no chão, e a onda que corre
+   *   dive     afundando: um gole grande d'água e bolhas
+   *   emerge   emergindo: a água estourando para cima
+   *   defeat   desfazendo-se: o sino racha de vez e um coro baixo de água que sobe e some
+   */
+  abbot(kind: 'windup' | 'swing' | 'hit' | 'hurt' | 'veil' | 'bell' | 'land' | 'dive' | 'emerge' | 'defeat', strength = 1): void {
+    if (this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = 0.92 + Math.random() * 0.16;
+    const s = strength;
+    const rings = (at: number, count: number, volume: number): void => {
+      for (let i = 0; i < count; i++) {
+        const when = at + i * 0.035 + Math.random() * 0.05;
+        const f = (2600 + Math.random() * 1900) * vary;
+        this.tone(when, f, volume * (0.6 + Math.random() * 0.4), 0.18 + Math.random() * 0.2, 'sine');
+        this.tone(when, f * 2.76, volume * 0.25, 0.08, 'sine');
+      }
+    };
+    switch (kind) {
+      case 'windup':
+        rings(t, 9, 0.05 * s);
+        return this.burst(t, 0.3, { type: 'bandpass', from: 2200, to: 3400 * vary, q: 2, volume: 0.04 * s, attack: 0.05 });
+      case 'swing':
+        this.burst(t, 0.42, { type: 'bandpass', from: 180, to: 700 * vary, q: 1.4, volume: 0.32 * s, attack: 0.12 });
+        return rings(t + 0.3, 6, 0.045 * s);
+      case 'hit':
+        this.thump(t, 140 * vary, 48, 0.18, 0.44 * s);
+        return this.burst(t, 0.12, { type: 'lowpass', from: 1400, to: 300, volume: 0.25 * s, attack: 0.003 });
+      case 'hurt':
+        this.thump(t, 105 * vary, 55, 0.14, 0.3 * s);
+        this.burst(t, 0.25, { type: 'bandpass', from: 1000 * vary, to: 380, q: 0.8, volume: 0.2 * s, attack: 0.01 });
+        return this.tone(t + 0.02, 73 * vary, 0.05 * s, 0.9, 'triangle');
+      case 'veil':
+        this.burst(t, 0.5, { type: 'bandpass', from: 2400 * vary, to: 700, q: 0.7, volume: 0.24 * s, attack: 0.01 });
+        return this.burst(t + 0.08, 0.6, { type: 'highpass', from: 3200, to: 1800, volume: 0.07 * s, attack: 0.05 });
+      case 'bell': {
+        // Um bonshō rachado: a fundamental grave, parciais desafinados que batem dois a dois, e o
+        // zumbido da rachadura (ruído estreito que treme) por cima
+        const base = 88 * vary;
+        for (const [ratio, volume, decay] of [[1, 0.2, 5.5], [1.028, 0.14, 4.8], [2.31, 0.09, 3.6], [2.37, 0.07, 3.2], [4.08, 0.05, 2.2], [5.6, 0.025, 1.4]] as const) {
+          this.tone(t, base * ratio, volume * s, decay, 'sine');
+        }
+        this.thump(t, 160, 70, 0.12, 0.3 * s);
+        for (let i = 0; i < 10; i++) this.burst(t + 0.05 + i * 0.09, 0.08, { type: 'bandpass', from: 620 * vary, to: 540, q: 9, volume: 0.05 * s * (1 - i / 10), attack: 0.01 });
+        return;
+      }
+      case 'land':
+        this.thump(t, 90 * vary, 36, 0.35, 0.55 * s);
+        this.burst(t, 0.5, { type: 'lowpass', from: 900, to: 160, volume: 0.32 * s, attack: 0.004 });
+        this.burst(t + 0.05, 0.9, { type: 'bandpass', from: 1500 * vary, to: 400, q: 0.6, volume: 0.22 * s, attack: 0.06 });
+        return this.tone(t, 88 * 1.028 * vary, 0.08 * s, 2.5, 'sine');
+      case 'dive':
+        this.thump(t, 120 * vary, 40, 0.3, 0.3 * s);
+        this.burst(t, 0.7, { type: 'lowpass', from: 1200, to: 200, volume: 0.28 * s, attack: 0.03 });
+        for (let i = 0; i < 8; i++) {
+          const at = t + 0.2 + i * 0.08 + Math.random() * 0.04;
+          const f = (220 + Math.random() * 380) * vary;
+          this.burst(at, 0.07, { type: 'bandpass', from: f, to: f * 1.8, q: 7, volume: 0.1 * s, attack: 0.008 });
+        }
+        return;
+      case 'emerge':
+        this.burst(t, 0.9, { type: 'bandpass', from: 400, to: 2600 * vary, q: 0.6, volume: 0.38 * s, attack: 0.04 });
+        this.burst(t + 0.25, 1.1, { type: 'bandpass', from: 2200 * vary, to: 500, q: 0.6, volume: 0.24 * s, attack: 0.1 });
+        return this.thump(t, 70, 40, 0.4, 0.3 * s);
+      case 'defeat': {
+        this.abbot('bell', 0.9 * s);
+        // A rachadura abrindo: estalos secos que correm
+        for (let i = 0; i < 12; i++) this.burst(t + 0.1 + i * 0.03 + Math.random() * 0.02, 0.03, { type: 'highpass', from: 3600 * vary, to: 2200, volume: 0.12 * s, attack: 0.002 });
+        // A luz subindo: um coro de água que sobe de altura e some devagar
+        for (const [f, volume] of [[196, 0.035], [294, 0.03], [392, 0.022], [587, 0.012]] as const) {
+          const osc = this.ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f * 0.5 * vary, t + 1);
+          osc.frequency.exponentialRampToValueAtTime(f * vary, t + 5);
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, t + 1);
+          gain.gain.exponentialRampToValueAtTime(volume * s, t + 2.5);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + 6.5);
+          osc.connect(gain).connect(this.output);
+          osc.start(t + 1);
+          osc.stop(t + 6.6);
+        }
+        return this.burst(t + 1, 5, { type: 'bandpass', from: 600, to: 2400, q: 0.5, volume: 0.05 * s, attack: 1.5 });
+      }
+    }
+  }
+
+  /** Um tom puro que some devagar (sinos, argolas). */
+  private tone(t: number, freq: number, volume: number, decay: number, type: OscillatorType): void {
+    if (volume <= 0) return;
+    const osc = this.ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.value = freq;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+    osc.connect(gain).connect(this.output);
+    osc.start(t);
+    osc.stop(t + decay + 0.02);
+  }
+  // --- fim do Abade ---
+
   /** Tinido leve do aço ao erguer a lâmina: dois tons agudos que somem devagar. */
   ring(): void {
     if (this.ctx.state !== 'running') return;

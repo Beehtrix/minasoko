@@ -901,21 +901,48 @@ export class Enemies {
   readonly squad = new EnemySquad();
   private readonly mover: KnockMover | null;
 
+  /** Quantos já entraram no mapa (a semente de cada um, também dos postos em tempo de jogo). */
+  private made = 0;
+
   /** `physics`: com ela, cada um tem corpo (a Nagi não atravessa) e o recuo para nas paredes. */
   constructor(
-    models: EnemyModels,
+    private readonly models: EnemyModels,
     world: EnemyWorld,
     private readonly physics: Physics | null = null,
   ) {
     this.ground = new EnemyGround(world);
     this.object.name = 'enemies';
     this.mover = physics ? createKnockMover(physics) : null;
-    planEnemies(world, this.ground).forEach((post, i) => {
-      const enemy = new Enemy(ENEMY_KINDS[post.kind], post, this.ground, models[post.kind] ?? null, i, physics);
-      this.enemies.push(enemy);
-      this.squad.join(enemy.brain);
-      this.object.add(enemy.object);
-    });
+    for (const post of planEnemies(world, this.ground)) this.spawn(post);
+  }
+
+  /**
+   * Põe um inimigo no mapa em tempo de jogo, num posto feito na hora (o chefe chamando reforços:
+   * os funayūrei do Abade, enemies/boss-director.ts). Ele entra na turma (o turno de ataque) e na
+   * cena; quem chama o põe na lista de alvos (`CombatTargets.add`) se quiser que leve golpe.
+   */
+  spawn(post: EnemyPost): Enemy {
+    const enemy = new Enemy(ENEMY_KINDS[post.kind], post, this.ground, this.models[post.kind] ?? null, this.made++, this.physics);
+    this.enemies.push(enemy);
+    this.squad.join(enemy.brain);
+    this.object.add(enemy.object);
+    return enemy;
+  }
+
+  /**
+   * Tira do mapa um inimigo (posto com `spawn` ou não): sai da cena, da turma e da física. Quem o
+   * pôs nos alvos tira de lá também (`CombatTargets.remove`). Devolve se ele estava no mapa.
+   */
+  despawn(enemy: Enemy): boolean {
+    const i = this.enemies.indexOf(enemy);
+    if (i < 0) return false;
+    this.enemies.splice(i, 1);
+    const b = this.squad.brains.indexOf(enemy.brain);
+    if (b >= 0) this.squad.brains.splice(b, 1);
+    this.squad.release(enemy.brain);
+    enemy.object.removeFromParent();
+    enemy.dispose();
+    return true;
   }
 
   /** Põe todos na lista de alvos dos golpes e da trava de mira. */

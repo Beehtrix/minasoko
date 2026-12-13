@@ -86,6 +86,8 @@ export interface MapFeature {
   update?(ctx: FeatureContext, dt: number, time: number): void;
   /** O Mogu derramou `amount` do prato em `at` (a reverência). */
   moguSpill?(ctx: FeatureContext, at: THREE.Vector3, amount: number): void;
+  /** O jato do Mogu chegou em `at`, vindo de `from` (a boca dele): o empurrão (o Abade cambaleia). */
+  moguJet?(ctx: FeatureContext, at: THREE.Vector3, from: THREE.Vector3): void;
   /** Este portão deixa passar agora? (uma porta fechada não deixa). Sem isto, deixa. */
   gateOpen?(ctx: FeatureContext, gate: Gate): boolean;
   /** Jogo novo: esquecer o que estava em andamento (o save já foi apagado). */

@@ -1,5 +1,6 @@
 import type { BipedStyle } from '../characters/biped-pose';
 import { modelUrl, type FigureSkeleton } from '../characters/figure';
+import abade from '../data/abade-skeleton.json';
 import funayurei from '../data/funayurei-skeleton.json';
 import kawauso from '../data/kawauso-skeleton.json';
 import soldier from '../data/kurozumi-soldier-skeleton.json';
@@ -49,5 +50,34 @@ export const ENEMY_KINDS: Record<EnemyKindId, EnemyKind> = {
 };
 
 export function enemyModelUrl(id: EnemyKindId): string {
+  return modelUrl(id);
+}
+
+/**
+ * O Abade do Templo Afundado, o chefe da fase 7 (enemies/abbot.ts). Fica FORA de ENEMY_KIND_IDS de
+ * propósito: o sorteio dos inimigos (enemy-plan.ts), as tabelas por tipo do config (vida, corpo,
+ * ataques, giro) e a IA comum (cérebro, táticas, desmaio) não valem para ele, e um tipo a mais ali
+ * pediria uma entrada de mentira em cada tabela. O modelo é carregado pelo próprio módulo do chefe.
+ */
+export interface BossKind {
+  id: 'abade';
+  skeleton: FigureSkeleton;
+  /** Passo pesado, arrastado, os braços quase parados (a mão direita leva o cajado). */
+  style: BipedStyle;
+  /** Passo (m/s) andando atrás dela. */
+  speed: number;
+  /** Orçamento de triângulos do modelo (mínimo, máximo): o de chefe. */
+  budget: [number, number];
+}
+
+export const ABADE: BossKind = {
+  id: 'abade',
+  skeleton: abade as unknown as FigureSkeleton,
+  style: { stride: 1.7, knee: 30, arms: 8, waddle: 3.2, elbow: 14 },
+  speed: 1.2,
+  budget: [6000, 7500],
+};
+
+export function bossModelUrl(id: BossKind['id']): string {
   return modelUrl(id);
 }

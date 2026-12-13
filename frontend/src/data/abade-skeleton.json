@@ -1,0 +1,186 @@
+{
+  "generatedBy": "tools/blender/build-abade.py",
+  "measures": {
+    "height": 2.642,
+    "eyes": 2.173,
+    "shoulder": 1.946,
+    "staffTop": 2.642,
+    "staffGrip": 1.12,
+    "bellMouth": 1.379,
+    "bellTop": 1.967,
+    "bellRadius": 0.21
+  },
+  "bones": [
+    {
+      "name": "hips",
+      "parent": null,
+      "position": [
+        0.0,
+        1.323,
+        0.0
+      ]
+    },
+    {
+      "name": "spine",
+      "parent": "hips",
+      "position": [
+        0.0,
+        0.119,
+        0.0
+      ]
+    },
+    {
+      "name": "chest",
+      "parent": "spine",
+      "position": [
+        0.0,
+        0.21,
+        0.0
+      ]
+    },
+    {
+      "name": "neck",
+      "parent": "chest",
+      "position": [
+        0.0,
+        0.364,
+        0.0
+      ]
+    },
+    {
+      "name": "head",
+      "parent": "neck",
+      "position": [
+        0.0,
+        0.084,
+        0.0
+      ]
+    },
+    {
+      "name": "upperArm_L",
+      "parent": "chest",
+      "position": [
+        0.27602,
+        0.294,
+        0.0
+      ]
+    },
+    {
+      "name": "forearm_L",
+      "parent": "upperArm_L",
+      "position": [
+        0.0,
+        -0.385,
+        0.0
+      ]
+    },
+    {
+      "name": "hand_L",
+      "parent": "forearm_L",
+      "position": [
+        0.0,
+        -0.343,
+        0.0
+      ]
+    },
+    {
+      "name": "thigh_L",
+      "parent": "hips",
+      "position": [
+        0.126,
+        -0.056,
+        0.0
+      ]
+    },
+    {
+      "name": "shin_L",
+      "parent": "thigh_L",
+      "position": [
+        0.0,
+        -0.588,
+        0.0
+      ]
+    },
+    {
+      "name": "foot_L",
+      "parent": "shin_L",
+      "position": [
+        0.0,
+        -0.574,
+        0.0
+      ]
+    },
+    {
+      "name": "upperArm_R",
+      "parent": "chest",
+      "position": [
+        -0.27602,
+        0.294,
+        0.0
+      ]
+    },
+    {
+      "name": "forearm_R",
+      "parent": "upperArm_R",
+      "position": [
+        0.0,
+        -0.385,
+        0.0
+      ]
+    },
+    {
+      "name": "hand_R",
+      "parent": "forearm_R",
+      "position": [
+        0.0,
+        -0.343,
+        0.0
+      ]
+    },
+    {
+      "name": "thigh_R",
+      "parent": "hips",
+      "position": [
+        -0.126,
+        -0.056,
+        0.0
+      ]
+    },
+    {
+      "name": "shin_R",
+      "parent": "thigh_R",
+      "position": [
+        0.0,
+        -0.588,
+        0.0
+      ]
+    },
+    {
+      "name": "foot_R",
+      "parent": "shin_R",
+      "position": [
+        0.0,
+        -0.574,
+        0.0
+      ]
+    },
+    {
+      "name": "bell",
+      "parent": "chest",
+      "position": [
+        0.0,
+        0.168,
+        -0.399
+      ]
+    },
+    {
+      "name": "staff",
+      "parent": "hand_R",
+      "position": [
+        -0.0056,
+        -0.098,
+        0.0812
+      ]
+    }
+  ]
+}

@@ -626,3 +626,65 @@ export const tideConfig = {
   /** Debug: multiplica a passagem do tempo da maré (0 congela). */
   speed: 1,
 };
+
+/**
+ * O Abade do Templo Afundado, o chefe da fase 7 (enemies/abbot.ts, enemies/boss-director.ts). Tempos
+ * em segundos, distâncias em metros, dano em pontos da vida da Nagi (2 = uma pincelada).
+ */
+export const abbotConfig = {
+  /** Vida: um combo do chão (1 + 1 + 2) tira 4; as fases mudam em 2/3 e 1/3 (a vida para no limite até a troca). */
+  hp: 48,
+  phases: [2 / 3, 1 / 3] as [number, number],
+  /** O corpo que leva golpe e que a Nagi não atravessa (curvado, ~2,2 m; de joelhos, menos). */
+  radius: 0.55,
+  height: 2.2,
+  kneelHeight: 1.5,
+  /** Passo pesado (m/s), giro (rad/s) e a distância que ele gosta de manter dela. */
+  walk: 1.2,
+  turn: 2.4,
+  keep: 2.4,
+  /** Fôlego entre um ataque e outro (s, sorteado no intervalo), em cada fase. */
+  rest: [
+    [0.8, 1.6],
+    [1.3, 2.3],
+    [0.6, 1.2],
+  ] as [number, number][],
+  /** Varrida: o cajado passa à meia altura num arco à frente (graus; + = esquerda dele). Rola-se por baixo ou recua-se. */
+  sweep: { windup: 0.8, strike: 0.35, recover: 0.85, arc: [-105, 105] as [number, number], inner: 0.5, reach: 3.3, height: 0.95, radius: 0.2, damage: 2, knock: 7, lift: 2.5, range: [0, 3] as [number, number] },
+  /** Estocada: avança `lunge` e a ponta do cajado chega a `reach` dele. */
+  thrust: { windup: 0.65, strike: 0.28, recover: 0.95, lunge: 1.4, reach: 3.7, height: 1.25, radius: 0.18, damage: 2, knock: 8, lift: 2, range: [2.2, 5.2] as [number, number] },
+  /**
+   * "Sino no chão": agacha, salta (até `leap` m) onde ela estava e bate o cajado e o sino no chão:
+   * pega quem estiver a até `impact` m; daí sai uma onda em anel (`wave*`), baixa: rola-se através
+   * dela (ou pula-se). Depois fica preso (`recover`): a janela de castigo (dano × `punish`).
+   */
+  slam: {
+    windup: 0.75, air: 0.85, recover: 2.4, leap: 8, impact: 2.2, damage: 3, knock: 9, lift: 4,
+    waveSpeed: 6.5, waveWidth: 0.7, waveHeight: 0.55, waveReach: 11, waveDamage: 2, waveKnock: 6, waveLift: 3,
+    range: [4, 12] as [number, number],
+  },
+  /** De quantos em quantos ataques, no máximo, vem um salto (na fase 1). */
+  slamEvery: 3,
+  /** Dano a mais nas janelas: depois do salto, de joelhos e cambaleando (jato do Mogu). */
+  punish: 2,
+  /** Tocar o sino das costas: quanto dura, e em que instante o cajado bate. */
+  ring: { time: 2.6, strikeAt: 1.45 },
+  /** Os níveis da água do salão, acima do piso: tornozelo, cintura e funda (os do mapa), e os degraus de cada sino lateral. */
+  water: { ankle: 0.15, waist: 0.9, deep: 1.9, steps: [0.65, 0.4] as [number, number], rise: 4, step: 2.5, drain: 3, flood: 5, calm: 6 },
+  /** Fase 2: de joelhos depois dos três sinos (a janela grande), e quantos funayūrei ele chama (e a que distância do meio). */
+  kneel: 7,
+  shades: 2,
+  shadeRing: 6,
+  /** Fase 3: afunda, anda debaixo d'água até onde ela estava, emerge (pega a até `radius`) e fica exposto. */
+  dive: { sink: 0.9, under: 2.3, emerge: 0.55, exposed: 3.4, radius: 3, damage: 3, knock: 9, lift: 6, speed: 4.5, depth: 2.6 },
+  /** O jato do Mogu o faz cambalear (só de pé, na fase 3). */
+  stagger: 2.4,
+  /** Levantar do chão para começar a luta e quebrar o selo. */
+  intro: 3.2,
+  rise: 1.2,
+  seal: { time: 1.8, strikeAt: 1.0 },
+  /** Derrota: ajoelha, o sino racha, desfaz-se em luz; quanto dura tudo. */
+  defeat: { kneel: 1.2, crack: 1.5, fade: 5.5 },
+  /** A luta começa com ela a até isto do meio do salão (e dentro dele). */
+  wake: 10,
+};
