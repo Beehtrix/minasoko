@@ -1,6 +1,7 @@
 import type { TrainingPiece } from '../combat/training-yard';
 import type { BuildingName } from './buildings';
 import { NORTH_GATE, northRoadX } from './road-north';
+import { CELLAR } from './tide-flats';
 
 /**
  * Onde ficam as construções do recorte de mundo. Só dados e contas de planta: o relevo
@@ -23,6 +24,11 @@ export interface SitePiece {
    * base assenta no relevo natural, medido neste ponto da peça (x, z no espaço dela).
    */
   ground?: [number, number];
+  /**
+   * Altura absoluta da base (m), no lugar da do terreno: peças medidas a partir do mar médio (a
+   * estaca de maré, o porão afundado), cujas marcas valem para a maré de verdade.
+   */
+  y?: number;
 }
 
 export interface Site {
@@ -47,6 +53,11 @@ export interface Site {
    * cava depois do nivelamento). O comprimento da ponte é o z do terreno.
    */
   spans?: boolean;
+  /**
+   * Terreno entre marés (o porão afundado, na ilhota): o chão fica debaixo d'água na maré alta, de
+   * propósito, e só se chega pelo banco de areia da baixa, sem caminho de terra.
+   */
+  tidal?: boolean;
   /** Nome no mapa do menu: sem isto, o próprio `name`; `false` = sem nome (já há um lugar com ele). */
   mapLabel?: string | false;
   pieces: SitePiece[];
@@ -232,6 +243,12 @@ export const OUTSKIRTS = {
 const SACRED = -1.05;
 /** Altura do pátio no alto do morro: santuário, sino e pagode ficam quase no mesmo plano. */
 const TERRACE = 12.2;
+/**
+ * Uma estaca de maré: a base é o mar médio (y = 0), para os riscos dela valerem para a maré de
+ * verdade. Fica cravada no lodo, como peça de um terreno vizinho (dx, dz no espaço dele).
+ */
+const tidePost = (dx: number, dz: number, dyaw = 0): SitePiece => ({ model: 'tide-post', piece: 'tide-post', dx, dz, dyaw, y: 0 });
+
 const EAST = Math.PI / 2;
 const WEST = -Math.PI / 2;
 const NORTH = Math.PI;
@@ -579,14 +596,37 @@ export const SITES: Site[] = [
     halfZ: 5.2,
     blend: 5,
     height: 2.6,
-    pieces: [{ model: 'boathouse', piece: 'boathouse', dx: 1 }, { model: 'boathouse', piece: 'fish-rack', dx: -4.9, dz: 1, dyaw: Math.PI / 2 }],
+    pieces: [{ model: 'boathouse', piece: 'boathouse', dx: 1 }, { model: 'boathouse', piece: 'fish-rack', dx: -4.9, dz: 1, dyaw: Math.PI / 2 }, tidePost(6.5, 8)],
   },
   { name: 'torre da enseada', x: -262, z: 60, yaw: 0, halfX: 4.5, halfZ: 4.5, blend: 7, pieces: [{ model: 'watchtower', piece: 'watchtower' }] },
 
   // ---- Beira do Alagado: a margem seca, de frente para a água (a Vila das Palafitas vem depois) ----
-  fishingHut('cabana do alagado', 188, 29, EAST, 13.5),
+  // A estaca na ponta do píer, do lado de fora (a da maré mais lida do Alagado)
+  fishingHut('cabana do alagado', 188, 29, EAST, 13.5, [tidePost(-2.5, 15.5, Math.PI)]),
   fishingHut('cabana do junco', 190, 16, EAST, 12.5, [prop('barrels', -6.5, -1, 0.4)]),
   { name: 'torre do alagado', x: 168, z: 27, yaw: 0, halfX: 4.5, halfZ: 4.5, blend: 7, pieces: [{ model: 'watchtower', piece: 'watchtower' }, sacred('hokora', 6.5, 6, -0.6)] },
+  // ---- A maré (fase 4): o sino que chama a virada, no alto da beira, de frente para o banco de
+  // areia que leva à ilhota do porão; a Nagi puxa a corda olhando o Alagado ----
+  { name: 'sino da maré', x: 195.5, z: -20.5, yaw: WEST, halfX: 2, halfZ: 2.4, blend: 4, pieces: [{ model: 'tide-bell', piece: 'tide-bell' }] },
+  // A ilhota do fim do banco: o porão de pedra meio afundado, de porta para o banco, com o baú da
+  // chave do templo. O chão em volta da planta é cavado depois (tide-flats.ts, cellarPit); as peças
+  // são medidas do mar médio (y: 0), como a estaca ao lado do patamar
+  {
+    name: 'porão afundado',
+    x: CELLAR.x,
+    z: CELLAR.z,
+    yaw: WEST,
+    halfX: 3,
+    halfZ: 5.5,
+    blend: 3,
+    height: 0.45,
+    tidal: true,
+    pieces: [
+      { model: 'sunken-cellar', piece: 'sunken-cellar', y: 0 },
+      { model: 'sunken-cellar', piece: 'sunken-cellar-chest', dz: -2.06, y: -0.6 },
+      tidePost(-2, 6),
+    ],
+  },
 
   // ---- Oratórios de beira de caminho, um em cada passagem das colinas ----
   wayside('oratório do norte', northRoadX(-140) + 4.6, -140, WEST),

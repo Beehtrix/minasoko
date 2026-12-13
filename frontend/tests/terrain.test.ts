@@ -147,7 +147,8 @@ describe('terreno', () => {
 
   it('o chão de cada construção é plano, seco e fica acima da maré', () => {
     const { terrain } = ground;
-    for (const site of SITES) {
+    // O porão afundado fica entre marés de propósito (tide-path.test.ts confere o chão dele)
+    for (const site of SITES.filter((s) => !s.tidal)) {
       const y = siteHeight(site);
       expect(y, site.name).toBeGreaterThan(SEA_LEVEL + 1.5);
       // Num aterro da margem o chão de fora cai logo para a água: mede mais para dentro

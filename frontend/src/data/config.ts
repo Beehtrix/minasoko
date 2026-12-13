@@ -606,3 +606,23 @@ export const lockOnConfig = {
   cameraTurn: 6,
   cameraPitch: 0.3,
 };
+
+/** A maré do mar (world/tide.ts): o nível sobe e desce em volta do mar médio (0). */
+export const tideConfig = {
+  /** O nível mais baixo e o mais alto (m), já com a variação do Perlin dentro. */
+  low: -0.9,
+  high: 0.8,
+  /** O ciclo (s): parada na baixa, subindo, parada na alta, descendo. */
+  lowHold: 75,
+  rising: 105,
+  highHold: 75,
+  falling: 105,
+  /** Perlin 1D: quanto (m) o nível treme em volta da curva e quanto (fração) o ritmo acelera ou atrasa. */
+  wobble: 0.08,
+  pace: 0.1,
+  /** O sino da maré: a água corre até a próxima virada em tantos segundos e segura lá tantos. */
+  rush: 20,
+  hold: 60,
+  /** Debug: multiplica a passagem do tempo da maré (0 congela). */
+  speed: 1,
+};

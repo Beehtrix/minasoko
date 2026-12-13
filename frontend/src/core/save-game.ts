@@ -3,6 +3,7 @@ import { sanitizeInventory, type Catalog, type InventoryData } from '../inventor
 import { sanitizeCheckpoint, type Checkpoint } from '../player/checkpoint';
 import { sanitizeQuests, type QuestData } from '../story/quest-log';
 import { sanitizePickups } from '../world/pickups';
+import { sanitizeTide, type TideState } from '../world/tide';
 import type { SettingsStorage } from './settings';
 
 /** O marcador que o jogador pôs no mapa: um só, em qualquer mapa. */
@@ -44,6 +45,8 @@ export interface SaveGame {
   objective?: string;
   /** O diário de missões: os ofícios cumprimentados e os pedidos cumpridos; sem isto, vazio. */
   quests?: QuestData;
+  /** Onde a maré estava (world/tide.ts); sem isto, no começo do ciclo. */
+  tide?: TideState;
 }
 
 const STORAGE_KEY = 'minasoko.save.v1';
@@ -64,6 +67,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, ca
   const inventory = sanitizeInventory(r.inventory, catalog);
   const pickups = sanitizePickups(r.pickups);
   const quests = sanitizeQuests(r.quests);
+  const tide = sanitizeTide(r.tide);
   return {
     map: r.map,
     x: r.x as number,
@@ -83,6 +87,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, ca
     ...(pickups ? { pickups } : {}),
     ...(typeof r.objective === 'string' && r.objective.length <= 64 ? { objective: r.objective } : {}),
     ...(quests ? { quests } : {}),
+    ...(tide ? { tide } : {}),
   };
 }
 

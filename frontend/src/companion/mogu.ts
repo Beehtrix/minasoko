@@ -149,6 +149,8 @@ export class Mogu {
   private detour = 0;
   private detourTime = 0;
   private searchWait = 0;
+  /** Indo encher o prato: de quanto em quanto (s) reconfere se a água de lá ainda está lá (a maré baixa). */
+  private waterCheck = 0;
   private depth = 0;
   private speed = 0;
   private swimBlend = 0;
@@ -837,6 +839,15 @@ export class Mogu {
       if (this.dish >= 0.999 || away > cfg.reach + 8) {
         this.goal = 'follow';
         this.searchWait = this.dish >= 0.999 ? 0 : 20;
+        return;
+      }
+      // A maré baixou e a água de lá secou antes de ele chegar: procura outra (ou desiste)
+      if (this.depth <= 0.3 && (this.waterCheck -= dt) <= 0) {
+        this.waterCheck = 1;
+        if (this.world.waterDepth(this.water.x, this.water.y, this.water.z) < 0.3 && !this.findWater(nagi)) {
+          this.goal = 'follow';
+          this.searchWait = 4;
+        }
       }
       return;
     }

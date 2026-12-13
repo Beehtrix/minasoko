@@ -1,3 +1,4 @@
+import { cellarPit, sandbarHeight } from './tide-flats';
 import { Perlin } from '../core/noise';
 import { levelSites } from './site-leveling';
 import { gradePaths } from './paths';
@@ -72,10 +73,11 @@ export const WEST_STREAM_CHANNEL = buildStream(
 );
 
 /**
- * Altura do chão em (x, z), já com os terrenos das construções nivelados, os caminhos aplainados e
- * o riacho cavado. Os caminhos não mexem dentro dos terrenos nem na margem do lago.
+ * Altura do chão em (x, z), já com os terrenos das construções nivelados, os caminhos aplainados,
+ * o riacho cavado e o chão do porão afundado rebaixado. Os caminhos não mexem dentro dos terrenos
+ * nem na margem do lago.
  */
-export const terrainHeight = WEST_STREAM_CHANNEL.heightAt;
+export const terrainHeight = (x: number, z: number): number => cellarPit(WEST_STREAM_CHANNEL.heightAt(x, z), x, z);
 
 /** Do começo do riacho (dentro do lago) até onde ele sai da bacia: o comprimento do açude. */
 function weirLength(points: readonly (readonly [number, number])[]): number {
@@ -166,6 +168,8 @@ function naturalHeight(x: number, z: number): number {
     const islets = smoothstep(-0.03, 0.4, land.fbm2(x * 0.024 + 15, z * 0.024 + 15, 3));
     const flat = -0.5 + 0.95 * islets + 0.08 * land.fbm2(x * 0.15, z * 0.15 + 9, 2) - 2.2 * smoothstep(70, 124, z);
     h = lerp(h, flat, marsh);
+    // O banco de areia da maré baixa, entre dois canais, até a ilhota do porão (tide-flats.ts)
+    h = lerp(h, sandbarHeight(h, x, z), marsh);
   }
 
   // Barranco de pedra na borda: o mapa fecha sem muro invisível, mesmo no fundo de uma grota

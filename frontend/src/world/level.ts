@@ -8,6 +8,8 @@ export interface Level {
   readonly spawn: THREE.Vector3;
   /** Depois do physics.step(): copia corpos dinâmicos para os visuais. */
   sync(): void;
+  /** Antes do physics.step(), a cada passo fixo: o que a fase move por conta própria (o que boia). */
+  fixedUpdate?(dt: number, time: number): void;
   /** Todo frame de render: animações, luzes, água. `player`: onde a Nagi está (os bichos reagem a ela). */
   update(frameDt: number, time: number, camera: THREE.Camera, player?: THREE.Vector3): void;
   addDebug?(gui: GUI): void;

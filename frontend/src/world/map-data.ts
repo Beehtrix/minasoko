@@ -15,6 +15,8 @@ export interface MapSource extends MapFrame {
   heightAt(x: number, z: number): number;
   /** Tem água cobrindo o chão neste ponto? */
   waterAt(x: number, z: number): boolean;
+  /** Lodo da maré: seco no mar médio, coberto na alta (vira margem no mapa). Opcional. */
+  flatsAt?(x: number, z: number): boolean;
   /** 0 a 1; opcionais. */
   trailAt?(x: number, z: number): number;
   groveAt?(x: number, z: number): number;
@@ -71,6 +73,7 @@ export function buildMapData(src: MapSource, res = 160): MapData {
       const z = coordZ(iz);
       let kind: MapCellKind = MapCell.field;
       if (src.waterAt(x, z)) kind = MapCell.water;
+      else if (src.flatsAt?.(x, z)) kind = MapCell.shore;
       else {
         const dx = (at(ix + 1, iz) - at(ix - 1, iz)) / (2 * step);
         const dz = (at(ix, iz + 1) - at(ix, iz - 1)) / (2 * step);

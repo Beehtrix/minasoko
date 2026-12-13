@@ -1,3 +1,4 @@
+import type { FloaterSpot } from '../floaters';
 import type * as THREE from 'three';
 import type { Score } from '../../core/generative-music';
 import type { DistantBackdropOptions } from '../../render/distant-backdrop';
@@ -54,6 +55,11 @@ export interface WaterBody {
   glow?: string;
   /** Mar aberto: a água continua para fora do mapa. */
   open?: boolean;
+  /**
+   * Sobe e desce com a maré (world/tide.ts): `level` é o mar médio. O alcance (`source`) é medido
+   * na maré mais alta, e a água só cobre o chão abaixo do nível de agora.
+   */
+  tidal?: boolean;
   /**
    * Este ponto do mapa pertence a esta água? Só é consultado onde o chão está abaixo do nível.
    * Sem isto, vale o alcance da inundação a partir de `source`.
@@ -130,6 +136,8 @@ export interface MapDefinition {
   enemies?: Pick<EnemyWorld, 'counts' | 'salt' | 'avoid'>;
   /** Os aldeões e o que cada um faz (sem isto, o mapa não tem gente). */
   villagers?: VillagerPostDef[];
+  /** O que boia na água do mapa (world/floaters.ts, peças do flotsam.glb). */
+  floaters?: FloaterSpot[];
   /** Itens no chão, pegos ao passar por cima (world/pickups.ts). */
   pickups?: PickupDef[];
   backdrop?: Omit<DistantBackdropOptions, 'haze' | 'sunDir' | 'bounds' | 'groundY'>;
