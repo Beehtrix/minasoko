@@ -147,6 +147,8 @@ class Building:
         self.parts = {}       # material -> MeshBuilder
         self.detail = {}      # material -> MeshBuilder do nó `<nome>_detail` (some de longe no jogo)
         self._into_detail = False
+        self.nodes = {}       # nome -> {material -> MeshBuilder} dos nós `<nome>_<nó>` (peças soltas no jogo)
+        self._into_node = None
         self.col = MeshBuilder()
         self.col_parts = 0    # quantos sólidos convexos a colisão já tem
         self.roofs = []       # medidas de cada telhado, para o relatório
@@ -154,6 +156,8 @@ class Building:
     def mb(self, mat):
         if mat not in S.MATERIALS:
             raise ValueError(f'material desconhecido: {mat} (use os nomes de lib/arch_style.py)')
+        if self._into_node is not None:
+            return self.nodes.setdefault(self._into_node, {}).setdefault(mat, MeshBuilder())
         return (self.detail if self._into_detail else self.parts).setdefault(mat, MeshBuilder())
 
     @contextlib.contextmanager
@@ -169,13 +173,27 @@ class Building:
         finally:
             self._into_detail = before
 
+    @contextlib.contextmanager
+    def node(self, name):
+        """
+        Tudo o que for desenhado dentro do `with` vai para o nó filho `<nome>_<name>`, na mesma
+        origem da peça: uma parte que o jogo acha pelo nome e solta sozinha (o barril da lanterna
+        de papel, que cai quando a corda é cortada). Fica sempre visível, perto e longe.
+        """
+        before = self._into_node
+        self._into_node = name
+        try:
+            yield self
+        finally:
+            self._into_node = before
+
     @property
     def triangles(self):
         return self.base_triangles + self.detail_triangles
 
     @property
     def base_triangles(self):
-        return sum(m.triangles for m in self.parts.values())
+        return sum(m.triangles for m in self.parts.values()) + sum(m.triangles for n in self.nodes.values() for m in n.values())
 
     @property
     def detail_triangles(self):
@@ -712,7 +730,7 @@ class Building:
 def _bounds(buildings, offsets):
     lo, hi = Vector((1e9, 1e9, 1e9)), Vector((-1e9, -1e9, -1e9))
     for b, off in zip(buildings, offsets):
-        for mb in list(b.parts.values()) + list(b.detail.values()) + [b.col]:
+        for mb in list(b.parts.values()) + list(b.detail.values()) + [m for n in b.nodes.values() for m in n.values()] + [b.col]:
             for v in mb.verts:
                 p = v + off
                 lo = Vector((min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z)))
@@ -847,11 +865,11 @@ def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540)
 
     materials = {}
     for mat in S.MATERIALS:
-        if any(mat in b.parts or mat in b.detail for b in buildings):
+        if any(mat in b.parts or mat in b.detail or any(mat in n for n in b.nodes.values()) for b in buildings):
             materials[mat] = _preview_material(mat)
     col_mat = preview.flat_material('col', (0.9, 0.42, 0.08))
 
-    visuals, details, colliders = [], [], []
+    visuals, details, nodes, colliders = [], [], [], []
     for b in buildings:
         v = _visual_object(b.name, b.parts, materials)
         visuals.append(v)
@@ -859,6 +877,10 @@ def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540)
             d = _visual_object(f'{b.name}_detail', b.detail, materials)
             d.parent = v          # no .glb, um nó filho da peça, na mesma origem
             details.append(d)
+        for node, parts in b.nodes.items():
+            n = _visual_object(f'{b.name}_{node}', parts, materials)
+            n.parent = v          # nó filho, como o `_detail`, mas fica de longe também
+            nodes.append(n)
         colliders.append(b.col.to_object(f'{b.name}_col', col_mat))
 
     # Peças lado a lado (só no .blend e na prévia; no .glb cada uma fica na própria origem)
@@ -882,10 +904,10 @@ def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540)
 
     place(False)
     if ao:
-        _bake_ao(visuals + details, occluders=colliders)
+        _bake_ao(visuals + details + nodes, occluders=colliders)
     place(True)
     glb = os.path.join(models_dir or os.path.join(ROOT, 'frontend', 'public', 'assets', 'models'), f'{name}.glb')
-    size = export.export_glb(glb, visuals + details + colliders, images=False, colors=ao)
+    size = export.export_glb(glb, visuals + details + nodes + colliders, images=False, colors=ao)
     place(False)
     lo, hi = lo - shift, hi - shift
 
@@ -902,7 +924,7 @@ def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540)
     def fit(width, height):
         return max(width, height * aspect) * 1.08
 
-    shown = visuals + details
+    shown = visuals + details + nodes
     tiles = [
         dict(az=35, el=24, size=fit(diag * 0.9, tall + diag * 0.35), hide=colliders),
         dict(az=215, el=24, size=fit(diag * 0.9, tall + diag * 0.35), hide=colliders),
@@ -935,6 +957,8 @@ def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540)
         lo_b, hi_b = _bounds([b], [Vector()])
         per = ' '.join(f'{m.replace("arch-", "")}={b.parts.get(m, MeshBuilder()).triangles + b.detail.get(m, MeshBuilder()).triangles}'
                        for m in S.MATERIALS if m in b.parts or m in b.detail)
+        for node, parts in b.nodes.items():
+            per += f' {node}={sum(m.triangles for m in parts.values())}'
         print(f'{tag} peca={b.name} triangulos={b.triangles} (malha={b.base_triangles} detalhe={b.detail_triangles}; {per}) '
               f'colisao={b.col.triangles} em {b.col_parts} solidos '
               f'tamanho={hi_b.x - lo_b.x:.2f}x{hi_b.y:.2f}x{hi_b.z - lo_b.z:.2f} m')

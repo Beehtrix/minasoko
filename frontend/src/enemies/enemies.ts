@@ -6,8 +6,9 @@ import type { CombatTarget, CombatTargets, Hit } from '../combat/targets';
 import { Perlin } from '../core/noise';
 import type { Physics } from '../core/physics';
 import { enemyAiConfig as ai } from '../data/config';
+import { sleepConfig as sleepCfg } from '../data/config'; // o dardo de sono (bloco do dardo de sono)
 import { distanceToSite, type Site } from '../world/village-layout';
-import type { EnemyAiContext, EnemyStepResult, EnemyStrike, SenseReport } from './enemy-ai';
+import type { Awareness, EnemyAiContext, EnemyStepResult, EnemyStrike, SenseReport } from './enemy-ai';
 import { emptySense } from './enemy-ai';
 import { EnemyAttacks } from './enemy-attacks';
 import { EnemyBrain, EnemySquad, type BrainBody } from './enemy-brain';
@@ -37,6 +38,28 @@ const rel = new THREE.Quaternion();
 const want = new THREE.Quaternion();
 /** Quanto quem paira fica acima da água (m). */
 const HOVER = 0.12;
+/** Deitado de lado, quanto o corpo sobe (m): o ombro é mais largo que as costas (0,13). */
+const SIDE_LIFT = 0.17;
+/**
+ * A arma de cada um, nos eixos do osso `weapon`: para onde ela comprida aponta e quanto vai da mão
+ * até a ponta (m). Caído, ela deita ao longo do corpo e desce da mão até a ponta encostar no chão.
+ */
+const WEAPON_LAY: Partial<Record<EnemyKindId, { axis: THREE.Vector3; reach: number }>> = {
+  'kurozumi-soldier': { axis: Y, reach: 1.45 }, // a lança, em pé na mão
+  funayurei: { axis: Z, reach: 0.46 }, // o cabo da concha, para a frente
+};
+const grip = new THREE.Vector3();
+
+/** Para que lado o corpo caído assentou (`Enemy.fallSides`). */
+interface FallSides {
+  back: number;
+  front: number;
+  side: number;
+  sign: number;
+  twist: number;
+  dirX: number;
+  dirZ: number;
+}
 /** Além disto da câmera ninguém é desenhado nem animado (m). */
 const FAR = 170;
 
@@ -102,6 +125,10 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
   private lastHits = 0;
   /** A lança está apontada pela guarda (para devolver ao descanso quando ela acaba). */
   private weaponAimed = false;
+  /** A arma foi deitada no chão com ele (para devolver ao descanso quando ele levanta). */
+  private weaponLaid = false;
+  /** Os pesos de para que lado tomba (`fallSides`), sem alocar a cada quadro. */
+  private readonly sides: FallSides = { back: 1, front: 0, side: 0, sign: 1, twist: 0, dirX: 0, dirZ: -1 };
   /** Os materiais dele (clonados no primeiro golpe, para o clarão acender só nele). */
   private materials: THREE.Material[] | null = null;
 
@@ -149,6 +176,11 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
     return this.combat.alive;
   }
 
+  /** Como a cabeça está (os sentidos usam: o salvo-conduto não acalma quem já está em alerta). */
+  get awareness(): Awareness {
+    return this.brain.awareness;
+  }
+
   takeHit(hit: Hit): boolean {
     if (!this.combat.alive) return false;
     // Ataque furtivo: um golpe de verdade, por trás, com ele fora do alerta, derruba de uma vez
@@ -164,6 +196,57 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
     const damage = sneak ? Math.max(hit.damage, this.combat.hp) : punish ? hit.damage * ai.punishScale : hit.damage;
     return this.combat.takeHit(damage === hit.damage ? hit : { ...hit, damage, finisher: hit.finisher || sneak });
   }
+
+  // --- dardo de sono (agente "Dardo de sono") ---
+  /**
+   * O dardo de sono (`from`: de onde veio). Fora do alerta, dorme `seconds` sem alarme: a cabeça não
+   * fica sabendo de nada (sem `brain.onHit`; no chão, ela só larga a luta, como no desmaio), o ataque
+   * e a reverência param, e ele cai de lado (`EnemyCombat.sleep`). Em alerta, só fica tonto: lento
+   * por um tempo (`sleepConfig.dazeSeconds`), e devolve false. A nure-onna não dorme. Devolve se dormiu.
+   */
+  sleep(seconds: number, from: { readonly x: number; readonly z: number }): boolean {
+    if (this.kind.id === 'nure-onna' || !this.combat.canAct) return false;
+    if (this.brain.awareness === 'alert') {
+      this.slow(sleepCfg.dazeFactor, sleepCfg.dazeSeconds);
+      return false;
+    }
+    this.bow.interrupt();
+    this.attacks.cancel();
+    return this.combat.sleep(seconds, from);
+  }
+  // --- fim do dardo de sono ---
+
+  // --- makibishi (agente "Makibishi") ---
+  /** A lentidão: a fração da velocidade e os segundos que faltam (0: anda normal). */
+  private slowBy = 1;
+  private slowLeft = 0;
+
+  /**
+   * Anda a `factor` da velocidade por `seconds` (os estrepes; o dardo em alerta). Uma lentidão por
+   * cima da outra fica com a mais forte e a mais comprida. O tempo corre enquanto ele anda (na ronda
+   * ou pela cabeça): apanhando ou atacando, a lentidão espera.
+   */
+  slow(factor: number, seconds: number): void {
+    if (!(seconds > 0)) return;
+    const f = THREE.MathUtils.clamp(factor, 0, 1);
+    this.slowBy = this.slowLeft > 0 ? Math.min(this.slowBy, f) : f;
+    this.slowLeft = Math.max(this.slowLeft, seconds);
+  }
+
+  /** Está lento agora? */
+  get slowed(): boolean {
+    return this.slowLeft > 0;
+  }
+
+  /** A fração da velocidade que ele usa neste quadro (1 sem lentidão); conta o tempo dela. */
+  private slowness(dt: number): number {
+    if (this.slowLeft <= 0) return 1;
+    const f = this.slowBy;
+    this.slowLeft = Math.max(0, this.slowLeft - dt);
+    if (this.slowLeft === 0) this.slowBy = 1;
+    return f;
+  }
+  // --- fim da makibishi ---
 
   /** O golpe veio de mais de `sneakAngle` da frente dele? (quem bateu está do lado contrário ao empurrão) */
   fromBehind(hit: Hit): boolean {
@@ -314,7 +397,10 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
     this.attacks.pose(this.figure);
 
     this.object.position.copy(this.position);
-    this.turn.rotation.y = this.facing;
+    // Caindo, o corpo rola no próprio eixo até assentar de costas, de bruços ou de lado (`fallSides`);
+    // a nure-onna não tomba (desaba sobre a cauda), então não rola
+    const roll = kind.mover === 'serpent' ? 0 : this.sides.twist * combat.fallen;
+    this.turn.rotation.y = this.facing + roll;
     this.placeBody();
     this.glow();
   }
@@ -349,6 +435,7 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
       // A Nagi no caminho, logo à frente: ele espera em vez de passar por cima dela
       if (this.blocked()) wanted = 0;
     }
+    wanted *= this.slowness(dt); // makibishi: lento (os estrepes, o dardo)
     this.speed += (wanted - this.speed) * (1 - Math.exp(-dt * 5));
     position.x += Math.sin(this.facing) * this.speed * dt;
     position.z += Math.cos(this.facing) * this.speed * dt;
@@ -387,6 +474,7 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
       const rate = this.tactics.turnRate;
       this.facing += THREE.MathUtils.clamp(angleDiff(this.facing, face) * (1 - Math.exp(-dt * 8)), -rate * dt, rate * dt);
     }
+    wanted *= this.slowness(dt); // makibishi: lento (os estrepes, o dardo)
     this.speed += (wanted - this.speed) * (1 - Math.exp(-dt * 5));
     if (this.speed < 1e-3 && wanted === 0) this.speed = 0;
     const step = this.speed * dt;
@@ -558,9 +646,11 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
   private combatPose(): void {
     const b = this.figure.bones;
     const { combat, kind } = this;
-    const add = (name: string, x: number, z = 0): void => {
+    // x: no eixo do próprio osso (dobrar); z: de lado, nos eixos do pai; y: girar no próprio eixo
+    const add = (name: string, x: number, z = 0, y = 0): void => {
       const bone = b[name];
-      if (!bone || (x === 0 && z === 0)) return;
+      if (!bone || (x === 0 && z === 0 && y === 0)) return;
+      if (y !== 0) bone.quaternion.multiply(q.setFromAxisAngle(Y, y * DEG));
       bone.quaternion.multiply(q.setFromAxisAngle(X, x * DEG));
       if (z !== 0) bone.quaternion.premultiply(q.setFromAxisAngle(Z, z * DEG));
     };
@@ -568,15 +658,18 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
     const g = this.guard;
     const f = combat.flinch;
     const fallen = combat.fallen;
+    // Para que lado tomba, nos eixos dele: de costas, de bruços ou de lado (um deles é 1, os outros 0)
+    const { back, front, side, sign } = this.fallSides();
+    const flat = 1 - side;
     // Os joelhos meio dobrados da guarda (e no meio do levantar, apoiado num joelho)
     const kneel = Math.sin(Math.PI * combat.rising);
     if (legs) {
       const bend = g * (1 - fallen);
-      add('thigh_L', -22 * bend - 70 * kneel - 14 * fallen);
-      add('shin_L', 40 * bend + 95 * kneel + 26 * fallen);
+      add('thigh_L', -22 * bend - 70 * kneel - 14 * fallen * flat);
+      add('shin_L', 40 * bend + 95 * kneel + 26 * fallen * flat);
       add('foot_L', -18 * bend - 25 * kneel);
-      add('thigh_R', -22 * bend - 8 * kneel - 6 * fallen);
-      add('shin_R', 40 * bend + 115 * kneel + 12 * fallen);
+      add('thigh_R', -22 * bend - 8 * kneel - 6 * fallen * flat);
+      add('shin_R', 40 * bend + 115 * kneel + 12 * fallen * flat);
       add('foot_R', -18 * bend);
       b.hips.position.y -= legLength(this.figure) * (0.07 * bend + 0.28 * kneel);
     }
@@ -613,12 +706,124 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
       add('chest', 25 * fallen);
       add('neck', 20 * fallen);
     } else {
-      // Largado no chão: os braços abertos
-      add('upperArm_L', 0, 50 * fallen);
-      add('upperArm_R', 0, -50 * fallen);
-      add('forearm_L', -25 * fallen);
-      add('forearm_R', -25 * fallen);
+      // O funayūrei caído larga os braços que pendiam à frente (`finishPose`): eles se desfazem
+      if (kind.id === 'funayurei') {
+        add('upperArm_L', 24 * fallen);
+        add('forearm_L', 22 * fallen);
+        add('upperArm_R', 34 * fallen);
+        add('forearm_R', 30 * fallen);
+      }
+      // Largado de costas: os braços abertos, os cotovelos meio dobrados (para cima)
+      const up = fallen * back;
+      add('upperArm_L', 0, 50 * up);
+      add('upperArm_R', 0, -50 * up);
+      add('forearm_L', -25 * up);
+      add('forearm_R', -25 * up);
+      // De bruços: abertos também, mas um pouco para trás (para cima), sem o cotovelo enfiar a mão
+      // no chão, e a cabeça virada de lado
+      const down = fallen * front;
+      add('upperArm_L', 14 * down, 55 * down);
+      add('upperArm_R', 14 * down, -55 * down);
+      add('forearm_L', -8 * down);
+      add('forearm_R', -8 * down);
+      add('neck', 0, 0, 35 * down);
+      add('head', 0, 0, 40 * down);
+      if (side > 0) this.sidePose(add, fallen * side, sign, legs);
     }
+    this.layWeapon(fallen);
+  }
+
+  /**
+   * Para que lado ele tomba, nos eixos dele (`combat.fallX/Z` são do mundo). Ninguém fica deitado
+   * meio de lado: a queda assenta no mais perto entre de costas, de bruços e de lado, e `twist` é
+   * quanto o corpo gira no próprio eixo para isso (rad, somado ao `facing` conforme cai). `back`,
+   * `front` e `side` são 0 ou 1; `sign` é +1 se tomba para a esquerda dele (+x da figura), -1 para
+   * a direita; (`dirX`, `dirZ`) é o lado do chão nos eixos da figura, depois do giro.
+   */
+  private fallSides(): FallSides {
+    const { fallX, fallZ } = this.combat;
+    const s = Math.sin(this.facing);
+    const c = Math.cos(this.facing);
+    const angle = Math.atan2(fallX * c - fallZ * s, fallX * s + fallZ * c);
+    const settled = Math.round(angle / (Math.PI / 2)) * (Math.PI / 2);
+    const out = this.sides;
+    out.twist = angle - settled;
+    out.dirX = Math.round(Math.sin(settled));
+    out.dirZ = Math.round(Math.cos(settled));
+    out.back = out.dirZ < 0 ? 1 : 0;
+    out.front = out.dirZ > 0 ? 1 : 0;
+    out.side = out.dirX !== 0 ? 1 : 0;
+    out.sign = out.dirX < 0 ? -1 : 1;
+    return out;
+  }
+
+  /**
+   * Deitado de lado (o dardo de sono, ou o golpe que vem de lado), por `w` (0 a 1). `sign`: +1 se o
+   * chão está à esquerda dele (+x da figura). O tronco curva um pouco para o lado de cima (os ombros
+   * são mais largos que o quadril); o braço de baixo vai para a frente, com o cotovelo dobrado, o
+   * antebraço no chão diante do rosto; o de cima cai por cima do corpo, a mão no chão à frente do
+   * peito; a perna de cima dobra para a frente e o joelho desce até o chão, a de baixo quase reta.
+   */
+  private sidePose(add: (name: string, x: number, z?: number, y?: number) => void, w: number, sign: number, legs: boolean): void {
+    // Nos braços e nas pernas (que apontam para baixo), z positivo leva para +x
+    const low = sign > 0 ? 'L' : 'R';
+    const high = sign > 0 ? 'R' : 'L';
+    // `toGround` em z: para o lado do chão; `-toGround`: para cima
+    const toGround = sign * w;
+    // A coluna aponta para cima: nela, z positivo leva para -x (para longe do chão)
+    add('spine', 0, 7 * toGround);
+    add('chest', 0, 7 * toGround);
+    add('neck', 0, -12 * toGround);
+    add(`upperArm_${low}`, -80 * w, -12 * toGround);
+    add(`forearm_${low}`, -75 * w);
+    add(`upperArm_${high}`, -40 * w, 80 * toGround);
+    add(`forearm_${high}`, -20 * w);
+    if (legs) {
+      add(`thigh_${high}`, -48 * w, 14 * toGround);
+      add(`shin_${high}`, 62 * w);
+      add(`foot_${high}`, 12 * w);
+      add(`thigh_${low}`, -14 * w);
+      add(`shin_${low}`, 26 * w);
+    }
+  }
+
+  /**
+   * Caído, a arma (o osso `weapon`) deita junto do corpo: ao longo dele, da mão para o lado da
+   * cabeça, descendo da altura da mão até a ponta (a `reach` dela) encostar no chão, misturando com o
+   * descanso (ou com a guarda) por `amount`. Deitado, o chão fica para o lado da queda (`sides`), e a
+   * altura de um ponto da figura é a do corpo deitado menos o quanto ele avança para esse lado.
+   */
+  private layWeapon(amount: number): void {
+    const weapon = this.figure.bones.weapon;
+    if (!weapon) return;
+    if (amount < 1e-3) {
+      if (this.weaponLaid) weapon.quaternion.identity();
+      this.weaponLaid = false;
+      return;
+    }
+    const { dirX, dirZ } = this.sides;
+    // Onde a arma está presa (a mão), nos eixos da figura, e a altura dela com ele deitado
+    grip.set(0, 0, 0);
+    rel.identity();
+    for (let node: THREE.Object3D | null = weapon; node && node !== this.figure.object; node = node.parent) {
+      node.updateMatrix();
+      grip.applyMatrix4(node.matrix);
+      if (node !== weapon) rel.premultiply(node.quaternion);
+    }
+    const height = this.lift() - (grip.x * dirX + grip.z * dirZ);
+    const lay = WEAPON_LAY[this.kind.id] ?? { axis: Y, reach: 0 };
+    const dip = lay.reach > 0 ? Math.asin(THREE.MathUtils.clamp(height / lay.reach, 0, 0.6)) : 0;
+    aim.set(dirX * Math.sin(dip), Math.cos(dip), dirZ * Math.sin(dip));
+    want.setFromUnitVectors(lay.axis, aim).premultiply(rel.invert());
+    // Parte do descanso (ou da lança apontada pela guarda neste quadro): levantando, volta aos poucos
+    if (!this.weaponAimed) weapon.quaternion.identity();
+    weapon.quaternion.slerp(want, Math.min(1, amount));
+    this.weaponLaid = true;
+  }
+
+  /** Quanto o corpo deitado sobe do chão (m): as costas; de lado, o ombro, mais largo. */
+  private lift(): number {
+    return this.kind.mover !== 'serpent' && this.sides.side > 0 ? SIDE_LIFT : 0.13;
   }
 
   /**
@@ -650,8 +855,8 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
     // Topo indo para (vx, vz): o giro é em volta de cima × direção
     if (angle > 1e-4) this.tilt.quaternion.setFromAxisAngle(axis.set(vz / angle, 0, -vx / angle), angle);
     else this.tilt.quaternion.identity();
-    // Deitado, as costas ficam sobre o chão, não meio enterradas
-    this.tilt.position.y = 0.13 * combat.fallen;
+    // Deitado, as costas ficam sobre o chão, não meio enterradas; de lado, o ombro é mais largo
+    this.tilt.position.y = this.lift() * combat.fallen;
   }
 
   /** O clarão do acerto: o material dele próprio, clonado no primeiro golpe. */
@@ -779,7 +984,7 @@ export class Enemies {
 
   /** O que aconteceu com eles desde a última vez (para o som e o efeito). */
   takeEvents(): EnemyEvent[] {
-    return this.enemies.flatMap((e) => e.combat.takeEvents());
+    return this.enemies.flatMap((e) => e.combat.takeEvents().map((ev) => ({ ...ev, enemy: e.kind.id })));
   }
 
   dispose(): void {

@@ -3,7 +3,7 @@ import type { Hit } from '../combat/targets';
 import { RAPIER, type Physics } from '../core/physics';
 import { enemyConfig as cfg, jetPushConfig as wet } from '../data/config';
 import { sightIgnored } from '../world/stealth';
-import type { EnemyKind } from './enemy-kinds';
+import type { EnemyKind, EnemyKindId } from './enemy-kinds';
 import type { EnemyGround } from './enemy-plan';
 
 /**
@@ -28,6 +28,8 @@ export interface EnemyEvent {
   dirZ: number;
   strength: number;
   water: boolean;
+  /** Quem (o tipo): o `Enemies.takeEvents` preenche. */
+  enemy?: EnemyKindId;
 }
 
 /** O lado do inimigo de que o combate precisa. */
@@ -181,6 +183,57 @@ export class EnemyCombat {
     return this.collider?.isEnabled() ?? false;
   }
 
+  // --- dardo de sono (agente "Dardo de sono") ---
+  /** Quanto dura o sono de agora (s, contado da queda); 0: o desmaio de sempre (ou de pé). */
+  private sleepFor = 0;
+
+  /** No chão dormindo (o dardo de sono), não desmaiado. */
+  get asleep(): boolean {
+    return this.state === 'down' && this.sleepFor > 0;
+  }
+
+  /**
+   * Dorme por `seconds` (o dardo de sono), sem alarme e sem perder vida. Cai de lado como no
+   * desmaio (`down`: sem corpo na física, fora da trava e dos golpes, e o evento 'down', para quem
+   * vir o corpo desconfiar), mas quem acorda é o relógio do sono, com a Nagi perto ou longe; daí
+   * levanta como sempre (`rising`, que devolve a vida inteira, como depois do desmaio). `from`: de
+   * onde veio o dardo (ele tomba para o lado contrário). Só dorme quem está de pé e fora da água
+   * funda (`canAct`). O funayūrei sobre a água funda não fica boiando dormindo: afunda e volta no
+   * posto, como no desmaio. Devolve se dormiu.
+   */
+  sleep(seconds: number, from?: { readonly x: number; readonly z: number }): boolean {
+    if (!this.canAct || !(seconds > 0)) return false;
+    const { body } = this;
+    const p = body.position;
+    // De lado: a direita ou a esquerda dele, a que fica longe de onde veio o dardo
+    let sx = Math.cos(body.facing);
+    let sz = -Math.sin(body.facing);
+    if (from && (from.x - p.x) * sx + (from.z - p.z) * sz > 0) [sx, sz] = [-sx, -sz];
+    this.fallX = sx;
+    this.fallZ = sz;
+    this.flinch = Math.max(this.flinch, 0.4);
+    const water = body.ground.depthAt(p.x, p.z) > 0.05;
+    if (body.kind.mover === 'floater' && this.inDeepWater) {
+      this.sleepFor = 0;
+      this.enter('sunk');
+      this.events.push({ kind: 'sink', x: p.x, y: p.y, z: p.z, dirX: sx, dirZ: sz, strength: 0.6, water });
+      return true;
+    }
+    this.sleepFor = seconds;
+    this.enter('down');
+    this.events.push({ kind: 'down', x: p.x, y: p.y, z: p.z, dirX: sx, dirZ: sz, strength: 0.6, water });
+    return true;
+  }
+
+  /** Já levanta? O sono acaba pelo relógio; o desmaio, passado `wakeAfter` e com a Nagi longe. */
+  private wakes(away: number): boolean {
+    if (this.sleepFor <= 0) return this.time >= cfg.wakeAfter && away > cfg.wakeDistance;
+    if (this.time < this.sleepFor) return false;
+    this.sleepFor = 0;
+    return true;
+  }
+  // --- fim do dardo de sono ---
+
   takeHit(hit: Hit): boolean {
     if (!this.alive) return false;
     const { body } = this;
@@ -270,7 +323,7 @@ export class EnemyCombat {
         }
         break;
       case 'down':
-        if (this.time >= cfg.wakeAfter && away > cfg.wakeDistance) {
+        if (this.wakes(away)) { // o desmaio, ou o sono do dardo pelo relógio (bloco do dardo de sono)
           this.enter('rising');
           this.events.push({ kind: 'rise', x: p.x, y: p.y, z: p.z, dirX: 0, dirZ: 0, strength: 0.5, water: body.ground.depthAt(p.x, p.z) > 0.05 });
         }

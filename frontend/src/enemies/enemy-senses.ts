@@ -1,7 +1,10 @@
 import type * as THREE from 'three';
 import { stealthConfig } from '../data/config';
-import { emptySense, type EnemyAiContext, type NagiStealth, type SenseReport } from './enemy-ai';
+import { emptySense, type Awareness, type EnemyAiContext, type NagiStealth, type SenseReport } from './enemy-ai';
 import type { Tactics } from './enemy-tactics';
+import type { EnemyKindId } from './enemy-kinds';
+import { maskFactor } from './mask-sense';
+import { passFactor } from './pass-sense';
 
 /** O corpo de quem olha. */
 export interface SenseBody {
@@ -11,6 +14,10 @@ export interface SenseBody {
   /** Para onde a cabeça vira, a mais (rad). */
   readonly headYaw: number;
   readonly height: number;
+  /** O tipo (os disfarces enganam uns e outros não); sem ele, ninguém é enganado. */
+  readonly kind?: { readonly id: EnemyKindId };
+  /** Como a cabeça está (o salvo-conduto não acalma quem já está em alerta ou procurando). */
+  readonly awareness?: Awareness;
 }
 
 type Point = { readonly x: number; readonly y: number; readonly z: number };
@@ -40,7 +47,12 @@ export function perceive(body: SenseBody, tactics: Tactics, ctx: EnemyAiContext,
   const eye: Eye = { x: p.x, y: p.y + body.height * stealthConfig.eyeHeight, z: p.z, look: body.facing + body.headYaw };
 
   if (ctx.nagi) {
-    const sight = seeNagi(eye, tactics, ctx, ctx.nagi);
+    let sight = seeNagi(eye, tactics, ctx, ctx.nagi);
+    // Os disfarces: a máscara engana os kawauso, o salvo-conduto acalma os soldados
+    if (sight > 0 && body.kind) {
+      const d = Math.hypot(ctx.nagi.x - p.x, ctx.nagi.z - p.z);
+      sight *= maskFactor(body.kind.id, ctx.nagi, d) * passFactor(body.kind.id, ctx.nagi, d, body.awareness);
+    }
     if (sight > 0) {
       out.sees = true;
       out.sight = sight;

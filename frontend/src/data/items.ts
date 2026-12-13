@@ -131,7 +131,6 @@ export const GAME_ITEMS: readonly ItemDef[] = [
     kind: 'consumable',
     maxStack: 8,
     icon: '煙',
-    pending: true, // fase 6
     description: 'Fumaça que tapa a visão dos inimigos: para fugir e voltar às sombras.',
   },
   {
@@ -140,7 +139,6 @@ export const GAME_ITEMS: readonly ItemDef[] = [
     kind: 'consumable',
     maxStack: 16,
     icon: '礫',
-    pending: true, // fase 6
     description: 'Jogada longe, faz barulho e atrai o guarda para lá.',
   },
   {
@@ -149,7 +147,6 @@ export const GAME_ITEMS: readonly ItemDef[] = [
     kind: 'consumable',
     maxStack: 8,
     icon: '菱',
-    pending: true, // fase 6
     description: 'Estrepes de ferro. Espalhados no chão, deixam lento quem pisa.',
   },
   {
@@ -158,7 +155,6 @@ export const GAME_ITEMS: readonly ItemDef[] = [
     kind: 'consumable',
     maxStack: 16,
     icon: '針',
-    pending: true, // fase 6
     description: 'Soprado pela zarabatana, derruba um inimigo sem barulho.',
   },
   {
@@ -237,8 +233,7 @@ export const GAME_ITEMS: readonly ItemDef[] = [
     kind: 'key',
     maxStack: 1,
     icon: '札',
-    pending: true, // fase 6
-    description: 'Tegata de madeira com o selo do clã Kurozumi: os postos de pedágio deixam passar.',
+    description: 'Tegata de madeira com o selo do clã Kurozumi: os soldados deixam passar quem anda com calma. Bater em alguém tira o valor do selo até sair da região.',
   },
   {
     id: 'kawauso-mask',
@@ -246,7 +241,6 @@ export const GAME_ITEMS: readonly ItemDef[] = [
     kind: 'key',
     maxStack: 1,
     icon: '面',
-    pending: true, // fase 6
     description: 'De longe, os guardas Kawauso pensam que é um deles. Cai ao correr ou atacar.',
   },
 ];

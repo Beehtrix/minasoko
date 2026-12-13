@@ -35,6 +35,11 @@ export interface CombatTarget {
   readonly alive: boolean;
   /** Recebe o golpe. Devolve se contou (para a pausa, o tranco e o som do acerto). */
   takeHit(hit: Hit): boolean;
+  /**
+   * O dardo de sono (combat/sleep-dart.ts): dorme por `seconds`, sem alarme, se der (fora do alerta;
+   * quem não dorme ignora). `from`: de onde veio o dardo. Devolve se fez efeito.
+   */
+  sleep?(seconds: number, from: { readonly x: number; readonly z: number }): boolean;
 }
 
 /** A esfera (centro, raio) encosta na cápsula em pé de `target`? */

@@ -272,8 +272,12 @@ Feito (`world/stealth.ts`, `enemies/enemy-senses.ts`, `enemies/enemy-brain.ts`; 
 - **Ataque furtivo:** golpe de espada por trás (mais de 110° da frente dele), com ele fora do
   alerta, derruba de uma vez. Por trás na recuperação de um ataque dele, o golpe tira o dobro.
 - **Lanternas:** apagar com o jato do Mogu, ou cortar a corda (golpe ou kunai): a lanterna de papel
-  cai e apaga. Uma lanterna cortada não reacende. Por enquanto nenhum mapa usa a lanterna de papel
-  pendurada.
+  cai e apaga. Uma lanterna cortada não reacende, e nenhum aldeão tenta.
+  - **Onde ficam as penduradas:** 17 lanternas de papel em postes, nos portões, nas torres e nas
+    rondas dos kawauso. Minasoko tem 9, Iwane 5 e Homura 3 (`village-layout.ts`, `paperLantern` e
+    `gateLanterns`).
+  - **O corte:** o barril é um nó à parte do modelo (`paper-lantern_barrel`). Cortada a corda, ele
+    some do poste e uma cópia dele cai, rola e apaga; no poste ficam o braço, o gancho e o cordão.
 - **Marcas acima da cabeça** (`ui/enemy-marks.ts`): a vida em traços de pincel vermelhos, um traço
   a cada 2 pontos, quando ele apanha (somem 3 s depois) ou está na trava de mira; o "!" de pincel
   da suspeita, laranja enchendo, vermelho no alerta; um brilho vermelho no rosto no aviso do ataque.
@@ -281,8 +285,52 @@ Feito (`world/stealth.ts`, `enemies/enemy-senses.ts`, `enemies/enemy-brain.ts`; 
 - **Kawauso e o Mogu (reverência):** um kawauso que vê o Mogu a até 6 m, fora do alerta, se curva;
   o Mogu se curva de volta e derrama o prato inteiro. Bater no kawauso interrompe. Uma vez a cada
   90 s.
-- **Falta:** bomba de fumaça, pedrinha, makibishi, dardo do sono, máscara de kawauso, passe
-  *tegata* e aldeões como testemunhas.
+- **Ferramentas** (na barra, usadas com R; o arco comum é `combat/lob.ts`):
+  - **Pedrinha** (`combat/pebble.ts`): voa em arco até 15 m, no alvo travado ou 12 m à frente. Onde
+    bate faz um ruído forte (14 m): quem ouve desconfia e vai olhar ali. Não machuca; batendo num
+    corpo, quica e o ruído é aos pés dele.
+  - **Bomba de fumaça** (`combat/smoke-bomb.ts`, `world/smoke.ts`, `render/smoke-fx.ts`):
+    - **Onde estoura:** onde cai, ou aos pés dela se o alvo travado está a menos de 2 m.
+    - **A nuvem:** chega a 4 m de raio em ~0,7 s e dura 8 s. Nos últimos 2,5 s afina e encolhe.
+    - **O efeito:** nenhuma linha de visão atravessa a nuvem, nem de dentro para fora; só passa por
+      cima, de uma torre, por exemplo. Dentro dela a Nagi fica escondida, em pé ou agachada, e quem
+      estava em alerta e a perde de vista passa à busca. Ela começa a valer 0,2 s depois do estouro.
+    - **Limite:** no máximo 4 nuvens.
+  - **Makibishi** (`combat/caltrops.ts`): espalhados num círculo de 1,5 m a ~2 m à frente (gesto
+    por baixo). Quem anda a pé por cima toma 1 de dano uma vez por mancha, fica a 35% da velocidade
+    por 4 s e solta um ruído de dor (8 m). Somem em 60 s.
+  - **Dardo de sono** (`combat/sleep-dart.ts`): voo reto a 40 m/s, sem barulho, no alvo travado ou
+    com a ajuda de mira da kunai (gesto da zarabatana à boca).
+    - **Fora do alerta:** o alvo dorme 45 s, caído, sem alarme; ao acordar, a vida volta cheia.
+    - **Em alerta:** só fica tonto, a 50% da velocidade por 3 s.
+    - **Imune:** a nure-onna.
+- **Disfarces:**
+  - **Máscara kawauso** (`player/kawauso-mask.ts`, `enemies/mask-sense.ts`; item-chave):
+    - **Pôr e tirar:** pela aba de itens-chave do inventário (Pôr/Tirar). Ela vai no rosto da Nagi.
+    - **O efeito:** com ela, os kawauso não a veem a mais de 6 m; mais perto, veem a 1/4. Os
+      soldados, o funayūrei e a nure-onna não são enganados.
+    - **Quando cai:** ao correr, rolar, atacar, apanhar, ou depois de um kawauso encará-la a até
+      3 m por 3 s. Ela volta para a mochila, com a legenda "A máscara caiu.", e só dá para pôr de
+      novo 10 s depois.
+    - **De onde vem:** cai do primeiro kawauso derrubado ou adormecido, se ela ainda não tem uma.
+  - **Salvo-conduto (*tegata*)** (`enemies/pass-sense.ts`; item-chave, passivo):
+    - **O efeito:** os soldados Kurozumi não desconfiam dela andando ou parada à vista.
+    - **Vale a regra normal:** correndo, agachada, rolando, ou com o soldado já em alerta ou
+      buscando.
+    - **Quando perde o valor:** se ela bate em qualquer inimigo, o passe não vale mais naquele mapa
+      até ela carregar o jogo.
+    - **Onde está:** na porta do quartel da guarda de Minasoko, perto dos dois guardas do portão do
+      norte.
+- **Testemunhas** (`villagers/witnesses.ts`, `village-director.ts`):
+  - **O que o aldeão vê:** a Nagi golpeando ou sendo golpeada, um inimigo caído ou dormindo, ou uma
+    fumaça estourando. Precisa estar a até 16 m, de frente e com linha de visão.
+  - **O que faz:** leva um susto e grita uma vez. O grito é um ruído de 26 m no lugar dele, e quem
+    ouve vai olhar ali. Depois foge ~15 m para longe dela pelo caminho livre, fica agachado de mãos
+    na cabeça por ~30 s e volta ao que fazia.
+  - **Sem repetir:** quem já está fugindo ou escondido não grita de novo, e cada caído vale um grito
+    por aldeão. Ninguém dedura.
+  - **Exceções:** o velho do banco se esconde sentado. Quem está no meio de uma tarefa (reacender,
+    devolver) grita mas termina a tarefa.
 
 ## Combate
 
@@ -457,6 +505,14 @@ jogo (`inventory/item-art.ts`):
   oficina (1), que volta em 10 min.
 - Em Homura (`maps/homura-pickups.ts`): um copo de água da fonte termal em dois pontos da beira da
   fonte, que volta em 10 min.
+- **As ferramentas, nos três mapas:**
+  - **Pedrinhas:** montes de 3 a 5 nas margens e nos caminhos, que voltam em 5 min.
+  - **Bombas de fumaça:** perto dos portões; voltam em 20 min.
+  - **Makibishi:** nas oficinas e forjas; voltam em 20 min.
+  - **Kunai:** perto do salão de treino, da torre do cânion e da forja; voltam em 15 min.
+  - **Dardos de sono:** um lote só, de 3, sob a torre da enseada de Minasoko; volta em 1 h.
+  - **Salvo-conduto:** na porta do quartel da guarda, e não volta. A máscara kawauso não fica no
+    chão.
 - O selo de tinta e as moedas valem na hora em que são pegos (`instant` no catálogo): não entram na
   mochila.
 - No painel de debug: largar um onigiri perto e trazer de volta todos os itens do chão.
@@ -467,6 +523,7 @@ oferecendo, e o item vai para o inventário, com "+2 Pepino" acima da barra e o 
 - Quem seca o arroz e o velho sentado dão 1 onigiri.
 - O pescador da rede dá 1 peixe assado.
 - A aldeã do poço dá uma cabaça d'água, só se a Nagi não tiver nenhuma (cheia ou vazia).
+- Quem varre dá 3 pedrinhas e quem carrega caixas dá 1 bomba de fumaça, só se ela não tiver nenhuma.
 - Cada um dá de novo depois de 4 minutos. Com a Nagi ferida, o que cura (onigiri, peixe) vem depois
   de 1 minuto e meio.
 - Mochila cheia: ela agradece e não leva.
@@ -476,11 +533,11 @@ oferecendo, e o item vai para o inventário, com "+2 Pepino" acima da barra e o 
 | Item | Pilha | O que faz | Fase |
 |---|---|---|---|
 | Kunai | 16 | Arremesso com dano leve; corta a corda de uma lanterna de longe; distrai guardas | pronta |
-| Bomba de fumaça | 8 | Fumaça que corta a visão dos inimigos: fuga e volta à furtividade | sem uso até a 6 |
-| Pedrinha | 16 | Jogada longe, faz barulho e atrai o guarda para lá | sem uso até a 6 |
-| *Makibishi* (estrepes) | 8 | Espalhados no chão, deixam lento quem pisa | sem uso até a 6 |
-| Dardo de sono (zarabatana) | 16 | Derruba um inimigo sem barulho; raro | sem uso até a 6 |
-| ✅ Lanterna de papel (*chōchin*) | 1 | Presa à faixa da Nagi. Usar acende e apaga (gesto de acender): ilumina em volta e o Mogu foge da luz dela. Na água funda ou montada não acende, e apaga sozinha. Deixar a Nagi visível aos guardas vem com a fase 6. Por enquanto só no debug | ✅ |
+| ✅ Bomba de fumaça | 8 | Nuvem de 4 m que dura 8 s: corta a visão e esconde a Nagi (ver Furtividade). 1 ou 2 lotes por mapa, perto dos portões; presente de quem carrega caixas | ✅ |
+| ✅ Pedrinha | 16 | Jogada em arco, faz barulho onde bate e atrai o guarda para lá. Montes nas margens e nos caminhos, que voltam em 5 min; presente de quem varre | ✅ |
+| ✅ *Makibishi* (estrepes) | 8 | Espalhados à frente: 1 de dano e lentidão em quem pisa. Nas oficinas e forjas | ✅ |
+| ✅ Dardo de sono (zarabatana) | 16 | Faz dormir 45 s sem barulho; em alerta, só tonteia. Raro: um lote de 3 sob a torre da enseada de Minasoko | ✅ |
+| ✅ Lanterna de papel (*chōchin*) | 1 | Presa à faixa da Nagi. Usar acende e apaga (gesto de acender): ilumina em volta e o Mogu foge da luz dela. Na água funda ou montada não acende, e apaga sozinha. Acesa, deixa a Nagi mais visível aos guardas. Por enquanto só no debug | ✅ |
 
 **Mogu e água**
 
@@ -514,8 +571,8 @@ oferecendo, e o item vai para o inventário, com "+2 Pepino" acima da barra e o 
 | Sapatos *mizugumo* | Passivo | Andar sobre a água por alguns segundos (Templo dos Sinos) | sem uso até a 7 |
 | Chave do templo | — | Abre a porta da dungeon | sem uso até a 7 |
 | Gancho *kaginawa* | Ativo, com atalho na barra | Alcançar telhados e atravessar vãos (Cidade-Castelo) | sem uso, depois |
-| Salvo-conduto (*tegata*) | Passivo | Passar pelos postos de pedágio do clã Kurozumi sem lutar | sem uso até a 6 |
-| Máscara Kawauso | Ativo | Disfarce: de longe, os guardas Kawauso não desconfiam; cai ao correr ou atacar | sem uso até a 6 |
+| ✅ Salvo-conduto (*tegata*) | Passivo | Os soldados Kurozumi não desconfiam dela andando à vista; perde o valor no mapa se ela bate em alguém. Na porta do quartel da guarda de Minasoko | ✅ |
+| ✅ Máscara Kawauso | Ativo (Pôr/Tirar no inventário) | Disfarce: de longe, os kawauso não a veem; cai ao correr, rolar, atacar, apanhar ou ser encarada. Do primeiro kawauso derrubado | ✅ |
 
 **Fora dos espaços:** ✅ moedas (*mon*, 文), num contador à parte, mostrado na ponta da fileira de abas
 do inventário e salvo com ele. Ainda não há em que gastar.
@@ -580,8 +637,8 @@ Cada fase termina com algo jogável. Situação atual e próximos passos: [next-
    *Pronta quando um caminho só existir na maré baixa e o jogador perceber sozinho.*
 5. **Combate:** espada, vida, knockback, invencibilidade, trava de mira, kunai.
    *Pronta quando bater num boneco de treino for satisfatório.*
-6. **Furtividade e inimigos:** Kawauso (visão, luz, suspeita, reverência), Afogados, apagar
-   lanternas, ataque furtivo.
+6. **Furtividade e inimigos** ✅ pronta: Kawauso (visão, luz, suspeita, reverência), Afogados,
+   apagar e cortar lanternas, ataque furtivo, ferramentas ninja, disfarces e testemunhas.
    *Pronta quando dar para passar por uma patrulha sem lutar, e lutar também for possível.*
 7. **Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos *mizugumo*,
    chefe Abade).

@@ -4,7 +4,14 @@ import type { Lantern } from '../world/lanterns';
 import type { VillagerAct } from './villager-acts';
 import type { RoutePoint } from './villager-plan';
 import { BREAK_GESTURES, HAND_AT, KINDLE_AT, POUR_AT, SHOO_AT, STOOP_AT, type VillagerGesture } from './villager-gestures';
+import { HEALING_GIFTS, VILLAGER_GIFTS } from './villager-gifts';
 import type { Villager, Villagers } from './villagers';
+import { Witnesses, type WitnessInput } from './witnesses';
+import { witnessConfig } from '../data/config';
+import type { ShoutVoiceKind } from './village-sounds';
+import type { NoiseEvent } from '../enemies/enemy-ai';
+
+export { GIFT_LINES, VILLAGER_GIFTS, type VillagerGift } from './villager-gifts';
 
 /** As falas da Nagi para os aldeões, pelo trabalho de cada um. Eles não falam: respondem com gestos. */
 export const GREET_LINES: Record<VillagerAct, readonly string[]> = {
@@ -24,33 +31,6 @@ export const MOGU_BOW_LINES = ['Ele não resiste a uma reverência.', 'Lá se fo
 export const MOGU_WARY_LINES = ['Calma, ele é comigo.', 'Ele não morde.', 'É só um kappa. Um educado.'];
 /** Quando a aldeã do poço enche o prato dele. */
 export const MOGU_WATER_LINES = ['Obrigada pela água.', 'Ela sempre guarda um balde para você, Mogu.'];
-/** Um presente: o item, quantos, e os itens que, se a Nagi já tiver, fazem o aldeão não dar. */
-export interface VillagerGift {
-  item: string;
-  count: number;
-  unlessHas?: readonly string[];
-}
-/**
- * O que cada aldeão dá à Nagi quando ela o cumprimenta: o lavrador, pepino da horta (para o Mogu);
- * quem seca o arroz e o velho sentado, um onigiri; o pescador, peixe assado; a aldeã do poço, uma
- * cabaça d'água para o Mogu (só se ela não tiver uma).
- */
-export const VILLAGER_GIFTS: Partial<Record<VillagerAct, VillagerGift>> = {
-  hoe: { item: 'cucumber', count: 2 },
-  'tend-rack': { item: 'onigiri', count: 1 },
-  sit: { item: 'onigiri', count: 1 },
-  'mend-net': { item: 'grilled-fish', count: 1 },
-  'draw-water': { item: 'gourd', count: 1, unlessHas: ['gourd', 'gourd-empty'] },
-};
-/** Presentes que curam: com a Nagi ferida, vêm mais cedo. */
-const HEALING_GIFTS: readonly string[] = ['onigiri', 'grilled-fish'];
-/** O agradecimento da Nagi, por item. */
-export const GIFT_LINES: Record<string, readonly string[]> = {
-  onigiri: ['Para mim? Obrigada.', 'Ainda está quentinho. Obrigada!', 'Vou guardar para a estrada.'],
-  cucumber: ['Pepino! O Mogu vai adorar.', 'Obrigada. Ele merece.', 'Da horta? Ele agradece.'],
-  'grilled-fish': ['Peixe assado! Que cheiro bom.', 'Do mar de hoje? Obrigada.', 'Ainda está estalando. Obrigada!'],
-  gourd: ['Uma cabaça? Assim o Mogu não seca na estrada.', 'Água para o caminho. Obrigada!'],
-};
 /** O que cada um aceita da Nagi (e agradece com uma reverência funda). Os outros recusam com a cabeça. */
 export const VILLAGER_WANTS: Partial<Record<VillagerAct, readonly string[]>> = {
   sit: ['cucumber', 'onigiri'],
@@ -226,7 +206,9 @@ export type VillageCue =
   /** Alguém devolveu o que ela deixou cair (ela recebe, como um presente). */
   | { kind: 'returned'; item: string; count: number; at: THREE.Vector3 }
   /** Ela já tinha ido embora: ele deixa o item no chão onde está. */
-  | { kind: 'redrop'; item: string; count: number; at: THREE.Vector3 };
+  | { kind: 'redrop'; item: string; count: number; at: THREE.Vector3 }
+  /** Uma testemunha gritou ali (o som: villagers/village-sounds.ts, `ShoutVoice`; o ruído sai por `takeShouts`). */
+  | { kind: 'shout'; at: THREE.Vector3; voice: ShoutVoiceKind };
 
 /** O que a Nagi fez, para a vila reagir: um golpe que começou (qual), golpe sofrido, comer. */
 export type VillageEvent = { kind: 'strike'; finisher: boolean; around: boolean } | { kind: 'hurt' } | { kind: 'eat'; item: string };
@@ -302,6 +284,99 @@ export class VillageDirector {
     if (best && mogu && Math.hypot(mogu.x - feet.x, mogu.z - feet.z) < bestD) return null;
     return best;
   }
+
+  // --- testemunhas (agente "Testemunhas") ---
+  /** O ver das testemunhas: alcance, frente, linha de visão e a memória dos caídos (villagers/witnesses.ts). */
+  private readonly witnesses = new Witnesses();
+  /** Os gritos ainda não lidos pelo jogo (`takeShouts`). */
+  private readonly shouts: NoiseEvent[] = [];
+  /** Até quando (relógio do diretor) cada aldeão, pelo índice, está assustado demais para gritar de novo. */
+  private readonly scared = new Map<number, number>();
+
+  /**
+   * A cada passo fixo: o que os aldeões podem ver (villagers/witnesses.ts). Quem vê a luta, um caído
+   * ou a fumaça estourar leva um susto, grita (um ruído que os guardas ouvem, `takeShouts`) e foge
+   * para longe da Nagi, correndo, até um ponto livre; lá fica agachado e escondido um tempo e volta ao
+   * que fazia. Quem já foge ou se esconde não grita de novo. Ninguém dedura: só o grito.
+   */
+  witness(input: WitnessInput): void {
+    const viewers = this.village.villagers.filter((v) => v.object.visible);
+    for (const { viewer: v, at } of this.witnesses.see(input, viewers, (x) => this.calm(x))) {
+      const her = new THREE.Vector3(input.nagi.x, input.nagi.y, input.nagi.z);
+      this.shout(v);
+      v.watch(at, 3);
+      // Numa tarefa (reacender, devolver algo): grita e segue, para não largar a lanterna apagada
+      if (v.state === 'errand') {
+        this.scared.set(v.index, this.clock + witnessConfig.hide);
+        continue;
+      }
+      // O velho no banco não sai correndo: encolhe-se ali mesmo
+      if (v.job === 'sit') {
+        this.hideHere(v, her);
+        continue;
+      }
+      v.play('startle', null, her);
+      this.scared.set(v.index, this.clock + witnessConfig.startle + 0.5);
+      this.after(witnessConfig.startle, () => this.flee(v, her));
+    }
+  }
+
+  /** Os gritos de quem viu, desde a última leitura: ruídos que os guardas ouvem. */
+  takeShouts(): NoiseEvent[] {
+    return this.shouts.splice(0);
+  }
+
+  /** Pode gritar e fugir: nem fugindo, nem escondido, nem no susto de agora há pouco. */
+  private calm(v: Villager): boolean {
+    return !v.hiding && (this.scared.get(v.index) ?? -Infinity) <= this.clock;
+  }
+
+  /** O grito: um ruído forte no lugar dele, à altura da cabeça, e o som (uma deixa para o jogo). */
+  private shout(v: Villager): void {
+    const p = v.position;
+    this.cues.push({ kind: 'shout', at: p.clone().setY(p.y + witnessConfig.eyeHeight), voice: v.kind.id === 'villager-woman' ? 'woman' : 'man' });
+    this.shouts.push({ x: p.x, y: p.y + witnessConfig.eyeHeight, z: p.z, radius: witnessConfig.shoutRadius, strength: witnessConfig.shoutStrength, source: 'shout' });
+  }
+
+  /**
+   * Corre para longe de `from` (a Nagi) até um ponto livre a `fleeDistance` m, pelo caminho livre:
+   * tenta direto para longe dela e vai abrindo o ângulo (na beira da água ou contra um muro, o único
+   * jeito pode ser de lado). Lá se agacha e fica `hide` s; depois volta pelo mesmo caminho e retoma o
+   * que fazia. Sem para onde correr (um canto fechado), esconde-se onde está.
+   */
+  private flee(v: Villager, from: THREE.Vector3): void {
+    if (v.hiding || v.state === 'errand') return;
+    const wc = witnessConfig;
+    const home = { x: v.position.x, z: v.position.z };
+    const away = Math.hypot(home.x - from.x, home.z - from.z);
+    const base = away > 0.1 ? Math.atan2(home.x - from.x, home.z - from.z) : v.facing + Math.PI;
+    const ground = this.village.ground;
+    // Quem trabalha dentro de um quintal sai em linha reta até o ponto livre mais perto, um pouco mais longe se preciso
+    const start = ground.nearestClear(home.x, home.z, 4) ?? ground.nearestClear(home.x, home.z, 8);
+    if (start) {
+      for (const turn of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 2.5, -2.5]) {
+        const a = base + turn;
+        const spot = ground.nearestClear(home.x + Math.sin(a) * wc.fleeDistance, home.z + Math.cos(a) * wc.fleeDistance, 3);
+        // O esconderijo tem de ficar mais longe dela do que ele está agora
+        if (!spot || Math.hypot(spot.x - from.x, spot.z - from.z) < away + wc.fleeDistance * 0.3) continue;
+        const middle = ground.path(start, spot);
+        if (!middle) continue;
+        const there = [start, ...middle];
+        const back = [...there].reverse().slice(1).concat([home]);
+        const run = (list: { x: number; z: number }[]): RoutePoint[] => list.map((p) => ({ x: p.x, z: p.z, stop: false }));
+        v.sendOnErrand(run(there), run(back), from.clone().setY(from.y + 1.2), 'cower', 0, () => {}, { pace: wc.pace, hold: wc.hide });
+        return;
+      }
+    }
+    this.hideHere(v, from);
+  }
+
+  /** Agacha-se ali mesmo, de mãos sobre a cabeça, pelo mesmo tempo de quem fugiu (uma tarefa sem ida). */
+  private hideHere(v: Villager, from: THREE.Vector3): void {
+    const here: RoutePoint[] = [{ x: v.position.x, z: v.position.z, stop: false }];
+    v.sendOnErrand(here, here, from.clone().setY(from.y + 1.2), 'cower', 0, () => {}, { hold: witnessConfig.hide });
+  }
+  // --- fim das testemunhas ---
 
   /**
    * A Nagi cumprimentou `v` (Interagir): ela se curva e fala; ele responde com um gesto. Quem tem o
@@ -711,7 +786,8 @@ export class VillageDirector {
 
   /** Manda o aldeão livre mais perto reacender a lanterna (se ninguém o fez antes). */
   private sendToRelight(l: Lantern): void {
-    if (l.lit) return void this.pending.delete(l);
+    // Acesa de novo, ou cortada (o barril caiu: não há o que reacender)
+    if (l.lit || l.cut) return void this.pending.delete(l);
     const ground = this.village.ground;
     let best: Villager | null = null;
     let bestD = cfg.relightReach;

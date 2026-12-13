@@ -91,6 +91,23 @@ const fenceLine = (modules: number, gate: number, dz: number): SitePiece[] => {
 /** Um par de lanternas de pedra, uma de cada lado do caminho. */
 const lanternPair = (dx: number, dz: number): SitePiece[] => [-1, 1].map((side) => ({ model: 'stone-lantern', piece: 'stone-lantern', dx: side * dx, dz }));
 
+/**
+ * Lanterna de papel (chōchin) pendurada no braço de um poste (tools/blender/build-paper-lantern.py):
+ * o braço aponta para o +x da peça, girado por `dyaw`. Acesa, ilumina a ronda (os guardas veem quem
+ * passa na luz); a kunai ou o golpe corta o cordão e ela cai e apaga (world/lanterns.ts).
+ */
+export const paperLantern = (dx: number, dz: number, dyaw = 0): SitePiece => ({ model: 'paper-lantern', piece: 'paper-lantern', dx, dz, dyaw });
+/** Um par de lanternas de papel, uma de cada lado do caminho, com o braço virado para ele. */
+export const paperLanternPair = (dx: number, dz: number): SitePiece[] => [paperLantern(-dx, dz), paperLantern(dx, dz, Math.PI)];
+/**
+ * As lanternas de papel de um portão de torii (o do norte daqui e os de gates.ts): uma de cada lado
+ * do caminho, por dentro, junto das sentinelas, mas longe o bastante para não tomar o posto delas
+ * (enemy-plan.ts põe uma a 2,9 m do meio e 5,6 m à frente).
+ */
+export const gateLanterns = (): SitePiece[] => paperLanternPair(5, 4.2);
+/** O mesmo terreno, com peças a mais (as lanternas de um portão feito em gates.ts, por exemplo). */
+export const withPieces = (site: Site, extra: SitePiece[]): Site => ({ ...site, pieces: [...site.pieces, ...extra] });
+
 /** Passo da muralha do forte: um módulo (2 ken). */
 const WALL = 2 * KEN;
 
@@ -241,7 +258,8 @@ export const SITES: Site[] = [
   { ...minka('casa do sul', 17, 34.5, NORTH, [prop('rice-bales', 10, 1.5, 0.3)]), blend: 7 },
   { name: 'armazém', x: 36, z: 32.5, yaw: NORTH, halfX: 6.5, halfZ: 6, blend: 9, pieces: [{ model: 'storehouse-kura', piece: 'storehouse-kura' }, prop('rice-bales', -8, 3.5, 0.2)] },
   // Entrada da vila, na estrada que sai para as oficinas e o santuário: a passagem corre leste–oeste
-  { name: 'portão', mapLabel: 'portão da vila', x: 54, z: 28, yaw: EAST, halfX: 8.5, halfZ: 3.5, blend: 9, pieces: wallLine(1) },
+  // As lanternas de papel penduradas iluminam a passagem por fora
+  { name: 'portão', mapLabel: 'portão da vila', x: 54, z: 28, yaw: EAST, halfX: 8.5, halfZ: 3.5, blend: 9, pieces: [...wallLine(1), ...paperLanternPair(3.3, 1.7)] },
   { name: 'torre de vigia', x: -16, z: 36.5, yaw: 0, halfX: 4.5, halfZ: 4.5, blend: 7, pieces: [{ model: 'watchtower', piece: 'watchtower' }] },
   // No caminho do oeste, entre a vila e os pescadores
   minka('casa da estrada', -30, 31, NORTH, [...fenceLine(3, 2, 6.2), prop('rice-rack', 12, 2, 1.45), prop('haystack', -11, 3)]),
@@ -353,7 +371,18 @@ export const SITES: Site[] = [
       sacred('komainu', 5.2, 8.6, -0.25),
     ],
   },
-  { name: 'torre do sino', x: 69, z: -29, yaw: SACRED, halfX: 4.5, halfZ: 4.5, blend: 12, height: TERRACE + 0.2, pieces: [{ model: 'bell-tower', piece: 'bell-tower' }] },
+  // A ronda dos Kawauso do morro passa em volta do sino: uma lanterna de papel na quina da frente
+  {
+    name: 'torre do sino',
+    x: 69,
+    z: -29,
+    yaw: SACRED,
+    halfX: 4.5,
+    halfZ: 4.5,
+    blend: 12,
+    height: TERRACE + 0.2,
+    pieces: [{ model: 'bell-tower', piece: 'bell-tower' }, paperLantern(3.9, 3.4, Math.PI / 2)],
+  },
   { name: 'pagode', x: 46, z: -32, yaw: SACRED, halfX: 7.5, halfZ: 7.5, blend: 14, height: TERRACE + 0.8, pieces: [{ model: 'pagoda', piece: 'pagoda' }] },
 
   // ---- Margem leste do lago, na estrada para o norte ----
@@ -371,7 +400,7 @@ export const SITES: Site[] = [
     halfX: 5.5,
     halfZ: 6.5,
     blend: 9,
-    pieces: [{ model: 'torii', piece: 'torii' }, ...lanternPair(3.6, 2.6)],
+    pieces: [{ model: 'torii', piece: 'torii' }, ...lanternPair(3.6, 2.6), ...gateLanterns()],
   },
   // Lado norte da rua (fachadas para o sul)
   {
@@ -457,8 +486,10 @@ export const SITES: Site[] = [
   { name: 'torii da subida', mapLabel: false, x: northRoadX(-330), z: -330, yaw: alongNorthRoad(-330), halfX: 4.5, halfZ: 3, blend: 6, pieces: [{ model: 'torii', piece: 'torii' }, ...lanternPair(3.5, 0.6)] },
 
   // ---- Guarda do Portão: o muro atravessa a estrada antes do portão de Iwane ----
-  { name: 'portão da guarda', x: OUTSKIRTS.guard.x, z: OUTSKIRTS.guard.z, yaw: alongNorthRoad(-396), halfX: 8.5, halfZ: 3.5, blend: 9, pieces: wallLine(1) },
-  { name: 'torre da guarda', x: 41.5, z: -383, yaw: 0, halfX: 4.5, halfZ: 4.5, blend: 7, pieces: [{ model: 'watchtower', piece: 'watchtower' }] },
+  // Lanternas de papel dos dois lados da passagem, na frente que olha para quem sobe a estrada
+  { name: 'portão da guarda', x: OUTSKIRTS.guard.x, z: OUTSKIRTS.guard.z, yaw: alongNorthRoad(-396), halfX: 8.5, halfZ: 3.5, blend: 9, pieces: [...wallLine(1), ...paperLanternPair(3.3, 1.7)] },
+  // A ronda dos Kawauso contorna a torre: a lanterna ao pé da escada ilumina quem chega perto
+  { name: 'torre da guarda', x: 41.5, z: -383, yaw: 0, halfX: 4.5, halfZ: 4.5, blend: 7, pieces: [{ model: 'watchtower', piece: 'watchtower' }, paperLantern(-3, 2.4)] },
   {
     name: 'armazém da guarda',
     x: 22,
@@ -483,7 +514,7 @@ export const SITES: Site[] = [
     halfX: 7.2,
     halfZ: 6,
     blend: 8,
-    pieces: [{ model: 'guardhouse', piece: 'guardhouse', dz: -1 }, { model: 'guardhouse', piece: 'alarm-drum', dx: 5.6, dz: 5.1, dyaw: -0.5 }],
+    pieces: [{ model: 'guardhouse', piece: 'guardhouse', dz: -1 }, { model: 'guardhouse', piece: 'alarm-drum', dx: 5.6, dz: 5.1, dyaw: -0.5 }, paperLantern(-6.2, 5)],
   },
 
   // ---- Santuário da Mata: num espigão a leste da estrada, olhando para ela ----

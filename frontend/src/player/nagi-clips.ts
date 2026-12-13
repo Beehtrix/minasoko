@@ -85,6 +85,9 @@ export const STAND_GESTURES = [
   'handsOnKnees',
   'give',
   'throw',
+  // A zarabatana à boca (o dardo de sono) e jogar por baixo (os estrepes makibishi)
+  'blow',
+  'scatter',
 ] as const;
 export type StandGesture = (typeof STAND_GESTURES)[number];
 
@@ -94,9 +97,10 @@ export type IdleGesture = (typeof IDLE_GESTURES)[number];
 
 /**
  * A deixa de cada gesto em pé, em segundos do clipe: `at` é o instante em que o efeito acontece (a
- * chama acende, a vida volta); `hold`, quando há um objeto na mão direita (o item).
+ * chama acende, a vida volta); `hold`, quando há um objeto na mão direita (o item). `fist`: enquanto
+ * segura, a mão direita (`'right'`) ou as duas (`'both'`) ficam fechadas, e abrem quando o item sai.
  */
-export const STAND_CUES: Record<StandGesture, { at?: number; hold?: [number, number] }> = {
+export const STAND_CUES: Record<StandGesture, { at?: number; hold?: [number, number]; fist?: 'right' | 'both' }> = {
   bow: {},
   call: {},
   kindle: { at: 1.05 },
@@ -115,6 +119,12 @@ export const STAND_CUES: Record<StandGesture, { at?: number; hold?: [number, num
   give: { at: 0.78, hold: [0.32, 0.8] },
   // A kunai sai da mão no fim do arremesso (combat/kunai.ts); o resto é a volta do braço
   throw: { at: 0.32, hold: [0.04, 0.32] },
+  // --- dardo de sono (agente "Dardo de sono"): o dardo sai no sopro; a zarabatana fica à boca mais um pouco ---
+  blow: { at: 0.42, hold: [0.08, 0.94], fist: 'both' },
+  // --- fim do dardo de sono ---
+  // --- makibishi (agente "Makibishi"): os estrepes saem da mão no fim do lance por baixo ---
+  scatter: { at: 0.32, hold: [0.04, 0.32], fist: 'right' },
+  // --- fim da makibishi ---
 };
 
 /**
@@ -2476,6 +2486,125 @@ export function createNagiClips(): Record<NagiClipName, THREE.AnimationClip> {
       ],
       { plant: true },
     ),
+    // --- dardo de sono (agente "Dardo de sono"): a zarabatana à boca ---
+    // As duas mãos fechadas no tubo (STAND_CUES.blow.fist): a direita junto da boca, o polegar para o
+    // rosto e o bocal saindo um dedo dela, nos lábios; a esquerda uns 24 cm à frente, no mesmo tubo,
+    // que sai reto para a frente, na altura da boca. Os cotovelos descem, a direita mais aberta. A
+    // cabeça avança um pouco (o olho corre pelo bambu), o peito enche e, na deixa, o sopro: um "fft"
+    // curto que fecha o peito e dá um tranquinho para a frente, com a mira junto. Segura a mira um
+    // instante e desce os braços. Os pés não saem do lugar.
+    // Os ângulos dos braços saem de uma busca (IK) com o esqueleto: o bocal na boca, o tubo reto e o
+    // punho esquerdo no tubo, para cada pose do tronco
+    blow: makeClip(
+      'blow',
+      (() => {
+        // Subindo: o tubo já nas mãos, apontando para a frente e para baixo, a 20 cm da boca
+        const lift = with_(idleA, {
+          spine: [2, 0, 0],
+          upperArm_R: [-21, 30, -6],
+          forearm_R: [-105, 19, 0],
+          hand_R: [-32, 4, 11],
+          upperArm_L: [-37, -23, -1],
+          forearm_L: [-75, -14, 0],
+          hand_L: [-19, -11, 12],
+        });
+        // A mira: o bocal na boca, o tubo reto à frente, a cabeça avançada, o peito cheio
+        const aimTorso: Pose = { spine: [5, 0, 0], chest: [-4, 0, 0], neck: [7, 0, 0], head: [-6, 0, 0] };
+        const aim = with_(idleA, {
+          ...aimTorso,
+          upperArm_R: [-56, 37, -9],
+          forearm_R: [-128, 9, 0],
+          hand_R: [9, 3, 3],
+          upperArm_L: [-60, -13, -14],
+          forearm_L: [-86, -7, 0],
+          hand_L: [-5, -3, -1],
+        });
+        // Puxando o ar, um tiquinho mais de peito
+        const inhale = with_(aim, { chest: [-7, 0, 0], head: [-7, 0, 0], upperArm_R: [-56, 36, -8], hand_R: [12, 3, 4], upperArm_L: [-58, -13, -14], forearm_L: [-87, -5, 0] });
+        // O sopro: o peito fecha e o corpo vai um tiquinho para a frente, com a mira junto
+        const puff = with_(aim, {
+          spine: [7, 0, 0],
+          chest: [5, 0, 0],
+          neck: [8, 0, 0],
+          head: [-4, 0, 0],
+          upperArm_R: [-58, 37, -15],
+          forearm_R: [-126, 10, 0],
+          hand_R: [1, 3, 6],
+          upperArm_L: [-68, -12, -14],
+          forearm_L: [-82, -9, 0],
+          hand_L: [-12, -4, -1],
+        });
+        const after = with_(aim, { chest: [1, 0, 0], upperArm_R: [-58, 37, -11], forearm_R: [-126, 10, 0], hand_R: [6, 3, 4], upperArm_L: [-65, -14, -12], forearm_L: [-84, -7, 0], hand_L: [-8, -3, -2] });
+        // Descendo os braços com o tubo apontado para o chão à frente
+        const lower = with_(idleA, {
+          spine: [2, 0, 0],
+          upperArm_R: [-6, 27, -2],
+          forearm_R: [-100, 28, 0],
+          hand_R: [-44, 2, 12],
+          upperArm_L: [-20, -23, -1],
+          forearm_L: [-82, -16, 0],
+          hand_L: [-19, -11, 12],
+        });
+        return [
+          [0, idleA],
+          [0.16, lift],
+          [0.3, aim],
+          [0.38, inhale],
+          [0.44, puff],
+          [0.54, after],
+          [0.74, aim],
+          [0.96, lower],
+          [1.2, idleA],
+        ] as [number, Pose][];
+      })(),
+      { plant: true },
+    ),
+    // --- fim do dardo de sono ---
+    // --- makibishi (agente "Makibishi"): o lance por baixo ---
+    // Jogar os estrepes: dobra um pouco os joelhos e inclina, o peito gira para a direita com o
+    // braço direito estendido para trás, baixo (o esquerdo à frente, equilibrando); o braço passa
+    // rente à coxa e solta o punhado à frente, na altura do quadril (a deixa), e sobe um pouco no
+    // embalo; os pés não saem do lugar
+    scatter: (() => {
+      // Pernas de agachamento leve (o pé fica chato: pé = -(coxa + canela))
+      const low: Pose = { thigh_L: [-30, 0, 7], thigh_R: [-30, 0, -7], shin_L: [52, 0, 0], shin_R: [52, 0, 0], foot_L: [-22, 0, 0], foot_R: [-22, 0, 0] };
+      const rising: Pose = { thigh_L: [-16, 0, 6], thigh_R: [-16, 0, -6], shin_L: [30, 0, 0], shin_R: [30, 0, 0], foot_L: [-14, 0, 0], foot_R: [-14, 0, 0] };
+      const wind = with_(idleA, {
+        ...low,
+        spine: [16, -8, 0],
+        chest: [4, -10, 0],
+        head: [6, 14, 0],
+        upperArm_R: [34, 0, -14],
+        forearm_R: [-16, 0, 0],
+        hand_R: [18, 0, 0],
+        upperArm_L: [-30, 0, 12],
+        forearm_L: [-30, 0, 0],
+      });
+      const release = with_(idleA, {
+        ...low,
+        spine: [18, 6, 0],
+        chest: [4, 8, 0],
+        head: [8, -8, 0],
+        upperArm_R: [-52, 0, -6],
+        forearm_R: [-8, 0, 0],
+        hand_R: [-26, 0, 0],
+        upperArm_L: [-6, 0, 14],
+        forearm_L: [-36, 0, 0],
+      });
+      const follow = with_(release, { ...rising, spine: [12, 8, 0], head: [6, -6, 0], upperArm_R: [-72, 0, -2], forearm_R: [-14, 0, 0], hand_R: [-30, 0, 0] });
+      return makeClip(
+        'scatter',
+        [
+          [0, idleA],
+          [0.2, wind],
+          [0.32, release],
+          [0.5, follow],
+          [0.95, idleA],
+        ],
+        { plant: true },
+      );
+    })(),
+    // --- fim da makibishi ---
     climb: makeClip('climb', [
       [0, hangA],
       [0.18, climbPull],

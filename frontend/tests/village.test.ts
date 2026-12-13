@@ -326,7 +326,15 @@ describe('presentes dos aldeões', () => {
     expect(gifts(greetFor('tend-rack'))).toEqual(['onigiri:1']);
     expect(gifts(greetFor('sit'))).toEqual(['onigiri:1']);
     expect(gifts(greetFor('mend-net'))).toEqual(['grilled-fish:1']);
-    expect(gifts(greetFor('sweep'))).toEqual([]);
+    expect(gifts(greetFor('stroll'))).toEqual([]);
+  });
+
+  it('quem varre dá pedrinhas e o carregador, fumaça: só a quem não tem nenhuma', () => {
+    expect(gifts(greetFor('sweep', false, (id) => id === 'pebble'))).toEqual([]);
+    expect(gifts(greetFor('carry', false, (id) => id === 'smoke-bomb'))).toEqual([]);
+    run(villageConfig.greetWait + 1);
+    expect(gifts(greetFor('sweep'))).toEqual(['pebble:3']);
+    expect(gifts(greetFor('carry'))).toEqual(['smoke-bomb:1']);
   });
 
   it('a aldeã do poço dá a cabaça só a quem não tem uma (cheia ou vazia)', () => {

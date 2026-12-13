@@ -67,6 +67,15 @@
 .inv-key-item .inv-icon { --cell: 52px; display: grid; place-items: center; width: 52px; height: 52px; border: 1.5px solid rgb(26 20 32 / 0.45); border-radius: 3px; }
 .inv-key-text { display: grid; gap: 2px; font-size: 15px; }
 .inv-key-text strong { font-weight: 400; font-size: 18px; }
+/* Item-chave com uso (a máscara kawauso): o botão ao lado (Pôr, Tirar) e o foco do teclado e do controle */
+.inv-key-item.usable { grid-template-columns: 52px minmax(0, 1fr) auto; }
+.inv-key-item.focused { outline: 2px solid var(--ink); outline-offset: 3px; background: rgb(240 138 60 / 0.16); border-radius: 3px; }
+.inv-key-use {
+  padding: 4px 12px 6px; font-size: 15px;
+  border: 1.5px solid rgb(26 20 32 / 0.55); border-radius: 3px; background: rgb(255 250 235 / 0.35);
+}
+.inv-key-use:hover:not(:disabled) { background: var(--stroke-img) center / 100% 100% no-repeat; color: var(--paper); border-color: transparent; }
+.inv-key-use:disabled { opacity: 0.45; }
 
 /* A pilha na mão: segue o mouse (ou o foco), por cima de tudo, sem pegar clique */
 .inv-hand {

@@ -44,13 +44,14 @@ beforeAll(async () => {
 });
 
 describe('lanternas', () => {
-  it('as de pedra dos terrenos têm fogo, aceso, dentro da caixa de fogo', () => {
-    expect(lanterns.length).toBeGreaterThanOrEqual(6);
+  it('as dos terrenos têm fogo, aceso, dentro da caixa de fogo (pedra) ou do barril de papel', () => {
+    expect(lanterns.filter((l) => l.kind === 'stone').length).toBeGreaterThanOrEqual(6);
     for (const l of lanterns) {
-      expect(l.kind).toBe('stone');
       expect(l.lit).toBe(true);
-      expect(l.y - l.ground).toBeGreaterThan(1.22);
-      expect(l.y - l.ground).toBeLessThan(1.58);
+      // Caixa de fogo da de pedra de 1,22 a 1,58 m; barril da de papel de 1,45 a 1,95 m
+      const [lo, hi] = l.kind === 'stone' ? [1.22, 1.58] : [1.45, 1.95];
+      expect(l.y - l.ground).toBeGreaterThan(lo);
+      expect(l.y - l.ground).toBeLessThan(hi);
     }
     expect(lightCircles(lanterns)).toHaveLength(lanterns.length);
     lanterns[0].lit = false;

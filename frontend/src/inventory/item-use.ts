@@ -25,6 +25,10 @@ export interface ItemUseContext {
   lantern?: CarriedLantern | null;
   /** Quem joga a kunai (combat/kunai.ts). */
   kunai?: { canThrow(): boolean; throw(): boolean } | null;
+  /** As ferramentas da barra, por item (a pedrinha, a bomba de fumaça, os estrepes, o dardo de sono). */
+  tools?: { can(id: string): boolean; use(id: string): boolean } | null;
+  /** A máscara kawauso (player/kawauso-mask.ts): pôr e tirar. */
+  mask?: { canToggle(): boolean; toggle(): boolean } | null;
 }
 
 /** O que um item que vale na hora (o selo de tinta, as moedas) mexe ao ser pego. */
@@ -53,8 +57,11 @@ export const itemUseConfig = {
   lanternRadius: 3,
 };
 
-/** O gesto da Nagi ao usar um item (player/nagi-clips.ts): comer, dar ao Mogu, acender, jogar. */
-export type ItemGesture = 'eat' | 'offer' | 'kindle' | 'throw';
+/**
+ * O gesto da Nagi ao usar um item (player/nagi-clips.ts): comer, dar ao Mogu, acender, jogar, soprar
+ * a zarabatana, jogar por baixo.
+ */
+export type ItemGesture = 'eat' | 'offer' | 'kindle' | 'throw' | 'blow' | 'scatter';
 
 /**
  * O que um item faz ao ser usado. `can` decide na hora do botão (a recusa é imediata); `apply` é o
@@ -131,6 +138,27 @@ export function useSelected(ctx: ItemUseContext, perform: (use: PendingUse) => v
   return 'used';
 }
 
+/**
+ * Usa um item-chave (pela aba de itens-chave do inventário: eles não ficam na barra). Como
+ * `useSelected`, mas pelo id; item-chave não se gasta.
+ */
+export function useKey(ctx: ItemUseContext, id: string, perform: (use: PendingUse) => void = (u) => void u.run()): UseResult {
+  if (!ctx.inventory.has(id)) return 'empty';
+  const use = USES.get(id);
+  if (!use) return 'inert';
+  if (!use.can(ctx)) return 'refused';
+  perform({
+    item: id,
+    gesture: use.gesture ?? null,
+    run: () => {
+      if (!ctx.inventory.has(id) || !use.can(ctx)) return false;
+      use.apply(ctx);
+      return true;
+    },
+  });
+  return 'used';
+}
+
 /** O que os itens do jogo (data/items.ts, GAME_ITEMS) fazem. */
 export function registerGameUses(): void {
   // Onigiri: cura; com a vida cheia não se gasta
@@ -182,6 +210,22 @@ export function registerGameUses(): void {
     gesture: 'throw',
     can: ({ kunai }) => !!kunai?.canThrow(),
     apply: ({ kunai }) => void kunai!.throw(),
+  });
+  // As ferramentas da barra: o efeito sai na deixa do gesto (cada uma no seu arquivo em combat/)
+  const tool = (id: string, gesture: ItemGesture): void =>
+    registerUse(id, {
+      gesture,
+      can: ({ tools }) => !!tools?.can(id),
+      apply: ({ tools }) => void tools!.use(id),
+    });
+  tool('pebble', 'throw');
+  tool('smoke-bomb', 'throw');
+  tool('makibishi', 'scatter');
+  tool('sleep-dart', 'blow');
+  // Máscara kawauso: item-chave; pôr e tirar pelo inventário, sem gesto
+  registerUse('kawauso-mask', {
+    can: ({ mask }) => !!mask?.canToggle(),
+    apply: ({ mask }) => void mask!.toggle(),
   });
   // Selo de tinta, ao pegar: uma pincelada a mais no máximo
   registerPickupEffect('ink-seal', ({ health }, count) => health.raiseMax(healthConfig.inkSeal * count));

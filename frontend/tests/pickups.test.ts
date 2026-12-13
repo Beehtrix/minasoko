@@ -1,12 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Physics } from '../src/core/physics';
-import { GAME_ITEMS } from '../src/data/items';
+import { Physics, RAPIER } from '../src/core/physics';
+import { GAME_ITEMS, type ItemDef } from '../src/data/items';
+import { MAPS } from '../src/world/maps';
 import { HOMURA } from '../src/world/maps/homura';
 import { IWANE } from '../src/world/maps/iwane';
 import { MINASOKO } from '../src/world/maps/minasoko';
 import { PickupField, PickupLedger, pickupConfig, placePickups, sanitizePickups, type Pickup, type PickupDef } from '../src/world/pickups';
-import type { Site } from '../src/world/village-layout';
-import { buildWorldGround, waterDepth } from '../src/world/world-level';
+import { fromSite, type Site } from '../src/world/village-layout';
+import { buildWorldGround, pieceHeight, waterDepth } from '../src/world/world-level';
+import { addCollisionAt, glbExists, modelPath, nodeNames, readGlb, type Glb } from './support/glb';
 
 const SITE: Site = { name: 'casa', x: 10, z: 20, yaw: 0, halfX: 4, halfZ: 4, blend: 4, pieces: [] } as unknown as Site;
 const flat = (): number => 0;
@@ -145,9 +147,33 @@ describe.each([MINASOKO, IWANE, HOMURA])('itens no chão de $name', (map) => {
   let placed: Pickup[];
   let depth: (x: number, y: number, z: number) => number;
 
+  /** Quanto o que houver em (x, z) passa do chão (m), olhando de cima até a altura do alcance dela. */
+  let solidAbove: (x: number, z: number) => number;
+  let slopeAt: (x: number, z: number) => number;
+
   beforeAll(async () => {
     const physics = await Physics.create();
     const ground = buildWorldGround(physics, map);
+    // As construções com a colisão de verdade (os .glb), como o world-level.ts as põe: nada no chão
+    // pode ficar dentro de uma parede, de um móvel ou embaixo de uma escada
+    const glbs = new Map<string, Glb | null>();
+    for (const site of map.sites) {
+      for (const p of site.pieces) {
+        if (!glbs.has(p.model)) glbs.set(p.model, glbExists(modelPath(p.model)) ? readGlb(modelPath(p.model)) : null);
+        const glb = glbs.get(p.model);
+        if (!glb || !nodeNames(glb).includes(`${p.piece}_col`)) continue;
+        const at = fromSite(site, p.dx ?? 0, p.dz ?? 0);
+        addCollisionAt(physics, glb, p.piece, at.x, pieceHeight(ground.terrain, site, p) ?? map.siteHeight(site), at.z, site.yaw + (p.dyaw ?? 0));
+      }
+    }
+    physics.step(1 / 60);
+    const reach = pickupConfig.reachUp;
+    solidAbove = (x, z) => {
+      const h = ground.terrain.heightAt(x, z);
+      const hit = physics.world.castRay(new RAPIER.Ray({ x, y: h + reach, z }, { x: 0, y: -1, z: 0 }), reach + 1, true);
+      return hit ? reach - hit.timeOfImpact : -Infinity;
+    };
+    slopeAt = (x, z) => ground.terrain.slopeAt(x, z);
     depth = (x, y, z) => waterDepth(map.waters, ground.waterMasks, ground.terrain, x, y, z);
     placed = placePickups(map.id, map.pickups ?? [], map.sites, (x, z) => ground.terrain.heightAt(x, z));
   });
@@ -163,5 +189,66 @@ describe.each([MINASOKO, IWANE, HOMURA])('itens no chão de $name', (map) => {
 
   it('todos ficam no seco', () => {
     for (const p of placed) expect(depth(p.x, p.y, p.z), p.key).toBe(0);
+  });
+
+  it('todos ficam em chão livre e dá para chegar perto: fora de paredes, troncos e pedras, sem ladeira forte', () => {
+    for (const p of placed) {
+      expect(slopeAt(p.x, p.z), p.key).toBeLessThan(30);
+      // O ponto e a volta dele (do tamanho dos pés dela): nada mais alto que um degrau
+      for (const [dx, dz] of [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]) expect(solidAbove(p.x + dx, p.z + dz), `${p.key} ${dx} ${dz}`).toBeLessThan(0.25);
+    }
+  });
+});
+
+/** Todos os itens no chão de todos os mapas, com o mapa de cada um. */
+const ALL = Object.values(MAPS).flatMap((map) => (map.pickups ?? []).map((def) => ({ map: map.id, def })));
+const lotsOf = (item: string, map?: string) => ALL.filter((l) => l.def.item === item && (!map || l.map === map));
+const itemOf = (id: string): ItemDef => GAME_ITEMS.find((d) => d.id === id)!;
+
+describe('onde as ferramentas ninja aparecem', () => {
+  it('cada ponto traz de 1 até uma pilha cheia (o que vale na hora, quantos for); itens-chave vêm um só e não voltam', () => {
+    for (const { map, def } of ALL) {
+      const item = itemOf(def.item);
+      expect(def.count, `${map}/${def.id}`).toBeGreaterThanOrEqual(1);
+      // As moedas e o selo valem na hora: não ocupam pilha
+      if (!item.instant) expect(def.count, `${map}/${def.id}`).toBeLessThanOrEqual(item.maxStack);
+      if (item.kind === 'key') {
+        expect(def.count, `${map}/${def.id}`).toBe(1);
+        expect(def.respawn, `${map}/${def.id}`).toBeUndefined();
+      }
+    }
+  });
+
+  it('pedrinhas em montes de 3 a 5 que voltam, em todo mapa', () => {
+    for (const map of Object.keys(MAPS)) expect(lotsOf('pebble', map).length, map).toBeGreaterThanOrEqual(3);
+    for (const { def } of lotsOf('pebble')) {
+      expect(def.count).toBeGreaterThanOrEqual(3);
+      expect(def.count).toBeLessThanOrEqual(5);
+      expect(def.respawn).toBeGreaterThan(0);
+    }
+  });
+
+  it('fumaça perto da guarda e dos portões, e estrepes em todo mapa', () => {
+    expect(lotsOf('smoke-bomb', 'minasoko').length).toBeGreaterThanOrEqual(2);
+    for (const map of Object.keys(MAPS)) {
+      expect(lotsOf('smoke-bomb', map).length, map).toBeGreaterThanOrEqual(1);
+      expect(lotsOf('makibishi', map).length, map).toBeGreaterThanOrEqual(2);
+    }
+    expect(lotsOf('kunai').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('os dardos de sono são raros: um lote só, de 3', () => {
+    expect(lotsOf('sleep-dart').map((l) => l.def.count)).toEqual([3]);
+  });
+
+  it('o salvo-conduto aparece uma vez só, no pátio do quartel da guarda de Minasoko', () => {
+    const tegata = lotsOf('tegata');
+    expect(tegata).toHaveLength(1);
+    expect(tegata[0].map).toBe('minasoko');
+    expect(tegata[0].def.at.site).toBe('quartel da guarda');
+  });
+
+  it('a máscara Kawauso não fica no chão: cai do primeiro Kawauso derrubado', () => {
+    expect(lotsOf('kawauso-mask')).toEqual([]);
   });
 });

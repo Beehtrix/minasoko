@@ -65,10 +65,14 @@ describe('arquivos das construções (gerados por tools/blender/build-*.py)', ()
   it.each(built)('%s: peças dentro do orçamento, com colisão simples e origem no chão', (name) => {
     const glb = readGlb(modelPath(name));
     const names = nodeNames(glb);
-    const pieces = names.filter((n) => !n.endsWith('_col') && !n.endsWith('_detail'));
+    // Os nós filhos de uma peça (o `_detail` e as partes soltas, como o barril da lanterna de papel)
+    // não são peças: contam no orçamento da peça-mãe
+    const children = (piece: string): string[] => (glb.json.nodes.find((n: any) => n.name === piece).children ?? []).map((i: number) => names[i]);
+    const nested = new Set(names.flatMap(children));
+    const pieces = names.filter((n) => !n.endsWith('_col') && !n.endsWith('_detail') && !nested.has(n));
     expect(pieces.length).toBeGreaterThan(0);
     for (const piece of pieces) {
-      const detail = names.includes(`${piece}_detail`) ? triangleCount(glb, `${piece}_detail`) : 0;
+      const detail = children(piece).reduce((sum, child) => sum + triangleCount(glb, child), 0);
       expect(triangleCount(glb, piece) + detail, piece).toBeLessThanOrEqual(BUDGET[name] ?? HOUSE);
       expect(triangleCount(glb, piece), piece).toBeGreaterThan(8);
       expect(names, `${piece}_col`).toContain(`${piece}_col`);

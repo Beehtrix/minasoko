@@ -13,7 +13,7 @@
 | 3. Água e Mogu | ✅ pronta: água com ondas, raso (mais lento) e fundo, Mogu seguindo e evitando a luz, prato d'água, microinterações, resgate, montaria, comando contextual, jato d'água e lanternas de pedra acesas |
 | Vida e inventário (adiantados das fases 5 e 8) | ✅ pronta: vida, morte e checkpoint, modelo de inventário, barra de atalhos, tela de inventário e os 23 itens da lista, com modelo 3D e ícone |
 | 5. Combate | ✅ pronta: dano nos alvos, bonecos de treino com os modelos, esquiva no rolamento, empurrão ao levar golpe, trava de mira com passos de guarda, inimigos que levam golpe, desmaiam, levantam e atacam com aviso, a kunai e o jato do Mogu empurrando |
-| 6. Furtividade e inimigos | 🚧 visibilidade, esconderijos, ruído, visão e ouvido, o ciclo ronda → suspeita → alerta → busca → volta, marcas acima da cabeça, ataque furtivo, corda da lanterna e reverência do kawauso. Faltam as ferramentas e os aldeões como testemunhas |
+| 6. Furtividade e inimigos | ✅ pronta: visibilidade, esconderijos, ruído, visão e ouvido, o ciclo ronda → suspeita → alerta → busca → volta, marcas acima da cabeça, ataque furtivo, reverência do kawauso, as ferramentas (pedrinha, fumaça, makibishi, dardo de sono), os disfarces (máscara kawauso, salvo-conduto), os aldeões como testemunhas e as lanternas de papel penduradas nos mapas |
 | 4, 7 e 8 | não começadas |
 
 Além de Minasoko, Iwane e Homura existem como mapas-rascunho, ligados pelos portões (torii).
@@ -33,8 +33,6 @@ vista no visualizador (`?scene=viewer&model=<modelo>`), e aprovação antes de e
 - **Backend sem autenticação** (`backend/src/routes/saves.ts`): fica como está por decisão de
   2026-12-11. O jogo salva no navegador e não usa o backend; ele serve só para desenvolvimento e
   não deve ser publicado. Contas e ranking ficam para a fase 8.
-- **No Mac (Blender):** gerar e aprovar a **lanterna de papel** (`npm run assets:build -- paper-lantern`);
-  depois de aprovada, ela ganha lugares no mapa (ruas, portões, postos de guarda).
 - **Adiado da fase 3:** o jato empurrando inimigos (fase 5) e a reverência despejando água em
   mecanismos (fase 4 e dungeon).
 - **Histórico do git reescrito em 2026-12-11** (prévias removidas): clones antigos precisam ser
@@ -164,17 +162,24 @@ Em ordem, cada um termina com algo jogável.
 
 1. **Fase 4, Maré:** ciclo automático de ~6 min com variação por Perlin, sino que controla o nível,
    objetos que boiam, marcas de nível nas paredes.
-2. **Fase 6, o resto da furtividade:** bomba de fumaça, pedrinha, makibishi, dardo do sono,
-   máscara de kawauso, passe *tegata* e aldeões como testemunhas
-   ([regras](design/mechanics.md#furtividade)). Também: pôr a lanterna de papel pendurada nos mapas
-   (a corda já se corta, mas nenhum mapa a usa) e separar o corpo dela no modelo, para a lanterna que
-   cai não aparecer dobrada.
-3. **Ajustes do combate no jogo:** os números da IA (rapidez da suspeita, ruído, distância de luta),
-   o empurrão do jato (hoje ~4 m em terra, porque a água funda fica longe da margem) e o tamanho das
-   marcas acima da cabeça.
-4. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
+2. **Ajustes do combate e da furtividade no jogo:**
+   - os números da IA (rapidez da suspeita, ruído, distância de luta);
+   - o empurrão do jato (hoje ~4 m em terra, porque a água funda fica longe da margem);
+   - o tamanho das marcas acima da cabeça;
+   - **o salvo-conduto no ar e nadando:** hoje conta como andar calma; decidir se pular, nadar ou
+     escalar à vista também deveria valer a regra normal;
+   - **a pedrinha na água:** cai sem respingo nem som próprio;
+   - **os makibishi travados num alvo:** com a trava de mira, o lançamento mira o inimigo e vira um
+     ataque de 1 de dano à distância;
+   - **o dormir:** ao acordar a vida volta cheia, como no desmaio;
+   - **o dardo em voo:** é um modelo feito em código, não o do item;
+   - **a espera da máscara:** o jogo pausa com o inventário aberto, então a contagem de 10 s fica
+     parada lá;
+   - **a fumaça e o toque:** parada dentro da nuvem, o soldado que vem até onde a viu a sente pelo
+     toque a menos de 1 m; é preciso sair do lugar.
+3. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
    *mizugumo*, chefe Abade).
-5. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e
+4. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e
    deploy estático.
 
 ## Em aberto (decisões de design)
