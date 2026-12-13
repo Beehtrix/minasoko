@@ -55,6 +55,11 @@ export const BUILDINGS = [
   'guardhouse',
   'fire-tower',
   'water-shrine',
+  // a maré (fase 4): estaca graduada, sino da maré, porão afundado e o que boia
+  'tide-post',
+  'tide-bell',
+  'sunken-cellar',
+  'flotsam',
   // Iwane: lavradores e canteiros
   'stone-house',
   'quarry-yard',
