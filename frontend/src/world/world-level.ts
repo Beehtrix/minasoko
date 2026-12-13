@@ -242,6 +242,8 @@ export class WorldLevel implements Level {
   /** Os baús que só abrem na maré baixa (world/tide-chest.ts). */
   readonly tideChests: TideChest[];
   private readonly chestRig: TideChestRig;
+  /** O Object3D de cada peça colocada (o holder de `placeBuilding`): as features animam os nós. */
+  private readonly placed = new Map<SitePiece, THREE.Object3D>();
   /** Onde ficam as fontes dos sons do lugar (core/ambience.ts). */
   readonly sounds: SoundMap;
   private readonly sky: RetroSky;
@@ -381,7 +383,7 @@ export class WorldLevel implements Level {
     this.root.add(this.grass.object);
 
     // Construções: cada peça no chão nivelado do seu terreno
-    const placed = new Map<SitePiece, THREE.Object3D>();
+    const placed = this.placed;
     for (const site of def.sites) {
       const y = def.siteHeight(site);
       for (const p of site.pieces) {
@@ -615,6 +617,23 @@ export class WorldLevel implements Level {
   /** Põe a tampa no estado do save, sem animar: aberta (se já não estiver abrindo) ou fechada. */
   holdTideChest(chest: TideChest, open: boolean): void {
     this.chestRig.hold(chest, open);
+  }
+
+  /**
+   * O Object3D colocado desta peça (portas, sinos de comporta, baús: as features giram os nós dele);
+   * undefined se o .glb da construção não carregou.
+   */
+  pieceObject(piece: SitePiece): THREE.Object3D | undefined {
+    return this.placed.get(piece);
+  }
+
+  /** A peça com este `tag` (SitePiece.tag) no mapa, o terreno dela e o Object3D colocado (se houver). */
+  pieceByTag(tag: string): { site: Site; piece: SitePiece; object: THREE.Object3D | undefined } | null {
+    for (const site of this.def.sites) {
+      const piece = site.pieces.find((p) => p.tag === tag);
+      if (piece) return { site, piece, object: this.placed.get(piece) };
+    }
+    return null;
   }
 
   /** Opção "Grama" das configurações. */

@@ -1,4 +1,5 @@
 import type { MapDefinition } from '../world/maps/map-definition';
+import { CELLAR } from '../world/tide-flats';
 
 /**
  * O rumo da história: uma fila de lugares aonde ir. Cada um se cumpre ao chegar perto; aí entra o
@@ -33,6 +34,12 @@ export interface ObjectiveContext {
 export const OBJECTIVES: readonly Objective[] = [
   { id: 'vila', text: 'Atravessar a ponte até a vila', map: 'minasoko', at: { site: 'poço' }, radius: 9 },
   { id: 'santuario', text: 'Subir ao santuário do morro', map: 'minasoko', at: { site: 'santuário' }, radius: 12 },
+  // Fase 7: o Templo dos Sinos Afundados. Estes se cumprem por acontecimento; `at` só mostra aonde ir
+  // (a chave: no baú do porão afundado, CELLAR em world/tide-flats.ts; o portão: na ilhota a leste)
+  { id: 'chave', text: 'Achar a chave do templo no porão afundado', map: 'minasoko', at: { x: CELLAR.x, z: CELLAR.z }, radius: 6, done: (c) => c.has('temple-key') },
+  { id: 'templo', text: 'Abrir o portão do templo afundado', map: 'minasoko', at: { x: 262, z: -34 }, radius: 6, done: (c) => c.taken('minasoko/templo/porta') },
+  { id: 'sapatos', text: 'Recuperar os sapatos mizugumo', map: 'templo', at: { site: 'câmara dos sapatos' }, radius: 8, done: (c) => c.has('mizugumo') },
+  { id: 'abade', text: 'Enfrentar o Abade no Salão dos Sinos', map: 'templo', at: { site: 'salão dos sinos' }, radius: 12, done: (c) => c.taken('templo/abade') },
   // Cumpre-se do outro lado: chegando a Iwane pelo portão do sul
   { id: 'iwane', text: 'Seguir pelo portão do norte, rumo a Iwane', map: 'iwane', at: { site: 'portão do sul' }, radius: 14 },
 ];

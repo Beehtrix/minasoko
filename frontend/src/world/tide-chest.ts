@@ -75,13 +75,15 @@ export function nearestTideChest(chests: readonly TideChest[], x: number, z: num
 
 /**
  * A tampa (graus) `t` segundos depois de começar a abrir: o primeiro quinto não sai do lugar (presa
- * no lodo, só um tranquinho), depois sobe e assenta aberta, apoiada para trás.
+ * no lodo, só um tranquinho), depois sobe e assenta aberta, apoiada para trás. `open` e `time`:
+ * o ângulo aberto e quanto leva (padrão: os do baú do porão); a porta e o baú do templo usam a
+ * mesma curva (temple-doors.ts, temple-mechanisms.ts).
  */
-export function lidAngle(t: number): number {
-  const k = Math.min(1, Math.max(0, t / TIDE_CHEST.openTime));
-  if (k < 0.2) return TIDE_CHEST.open * 0.03 * Math.sin((k / 0.2) * Math.PI);
+export function lidAngle(t: number, open: number = TIDE_CHEST.open, time: number = TIDE_CHEST.openTime): number {
+  const k = Math.min(1, Math.max(0, t / time));
+  if (k < 0.2) return open * 0.03 * Math.sin((k / 0.2) * Math.PI);
   const u = (k - 0.2) / 0.8;
-  return TIDE_CHEST.open * (1 - Math.pow(1 - u, 3));
+  return open * (1 - Math.pow(1 - u, 3));
 }
 
 /** Anima a tampa de cada baú colocado. */

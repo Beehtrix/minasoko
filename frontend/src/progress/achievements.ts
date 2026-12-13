@@ -13,6 +13,10 @@ import { VILLAGER_ACTS } from '../villagers/villager-acts';
 export type FeatCounter =
   | 'goal:vila'
   | 'goal:santuario'
+  | 'goal:chave'
+  | 'goal:templo'
+  | 'goal:sapatos'
+  | 'goal:abade'
   | 'goal:iwane'
   | 'met'
   | 'given'
@@ -41,6 +45,10 @@ export interface FeatDef {
 export const ACHIEVEMENTS: readonly FeatDef[] = [
   { id: 'ponte', name: 'Do outro lado da ponte', kanji: '橋', description: 'Chegar à vila de Minasoko.', counter: 'goal:vila' },
   { id: 'morro', name: 'Degraus do morro', kanji: '社', description: 'Subir ao santuário do morro.', counter: 'goal:santuario' },
+  { id: 'chave', name: 'Chave verde de limo', kanji: '鍵', description: 'Achar a chave do templo no porão afundado.', counter: 'goal:chave' },
+  { id: 'templo', name: 'O portão afundado', kanji: '門', description: 'Abrir o portão do Templo dos Sinos Afundados.', counter: 'goal:templo' },
+  { id: 'sapatos', name: 'Passos sobre a água', kanji: '蜘', description: 'Recuperar os sapatos mizugumo do clã.', counter: 'goal:sapatos' },
+  { id: 'abade', name: 'O sino rachado', kanji: '鐘', description: 'Vencer o Abade no Salão dos Sinos.', counter: 'goal:abade' },
   { id: 'iwane', name: 'Rumo a Iwane', kanji: '岩', description: 'Chegar a Iwane pelo portão do norte.', counter: 'goal:iwane' },
   { id: 'vizinhanca', name: 'Boa vizinhança', kanji: '隣', description: 'Cumprimentar gente de todos os ofícios da vila.', counter: 'met', goal: VILLAGER_ACTS.length },
   { id: 'mao-aberta', name: 'Mão aberta', kanji: '贈', description: 'Dar um presente a um aldeão.', counter: 'given' },

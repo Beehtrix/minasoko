@@ -140,9 +140,11 @@ describe('rumo da história', () => {
 
   it('o último leva a "fim"; o save volta ao mesmo, e um id desconhecido recomeça do primeiro', () => {
     const tracker = new ObjectiveTracker(mapOf);
+    // Tudo já aconteceu: os de acontecimento se cumprem um por chamada, como os de chegada
+    const all = { has: () => true, taken: () => true };
     for (const goal of OBJECTIVES) {
       const at = objectivePoint(goal, MAPS[goal.map])!;
-      expect(tracker.update(goal.map, at.x, at.z)).toBe(goal);
+      expect(tracker.update(goal.map, at.x, at.z, all)).toBe(goal);
     }
     expect(tracker.current).toBeNull();
     expect(tracker.saveId).toBe(OBJECTIVES_DONE);
@@ -154,6 +156,39 @@ describe('rumo da história', () => {
     expect(tracker.current).toBeNull();
     tracker.restore(undefined);
     expect(tracker.current).toBe(OBJECTIVES[0]);
+  });
+
+  it('o templo vem entre o santuário e Iwane, nesta ordem', () => {
+    const ids = OBJECTIVES.map((o) => o.id);
+    const from = ids.indexOf('santuario');
+    expect(ids.slice(from, from + 6)).toEqual(['santuario', 'chave', 'templo', 'sapatos', 'abade', 'iwane']);
+  });
+
+  it('os do templo se cumprem por acontecimento, em qualquer lugar, e não pela chegada', () => {
+    const items = new Set<string>();
+    const keys = new Set<string>();
+    const ctx = { has: (id: string) => items.has(id), taken: (key: string) => keys.has(key) };
+    const tracker = new ObjectiveTracker(mapOf);
+    tracker.restore('chave');
+    const goal = tracker.current!;
+    const at = objectivePoint(goal, MAPS[goal.map])!;
+    // Chegar ao porão não basta: precisa da chave
+    expect(tracker.update('minasoko', at.x, at.z, ctx)).toBeNull();
+    // Sem contexto, espera
+    items.add('temple-key');
+    expect(tracker.update('minasoko', at.x, at.z)).toBeNull();
+    // Com a chave, cumpre longe dali e até em outro mapa
+    expect(tracker.update('iwane', 0, 0, ctx)?.id).toBe('chave');
+    expect(tracker.current?.id).toBe('templo');
+    expect(tracker.update('minasoko', 0, 0, ctx)).toBeNull();
+    keys.add('minasoko/templo/porta');
+    expect(tracker.update('minasoko', 0, 0, ctx)?.id).toBe('templo');
+    // Um por vez: os sapatos e o Abade, mesmo já acontecidos, saem em chamadas seguidas
+    items.add('mizugumo');
+    keys.add('templo/abade');
+    expect(tracker.update('templo', 0, 0, ctx)?.id).toBe('sapatos');
+    expect(tracker.update('templo', 0, 0, ctx)?.id).toBe('abade');
+    expect(tracker.current?.id).toBe('iwane');
   });
 
   it('o rumo para Iwane, visto de Minasoko, é o portão do norte', () => {
