@@ -1,7 +1,7 @@
 import type { TrainingPiece } from '../combat/training-yard';
 import type { BuildingName } from './buildings';
 import { NORTH_GATE, northRoadX } from './road-north';
-import { CELLAR } from './tide-flats';
+import { CELLAR, TEMPLE_ISLET } from './tide-flats';
 
 /**
  * Onde ficam as construções do recorte de mundo. Só dados e contas de planta: o relevo
@@ -59,10 +59,16 @@ export interface Site {
    */
   spans?: boolean;
   /**
-   * Terreno entre marés (o porão afundado, na ilhota): o chão fica debaixo d'água na maré alta, de
-   * propósito, e só se chega pelo banco de areia da baixa, sem caminho de terra.
+   * Terreno entre marés (o porão afundado e o portão do templo, nas ilhotas): só se chega pelos
+   * bancos de areia da baixa, sem caminho de terra (o chão do porão fica debaixo d'água na alta, de
+   * propósito).
    */
   tidal?: boolean;
+  /**
+   * Chão que a água cobre de propósito (as salas alagadas do templo: o pátio, o salão, o claustro
+   * de baixo): o nível das águas controladas sobe e desce por cima dele.
+   */
+  flooded?: boolean;
   /** Nome no mapa do menu: sem isto, o próprio `name`; `false` = sem nome (já há um lugar com ele). */
   mapLabel?: string | false;
   pieces: SitePiece[];
@@ -631,6 +637,22 @@ export const SITES: Site[] = [
       { model: 'sunken-cellar', piece: 'sunken-cellar-chest', dz: -2.06, y: -0.6 },
       tidePost(-2, 6),
     ],
+  },
+  // A ilhota do templo, a leste da do porão, no fim do 2º banco de areia (tide-flats.ts): o portão
+  // afundado (gate `templo`, maps/minasoko.ts), de frente para o banco e de costas para o barranco.
+  // Trancado; com a chave do porão, abre e leva ao Templo dos Sinos Afundados. Feito à mão como o
+  // portão do norte (gateSite daria um ciclo de imports), e com faixa curta: não aterra o fosso
+  {
+    name: 'portão do templo afundado',
+    x: TEMPLE_ISLET.x,
+    z: TEMPLE_ISLET.z,
+    yaw: WEST,
+    halfX: 4.5,
+    halfZ: 5,
+    blend: 2.5,
+    height: TEMPLE_ISLET.top,
+    tidal: true,
+    pieces: [{ model: 'temple-door', piece: 'temple-door' }],
   },
 
   // ---- Oratórios de beira de caminho, um em cada passagem das colinas ----

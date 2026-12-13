@@ -72,6 +72,12 @@ export interface WaterBody {
    * `start` (sem isto, `level`). O alcance (`source`) é medido no `max`. Não se soma à maré.
    */
   control?: { id: string; min: number; max: number; start?: number };
+  /**
+   * Água parada das dungeons (o pátio, o claustro de baixo e o lago do templo): o Mogu nada nela,
+   * mas não leva a Nagi nas costas (nem resgate, nem montaria). Quem afunda volta ao seco, e o
+   * caminho é o do quebra-cabeça (os níveis, os destroços, os mizugumo). Precisa de `covers`.
+   */
+  noRide?: boolean;
 }
 
 /** Uma passagem para outro mapa: um torii na borda. */
@@ -105,6 +111,11 @@ export interface MapDefinition {
   name: string;
   kanji: string;
   element: Element;
+  /**
+   * Dungeon: um lugar fechado (o templo afundado), não uma província. Sem aldeões, sem sentinelas
+   * nem rondas, sem lanternas de papel: só os Afogados, os mecanismos e o caminho.
+   */
+  dungeon?: boolean;
   /** Lado do mapa (m) e células por lado. */
   size: number;
   cells: number;

@@ -81,8 +81,11 @@ describe('trabalhos', () => {
 });
 
 describe('mapas', () => {
-  it('todo mapa tem aldeões', () => {
-    for (const def of Object.values(MAPS)) expect(def.villagers?.length ?? 0, def.name).toBeGreaterThan(0);
+  it('todo mapa tem aldeões; as dungeons, nenhum', () => {
+    for (const def of Object.values(MAPS)) {
+      if (def.dungeon) expect(def.villagers ?? [], def.name).toHaveLength(0);
+      else expect(def.villagers?.length ?? 0, def.name).toBeGreaterThan(0);
+    }
   });
 });
 

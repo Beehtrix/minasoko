@@ -105,6 +105,8 @@ export interface MoguWorld {
   waterDepth: (x: number, y: number, z: number) => number;
   /** Os círculos de luz (lanternas acesas) que ele evita ao andar. */
   lights?: () => readonly { x: number; z: number; radius: number }[];
+  /** Água em que ele não leva ninguém nas costas (`WaterBody.noRide`: a água parada das dungeons). */
+  noRide?: (x: number, z: number) => boolean;
 }
 
 function angleDiff(from: number, to: number): number {
@@ -310,7 +312,7 @@ export class Mogu {
         const x = nagi.x + Math.sin(facing) * ahead + Math.cos(facing) * side;
         const z = nagi.z + Math.cos(facing) * ahead - Math.sin(facing) * side;
         const floor = this.groundAt(x, z, nagi.y + 3, 10);
-        if (floor === null || this.world.waterDepth(x, floor, z) < cfg.rideMinDepth) continue;
+        if (floor === null || this.world.waterDepth(x, floor, z) < cfg.rideMinDepth || this.world.noRide?.(x, z)) continue;
         this.water.set(x, floor, z);
         this.goal = 'offer';
         this.offerClock = 0;

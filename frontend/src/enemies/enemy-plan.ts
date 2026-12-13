@@ -207,6 +207,8 @@ export function planEnemies(world: EnemyWorld, ground = new EnemyGround(world)):
   // Sentinelas: um de cada lado do caminho, uns passos para dentro do torii
   let soldiers = 0;
   for (const gate of world.gates) {
+    // A porta do templo afundado (na ilhota da maré) não tem guarda: só os torii
+    if (gate.pieces.some((p) => p.piece === 'temple-door')) continue;
     const ahead = fromSite(gate, 0, 1);
     const facing = Math.atan2(ahead.x - gate.x, ahead.z - gate.z);
     for (const side of [-1, 1]) {

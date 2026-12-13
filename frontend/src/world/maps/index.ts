@@ -2,6 +2,7 @@ import type { MapDefinition } from './map-definition';
 import { HOMURA } from './homura';
 import { IWANE } from './iwane';
 import { MINASOKO } from './minasoko';
+import { TEMPLE } from './temple';
 
 export type { Element, Gate, MapDefinition, Mood, WaterBody } from './map-definition';
 
@@ -10,6 +11,7 @@ export const MAPS: Record<string, MapDefinition> = {
   [MINASOKO.id]: MINASOKO,
   [IWANE.id]: IWANE,
   [HOMURA.id]: HOMURA,
+  [TEMPLE.id]: TEMPLE,
 };
 
 /** Onde o jogo começa e onde fica a tela de início. */

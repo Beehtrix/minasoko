@@ -12,6 +12,10 @@ import { ATTACKS, attackConfig, type AttackDef, type AttackId } from './attacks'
 export type PlayerState = 'move' | 'roll' | 'attack' | 'hang' | 'climb' | 'ride';
 
 const QUERY_FLAGS = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS | RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC;
+/** Chão mais inclinado que isto é parede: não conta como chão (ver `onSteepWall`). */
+const STEEP_WALL_DEG = 65;
+const STEEP_WALL_COS = Math.cos((STEEP_WALL_DEG * Math.PI) / 180);
+const STEEP_FLAGS = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS;
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
 const UP = new THREE.Vector3(0, 1, 0);
 /** Virar sozinha para o alvo de um gesto: constante de tempo (s) e giro máximo (rad/s). */
@@ -21,6 +25,14 @@ const TURN_TOWARD_SPEED = 7;
 const WALL_BUMP_SPEED = 4;
 /** Quanto da rampa nova entra a cada passo (suaviza os degraus da autoescada). */
 const SLOPE_FILTER = 0.12;
+/**
+ * Sobre a água (mizugumo): do fundo raso ela sobe até a superfície a esta velocidade (m/s), sem
+ * tranco; só se estiver a menos de `WATER_RISE_FROM` m abaixo dela (afundada, a água não a devolve).
+ * Andando sobre ela, acompanha a superfície que desce até `WATER_SNAP` m.
+ */
+const WATER_RISE_SPEED = 3;
+const WATER_RISE_FROM = 0.5;
+const WATER_SNAP = 0.3;
 
 /**
  * Controlador de personagem cinemático (Rapier KinematicCharacterController):
@@ -72,6 +84,13 @@ export class PlayerController {
    * (`playerConfig.wadeSlow`). Sem ela (fase de teste), a água não existe.
    */
   waterDepthAt: ((x: number, y: number, z: number) => number) | null = null;
+  /**
+   * Os mizugumo (player/mizugumo.ts): a altura dos pés onde a água a segura em (x, z), ou null
+   * onde não segura. Sem ela, a água nunca é chão.
+   */
+  waterFloor: ((x: number, z: number) => number | null) | null = null;
+  /** De pé sobre a água (segura pelos mizugumo) no último passo; conta como chão (`grounded`). */
+  onWater = false;
   /** Quem os golpes acertam além das caixas (os bonecos de treino, depois os inimigos). */
   combatTargets: CombatTargets | null = null;
   /**
@@ -435,9 +454,10 @@ export class PlayerController {
     }
     const t = this.body.translation();
     const next = new THREE.Vector3(t.x + moved.x, t.y + moved.y, t.z + moved.z);
+    this.grounded = this.cc.computedGrounded() && !this.onSteepWall(next);
+    this.standOnWater(next, t.y, dt);
     this.body.setNextKinematicTranslation(next);
 
-    this.grounded = this.cc.computedGrounded();
     if (this.grounded && this.velocity.y < 0) this.velocity.y = 0;
     if (this.velocity.y > 0 && moved.y < desired.y * 0.5) this.velocity.y = 0; // bateu a cabeça
     if (dt > 0) {
@@ -448,6 +468,30 @@ export class PlayerController {
       this.velocity.z = moved.z / along;
     }
     return next;
+  }
+
+  /**
+   * Os mizugumo: onde `waterFloor` diz que a água a segura, ela fica de pé nela (ajusta `next`, a
+   * posição do corpo depois do passo). Caindo, pousa na superfície; vindo do fundo raso, sobe até
+   * ela aos poucos; subindo num pulo, a água não a segura.
+   */
+  private standOnWater(next: THREE.Vector3, fromY: number, dt: number): void {
+    const was = this.onWater;
+    this.onWater = false;
+    if (!this.waterFloor || this.velocity.y > 0) return;
+    const floor = this.waterFloor(next.x, next.z);
+    if (floor === null) return;
+    const lift = this.halfHeight + cfg.radius;
+    const feetNow = fromY - lift;
+    const feetNext = next.y - lift;
+    if (feetNow < floor - WATER_RISE_FROM) return;
+    let feet: number;
+    if (feetNext < floor) feet = Math.max(feetNext, Math.min(floor, feetNow + WATER_RISE_SPEED * dt));
+    else if (was && feetNext < floor + WATER_SNAP) feet = floor;
+    else return;
+    next.y = feet + lift;
+    this.grounded = true;
+    this.onWater = true;
   }
 
   /**
@@ -474,6 +518,32 @@ export class PlayerController {
     if (rise <= 0) return null;
     const cos = 1 / Math.hypot(1, rise);
     return { sin: rise * cos, cos };
+  }
+
+  /**
+   * O Rapier dá `grounded` em qualquer contato com normal um tiquinho para cima, até numa parede
+   * de terreno de 80° (no heightfield, um paredão é uma rampa de 1 célula). Encostada nela, ela
+   * "pisava" a parede e pulava de novo: subia qualquer paredão pulando. Aqui, raios curtos para
+   * baixo no centro e em volta (a 0,95 do raio): se algum acha chão pisável logo abaixo dos pés, é
+   * chão; se nenhum acha, mas algum bate em chão íngreme demais (acima de STEEP_WALL_DEG), é parede.
+   * Sem nada abaixo (na quina de uma caixa) fica o que o Rapier disse. Conta corpos dinâmicos (a
+   * jangada é chão).
+   */
+  private onSteepWall(at: THREE.Vector3): boolean {
+    const feetY = at.y - this.halfHeight - cfg.radius;
+    const world = this.physics.world;
+    let steep = false;
+    for (let i = -1; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const off = i < 0 ? 0 : cfg.radius * 0.95;
+      const ray = new RAPIER.Ray({ x: at.x + Math.cos(a) * off, y: feetY + 0.3, z: at.z + Math.sin(a) * off }, { x: 0, y: -1, z: 0 });
+      const hit = world.castRayAndGetNormal(ray, 0.9, true, STEEP_FLAGS, undefined, this.collider);
+      if (!hit) continue;
+      // Começando dentro de um sólido (afundada no chão) não há normal: conta como chão
+      if (hit.normal.y >= STEEP_WALL_COS || hit.timeOfImpact < 1e-4) return false;
+      steep = true;
+    }
+    return steep;
   }
 
   /** Caindo e já quase no chão? Aí o aperto de pulo fica guardado para o pulo normal ao pousar. */
@@ -871,6 +941,7 @@ export class PlayerController {
     if (this.crouching) this.setCrouch(false);
     this.state = 'hang';
     this.grounded = false;
+    this.onWater = false;
     this.velocity.set(0, 0, 0);
     this.ledgePoint.copy(ledge.point);
     this.ledgeNormal.copy(ledge.normal);
@@ -1039,7 +1110,8 @@ export class PlayerController {
 
   /** Na água rasa ela anda mais devagar: de 1 (canela) até `wadeSlow` (com a água no peito). */
   private wadeFactor(): number {
-    if (!this.waterDepthAt || !this.grounded) return 1;
+    // Sobre a água (mizugumo) ela não está com as pernas dentro dela
+    if (!this.waterDepthAt || !this.grounded || this.onWater) return 1;
     const f = this.currPos;
     const depth = this.waterDepthAt(f.x, f.y, f.z);
     const t = THREE.MathUtils.clamp((depth - cfg.wadeFrom) / (cfg.wadeDepth - cfg.wadeFrom), 0, 1);
@@ -1074,6 +1146,7 @@ export class PlayerController {
     this.facing = facing;
     this.velocity.set((at.x - this.currPos.x) / dt, (at.y - this.currPos.y) / dt, (at.z - this.currPos.z) / dt);
     this.grounded = true;
+    this.onWater = false;
     this.airTime = 0;
     this.landImpact = 0;
     this.jumpRising = false;
@@ -1086,6 +1159,7 @@ export class PlayerController {
     this.state = 'move';
     this.body.setTranslation({ x: p.x, y: p.y + this.halfHeight + cfg.radius, z: p.z }, true);
     this.velocity.set(0, 0, 0);
+    this.onWater = false;
     this.jumpRising = false;
     this.landSlowTimer = 0;
     this.rollCooldown = 0;
