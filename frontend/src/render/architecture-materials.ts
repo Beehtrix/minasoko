@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { retroMaterial } from './retro-material';
+import { applyTideMarks } from './tide-marks';
 
 /**
  * Materiais das construções. Os .glb gerados pelo kit (tools/blender/lib/architecture.py) não
@@ -74,6 +75,8 @@ export function architectureMaterial(name: string, vertexColors = false): THREE.
     map.anisotropy = 4; // telhado e parede vistos de raspão não viram borrão
     material.vertexColors = vertexColors;
     material.name = name;
+    // A marca da maré (só nos mapas com mar: a altura dela vem do WorldLevel)
+    applyTideMarks(material);
     cache.set(key, material);
   }
   return material;

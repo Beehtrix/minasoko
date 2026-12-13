@@ -17,6 +17,9 @@ import { CameraRig } from './player/camera-rig';
 import { TestLevel } from './world/test-level';
 import { ModelViewerLevel } from './world/model-viewer-level';
 import { WorldLevel } from './world/world-level';
+import { Tide } from './world/tide';
+import { TIDE_CHEST, nearestTideChest } from './world/tide-chest';
+import { nearestTideBell } from './world/tide-bells';
 import type { Level } from './world/level';
 import { NAGI_HD_MODEL_URL, NagiModel } from './player/nagi-model';
 import { NagiAnimator } from './player/nagi-animator';
@@ -68,7 +71,7 @@ import { Veil, wait } from './ui/veil';
 import { INTRO } from './story/intro-script';
 import { ScrollCutscene } from './story/scroll-cutscene';
 import { groveAt, trailAt } from './world/ground-cover';
-import { PHYSICS_STEP, cameraConfig, enemyConfig, healthConfig, stealthConfig, lockOnConfig, playerConfig, trainingConfig } from './data/config';
+import { PHYSICS_STEP, cameraConfig, enemyConfig, healthConfig, stealthConfig, lockOnConfig, playerConfig, tideConfig, trainingConfig } from './data/config';
 import { KunaiThrower } from './combat/kunai';
 import { CaltropField, MakibishiThrower } from './combat/caltrops';
 import { Lobber, type ToolUser } from './combat/lob';
@@ -452,6 +455,14 @@ async function main(): Promise<void> {
   const lookDir = new THREE.Vector3();
   let lastStroke = 0;
   let bellWait = 40 + Math.random() * 40;
+  // --- maré ---
+  // A maré do mar (world/tide.ts): corre sempre, até no título; só os mapas com mar a mostram.
+  // `?tide=low|high` começa numa virada (fotos e testes)
+  const tide = new Tide();
+  const tideParam = params.get('tide');
+  if (tideParam === 'low' || tideParam === 'high') tide.jump(tideParam);
+  else if (tideParam !== null && tideParam !== '' && Number.isFinite(Number(tideParam))) tide.progress = Number(tideParam);
+  // --- fim da maré ---
   /** A cada quadro: quem ouve é a Nagi (o lado é o da câmera), e cada fonte toca conforme a distância. */
   const listen = (frameDt: number): void => {
     const world = mapOf();
@@ -477,7 +488,7 @@ async function main(): Promise<void> {
       if (Math.floor(mogu.stroke / Math.PI) !== Math.floor(lastStroke / Math.PI)) at('paddle', mogu.feet.x, mogu.feet.z);
     }
     lastStroke = mogu?.stroke ?? 0;
-    // O sino do templo, de tempos em tempos
+    // O sino do templo, de tempos em tempos (e quando a maré vira)
     bellWait -= frameDt;
     if (bellWait <= 0) {
       bellWait = 70 + Math.random() * 70;
@@ -654,6 +665,12 @@ async function main(): Promise<void> {
     const feet = player.feet;
     const moguHere = !!mogu?.object.visible && !mogu.ridden;
     const dark = player.grounded ? nearestLantern(world.lanterns, feet.x, feet.z, lanternConfig.kindleReach, (l) => !l.lit && !l.cut) : null;
+    // O sino da maré: no lugar de puxar a corda, com o sino parado
+    const tideBell = player.grounded ? nearestTideBell(world.tideBells, feet.x, feet.z) : null;
+    const bellFree = !!tideBell && !world.tideBellSwinging(tideBell);
+    // O baú do porão afundado: na frente dele, ainda fechado
+    const chest = player.grounded ? nearestTideChest(world.tideChests, feet.x, feet.z) : null;
+    const chestShut = !!chest && !pickupLedger.isTaken(chest.key, Date.now());
     // Com um aldeão ao alcance, o botão é dele (mesmo com o Mogu colado nela, como quase sempre está)
     const neighbor = player.grounded ? village?.greetable(feet, null) ?? null : null;
     // A reverência só é oferecida quando sai de fato: ela parada, sem outra cena e fora da espera
@@ -668,6 +685,8 @@ async function main(): Promise<void> {
     const kind = chooseInteraction({
       mount: ride?.canMount() ? reach(mogu!.feet) : null,
       kindle: dark ? reach(dark) : null,
+      ring: bellFree ? reach(tideBell!.stand) : null,
+      open: chestShut ? reach(chest!.stand) : null,
       give: giving ? villagerReach : null,
       greet: villagerReach,
       bow: moguNear ? reach(mogu!.feet) : null,
@@ -690,6 +709,48 @@ async function main(): Promise<void> {
               feats.bump('kindled');
             }),
         };
+      case 'ring': {
+        const bell = tideBell!;
+        return {
+          kind,
+          at: new THREE.Vector3(bell.x, bell.y + 2.2, bell.z),
+          look: new THREE.Vector3(bell.x, bell.y + 1.4, bell.z),
+          run: () => {
+            world.ringTideBell(bell);
+            nagiAct('ring', bell, () => {
+              // O badalo bate: o sino soa e a maré corre para a próxima virada
+              ambience.shot('tideBell', bell.x, bell.z, hearing, Math.hypot(bell.x - player.feet.x, bell.z - player.feet.z));
+              tide.call();
+            });
+          },
+        };
+      }
+      case 'open': {
+        const box = chest!;
+        return {
+          kind,
+          at: new THREE.Vector3(box.x, box.y + 1.3, box.z),
+          look: new THREE.Vector3(box.x, box.y + 0.4, box.z),
+          run: () => {
+            // Só abre com o porão quase seco: na alta, ela tenta e a água pesa na tampa
+            const opens = world.waterDepthAt(box.x, box.y, box.z) < TIDE_CHEST.dryDepth;
+            if (opens) {
+              pickupLedger.claim(box.key);
+              world.openTideChest(box);
+            }
+            nagiAct(
+              'pickup',
+              box,
+              () => {
+                if (!opens) return void hotbar.notify(text.inventory.chestFlooded);
+                if (inventory.add(TIDE_CHEST.item, 1) > 0) hotbar.notify(`+1 ${itemDef(TIDE_CHEST.item)?.name ?? TIDE_CHEST.item}`);
+                menuSounds.play('confirm');
+              },
+              opens ? TIDE_CHEST.item : null,
+            );
+          },
+        };
+      }
       case 'give': {
         const item = offered!.id;
         return {
@@ -1015,7 +1076,7 @@ async function main(): Promise<void> {
     if (!world || !canSave() || swapping) return;
     // Montada, o último seco é onde ela subiu (pode ser do outro lado do lago): vale o seco ao lado dele
     const safe = ride?.landNear() ?? waterGuard.safe;
-    const ok = saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.promised, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, quests: questLog.serialize(), ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize() });
+    const ok = saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.promised, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, quests: questLog.serialize(), ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize(), tide: tide.snapshot() });
     if (!ok && saveWarning === 'none') saveWarning = 'pending';
     warnSaveFailed();
   };
@@ -1102,7 +1163,9 @@ async function main(): Promise<void> {
               size: terrain.size,
               center: terrain.center,
               heightAt: (x, z) => terrain.heightAt(x, z),
-              waterAt: (x, z) => world.waterDepthAt(x, terrain.heightAt(x, z), z) > 0.05,
+              // O mapa mostra o mar médio; o que só a alta cobre é lodo (margem)
+              waterAt: (x, z) => world.waterDepthAtTide(x, terrain.heightAt(x, z), z, 0) > 0.05,
+              flatsAt: (x, z) => world.waterDepthAtTide(x, terrain.heightAt(x, z), z, tideConfig.high) > 0.05,
               trailAt: world.def.trailAt ?? trailAt,
               groveAt,
               paths: world.def.paths,
@@ -1392,6 +1455,21 @@ async function main(): Promise<void> {
     .name('Cena')
     .onChange((v: string) => (location.search = v === 'world' ? '' : `?scene=${v}`));
   level.addDebug?.(debug.gui);
+  {
+    const gm = debug.gui.addFolder('Maré');
+    const view = {
+      get fase(): string {
+        return `${tide.phase} · ${tide.level.toFixed(2)} m`;
+      },
+    };
+    gm.add(view, 'fase').name('Agora').listen().disable();
+    gm.add(tide, 'progress', 0, 0.999, 0.001).name('Ponto do ciclo').listen();
+    gm.add(tideConfig, 'speed', 0, 20, 0.5).name('Velocidade (0 congela)');
+    gm.add({ low: () => tide.jump('low') }, 'low').name('Ir para a baixa');
+    gm.add({ high: () => tide.jump('high') }, 'high').name('Ir para a alta');
+    gm.add({ call: () => tide.call() }, 'call').name('Tocar o sino da maré');
+    gm.close();
+  }
 
   // Troca de mapa com o jogo rodando: o mapa atual sai inteiro do mundo e o outro entra no lugar.
   // `gateId`: o portão por onde a Nagi chega; sem ele, ela nasce no ponto de partida do mapa.
@@ -1589,6 +1667,8 @@ async function main(): Promise<void> {
       title?.exit();
       ride?.reset();
       const world = mapOf()!;
+      if (save.tide) tide.restore(save.tide);
+      world.setTide(tide.level);
       const floor = world.terrain.heightAt(save.x, save.z) + 0.05;
       const at = new THREE.Vector3(save.x, Math.max(save.y, floor), save.z);
       player.teleport(at);
@@ -1827,6 +1907,7 @@ async function main(): Promise<void> {
         animator.hold('rideLeanL', 0);
         animator.hold('rideLeanR', 0);
       }
+      level.fixedUpdate?.(dt, time);
       physics.step(dt);
       if (moguSettle) {
         moguSettle = false;
@@ -2178,6 +2259,11 @@ async function main(): Promise<void> {
           for (const cue of cues) playVillage(cue);
         }
         villageEvents.length = 0;
+        // A maré: o mar sobe e desce; na virada, o sino do templo toca (se o mapa tem mar)
+        if (tide.update(frameDt) && mapOf()?.tidal) bellWait = Math.min(bellWait, 1.5);
+        mapOf()?.setTide(tide.level);
+        // A tampa dos baús da maré segue o registro do save (aberto fica aberto, também ao carregar)
+        for (const c of mapOf()?.tideChests ?? []) mapOf()!.holdTideChest(c, pickupLedger.isTaken(c.key, Date.now()));
         level.update(frameDt, time, camera, player.feet);
         // No acampamento da tela de início e na abertura, os itens do chão ficam escondidos
         pickupView.update(frameDt, time, game.mode === 'title' || game.mode === 'story' ? [] : (pickups?.visible(Date.now()) ?? []), nagi.bones.hand_R.getWorldPosition(handAt));

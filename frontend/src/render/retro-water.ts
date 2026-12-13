@@ -41,6 +41,7 @@ export interface RetroWaterOptions {
  */
 export class RetroWater {
   readonly mesh: THREE.Mesh;
+  /** O nível parado da malha (m): a maré soma `tide` a ele. */
   readonly level: number;
   readonly uniforms;
   private readonly perlin: Perlin;
@@ -56,6 +57,8 @@ export class RetroWater {
     this.uniforms = {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       uTime: { value: 0 },
+      // Maré: quanto (m) a água está acima (ou abaixo) de `level`; a malha sobe junto
+      uTide: { value: 0 },
       uSeed: { value: seed },
       uShallow: { value: new THREE.Color(opts.shallow) },
       uDeep: { value: new THREE.Color(opts.deep) },
@@ -80,7 +83,7 @@ export class RetroWater {
       vertexShader: /* glsl */ `
         #include <common>
         #include <fog_pars_vertex>
-        uniform float uTime, uWaveHeight, uWaveScale, uWaveSpeed;
+        uniform float uTime, uWaveHeight, uWaveScale, uWaveSpeed, uTide;
         uniform uint uSeed;
         attribute float aDepth;
         attribute float aWave;
@@ -91,7 +94,7 @@ export class RetroWater {
           vec3 p = position;
           float wave = uWaveHeight * aWave * perlin3(vec3(p.x * uWaveScale, p.z * uWaveScale, uTime * uWaveSpeed), uSeed);
           p.y += wave;
-          vDepth = aDepth + wave;
+          vDepth = aDepth + uTide + wave;
           vec4 wp = modelMatrix * vec4(p, 1.0);
           vWorld = wp.xyz;
           vec4 mvPosition = viewMatrix * wp;
@@ -150,11 +153,26 @@ export class RetroWater {
     this.uniforms.uTime.value = time;
   }
 
+  /** A maré: a água fica `tide` m acima (ou abaixo) do nível parado. */
+  get tide(): number {
+    return this.uniforms.uTide.value;
+  }
+
+  set tide(offset: number) {
+    this.uniforms.uTide.value = offset;
+    this.mesh.position.y = offset;
+  }
+
+  /** A altura da água parada agora (nível + maré). */
+  get surface(): number {
+    return this.level + this.uniforms.uTide.value;
+  }
+
   /** Altura da superfície num ponto e instante: a mesma onda do shader. */
   heightAt(x: number, z: number, time: number): number {
     const u = this.uniforms;
     const wave = this.perlin.noise3(x * u.uWaveScale.value, z * u.uWaveScale.value, time * u.uWaveSpeed.value);
-    return this.level + u.uWaveHeight.value * this.borderFade(x, z) * wave;
+    return this.level + u.uTide.value + u.uWaveHeight.value * this.borderFade(x, z) * wave;
   }
 
   /** No mar, a onda some perto da borda do mapa, para emendar com a faixa plana até o horizonte. */

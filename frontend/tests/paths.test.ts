@@ -108,7 +108,8 @@ describe('caminhos de Minasoko', () => {
   });
 
   it('toda construção tem um caminho chegando perto', () => {
-    for (const site of SITES) {
+    // Menos o porão afundado: o caminho até ele é o banco de areia da maré baixa (tide-path.test.ts)
+    for (const site of SITES.filter((s) => !s.tidal)) {
       let near = Infinity;
       for (const path of PATHS) for (const p of samplePath(path, 0.5)) near = Math.min(near, distanceToSite(site, p.x, p.z));
       expect(near, site.name).toBeLessThan(6);

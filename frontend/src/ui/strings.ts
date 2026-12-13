@@ -158,6 +158,8 @@ export const text = {
     /** As moedas, fora dos espaços: "文 12". */
     mon: 'Mon',
     gourdFilled: 'Cabaça cheia',
+    /** O baú do porão afundado com o porão cheio: a água pesa na tampa (world/tide-chest.ts). */
+    chestFlooded: 'A tampa não cede debaixo d\'água.',
     quests: {
       story: 'Rumo da história',
       village: 'Pedidos da vila',

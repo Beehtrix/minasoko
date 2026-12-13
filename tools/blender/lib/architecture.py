@@ -769,11 +769,13 @@ AO_FLOOR = 0.42      # o canto mais fechado fica com 42% da luz (cor de vértice
 AO_DISTANCE = 1.6    # metros que o raio de oclusão procura
 
 
-def _bake_ao(objects, occluders=()):
+def _bake_ao(objects, occluders=(), ground=None, tint=None, owner=None):
     """
     Oclusão assada na cor de vértice (`COLOR_0` no .glb), como no PS2: escurece debaixo do beiral,
     entre caibros e consolos, nos cantos e no pé das paredes. Um chão provisório dá a sombra de
     contato. Funciona com as texturas que se repetem, porque não usa o UV.
+    `ground`: retângulos (x0, z0, x1, z1, y) do chão provisório, no espaço do jogo (padrão: um chão
+    enorme a -0,01). `tint`: ver `finish`; `owner`: nome do objeto -> nome da peça.
     """
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
@@ -782,8 +784,14 @@ def _bake_ao(objects, occluders=()):
     if scene.world is None:
         scene.world = bpy.data.worlds.new('bake-world')
     scene.world.light_settings.distance = AO_DISTANCE
+    ground = ground if ground is not None else [(-200, -200, 200, 200, -0.01)]
+    ground_verts, ground_faces = [], []
+    for x0, z0, x1, z1, gy in ground:
+        k = len(ground_verts)
+        ground_verts += [to_bl((x0, gy, z0)), to_bl((x1, gy, z0)), to_bl((x1, gy, z1)), to_bl((x0, gy, z1))]
+        ground_faces.append((k, k + 1, k + 2, k + 3))
     ground = bpy.data.meshes.new('ao-ground')
-    ground.from_pydata([(-200, -200, -0.01), (200, -200, -0.01), (200, 200, -0.01), (-200, 200, -0.01)], [], [(0, 1, 2, 3)])
+    ground.from_pydata(ground_verts, [], ground_faces)
     ground_obj = bpy.data.objects.new('ao-ground', ground)
     scene.collection.objects.link(ground_obj)
     hidden = [o for o in occluders if not o.hide_render]
@@ -806,11 +814,38 @@ def _bake_ao(objects, occluders=()):
         value = AO_FLOOR + (1 - AO_FLOOR) * ao
         px[:, 0] = px[:, 1] = px[:, 2] = value
         px[:, 3] = 1
+        if tint is not None:
+            _apply_tint(obj, px, tint, (owner or {}).get(obj.name, obj.name))
         data.foreach_set('color', px.ravel())
     for o in hidden:
         o.hide_render = False
     bpy.data.objects.remove(ground_obj)
     scene.render.engine = 'BLENDER_EEVEE'
+
+
+def _apply_tint(obj, px, tint, piece):
+    """
+    Multiplica a oclusão de cada canto (px: [n_cantos, 4]) pela cor que `tint(peça, material, ponto,
+    normal, centro)` devolve (ou None = sem mudança). Ponto, normal e centro da face no espaço do
+    jogo, relativos à peça. O centro serve para decidir a faixa da face inteira (uma linha nítida
+    onde duas faces se encontram, já que os cantos ficam nas duas).
+    """
+    mesh = obj.data
+    names = [m.name.split('.')[0] for m in mesh.materials]
+    verts = mesh.vertices
+    for poly in mesh.polygons:
+        mat = names[poly.material_index] if names else ''
+        nx, ny, nz = poly.normal
+        n = Vector((nx, nz, -ny))
+        cx, cy, cz = poly.center
+        center = Vector((cx, cz, -cy))
+        for li in poly.loop_indices:
+            x, y, z = verts[mesh.loops[li].vertex_index].co
+            c = tint(piece, mat, Vector((x, z, -y)), n, center)
+            if c is not None:
+                px[li, 0] *= c[0]
+                px[li, 1] *= c[1]
+                px[li, 2] *= c[2]
 
 
 def _preview_material(name):
@@ -846,7 +881,7 @@ def _scale_figure(material):
 
 
 def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540), models_dir=None, sunk=(), ao=True,
-           closeups=(), lod_preview=True):
+           closeups=(), lod_preview=True, ao_ground=None, tint=None):
     """
     Fecha uma construção (ou uma lista de peças que vão no mesmo .glb, cada uma com a sua origem):
       assets-src/<name>.blend · frontend/public/assets/models/<name>.glb · docs/previews/<name>.png
@@ -857,6 +892,11 @@ def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540)
     `ao`: assa a oclusão na cor de vértice (padrão). `budget` conta a malha e o nó `_detail`.
     `closeups`: [(rótulo, quadro de preview.render_grid)] -> docs/previews/<name>-<rótulo>.png.
     `lod_preview`: com nó `_detail`, gera também <name>-far.png (como o jogo mostra de longe).
+    `ao_ground`: {peça: [(x0, z0, x1, z1, y), ...]} troca o chão provisório da oclusão (um plano enorme
+    a -0,01) por estes retângulos, relativos a cada peça: para uma peça com chão abaixo do 0 (porão),
+    o plano no 0 escureceria o lado de dentro. Peça fora do dict fica sem chão.
+    `tint`: função (peça, material, ponto, normal, centro da face) -> (r, g, b) ou None que multiplica
+    a oclusão em cada canto (espaço do jogo, relativo à peça): mancha de maré, limo, musgo.
     """
     buildings = list(buildings) if isinstance(buildings, (list, tuple)) else [buildings]
     name = name or buildings[0].name
@@ -904,7 +944,13 @@ def finish(buildings, name=None, budget=1500, cols=None, gap=2.0, res=(640, 540)
 
     place(False)
     if ao:
-        _bake_ao(visuals + details + nodes, occluders=colliders)
+        owner = {v.name: b.name for b, v in zip(buildings, visuals)}
+        owner.update({o.name: o.parent.name for o in details + nodes})
+        ground = None
+        if ao_ground is not None:
+            ground = [(x0 + off.x, z0 + off.z, x1 + off.x, z1 + off.z, y)
+                      for b, off in zip(buildings, offsets) for x0, z0, x1, z1, y in ao_ground.get(b.name, ())]
+        _bake_ao(visuals + details + nodes, occluders=colliders, ground=ground, tint=tint, owner=owner)
     place(True)
     glb = os.path.join(models_dir or os.path.join(ROOT, 'frontend', 'public', 'assets', 'models'), f'{name}.glb')
     size = export.export_glb(glb, visuals + details + nodes + colliders, images=False, colors=ao)

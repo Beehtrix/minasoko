@@ -23,11 +23,13 @@ describe('povoados de fora do vale', () => {
   it('um caminho chega a cada povoado, e todo terreno de fora tem um por perto', () => {
     const toPath = (x: number, z: number): number => Math.min(...PATHS.flatMap((p) => p.points.map(([px, pz]) => Math.hypot(px - x, pz - z))));
     for (const [name, c] of hamlets) expect(toPath(c.x, c.z), name).toBeLessThan(30);
-    for (const s of SITES.filter(outside)) expect(toPath(s.x, s.z), s.name).toBeLessThan(30);
+    // O porão afundado é da maré: chega-se a ele pelo banco de areia, não por caminho de terra
+    for (const s of SITES.filter((s) => outside(s) && !s.tidal)) expect(toPath(s.x, s.z), s.name).toBeLessThan(30);
   });
 
   it('o alagado continua livre: só a margem seca do oeste tem construção', () => {
-    const marsh = SITES.filter((s) => s.x > 150 && s.z > -150);
+    // Fora o porão afundado, na ilhota do fim do banco de areia (a maré o cobre: tide-path.test.ts)
+    const marsh = SITES.filter((s) => s.x > 150 && s.z > -150 && !s.tidal);
     expect(marsh.length).toBeGreaterThanOrEqual(3);
     // As cabanas ficam na beira: os terrenos param antes da areia (o píer é que avança)
     for (const s of marsh) expect(s.x + Math.max(s.halfX, s.halfZ), s.name).toBeLessThan(198);

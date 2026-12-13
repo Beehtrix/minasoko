@@ -88,6 +88,8 @@ export const STAND_GESTURES = [
   // A zarabatana à boca (o dardo de sono) e jogar por baixo (os estrepes makibishi)
   'blow',
   'scatter',
+  // O sino da maré: puxa a corda do badalo e solta
+  'ring',
 ] as const;
 export type StandGesture = (typeof STAND_GESTURES)[number];
 
@@ -104,6 +106,8 @@ export const STAND_CUES: Record<StandGesture, { at?: number; hold?: [number, num
   bow: {},
   call: {},
   kindle: { at: 1.05 },
+  // O badalo bate no sino quando ela solta a corda
+  ring: { at: 0.9, fist: 'both' },
   pickup: { at: 0.32, hold: [0.32, 0.78] },
   eat: { at: 1.1, hold: [0.38, 1.2] },
   offer: { at: 1.0, hold: [0.32, 1.0] },
@@ -1625,6 +1629,39 @@ const kindleShield = with_(idleA, {
   hand_R: [-12, 0, 0],
 });
 
+// O sino da maré: as duas mãos pegam a corda do badalo à frente (na altura da cintura), puxam
+// inclinando o corpo para trás e soltam; o badalo vai e bate no sino
+const ringReach = with_(idleA, {
+  spine: [7, 0, 0],
+  chest: [3, 0, 0],
+  head: [-4, 0, 0],
+  upperArm_R: [-58, 0, 6],
+  forearm_R: [-26, 0, 12],
+  hand_R: [-10, 0, 0],
+  upperArm_L: [-54, 0, -6],
+  forearm_L: [-30, 0, -12],
+  hand_L: [-10, 0, 0],
+});
+const ringPull = with_(idleA, {
+  spine: [-7, 0, 0],
+  chest: [-4, 0, 0],
+  head: [-8, 0, 0],
+  upperArm_R: [-24, 0, 8],
+  forearm_R: [-78, 0, 10],
+  hand_R: [-14, 0, 0],
+  upperArm_L: [-22, 0, -8],
+  forearm_L: [-80, 0, -10],
+  hand_L: [-14, 0, 0],
+});
+const ringLetGo = with_(idleA, {
+  spine: [5, 0, 0],
+  head: [-10, 0, 0],
+  upperArm_R: [-46, 0, 8],
+  forearm_R: [-12, 0, 6],
+  upperArm_L: [-40, 0, -8],
+  forearm_L: [-14, 0, -6],
+});
+
 // Pegar do chão: de cócoras, a mão direita alcança o chão à frente, a esquerda no joelho
 const pickLow = with_(DEEP_SQUAT, {
   spine: [40, 0, 0],
@@ -2410,6 +2447,19 @@ export function createNagiClips(): Record<NagiClipName, THREE.AnimationClip> {
         [1.45, kindleShield],
         [1.75, kindleShield],
         [2.2, idleA],
+      ],
+      { plant: true },
+    ),
+    ring: makeClip(
+      'ring',
+      [
+        [0, idleA],
+        [0.28, ringReach],
+        [0.6, ringPull],
+        [0.74, ringPull],
+        [0.9, ringLetGo],
+        [1.5, ringLetGo],
+        [2.0, idleA],
       ],
       { plant: true },
     ),

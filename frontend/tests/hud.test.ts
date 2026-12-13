@@ -11,13 +11,18 @@ import { gateSiteOf } from '../src/world/gates';
 import { MAPS } from '../src/world/maps';
 
 describe('botão de interagir', () => {
-  const none = { mount: null, kindle: null, give: null, greet: null, bow: null };
+  const none = { mount: null, kindle: null, ring: null, open: null, give: null, greet: null, bow: null };
 
   it('uma coisa só por vez: a mais perto; no empate, subir no Mogu, acender, dar, cumprimentar', () => {
     expect(chooseInteraction(none)).toBeNull();
     expect(chooseInteraction({ ...none, bow: 1, greet: 1 })).toBe('greet');
     expect(chooseInteraction({ ...none, bow: 1, greet: 1, kindle: 1 })).toBe('kindle');
-    expect(chooseInteraction({ mount: 1, kindle: 1, give: 1, greet: 1, bow: 1 })).toBe('mount');
+    expect(chooseInteraction({ mount: 1, kindle: 1, ring: 1, open: 1, give: 1, greet: 1, bow: 1 })).toBe('mount');
+    // O sino da maré: depois de acender, antes do aldeão
+    expect(chooseInteraction({ ...none, ring: 1, greet: 1, bow: 1 })).toBe('ring');
+    expect(chooseInteraction({ ...none, ring: 1, kindle: 1 })).toBe('kindle');
+    // O baú do porão: antes do aldeão (que nem entra lá)
+    expect(chooseInteraction({ ...none, open: 1, greet: 1 })).toBe('open');
     // Com um item que o aldeão aceita, dar passa na frente de cumprimentar
     expect(chooseInteraction({ ...none, give: 1, greet: 1, bow: 1 })).toBe('give');
     expect(chooseInteraction({ ...none, bow: 1 })).toBe('bow');

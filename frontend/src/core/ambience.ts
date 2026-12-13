@@ -34,7 +34,7 @@ export interface AmbientSense {
 }
 
 /** Os sons de um instante só, tocados num ponto do mundo. */
-export type AmbientShot = 'broom' | 'hoe' | 'pulley' | 'bucket' | 'bale' | 'rustle' | 'net' | 'step' | 'paddle' | 'bell' | 'pop';
+export type AmbientShot = 'broom' | 'hoe' | 'pulley' | 'bucket' | 'bale' | 'rustle' | 'net' | 'step' | 'paddle' | 'bell' | 'tideBell' | 'pop';
 
 /** De 1 (até `ref` m) a 0 (em `max` m), caindo suave. */
 export function falloff(d: number, ref: number, max: number): number {
@@ -64,6 +64,8 @@ export const SHOTS: Record<AmbientShot, { ref: number; max: number; volume: numb
   step: { ref: 1.5, max: 12, volume: 0.06 },
   paddle: { ref: 2, max: 18, volume: 0.1 },
   bell: { ref: 20, max: 260, volume: 0.32 },
+  // O sino da maré: pequeno, mais agudo e mais curto que o do templo
+  tideBell: { ref: 8, max: 140, volume: 0.3 },
   pop: { ref: 0.8, max: 7, volume: 0.06 },
 };
 
@@ -189,30 +191,35 @@ export class Ambience {
         return this.burst(pan, t, 0.04, 'bandpass', 2600 * r, 1800, v, 1.5, 0.002);
       case 'bell':
         return this.bell(pan, t, v);
+      case 'tideBell':
+        return this.bell(pan, t, v, 228, 0.45);
     }
   }
 
   // ---------- síntese ----------
 
-  /** O sino do templo: o golpe de madeira e as parciais desafinadas que somem devagar. */
-  private bell(out: AudioNode, t: number, v: number): void {
-    this.thump(out, t, 160, 70, 0.25, v * 0.6);
+  /**
+   * Um sino de bronze: o golpe de madeira e as parciais desafinadas que somem devagar. `base`: o tom
+   * (Hz; o do templo é grave); `ring`: quanto dura (1 = o do templo).
+   */
+  private bell(out: AudioNode, t: number, v: number, base = 96, ring = 1): void {
+    this.thump(out, t, 160 * (base / 96) ** 0.5, 70, 0.25, v * 0.6);
     for (const [ratio, decay, share] of [[1, 9, 1], [2.32, 6, 0.5], [3.86, 4, 0.3], [5.3, 2.5, 0.18], [0.5, 10, 0.4]] as const) {
       const osc = this.ctx.createOscillator();
       osc.type = 'sine';
-      osc.frequency.value = 96 * ratio;
+      osc.frequency.value = base * ratio;
       // Um leve batimento: dois tons quase iguais
       const beat = this.ctx.createOscillator();
       beat.type = 'sine';
-      beat.frequency.value = 96 * ratio + 0.7;
-      const g = this.envelope(t, decay, v * share * 0.5, 0.01);
+      beat.frequency.value = base * ratio + 0.7;
+      const g = this.envelope(t, decay * ring, v * share * 0.5, 0.01);
       osc.connect(g);
       beat.connect(g);
       g.connect(out);
       osc.start(t);
       beat.start(t);
-      osc.stop(t + decay + 0.1);
-      beat.stop(t + decay + 0.1);
+      osc.stop(t + decay * ring + 0.1);
+      beat.stop(t + decay * ring + 0.1);
     }
   }
 

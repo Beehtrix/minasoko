@@ -58,6 +58,8 @@ export const PATHS: Path[] = [
   // Sai da trilha das oficinas e contorna o forno pelo sul
   { name: 'caminho do alagado', width: TRAIL, points: [[72, 27], [75, 34], [84, 37.5], [96, 36.5], [110, 35], [130, 34], [150, 34.5], [164, 35.5], [174, 35], [180.5, 31]] },
   { name: 'trilha do junco', width: TRAIL, points: [[174, 35], [176, 27], [179.5, 21.5], [184, 19]] },
+  // Do junco, pela beira alta, até o sino da maré (e o banco de areia logo abaixo dele)
+  { name: 'trilha do sino da maré', width: TRAIL, points: [[179.5, 21.5], [182, 12], [186, 4], [189, -5], [191.5, -13], [192.5, -17]] },
   { name: 'caminho do poente', width: TRAIL, points: [[-77, -30], [-92, -31], [-110, -30], [-130, -31.5], [-150, -34], [-175, -37], [-200, -41]] },
   // Sítio do Poente: a rua das casas, o mirante da lombada e a descida para a enseada
   { name: 'rua do sítio', width: ROAD, points: [[-200, -41], [-215, -43], [-235, -44], [-252, -45], [-258, -45]] },

@@ -35,7 +35,23 @@ const BUDGET: Record<string, number> = {
   'village-props': SMALL,
 };
 /** Peças que descem abaixo do chão de propósito (m): estacas dentro d'água, roda no canal. */
-const SUNK: Record<string, number> = { pier: 3.2, watermill: 1.2, 'bridge-arched': 2.5, 'bridge-flat': 2.5, 'dry-mill': 0.6, 'spring-bath': 0.1 };
+const SUNK: Record<string, number> = {
+  pier: 3.2,
+  watermill: 1.2,
+  'bridge-arched': 2.5,
+  'bridge-flat': 2.5,
+  'dry-mill': 0.6,
+  'spring-bath': 0.1,
+  // A maré: a estaca crava no lodo; o que boia tem a origem na linha d'água (o calado fica abaixo)
+  'tide-post': 2.61,
+  'flotsam-barrel': 0.27,
+  'flotsam-raft': 0.06,
+  'flotsam-crate': 0.28,
+  'flotsam-float': 0.07,
+  'flotsam-plank': 0.05,
+  // O porão afundado: as paredes descem até o fundo do chão cavado em volta (tide-flats.ts, cellarPit)
+  'sunken-cellar': 1.11,
+};
 const KEN = 1.82;
 
 /** Altura da primeira coisa sólida abaixo de (x, 30, z). */
@@ -113,7 +129,8 @@ describe('terrenos da vila (world/village-layout.ts)', () => {
         if (!glbExists(modelPath(p.model))) continue; // construção ainda não gerada
         const glb = readGlb(modelPath(p.model));
         expect(nodeNames(glb), `${site.name}: ${p.model} tem a peça ${p.piece}`).toContain(p.piece);
-        if (p.ground) continue; // fica fora do chão nivelado de propósito (barco na areia, píer)
+        // Fica fora do chão nivelado de propósito: barco na areia, píer, a estaca de maré (y absoluto)
+        if (p.ground || p.y !== undefined) continue;
         // Mede a colisão inteira (beiral incluído); 0,9 m de folga porque o beiral pode passar do chão nivelado
         const box = bounds(glb, `${p.piece}_col`);
         const c = Math.abs(Math.cos(p.dyaw ?? 0));

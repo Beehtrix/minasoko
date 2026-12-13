@@ -14,7 +14,8 @@
 | Vida e inventário (adiantados das fases 5 e 8) | ✅ pronta: vida, morte e checkpoint, modelo de inventário, barra de atalhos, tela de inventário e os 23 itens da lista, com modelo 3D e ícone |
 | 5. Combate | ✅ pronta: dano nos alvos, bonecos de treino com os modelos, esquiva no rolamento, empurrão ao levar golpe, trava de mira com passos de guarda, inimigos que levam golpe, desmaiam, levantam e atacam com aviso, a kunai e o jato do Mogu empurrando |
 | 6. Furtividade e inimigos | ✅ pronta: visibilidade, esconderijos, ruído, visão e ouvido, o ciclo ronda → suspeita → alerta → busca → volta, marcas acima da cabeça, ataque furtivo, reverência do kawauso, as ferramentas (pedrinha, fumaça, makibishi, dardo de sono), os disfarces (máscara kawauso, salvo-conduto), os aldeões como testemunhas e as lanternas de papel penduradas nos mapas |
-| 4, 7 e 8 | não começadas |
+| 4. Maré | ✅ pronta: ciclo de 6 min com Perlin, sino da maré, banco de areia e porão afundado que só a baixa abre, estacas e marca da máxima nas construções, destroços que boiam |
+| 7 e 8 | não começadas |
 
 Além de Minasoko, Iwane e Homura existem como mapas-rascunho, ligados pelos portões (torii).
 
@@ -33,8 +34,7 @@ vista no visualizador (`?scene=viewer&model=<modelo>`), e aprovação antes de e
 - **Backend sem autenticação** (`backend/src/routes/saves.ts`): fica como está por decisão de
   2026-12-11. O jogo salva no navegador e não usa o backend; ele serve só para desenvolvimento e
   não deve ser publicado. Contas e ranking ficam para a fase 8.
-- **Adiado da fase 3:** o jato empurrando inimigos (fase 5) e a reverência despejando água em
-  mecanismos (fase 4 e dungeon).
+- **Adiado da fase 3:** a reverência despejando água em mecanismos (dungeon).
 - **Histórico do git reescrito em 2026-12-11** (prévias removidas): clones antigos precisam ser
   clonados de novo.
 
@@ -160,8 +160,9 @@ escondido dentro do braço.
 
 Em ordem, cada um termina com algo jogável.
 
-1. **Fase 4, Maré:** ciclo automático de ~6 min com variação por Perlin, sino que controla o nível,
-   objetos que boiam, marcas de nível nas paredes.
+1. **Ajustes da maré no jogo:** a duração do ciclo e da espera do sino, a altura do banco (hoje dá
+   para vadear com a maré até +0,7 m), quantos destroços e onde, se a Nagi comenta quando vê o
+   banco aparecer pela primeira vez, e se o som do mar deve acompanhar a beira com mais pontos.
 2. **Ajustes do combate e da furtividade no jogo:**
    - os números da IA (rapidez da suspeita, ruído, distância de luta);
    - o empurrão do jato (hoje ~4 m em terra, porque a água funda fica longe da margem);

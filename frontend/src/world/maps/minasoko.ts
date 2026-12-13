@@ -1,3 +1,4 @@
+import { MINASOKO_FLOATERS } from './minasoko-tide';
 import * as THREE from 'three';
 import { palette } from '../../data/palette';
 import { MINASOKO_TREES } from '../forest';
@@ -163,7 +164,8 @@ export const MINASOKO: MapDefinition = {
       level: SEA_LEVEL,
       source: { x: 0, z: WORLD_BOUNDS.maxZ - 4 },
       open: true,
-      covers: () => true,
+      // A maré: o alcance é o da alta, medido a partir do sul (os buracos de dentro não enchem)
+      tidal: true,
       look: {
         shallow: '#3f8f93',
         deep: '#1d3558',
@@ -195,4 +197,5 @@ export const MINASOKO: MapDefinition = {
   carps: { water: 'lago', count: 14 },
   villagers: MINASOKO_VILLAGERS,
   pickups: MINASOKO_PICKUPS,
+  floaters: MINASOKO_FLOATERS,
 };

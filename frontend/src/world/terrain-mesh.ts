@@ -65,6 +65,8 @@ export function createTerrainMesh(
   textures: TerrainTextures,
   opts: {
     seaLevel: number;
+    /** Até onde a maré alta chega (m): abaixo disso o chão fica molhado, escuro e com lodo. */
+    tideHigh?: number;
     lakes?: LakeShore[];
     /** Chão batido em volta das construções (0 a 1). Sem isto, o da vila de Minasoko. */
     yardAt?: (x: number, z: number) => number;
@@ -113,6 +115,14 @@ export function createTerrainMesh(
       const drawn = opts.trailAt !== undefined;
       let dirt = Math.max(smoothstep(21, 31, slope), smoothstep(0.34, 0.5, patch) * (drawn ? 0.25 : 0.7), trail * (drawn ? 1 : 0.9), yard);
       let shade = 1;
+      if (opts.tideHigh !== undefined) {
+        // A faixa que a maré cobre: areia escura de molhada, com lodo nas partes planas
+        const wet = 1 - smoothstep(opts.tideHigh - 0.2, opts.tideHigh + 0.15, h + patch * 0.15);
+        const mud = 0.6 * wet * (1 - smoothstep(8, 18, slope)) * smoothstep(-0.2, 0.25, patch + 0.1);
+        dirt = Math.max(dirt, mud);
+        sand *= 1 - mud;
+        shade *= 1 - 0.3 * wet;
+      }
       for (const lake of lakes) {
         if (lake.near[i] === 0) continue;
         const mud = 1 - smoothstep(lake.level + 0.15, lake.level + 0.9, h);

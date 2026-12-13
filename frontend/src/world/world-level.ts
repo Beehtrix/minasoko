@@ -29,6 +29,11 @@ import { LanternFlames, siteLanterns, type Lantern } from './lanterns';
 import { bellsOf, cascadesOf, shoreline, type SoundMap } from './soundscape';
 import { loadBuilding, placeBuilding, type BuildingModel } from './buildings';
 import type { Footprint } from './map-marks';
+import { tideConfig } from '../data/config';
+import { Floaters } from './floaters';
+import { tideMarks } from '../render/tide-marks';
+import { TideBellRig, siteTideBells, type TideBell } from './tide-bells';
+import { TideChestRig, siteTideChests, type TideChest } from './tide-chest';
 import { DistantBackdrop, backdropGroundLevel, mountModelOf, mountModelUrl, type MountModel } from '../render/distant-backdrop';
 
 /** Chão de um mapa: grade, colisão e onde cada água chega. Não desenha nada. */
@@ -73,7 +78,8 @@ export function buildWorldGround(physics: Physics, def: MapDefinition = MINASOKO
  * fica (`covers`), só ali. Os poços de um riacho ficam cada um no seu trecho do canal.
  */
 function waterMask(terrain: Terrain, water: WaterBody): Uint8Array {
-  const mask = terrain.flood(water.level, water.source.x, water.source.z);
+  // A água da maré chega até onde a alta leva
+  const mask = terrain.flood(water.level + (water.tidal ? tideConfig.high : 0), water.source.x, water.source.z);
   if (!water.covers) return mask;
   for (let i = 0; i < mask.length; i++) {
     if (!mask[i]) continue;
@@ -85,10 +91,11 @@ function waterMask(terrain: Terrain, water: WaterBody): Uint8Array {
 }
 
 /**
- * Altura da base de uma peça que fica fora do chão nivelado (`ground`): o relevo natural no ponto
- * de apoio dela. `null` para as peças comuns, que ficam na altura do terreno.
+ * Altura da base de uma peça que fica fora do chão nivelado: a absoluta (`y`), ou o relevo natural
+ * no ponto de apoio dela (`ground`). `null` para as peças comuns, que ficam na altura do terreno.
  */
 export function pieceHeight(terrain: Terrain, site: Site, p: SitePiece): number | null {
+  if (p.y !== undefined) return p.y;
   if (!p.ground) return null;
   const c = Math.cos(p.dyaw ?? 0);
   const s = Math.sin(p.dyaw ?? 0);
@@ -126,19 +133,34 @@ function flattestSpot(terrain: Terrain, x: number, z: number, reach: number): TH
  * Quanto de água tem acima do ponto (m). Zero ou negativo = fora d'água.
  * Considera o nível parado; a onda (centímetros) fica para quando houver nado e boia.
  * `masks`: o alcance de cada água (WorldGround.waterMasks), para as que não dizem onde ficam.
+ * `tide`: a maré agora (world/tide.ts), somada ao nível das águas `tidal`; sem isto, o mar médio.
  */
-export function waterDepth(waters: WaterBody[], masks: Uint8Array[] | null, terrain: Terrain, x: number, y: number, z: number): number {
+export function waterDepth(
+  waters: WaterBody[],
+  masks: Uint8Array[] | null,
+  terrain: Terrain,
+  x: number,
+  y: number,
+  z: number,
+  tide = 0,
+): number {
   if (!terrain.contains(x, z)) {
     const open = waters.find((w) => w.open);
-    return open ? open.level - y : 0;
+    return open ? levelOf(open, tide) - y : 0;
   }
   const ground = terrain.heightAt(x, z);
   for (let i = 0; i < waters.length; i++) {
     const water = waters[i];
-    if (ground >= water.level) continue;
-    if (water.covers ? water.covers(x, z) : masks !== null && floods(terrain, masks[i], x, z)) return water.level - y;
+    const level = levelOf(water, tide);
+    if (ground >= level) continue;
+    if (water.covers ? water.covers(x, z) : masks !== null && floods(terrain, masks[i], x, z)) return level - y;
   }
   return 0;
+}
+
+/** O nível de uma água com a maré `tide`. */
+export function levelOf(water: WaterBody, tide: number): number {
+  return water.tidal ? water.level + tide : water.level;
 }
 
 /** A inundação desta máscara chega à célula de (x, z)? */
@@ -150,9 +172,17 @@ function floods(terrain: Terrain, mask: Uint8Array, x: number, z: number): boole
   );
 }
 
-/** Profundidade da água em Minasoko (lago e mar), só com o terreno. */
-export function worldWaterDepth(terrain: Terrain, x: number, y: number, z: number): number {
-  return waterDepth(MINASOKO.waters, null, terrain, x, y, z);
+/** As máscaras de Minasoko de cada terreno, feitas na primeira consulta (worldWaterDepth). */
+const minasokoMasks = new WeakMap<Terrain, Uint8Array[]>();
+
+/** Profundidade da água em Minasoko (lago e mar), só com o terreno; `tide`: a maré agora. */
+export function worldWaterDepth(terrain: Terrain, x: number, y: number, z: number, tide = 0): number {
+  let masks = minasokoMasks.get(terrain);
+  if (!masks) {
+    masks = MINASOKO.waters.map((w) => waterMask(terrain, w));
+    minasokoMasks.set(terrain, masks);
+  }
+  return waterDepth(MINASOKO.waters, masks, terrain, x, y, z, tide);
 }
 
 /** Altura do que houver em (x, z) visto de cima (telhado, pedra, chão); `null` fora de tudo. */
@@ -200,6 +230,14 @@ export class WorldLevel implements Level {
   /** A planta de cada peça colocada, para o mapa do menu. */
   readonly footprints: Footprint[] = [];
   private readonly flames: LanternFlames;
+  /** O que boia (world/floaters.ts). */
+  readonly floaters: Floaters;
+  /** Os sinos da maré (world/tide-bells.ts): a Nagi puxa a corda e a maré vira. */
+  readonly tideBells: TideBell[];
+  private readonly bellRig: TideBellRig;
+  /** Os baús que só abrem na maré baixa (world/tide-chest.ts). */
+  readonly tideChests: TideChest[];
+  private readonly chestRig: TideChestRig;
   /** Onde ficam as fontes dos sons do lugar (core/ambience.ts). */
   readonly sounds: SoundMap;
   private readonly sky: RetroSky;
@@ -211,6 +249,13 @@ export class WorldLevel implements Level {
   private readonly colliders: RAPIER.Collider[];
   private debugFolder: GUI | null = null;
   private duskAmount = 0;
+  /**
+   * A maré agora (world/tide.ts): o main passa a cada quadro (`setTide`). Enquanto o mapa se monta,
+   * vale a alta: rotas de quem anda e poleiros nascem onde a água nunca chega.
+   */
+  private tideLevel = tideConfig.high;
+  /** A beira do mar em alguns níveis da maré (para o som das ondas seguir a água). */
+  private readonly seaShores: { level: number; points: { x: number; z: number }[] }[];
   private readonly focus = new THREE.Vector3();
   private readonly forward = new THREE.Vector3();
   private readonly eye = new THREE.Vector3();
@@ -218,7 +263,7 @@ export class WorldLevel implements Level {
   static async load(def: MapDefinition, physics: Physics, scene: THREE.Scene, assets: Assets): Promise<WorldLevel> {
     const names = [...new Set(def.sites.flatMap((s) => s.pieces.map((p) => p.model)))];
     const mountName = def.backdrop?.mount?.model;
-    const [textures, trees, rocks, grass, birds, animals, enemies, villagers, carps, mount, ...models] = await Promise.all([
+    const [textures, trees, rocks, grass, birds, animals, enemies, villagers, carps, mount, flotsam, ...models] = await Promise.all([
       loadTerrainTextures(),
       loadTreeModels((url) => assets.loadGLTF(url)),
       loadRockModels((url) => assets.loadGLTF(url)),
@@ -241,6 +286,13 @@ export class WorldLevel implements Level {
             },
           )
         : null,
+      // O que boia: sem o modelo, nada boia (o resto do mapa entra igual)
+      def.floaters?.length
+        ? loadBuilding(assets, 'flotsam').catch((err) => {
+            console.warn('O flotsam não carregou', err);
+            return null;
+          })
+        : null,
       // Uma construção que ainda não foi gerada não derruba o mundo: só fica faltando
       ...names.map((name) =>
         loadBuilding(assets, name).catch((err) => {
@@ -249,7 +301,7 @@ export class WorldLevel implements Level {
         }),
       ),
     ]);
-    return new WorldLevel(def, physics, scene, textures, trees, models.filter((m): m is BuildingModel => m !== null), rocks, grass, birds, animals, enemies, villagers, carps, mount);
+    return new WorldLevel(def, physics, scene, textures, trees, models.filter((m): m is BuildingModel => m !== null), rocks, grass, birds, animals, enemies, villagers, carps, mount, flotsam);
   }
 
   constructor(
@@ -267,8 +319,10 @@ export class WorldLevel implements Level {
     villagers: VillagerModels = {},
     carps: GLTF | null = null,
     mountModel: MountModel | null = null,
+    flotsam: BuildingModel | null = null,
   ) {
     const day = def.mood.day;
+    this.tideLevel = def.waters.some((w) => w.tidal) ? tideConfig.high : 0;
     // Tudo o que este construtor põe na física é deste mapa, e sai junto com ele
     const mark = physics.mark();
     const ground = buildWorldGround(physics, def);
@@ -283,6 +337,7 @@ export class WorldLevel implements Level {
 
     const terrainMesh = createTerrainMesh(this.terrain, textures, {
       seaLevel: def.seaLevel,
+      tideHigh: def.waters.some((w) => w.tidal) ? def.seaLevel + tideConfig.high : undefined,
       lakes: def.waters.flatMap((w, i) => (w.muddy ? [{ mask: ground.waterMasks[i], level: w.level }] : [])),
       yardAt: (x, z) => yardOf(def.sites, x, z),
       trailAt: def.trailAt,
@@ -306,7 +361,7 @@ export class WorldLevel implements Level {
       grass
         ? scatterGrass(this.terrain, {
             grassWeight: (vertex) => splat.getX(vertex),
-            waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z),
+            waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z, this.tideLevel),
             sites: def.sites,
             trailAt: def.trailAt,
             ...def.grass,
@@ -336,12 +391,33 @@ export class WorldLevel implements Level {
       }
     }
     this.colliders = physics.collidersSince(mark);
+    // O que boia: corpos próprios, fora da lista de colisores fixos (saem em `dispose`)
+    this.floaters = new Floaters(flotsam, def.floaters ?? [], physics, {
+      heightAt: (x, z) => this.terrain.heightAt(x, z),
+      surfaceAt: (x, z, time) => this.surfaceAt(x, z, time),
+    });
+    this.root.add(this.floaters.object);
 
     this.lanterns = siteLanterns(def.sites, def.siteHeight);
+    this.tideBells = siteTideBells(def.sites, def.siteHeight);
+    this.bellRig = new TideBellRig(this.tideBells, (b) => placed.get(b.piece));
+    this.tideChests = siteTideChests(def.id, def.sites, def.siteHeight);
+    this.chestRig = new TideChestRig(this.tideChests, (c) => placed.get(c.piece));
     this.training = siteTraining(def.sites, def.siteHeight);
     const streams = def.streams ?? [];
     const shoreOf = (pick: (w: WaterBody) => boolean): { x: number; z: number }[] =>
       def.waters.flatMap((w, i) => (pick(w) ? shoreline(this.terrain, ground.waterMasks[i]) : []));
+    // O mar com maré: a beira em cinco níveis, da baixa à alta; a de agora entra em `setTide`
+    this.seaShores = def.waters.flatMap((w, i) =>
+      w.open && w.tidal
+        ? [0, 0.25, 0.5, 0.75, 1].map((k) => {
+            const level = tideConfig.low + (tideConfig.high - tideConfig.low) * k;
+            const high = ground.waterMasks[i];
+            const mask = high.map((v, j) => (v && this.terrain.heights[j] < w.level + level ? 1 : 0));
+            return { level, points: shoreline(this.terrain, mask) };
+          })
+        : [],
+    );
     this.sounds = {
       streams,
       cascades: cascadesOf(streams),
@@ -355,7 +431,7 @@ export class WorldLevel implements Level {
 
     this.birds = new Birds(birds, {
       terrain: this.terrain,
-      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z),
+      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z, this.tideLevel),
       sites: def.sites,
       boulders: ground.rocks.filter((r) => r.kind === 'boulder'),
       topAt: (x, z) => topAt(physics, x, z),
@@ -365,7 +441,7 @@ export class WorldLevel implements Level {
 
     this.animals = new Animals(animals, {
       terrain: this.terrain,
-      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z),
+      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z, this.tideLevel),
       sites: def.sites,
       ...groundObstacles(ground),
       seaLevel: def.seaLevel,
@@ -390,7 +466,7 @@ export class WorldLevel implements Level {
 
     this.enemies = new Enemies(enemies, {
       terrain: this.terrain,
-      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z),
+      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z, this.tideLevel),
       sites: def.sites,
       gates: def.gates.map((gate) => gateSiteOf(def, gate)),
       ...groundObstacles(ground),
@@ -401,7 +477,7 @@ export class WorldLevel implements Level {
 
     this.villagers = new Villagers(villagers, {
       terrain: this.terrain,
-      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z),
+      waterDepth: (x, y, z) => waterDepth(def.waters, ground.waterMasks, this.terrain, x, y, z, this.tideLevel),
       sites: def.sites,
       ...groundObstacles(ground),
       posts: def.villagers ?? [],
@@ -436,6 +512,10 @@ export class WorldLevel implements Level {
     this.sun.shadow.normalBias = 0.06;
     this.root.add(this.ambient, this.sun, this.sun.target);
     this.aimSun(this.spawn);
+    // Montado o mapa, a maré começa no mar médio até o main dizer onde ela está
+    this.setTide(0);
+    // A marca da maré nas construções: até onde a alta chega neste mapa
+    tideMarks.uTideHigh.value = this.tidal ? def.seaLevel + tideConfig.high : -1000;
   }
 
   /**
@@ -448,6 +528,7 @@ export class WorldLevel implements Level {
     this.physics.remove(this.colliders);
     this.colliders.length = 0;
     this.enemies.dispose();
+    this.floaters.dispose();
     disposeObject(this.root);
     for (const texture of terrainTextureList(this.textures)) texture.dispose();
     this.sun.dispose();
@@ -455,9 +536,33 @@ export class WorldLevel implements Level {
     this.debugFolder = null;
   }
 
+  fixedUpdate(dt: number, time: number): void {
+    this.floaters.fixedUpdate(dt, time);
+  }
+
   sync(): void {
     // Os pousos são achados por raio, e a física só responde a raios depois de um passo
     this.birds.settle();
+    this.floaters.sync();
+  }
+
+  /** A superfície da água em (x, z) agora, com a maré e a onda; null onde não tem água. */
+  surfaceAt(x: number, z: number, time: number): number | null {
+    const i = this.waterIndexAt(x, z);
+    return i < 0 ? null : this.waters[i].heightAt(x, z, time);
+  }
+
+  /** Qual água (índice de `def.waters`) cobre (x, z) agora; -1 se nenhuma. */
+  private waterIndexAt(x: number, z: number): number {
+    const { waters } = this.def;
+    if (!this.terrain.contains(x, z)) return waters.findIndex((w) => w.open);
+    const ground = this.terrain.heightAt(x, z);
+    for (let i = 0; i < waters.length; i++) {
+      const water = waters[i];
+      if (ground >= levelOf(water, this.tideLevel)) continue;
+      if (water.covers ? water.covers(x, z) : floods(this.terrain, this.ground.waterMasks[i], x, z)) return i;
+    }
+    return -1;
   }
 
   update(frameDt: number, time: number, camera: THREE.Camera, player?: THREE.Vector3): void {
@@ -479,6 +584,28 @@ export class WorldLevel implements Level {
     this.enemies.update(frameDt, time, this.eye, player ?? null);
     this.villagers.update(frameDt, time, player ?? null, this.eye);
     this.flames.update(frameDt, time);
+    this.bellRig.update(frameDt);
+    this.chestRig.update(frameDt);
+  }
+
+  /** A Nagi começou a puxar a corda deste sino da maré: o badalo e o sino balançam. */
+  ringTideBell(bell: TideBell): void {
+    this.bellRig.ring(bell);
+  }
+
+  /** Este sino ainda está balançando (não dá para puxar de novo)? */
+  tideBellSwinging(bell: TideBell): boolean {
+    return this.bellRig.swinging(bell);
+  }
+
+  /** A Nagi abriu este baú: a tampa sobe. */
+  openTideChest(chest: TideChest): void {
+    this.chestRig.open(chest);
+  }
+
+  /** Põe a tampa no estado do save, sem animar: aberta (se já não estiver abrindo) ou fechada. */
+  holdTideChest(chest: TideChest, open: boolean): void {
+    this.chestRig.hold(chest, open);
   }
 
   /** Opção "Grama" das configurações. */
@@ -499,8 +626,31 @@ export class WorldLevel implements Level {
     this.villagers.range = factor;
   }
 
+  /** A maré agora (m acima ou abaixo do mar médio): move as águas `tidal` e a profundidade. */
+  setTide(level: number): void {
+    this.tideLevel = level;
+    this.waters.forEach((water, i) => {
+      if (this.def.waters[i].tidal) water.tide = level;
+    });
+    if (this.seaShores.length) {
+      let best = this.seaShores[0];
+      for (const shore of this.seaShores) if (Math.abs(shore.level - level) < Math.abs(best.level - level)) best = shore;
+      this.sounds.seaShore = best.points;
+    }
+  }
+
+  /** O mapa tem maré? */
+  get tidal(): boolean {
+    return this.def.waters.some((w) => w.tidal);
+  }
+
   waterDepthAt(x: number, y: number, z: number): number {
-    return waterDepth(this.def.waters, this.ground.waterMasks, this.terrain, x, y, z);
+    return waterDepth(this.def.waters, this.ground.waterMasks, this.terrain, x, y, z, this.tideLevel);
+  }
+
+  /** A profundidade com uma maré qualquer (o mapa do menu desenha o mar médio e o lodo da alta). */
+  waterDepthAtTide(x: number, y: number, z: number, tide: number): number {
+    return waterDepth(this.def.waters, this.ground.waterMasks, this.terrain, x, y, z, tide);
   }
 
   /** Tem capim alto (do sorteio da grama) a até `reach` m de (x, z)? Para a furtividade (world/stealth.ts). */

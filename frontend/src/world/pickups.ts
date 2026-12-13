@@ -110,6 +110,11 @@ export class PickupLedger {
     this.taken.delete(p.key + LEFT);
   }
 
+  /** Algo que não é item no chão e não volta (o baú do porão, aberto): fica marcado para sempre. */
+  claim(key: string): void {
+    this.taken.set(key, FOREVER);
+  }
+
   /** Ela pegou só parte (a mochila encheu): `left` continua no chão, mesmo depois de recarregar. */
   leave(p: Pickup, left: number): void {
     if (p.dropped) return;
