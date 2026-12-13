@@ -128,7 +128,10 @@ world/     world-level.ts (recorte de mundo), terrain-shape.ts (relevo por Perli
            apagadas, o fogo delas e os círculos de luz), stream.ts (riacho em degraus:
            canal, poços e foz) e village-stream.ts (o riacho do oeste), test-level.ts (fase de teste),
            model-viewer-level.ts (visualizador), level-loader.ts (lê nomes do .glb)
-ui/        HUD, menus, legenda das falas, tips.ts (as dicas dos primeiros minutos, uma vez cada), interaction.ts (o que o
+dialogue/  as conversas: o roteiro (conversations.ts, com falas, escolhas, rótulos e marcas), quem fala
+           (speakers.ts), o diretor (dialogue-director.ts: letras, avanço e escolha), as marcas que vão no
+           save (flags.ts), a voz das letras (talk-voice.ts) e os retratos (portraits.ts)
+ui/        HUD, menus, legenda das falas, dialogue-box.ts (a caixa das conversas, com os retratos), tips.ts (as dicas dos primeiros minutos, uma vez cada), interaction.ts (o que o
            botão de interagir faz agora e o aviso em cima do alvo) e dish-meter.ts (o prato do Mogu no canto)
 data/      config ajustável, nagi-skeleton.json (gerado pelo Blender), itens, inimigos e fases
 ```

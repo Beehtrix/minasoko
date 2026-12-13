@@ -49,6 +49,8 @@ Educado ao extremo, curioso sobre humanos, medroso em terra seca.
 - **No jogo:** os sons e gestos funcionam como dicas. Ele reage antes da Nagi a inimigos na água e
   a caminhos submersos; o jogador aprende a "ler" o Mogu.
 - **Na história:** a Nagi fala com ele em voz alta; as cenas mostram a resposta só pela atuação dele.
+  Na caixa de diálogo ([mecânicas](mechanics.md#conversas)) ele tem retrato, mas as falas dele são
+  só a ação entre colchetes ("[inclina a cabeça]"), junto com o gesto e o som de verdade.
 - **Entre os dois, andando pelo mundo:** pequenas cenas de poucos segundos em que um começa e o
   outro responde. As falas dela são curtas, secas e afetuosas, sempre dirigidas a ele ("Não ria.
   Eu chego lá."); ele nunca responde com palavras. A lista está em
@@ -195,6 +197,9 @@ mão na boca, "desce daí", "não, não").
 | Ela acende uma lanterna | quem está a até 12 m e a vê acena aprovando |
 
 ## NPCs da Vila das Palafitas
+
+Eles têm nome e falam: as conversas usam a caixa de diálogo com retratos
+([mecânicas](mechanics.md#conversas)). Os aldeões sem nome continuam sem fala.
 
 - **Barqueira velha**: transporte entre regiões e dicas sobre a maré.
 - **Mergulhadora *ama***: encontra itens no fundo; ensina o jogador sobre o mundo submerso.

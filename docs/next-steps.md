@@ -156,20 +156,32 @@ faixa, e o ícone renderizado dele na barra, na mochila e na aba de itens-chave
 ([mecânicas](design/mechanics.md#lista-de-itens)). Junto saiu uma correção: o peixe na mão ficava
 escondido dentro do braço.
 
+✅ **Caixa de diálogo:** conversas com retrato de cada lado (quem fala aceso), caixa de papel com o
+nome no selo, letras entrando com voz, ações entre colchetes (o Mogu só responde assim), escolhas
+com marcas no save, a câmera enquadrando os dois, velocidade do texto e avanço automático nas
+configurações ([mecânicas](design/mechanics.md#conversas)). Os retratos ainda são silhuetas de
+nanquim e as conversas, de teste (painel de desenvolvimento).
+
 ## 5. Próximos passos
 
 Em ordem, cada um termina com algo jogável.
 
-1. **Ajustes da maré no jogo:** a duração do ciclo e da espera do sino, a altura do banco (hoje dá
+1. **Retratos das conversas no Blender:** expressões no rosto da Nagi (shape keys de olhos,
+   sobrancelhas e boca em `build-nagi.py`), um `build-portrait.py` que renderiza o busto com contorno
+   de tinta para cada expressão (no esquema do ícone de item), depois o Mogu; cada um com prévia para
+   aprovar. Depois: a primeira conversa de verdade (Tsubame ou outro NPC da Vila das Palafitas, com o
+   modelo dele e o gatilho "Conversar" no botão de interagir) e o histórico das falas.
+
+2. **Ajustes da maré no jogo:** a duração do ciclo e da espera do sino, a altura do banco (hoje dá
    para vadear com a maré até +0,7 m), quantos destroços e onde, se a Nagi comenta quando vê o
    banco aparecer pela primeira vez, e se o som do mar deve acompanhar a beira com mais pontos.
-2. **Ajustes do combate e da furtividade no jogo:**
+3. **Ajustes do combate e da furtividade no jogo:**
    - os números da IA (rapidez da suspeita, ruído, distância de luta);
    - o empurrão do jato (hoje ~4 m em terra, porque a água funda fica longe da margem);
    - o tamanho das marcas acima da cabeça;
-3. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
+4. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
    *mizugumo*, chefe Abade).
-4. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e
+5. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e
    deploy estático.
 
 ## Em aberto (decisões de design)

@@ -217,6 +217,37 @@ Cada fala tem duas ou três variações e nunca se repete em seguida. Prioridade
 acontecem juntas: resgate, perigo, prato, reencontro, o resto. O apontar é a semente do sistema de
 dicas: tudo o que o Mogu souber antes da Nagi chega ao jogador por esse gesto.
 
+## Conversas
+
+A legenda de pincel é para o que acontece andando: uma fala solta, sem parar o jogo. Para uma
+**conversa** de verdade (alguém com nome, uma escolha, uma cena entre a Nagi e o Mogu) há a caixa de
+diálogo (`frontend/src/dialogue/` e `frontend/src/ui/dialogue-box.ts`):
+
+- **Na tela:** um retrato em busto de cada lado, saindo da borda de baixo. Quem fala fica aceso e
+  quem escuta, apagado e um pouco recuado. A caixa é de papel washi, com o nome de quem fala numa
+  faixa de tinta e o selo vermelho com o kanji dele, do lado dele. As letras entram aos poucos, com
+  um toque de voz sintetizado a cada poucas letras (madeira seca para a Nagi). A pontuação segura um
+  pouco: a vírgula respira e o ponto para.
+- **Ações entre colchetes:** "[cruza os braços]" num papelzinho ao lado do retrato. O Mogu nunca
+  fala: as falas dele são só a ação, na caixa ("[inclina a cabeça]"), junto com o gesto de verdade
+  no mundo e o som dele.
+- **Escolhas:** tiras de papel acima da caixa, à direita; a destacada vira pincelada de tinta. Uma
+  escolha pode deixar uma marca ("tsubame:desconfia") que vai no save e muda conversas depois.
+- **Controle:** Enter, Espaço, a tecla de interagir, o clique ou o A continuam. Com a fala ainda
+  saindo, o primeiro toque mostra ela inteira. Segurar acelera as letras. Na escolha valem ↑ ↓
+  (ou W S, a roda e o direcional) e os números escolhem direto. Esc, a tecla de pausa e o Start
+  pausam, e a conversa volta de onde estava.
+- **No mundo:** a Nagi para e vira para quem fala com ela. A câmera chega perto, por cima do ombro
+  dela, e enquadra os dois acima da caixa. Os aldeões seguem a vida em volta; a maré, as missões, o
+  vínculo com o Mogu e o salvamento automático esperam o fim da conversa.
+- **Configurações → Áudio:** velocidade do texto (lenta, normal, rápida, instantânea) e avançar as
+  falas sozinho. As escolhas sempre esperam.
+
+Os retratos são renderizados no Blender a partir dos modelos, com uma expressão por fala (neutra,
+feliz, séria, surpresa, triste). Enquanto um retrato não existe, aparece uma silhueta de nanquim com
+o kanji do nome. Por enquanto só há conversas de teste, abertas pelo painel de desenvolvimento
+(pasta "Conversa").
+
 ## Maré
 
 - **Mundo aberto:** ciclo automático de 6 minutos (`tideConfig` em `data/config.ts`): 75 s parada
