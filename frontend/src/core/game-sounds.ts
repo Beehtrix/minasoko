@@ -1,4 +1,5 @@
 import type { PlayerSoundEvent } from '../player/player-sound-events';
+import { falloff, panOf, type Hearing } from './ambience';
 import { Perlin } from './noise';
 
 /**
@@ -11,14 +12,26 @@ export class GameSounds {
   private buffer: AudioBuffer | null = null;
   private wind: { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode; level: GainNode } | null = null;
   private windTime = 0;
+  /** A rajada de agora (-1 a 1), para o bambuzal balançar junto (core/ambience.ts). */
+  private gust = 0;
   private fire: { source: AudioBufferSourceNode; level: GainNode } | null = null;
   private fireOn = false;
   private nextCrackle = 0.5;
 
-  /** `output`: o canal de efeitos, que já obedece aos volumes do jogador. */
+  /**
+   * Quem ouve (a Nagi, com o lado da câmera): os sons com lugar no mundo (a suspeita dos inimigos)
+   * saem mais baixos longe e puxados para o lado deles. Sem isto, tocam no meio, cheios.
+   */
+  hearing: Hearing | null = null;
+
+  /**
+   * `output`: o canal de efeitos, que já obedece aos volumes do jogador. `ambienceOut`: o canal de
+   * ambiente, para os sons contínuos do lugar (o vento, a fogueira); sem ele, vão para `output`.
+   */
   constructor(
     private readonly ctx: BaseAudioContext,
     private readonly output: AudioNode,
+    private readonly ambienceOut: AudioNode = output,
   ) {}
 
   play(e: PlayerSoundEvent): void {
@@ -92,7 +105,7 @@ export class GameSounds {
       gain.gain.value = 0.5;
       const level = this.ctx.createGain(); // liga e desliga
       level.gain.setValueAtTime(0.0001, t);
-      source.connect(filter).connect(dark).connect(gain).connect(level).connect(this.output);
+      source.connect(filter).connect(dark).connect(gain).connect(level).connect(this.ambienceOut);
       source.start(t);
       this.wind = { source, filter, gain, level };
     }
@@ -370,7 +383,7 @@ export class GameSounds {
   }
 
   /** Um tom puro que some devagar (sinos, argolas). */
-  private tone(t: number, freq: number, volume: number, decay: number, type: OscillatorType): void {
+  private tone(t: number, freq: number, volume: number, decay: number, type: OscillatorType, out: AudioNode = this.output): void {
     if (volume <= 0) return;
     const osc = this.ctx.createOscillator();
     osc.type = type;
@@ -379,7 +392,7 @@ export class GameSounds {
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.exponentialRampToValueAtTime(volume, t + 0.004);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + decay);
-    osc.connect(gain).connect(this.output);
+    osc.connect(gain).connect(out);
     osc.start(t);
     osc.stop(t + decay + 0.02);
   }
@@ -418,7 +431,7 @@ export class GameSounds {
       filter.frequency.value = 340;
       const level = this.ctx.createGain();
       level.gain.setValueAtTime(0.0001, t);
-      source.connect(filter).connect(level).connect(this.output);
+      source.connect(filter).connect(level).connect(this.ambienceOut);
       source.start(t);
       this.fire = { source, level };
     }
@@ -648,6 +661,373 @@ export class GameSounds {
     }
   }
 
+  // --- fase 8: a Nagi, os inimigos notando, os mizugumo, portões e interface ---
+  /** O vento agora, de 0 (calmo) a 1 (rajada): o bambuzal balança junto. 0 com o vento desligado. */
+  get windGust(): number {
+    return this.wind ? Math.min(1, Math.max(0, 0.5 + this.gust * 0.6)) : 0;
+  }
+
+  /**
+   * A Nagi apanhando: o baque no corpo (pano e carne, abafado) e um gemido curto de garganta,
+   * fechado ("nh!"), mais agudo que o dos homens. `strength` 0 a 1: o tamanho do golpe.
+   */
+  nagiHurt(strength = 1): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = 0.94 + Math.random() * 0.12;
+    const s = 0.6 + 0.4 * Math.min(1, strength);
+    this.thump(t, 170 * vary, 60, 0.12, 0.26 * s);
+    this.burst(t, 0.08, { type: 'lowpass', from: 1300, to: 400, volume: 0.14 * s, attack: 0.002 });
+    this.voiced(t + 0.02, [300 * vary, 340 * vary, 240 * vary], 0.17, 0.085 * s, NH, 0.12);
+  }
+
+  /**
+   * Ela cai de joelhos (a vida acabou): os dois joelhos batendo no chão, o pano assentando e um
+   * fôlego que sai comprido e cansado, com um fio de voz.
+   */
+  nagiFall(): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    this.thump(t, 120, 50, 0.14, 0.24);
+    this.burst(t, 0.12, { type: 'lowpass', from: 900, to: 300, volume: 0.12, attack: 0.004 });
+    this.thump(t + 0.16, 110, 46, 0.14, 0.2);
+    this.burst(t + 0.16, 0.3, { type: 'bandpass', from: 900, to: 500, q: 0.8, volume: 0.07, attack: 0.03 });
+    // O fôlego: ar saindo, do médio para o grave, e a voz quase sem som por baixo
+    this.burst(t + 0.3, 0.9, { type: 'bandpass', from: 1300, to: 600, q: 1, volume: 0.06, attack: 0.08 });
+    this.voiced(t + 0.34, [250, 230, 190], 0.7, 0.03, HAH, 0.3);
+  }
+
+  /**
+   * Ela volta diante da lanterna: a chama que reacende (um sopro que sobe), um fôlego fundo para
+   * dentro e duas notas claras, baixinhas, subindo, como um sino pequeno de oratório.
+   */
+  nagiRevive(): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    this.burst(t, 0.7, { type: 'lowpass', from: 400, to: 1400, volume: 0.12, attack: 0.25 });
+    this.burst(t + 0.15, 0.6, { type: 'bandpass', from: 600, to: 1500, q: 1, volume: 0.05, attack: 0.3 });
+    for (const [at, f] of [[0.25, 880], [0.55, 1318.5]] as const) {
+      this.tone(t + at, f, 0.035, 2.2, 'sine');
+      this.tone(t + at, f * 2.76, 0.008, 0.8, 'sine');
+    }
+  }
+
+  /**
+   * O fôlego curto de quando ela cansa: um "hah" de ar (`out`, para fora) ou a puxada mais fraca e
+   * mais aguda (para dentro). Bem baixo: é ela, não um evento.
+   */
+  nagiPant(out: boolean): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = 0.93 + Math.random() * 0.14;
+    if (out) this.burst(t, 0.22, { type: 'bandpass', from: 1250 * vary, to: 800 * vary, q: 1.3, volume: 0.1, attack: 0.03 });
+    else this.burst(t, 0.17, { type: 'bandpass', from: 1500 * vary, to: 1900 * vary, q: 1.6, volume: 0.05, attack: 0.05 });
+  }
+
+  /**
+   * Um inimigo notou alguma coisa, no timbre de cada tipo: a suspeita (`suspect`, o "?") e o alerta
+   * (`alert`, o "!"). Soldado: "hm?" fechado e o grito "ha!" com a armadura batendo. Kawauso:
+   * fungadas e um chilreio. Funayūrei: um gemido oco e o lamento com água. Nure-onna: um silvo e o
+   * silvo comprido com o chocalho e um rosnado. O alerta leva também um baque grave de tambor.
+   * `pos`: onde ele está (com `hearing`, mais baixo longe e puxado para o lado dele).
+   */
+  enemyNotice(kind: NoticeKind, level: 'suspect' | 'alert', pos: { x: number; z: number }): void {
+    if (!this.running()) return;
+    const h = this.hearing;
+    const d = h ? Math.hypot(pos.x - h.x, pos.z - h.z) : 0;
+    const near = falloff(d, NOTICE_RANGE.ref, NOTICE_RANGE.max);
+    if (near < 0.03) return;
+    const t = this.ctx.currentTime + 0.01;
+    const vary = 0.94 + Math.random() * 0.12;
+    const pan = this.ctx.createStereoPanner();
+    pan.pan.value = h ? panOf(h, pos.x, pos.z) : 0;
+    // Longe, a voz chega abafada
+    const air = this.ctx.createBiquadFilter();
+    air.type = 'lowpass';
+    air.frequency.value = 9000 - 6000 * Math.min(1, d / NOTICE_RANGE.max);
+    air.connect(pan).connect(this.output);
+    const v = near;
+    const out = air;
+    if (level === 'alert') this.thump(t, 140, 52, 0.4, 0.16 * v, out);
+    switch (kind) {
+      case 'kurozumi-soldier':
+        if (level === 'suspect') return this.voiced(t, [118 * vary, 112 * vary, 150 * vary], 0.34, 0.11 * v, HM, 0.05, out);
+        this.voiced(t, [165 * vary, 215 * vary, 160 * vary], 0.3, 0.17 * v, AH, 0.1, out);
+        for (const [f, at] of [[1900, 0.04], [2870, 0.1]] as const) this.tone(t + at, f * vary, 0.03 * v, 0.22, 'sine', out);
+        return this.burst(t + 0.04, 0.12, { type: 'bandpass', from: 2400, to: 1600, q: 2.5, volume: 0.06 * v, attack: 0.002, out });
+      case 'kawauso':
+        if (level === 'suspect') {
+          // Três fungadas curtas, puxando o ar
+          for (let i = 0; i < 3; i++) this.burst(t + i * 0.1, 0.07, { type: 'bandpass', from: 2200 * vary, to: 2900 * vary, q: 1.6, volume: 0.15 * v, attack: 0.015, out });
+          return;
+        }
+        // O chilreio: guinchos curtos de garganta, abafados (nada de apito agudo)
+        for (let i = 0; i < 5; i++) this.voiced(t + i * 0.07, [760 * vary, 900 * vary, 640 * vary], 0.06, 0.05 * v, AH, 0.05, out);
+        return this.burst(t + 0.36, 0.26, { type: 'highpass', from: 2600, to: 3400, volume: 0.05 * v, attack: 0.05, out });
+      case 'funayurei':
+        if (level === 'suspect') {
+          this.voiced(t, [196 * vary, 230 * vary, 210 * vary], 0.8, 0.1 * v, OO, 0.25, out);
+          return this.burst(t + 0.2, 0.4, { type: 'lowpass', from: 500, to: 250, volume: 0.08 * v, attack: 0.08, out });
+        }
+        this.voiced(t, [262 * vary, 349 * vary, 247 * vary], 1.1, 0.06 * v, OO, 0.3, out);
+        this.voiced(t + 0.03, [262 * vary * 1.012, 349 * vary * 1.012, 247 * vary * 1.012], 1.05, 0.04 * v, OO, 0.3, out);
+        for (let i = 0; i < 5; i++) {
+          const f = (300 + Math.random() * 400) * vary;
+          this.burst(t + 0.5 + i * 0.09, 0.06, { type: 'bandpass', from: f, to: f * 1.7, q: 7, volume: 0.08 * v, attack: 0.008, out });
+        }
+        return;
+      case 'nure-onna':
+        if (level === 'suspect') return this.burst(t, 0.5, { type: 'highpass', from: 3000 * vary, to: 2400, volume: 0.06 * v, attack: 0.12, out });
+        this.burst(t, 0.8, { type: 'highpass', from: 3200 * vary, to: 2300, volume: 0.08 * v, attack: 0.06, out });
+        for (let i = 0; i < 8; i++) this.burst(t + 0.1 + 0.4 * (1 - (1 - i / 8) ** 1.5), 0.025, { type: 'bandpass', from: 4000 * vary, to: 2800, q: 2.5, volume: 0.06 * v, attack: 0.002, out });
+        return this.voiced(t + 0.05, [95 * vary, 105 * vary, 80 * vary], 0.55, 0.08 * v, HM, 0.15, out);
+    }
+  }
+
+  /**
+   * O passo sobre a água com os mizugumo: as boias batendo na superfície (um "plic" curto que sobe,
+   * a tensão da água) e um respingo miúdo, mais leve que o chapinhar do raso.
+   */
+  waterStride(strength = 0.6, foot = 0): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = (0.92 + Math.random() * 0.16) * (foot ? 1.06 : 0.95);
+    const s = Math.min(1, strength);
+    this.thump(t, 330 * vary, 720 * vary, 0.05, 0.1 * s);
+    this.burst(t + 0.01, 0.14, { type: 'bandpass', from: 1900 * vary, to: 900, q: 1, volume: 0.13 * s, attack: 0.006 });
+    this.thump(t + 0.02, 150 * vary, 110, 0.12, 0.05 * s);
+  }
+
+  /**
+   * O fôlego dos mizugumo quase no fim (~1 s): duas gotas que descem e um gorgolejo, como as boias
+   * tomando água. Bem distinto do passo, para se ouvir no meio da corrida.
+   */
+  strideWarn(): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    for (const at of [0, 0.14]) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(980, t + at);
+      osc.frequency.exponentialRampToValueAtTime(480, t + at + 0.09);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t + at);
+      gain.gain.exponentialRampToValueAtTime(0.09, t + at + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.11);
+      osc.connect(gain).connect(this.output);
+      osc.start(t + at);
+      osc.stop(t + at + 0.13);
+    }
+    for (let i = 0; i < 4; i++) {
+      const f = 260 + Math.random() * 220;
+      this.burst(t + 0.3 + i * 0.07, 0.07, { type: 'bandpass', from: f, to: f * 1.8, q: 6, volume: 0.07, attack: 0.008 });
+    }
+  }
+
+  /**
+   * O portão entre mapas: a madeira rangendo nas dobradiças (um tom áspero que oscila e sobe), o
+   * trinco e o baque das folhas abertas.
+   */
+  gate(): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    this.burst(t, 0.05, { type: 'bandpass', from: 1500, to: 900, q: 2.5, volume: 0.14, attack: 0.002 });
+    this.thump(t, 300, 160, 0.06, 0.1);
+    this.creak(t + 0.08, 175, 235, 0.75, 0.06);
+    this.thump(t + 0.85, 95, 45, 0.25, 0.22);
+    this.burst(t + 0.85, 0.25, { type: 'lowpass', from: 700, to: 200, volume: 0.12, attack: 0.004 });
+  }
+
+  /**
+   * A porta do templo. `locked`: a tranca de bronze chacoalhando e a folha pesada que não cede.
+   * `open`: a chave girando (dois estalos de metal), as folhas grandes raspando na pedra, devagar, e
+   * o baque fundo no fim, com o salão ressoando.
+   */
+  templeDoor(kind: 'locked' | 'open'): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = 0.95 + Math.random() * 0.1;
+    if (kind === 'locked') {
+      for (let i = 0; i < 4; i++) {
+        const at = t + i * 0.08 + Math.random() * 0.02;
+        this.burst(at, 0.04, { type: 'bandpass', from: 1500 * vary, to: 1000, q: 3, volume: 0.12, attack: 0.002 });
+        this.tone(at, 620 * vary, 0.02, 0.18, 'sine');
+      }
+      this.thump(t + 0.04, 85, 50, 0.2, 0.2);
+      return this.tone(t + 0.3, 1240 * vary, 0.02, 0.35, 'sine');
+    }
+    for (const at of [0, 0.16]) {
+      this.burst(t + at, 0.035, { type: 'bandpass', from: 2400 * vary, to: 1500, q: 3, volume: 0.13, attack: 0.001 });
+      this.tone(t + at, 1900 * vary, 0.02, 0.15, 'sine');
+    }
+    // As folhas raspando: ruído grave que treme devagar, e um rangido por cima
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer();
+    src.loop = true;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(320, t + 0.35);
+    filter.frequency.linearRampToValueAtTime(180, t + 2.4);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t + 0.35);
+    gain.gain.exponentialRampToValueAtTime(0.1, t + 0.7);
+    gain.gain.setValueAtTime(0.1, t + 2);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
+    src.connect(filter).connect(gain).connect(this.output);
+    src.start(t + 0.35, Math.random() * 1.5);
+    src.stop(t + 2.6);
+    this.creak(t + 0.5, 120, 150, 1.6, 0.03);
+    this.thump(t + 2.4, 80, 38, 0.5, 0.26);
+    this.burst(t + 2.4, 0.4, { type: 'lowpass', from: 600, to: 150, volume: 0.12, attack: 0.004 });
+    this.tone(t + 2.42, 62, 0.06, 1.8, 'sine');
+  }
+
+  /** Pegou um item: a bolsinha de pano e duas notas de koto subindo, curtas. */
+  pickup(): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    this.burst(t, 0.1, { type: 'bandpass', from: 1100, to: 1700, q: 1, volume: 0.05, attack: 0.02 });
+    this.pluck(t + 0.02, A4, 0.13, 0.4);
+    this.pluck(t + 0.09, E5, 0.12, 0.55);
+  }
+
+  /** Abriu a bolsa: o cordão afrouxando, o pano abrindo e uma nota grave de koto. */
+  bagOpen(): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    this.burst(t, 0.12, { type: 'bandpass', from: 1800, to: 1200, q: 2, volume: 0.05, attack: 0.01 });
+    this.burst(t + 0.08, 0.3, { type: 'bandpass', from: 700, to: 1500, q: 0.9, volume: 0.07, attack: 0.08 });
+    this.pluck(t + 0.26, D4, 0.14, 0.6);
+  }
+
+  /** Abriu o mapa: o papel desdobrando (estalos secos e o arrasto da folha) e um ré de koto. */
+  mapOpen(): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    for (let i = 0; i < 4; i++) {
+      const at = t + i * 0.055 + Math.random() * 0.02;
+      this.burst(at, 0.035, { type: 'bandpass', from: 2600 + Math.random() * 1200, to: 1800, q: 1.4, volume: 0.05, attack: 0.002 });
+    }
+    this.burst(t + 0.2, 0.35, { type: 'bandpass', from: 600, to: 1700, q: 0.8, volume: 0.06, attack: 0.12 });
+    this.pluck(t + 0.42, D5, 0.13, 0.7);
+  }
+
+  /** Cumpriu um objetivo: três notas de koto na escala do campo, subindo, e um sino pequeno. */
+  objective(): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    this.pluck(t, D5, 0.14, 0.6);
+    this.pluck(t + 0.11, E5, 0.13, 0.7);
+    this.pluck(t + 0.22, A5, 0.14, 1);
+    this.tone(t + 0.22, 1760, 0.02, 1.4, 'sine');
+  }
+
+  /**
+   * Uma conquista: um rin (a tigela de bronze do oratório, tom puro com o parcial alto) e o koto
+   * subindo quatro notas, mais devagar que o objetivo.
+   */
+  achievement(): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    this.tone(t, 1318.5, 0.05, 2.8, 'sine');
+    this.tone(t, 1318.5 * 2.76, 0.012, 1.2, 'sine');
+    this.tone(t, 1321, 0.03, 2.6, 'sine');
+    [D5, E5, A5, D5 * 2].forEach((f, i) => this.pluck(t + 0.12 + i * 0.13, f, 0.12, 0.9));
+  }
+
+  private running(): boolean {
+    return !(typeof AudioContext !== 'undefined' && this.ctx instanceof AudioContext && this.ctx.state !== 'running');
+  }
+
+  /**
+   * Voz sem palavra: dente de serra (as cordas vocais) que segue `pitch` (começo, meio, fim), por
+   * filtros nos formantes da vogal, com um sopro de ar (`breath`, 0 a 1) por cima.
+   */
+  private voiced(t: number, pitch: readonly [number, number, number], duration: number, volume: number, vowel: Vowel, breath: number, out: AudioNode = this.output): void {
+    if (volume <= 0) return;
+    const { ctx } = this;
+    const end = t + duration;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(pitch[0], t);
+    osc.frequency.exponentialRampToValueAtTime(pitch[1], t + duration * 0.35);
+    osc.frequency.exponentialRampToValueAtTime(pitch[2], end);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(volume, t + Math.min(0.03, duration * 0.3));
+    env.gain.setValueAtTime(volume, t + duration * 0.55);
+    env.gain.exponentialRampToValueAtTime(0.0001, end);
+    env.connect(out);
+    for (const [f, q, weight] of vowel) {
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = f;
+      band.Q.value = q;
+      const g = ctx.createGain();
+      // Os filtros estreitos comem o volume: o ganho devolve
+      g.gain.value = weight * 2.4;
+      osc.connect(band).connect(g).connect(env);
+    }
+    osc.start(t);
+    osc.stop(end + 0.03);
+    if (breath > 0) this.burst(t, duration, { type: 'bandpass', from: vowel[0][0] * 2, to: vowel[0][0] * 1.6, q: 0.8, volume: volume * breath, attack: 0.02, out });
+  }
+
+  /** Rangido de madeira: um tom áspero que oscila depressa, abafado num filtro estreito. */
+  private creak(t: number, from: number, to: number, duration: number, volume: number): void {
+    const { ctx } = this;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.linearRampToValueAtTime(to, t + duration);
+    const wobble = ctx.createOscillator();
+    wobble.frequency.value = 23;
+    const depth = ctx.createGain();
+    depth.gain.value = from * 0.12;
+    wobble.connect(depth).connect(osc.frequency);
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = from * 4;
+    band.Q.value = 3.5;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + duration * 0.2);
+    gain.gain.setValueAtTime(volume, t + duration * 0.7);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    osc.connect(band).connect(gain).connect(this.output);
+    for (const node of [osc, wobble]) {
+      node.start(t);
+      node.stop(t + duration + 0.03);
+    }
+  }
+
+  /** Corda dedilhada (koto), como as do menu: ataque seco e cauda que escurece. */
+  private pluck(t: number, freq: number, volume: number, decay: number): void {
+    const { ctx } = this;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+    gain.connect(this.output);
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.setValueAtTime(freq * 9, t);
+    tone.frequency.exponentialRampToValueAtTime(freq * 2, t + decay);
+    tone.connect(gain);
+    for (const [ratio, level] of [[1, 1], [2.005, 0.32], [3.01, 0.14]] as const) {
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq * ratio * 1.02, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * ratio, t + 0.04);
+      const partial = ctx.createGain();
+      partial.gain.value = level;
+      osc.connect(partial).connect(tone);
+      osc.start(t);
+      osc.stop(t + decay + 0.05);
+    }
+  }
+  // --- fim da fase 8 ---
+
   /** Todo frame, enquanto o mundo anda: as rajadas do vento e os estalos da fogueira. */
   update(frameDt: number): void {
     if (this.fireOn && this.ctx.state === 'running') {
@@ -657,12 +1037,13 @@ export class GameSounds {
         this.nextCrackle = Math.random() < 0.35 ? 0.04 + Math.random() * 0.1 : 0.2 + Math.random() * 0.9;
         const t = this.ctx.currentTime + 0.005;
         const sharp = 1400 + Math.random() * 2600;
-        this.burst(t, 0.012 + Math.random() * 0.03, { type: 'bandpass', from: sharp, to: sharp * 0.6, q: 1.6, volume: 0.05 + Math.random() * 0.13, attack: 0.002 });
+        this.burst(t, 0.012 + Math.random() * 0.03, { type: 'bandpass', from: sharp, to: sharp * 0.6, q: 1.6, volume: 0.05 + Math.random() * 0.13, attack: 0.002, out: this.ambienceOut });
       }
     }
     if (!this.wind) return;
     this.windTime += frameDt;
     const gust = this.noise.fbm2(this.windTime * 0.13, 3.7, 3); // -1 a 1, lento
+    this.gust = gust;
     const t = this.ctx.currentTime;
     this.wind.filter.frequency.setTargetAtTime(260 + gust * 110, t, 0.3);
     this.wind.gain.gain.setTargetAtTime(0.5 + gust * 0.45, t, 0.3);
@@ -672,7 +1053,7 @@ export class GameSounds {
   private burst(
     t: number,
     duration: number,
-    o: { type: BiquadFilterType; from: number; to: number; volume: number; q?: number; attack?: number },
+    o: { type: BiquadFilterType; from: number; to: number; volume: number; q?: number; attack?: number; out?: AudioNode },
   ): void {
     if (o.volume <= 0) return;
     const src = this.ctx.createBufferSource();
@@ -686,12 +1067,12 @@ export class GameSounds {
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.exponentialRampToValueAtTime(o.volume, t + (o.attack ?? 0.004));
     gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-    src.connect(filter).connect(gain).connect(this.output);
+    src.connect(filter).connect(gain).connect(o.out ?? this.output);
     src.start(t, Math.random() * 1.5, duration + 0.02);
   }
 
   /** Baque grave: um tom que despenca de `from` até `to` Hz. */
-  private thump(t: number, from: number, to: number, duration: number, volume: number): void {
+  private thump(t: number, from: number, to: number, duration: number, volume: number, out: AudioNode = this.output): void {
     if (volume <= 0) return;
     const osc = this.ctx.createOscillator();
     osc.type = 'sine';
@@ -701,7 +1082,7 @@ export class GameSounds {
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.exponentialRampToValueAtTime(volume, t + 0.004);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-    osc.connect(gain).connect(this.output);
+    osc.connect(gain).connect(out);
     osc.start(t);
     osc.stop(t + duration + 0.02);
   }
@@ -715,4 +1096,50 @@ export class GameSounds {
     }
     return this.buffer;
   }
+}
+
+// --- fase 8: o que os sons novos usam ---
+/** Quem nota a Nagi (os tipos de enemies/enemy-kinds.ts): cada um com o seu timbre. */
+export type NoticeKind = 'kawauso' | 'kurozumi-soldier' | 'funayurei' | 'nure-onna';
+
+/** A suspeita e o alerta: cheios até `ref` m, somem em `max` m (a furtividade se joga de perto). */
+export const NOTICE_RANGE = { ref: 5, max: 40 };
+
+/** Os formantes de uma vogal: frequência (Hz), largura (Q) e peso. */
+type Vowel = readonly (readonly [number, number, number])[];
+/** "nh" (gemido de boca fechada), "hah" (ar), "hm" (resmungo grave), "a" aberto (grito), "u" oco (lamento). */
+const NH: Vowel = [[420, 6, 1], [1250, 8, 0.3], [2600, 10, 0.1]];
+const HAH: Vowel = [[750, 4, 1], [1250, 5, 0.4]];
+const HM: Vowel = [[280, 5, 1], [900, 6, 0.25]];
+const AH: Vowel = [[780, 7, 1], [1180, 9, 0.55], [2550, 12, 0.22]];
+const OO: Vowel = [[330, 6, 1], [760, 8, 0.4], [2400, 12, 0.08]];
+
+// As notas do koto da interface (escala do campo, em ré), como as de ui/menu-sounds.ts
+const D4 = 293.66;
+const A4 = 440;
+const D5 = 587.33;
+const E5 = 659.25;
+const A5 = 880;
+
+/** Segundos de fôlego dos mizugumo em que o aviso toca. */
+export const STRIDE_WARN_AT = 1;
+
+/**
+ * O aviso dos mizugumo cabe neste passo? Só quando o fôlego (0 a 1, de `seconds` s) cruzou para
+ * baixo de `warnAt` s agora: uma vez por travessia, não a cada passo.
+ */
+export function strideWarnDue(before: number, after: number, seconds: number, warnAt = STRIDE_WARN_AT): boolean {
+  if (seconds <= warnAt) return false;
+  const mark = warnAt / seconds;
+  return before > mark && after <= mark && after > 0;
+}
+
+/**
+ * Quanto tempo (s) entre um fôlego e o outro com ela cansada (`breath` do animador, 0 a 1), ou null
+ * se ela não está ofegante. Mais cansada, mais curto.
+ */
+export function pantGap(breath: number): number | null {
+  if (breath < 0.55) return null;
+  const tired = Math.min(1, (breath - 0.55) / 0.45);
+  return 1.05 - 0.5 * tired;
 }

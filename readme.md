@@ -41,7 +41,9 @@ verdade e um input falso; use-o para novos testes de movimento (e, depois, do Mo
 
 Em dev, o Vite repassa `/api/*` para o backend.
 
-Cenas (também no seletor "Cena" do painel de debug, tecla `` ` ``):
+Cenas (também no seletor "Cena" do painel de debug, tecla `` ` ``). Na versão publicada, esses
+atalhos (`?scene=`, `?notitle`, `?map=`, `?model=`, `?tide=`) só valem junto com `?debug`:
+
 
 | Endereço | Cena |
 |---|---|
@@ -79,6 +81,31 @@ Também dá para fixar um nível ou mexer em cada opção (vira **Personalizada*
 um contador no canto da tela. A tabela dos níveis e o ajuste automático estão em
 `frontend/src/core/quality.ts`. No painel de debug, "Carga artificial (ms)" simula um aparelho
 fraco, para ver o ajuste descer e voltar a subir.
+
+## Deploy
+
+O jogo vai para o **Cloudflare Pages** pelo GitHub Actions (`.github/workflows/deploy.yml`): cada
+push na `main` publica em produção (https://minasoko.pages.dev) e cada PR ganha uma prévia com
+endereço próprio, comentado no PR. Só o frontend é publicado; **o backend não vai para o ar** (o
+save fica no navegador). O `ci.yml` roda typecheck, testes e build em todo PR.
+
+Uma vez só:
+
+1. **Projeto:** no painel do Cloudflare, *Workers & Pages → Create → Pages → Use direct upload*,
+   nome `minasoko`, branch de produção `main` (pode subir qualquer pasta na primeira vez; o
+   workflow sobrescreve). Ou pelo terminal: `npx wrangler pages project create minasoko --production-branch=main`.
+2. **Token:** *My Profile → API Tokens → Create Token → Custom token*, permissão
+   **Account → Cloudflare Pages → Edit**, restrito à sua conta.
+3. **Secrets:** no GitHub, *Settings → Secrets and variables → Actions → New repository secret*:
+   `CLOUDFLARE_API_TOKEN` (o token) e `CLOUDFLARE_ACCOUNT_ID` (o *Account ID*, na página inicial da
+   conta no painel, ou em *Workers & Pages*). Sem eles o workflow faz o build e pula o deploy, sem falhar.
+
+**Prévia de um PR:** o deploy comenta no PR dois endereços: o do commit e o da branch
+(`<branch>.minasoko.pages.dev`, sempre a última). Também aparecem no resumo da execução em *Actions*.
+
+**Conferir local antes:** `npm run build -w frontend` e depois `npx vite preview` dentro de
+`frontend/` (http://localhost:4173). O `vite preview` não lê o `frontend/public/_headers` (cache e
+tipos do Pages); ele só vale no Cloudflare.
 
 ## Stack
 
@@ -189,9 +216,10 @@ Para versionar outra prévia, acrescente uma exceção `!docs/previews/<arquivo>
 
 ### Otimizando um modelo
 
-```bash
-npx @gltf-transform/cli optimize entrada.glb saida.glb --compress meshopt --texture-compress ktx2
-```
+Os `.glb` do git ficam como o Blender exporta. O `npm run build -w frontend` roda depois do Vite o
+`tools/optimize-assets.mjs`, que reescreve os modelos do `dist` com Meshopt (sem quantizar posição e
+UV, que o jogo lê crus) e confere cada um contra o original; as texturas viram WebP sem perda. O KTX2
+fica desligado (`MINASOKO_KTX2=1`, exige o `toktx`).
 
 ## Backend: `backend/src/`
 
@@ -217,4 +245,4 @@ Cada fase termina com algo jogável. Detalhes em [mecânicas](docs/design/mechan
 5. **Combate** ✅: espada, vida, knockback, invencibilidade, trava de mira, kunai. *Pronta quando bater num boneco de treino for satisfatório.* Feitos: dano nos alvos, bonecos de treino (palha e giratório) no dojo e na fase de teste, esquiva no rolamento, empurrão, trava de mira com passos de guarda, inimigos que levam golpe, ficam em guarda, desmaiam, levantam e atacam com aviso, a kunai e o jato do Mogu empurrando (o kawauso se debate na água funda).
 6. **Furtividade e inimigos** ✅: Kawauso (visão, luz, suspeita, reverência), Afogados, apagar lanternas, ataque furtivo. *Pronta quando dar para passar por uma patrulha sem lutar, e lutar também for possível.* Feitos: visibilidade (luz, postura, movimento), esconderijos no capim alto e debaixo dos deques, ruído, visão e ouvido de cada tipo, o ciclo ronda → suspeita → alerta → busca → volta, a vida e a suspeita acima da cabeça, ataque furtivo, a reverência do kawauso, as ferramentas (pedrinha, bomba de fumaça, makibishi e dardo de sono), os disfarces (máscara kawauso e salvo-conduto), os aldeões como testemunhas (gritam e fogem) e as lanternas de papel penduradas nos portões e rondas, com o barril que cai quando a corda é cortada.
 7. **Dungeon** ✅: Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos *mizugumo*, chefe Abade). *Pronta quando der para jogar do começo ao fim.* Feitos: a porta trancada do templo no Alagado (um segundo banco de areia da maré baixa leva a ela; a chave do porão abre), o mapa do templo numa bacia de rocha (átrio, pátio alagado, sala do recipiente, câmara dos sapatos, lago do claustro e Salão dos Sinos), as águas controladas (sino de comporta, a balança que o Mogu enche com a reverência e a comporta), os sapatos *mizugumo* (andar sobre a água por 4 s, em todos os mapas, com o anel do fôlego), o Abade em três fases ligadas à água (os sinos laterais, o véu, o salão fundo), os objetivos do templo, o selo de tinta e o atalho de volta.
-8. **Acabamento**: save, som, menus, otimização e deploy.
+8. **Acabamento** ✅: save, som, menus, otimização e deploy. Feitos: save com versão e migração, exportar e importar; volumes de música, efeitos, ambiente e vozes, sons novos e música de luta e do Abade; acessibilidade, créditos e o fim do templo; modelos e texturas otimizados no build; deploy no Cloudflare Pages.

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { playerConfig, tideConfig } from '../src/data/config';
 import { DeepWaterGuard } from '../src/player/deep-water-guard';
+import { mizugumoConfig } from '../src/player/mizugumo';
 import { gateArrival, gateSiteOf } from '../src/world/gates';
 import { MAPS } from '../src/world/maps';
 import { MINASOKO } from '../src/world/maps/minasoko';
@@ -300,6 +301,8 @@ describe('o templo: o percurso e os atalhos', () => {
     const highTop = L.patioHigh + RAFT_TOP;
     expect(L.chamber - lowTop).toBeGreaterThan(REACH + 0.25);
     expect(L.chamber - highTop).toBeLessThan(playerConfig.jumpHeight + playerConfig.ledgeMax);
+    // Na alta, o topo da jangada fica rente ao cais: a ponte continua o piso dele
+    expect(Math.abs(highTop - L.quay)).toBeLessThan(0.03);
     // O cais (fixo) também fica fora de alcance da borda, mesmo que estivesse colado
     expect(L.chamber - L.quay).toBeGreaterThan(2.2);
   });
@@ -349,7 +352,7 @@ describe('o templo: o percurso e os atalhos', () => {
     const depth = depthWith(levels());
     // Da beira seca da câmara até a primeira coluna, de coluna em coluna, e até o patamar do salão
     const supports = [{ x: 31, z: 20.5 }, ...LAKE_STUMPS, { x: 31, z: -33 }];
-    const breath = 4 * playerConfig.jogSpeed;
+    const breath = mizugumoConfig.seconds * playerConfig.jogSpeed;
     for (let i = 0; i + 1 < supports.length; i++) {
       const a = supports[i];
       const b = supports[i + 1];

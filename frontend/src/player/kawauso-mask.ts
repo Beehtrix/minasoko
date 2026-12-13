@@ -12,6 +12,12 @@ export interface MaskWatch {
   readonly seenBy: number;
 }
 
+/** O que vai no save: se está no rosto e se o primeiro kawauso já deixou a dele. */
+export interface MaskState {
+  on: boolean;
+  dropped: boolean;
+}
+
 /** Pôs, tirou, ou caiu sozinha. */
 export type MaskEvent = 'on' | 'off' | 'fell';
 
@@ -107,6 +113,23 @@ export class KawausoMask {
     this.stared = 0;
     this.pending = null;
     this.dropped = false;
+  }
+
+  /** Para o save: no rosto, e se o primeiro kawauso já deixou a máscara. */
+  snapshot(): MaskState {
+    return { on: this.on, dropped: this.dropped };
+  }
+
+  /**
+   * Continuar o jogo salvo: volta como estava, sem a espera nem o olhar acumulado (que não vão no
+   * save) e sem som de pôr. `has`: a Nagi tem a máscara na mochila. Sem ela, nada fica no rosto e
+   * o primeiro kawauso volta a deixar uma: a que ele largou no chão não vai no save (é item largado,
+   * world/pickups.ts), e sem isto um save feito antes de pegá-la a perderia para sempre.
+   */
+  restore(state: MaskState | null | undefined, has: boolean): void {
+    this.reset();
+    this.on = !!state?.on && has;
+    this.dropped = !!state?.dropped && has;
   }
 
   /** O que a derruba neste passo, na ordem de quem pesa mais; o olhar do kawauso soma (ou esquece) tempo. */

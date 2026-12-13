@@ -4,7 +4,7 @@
  * A caixa tem altura fixa (três linhas): as opções sempre aparecem no mesmo lugar.
  */
 .talk {
-  --talk-fs: clamp(17px, 1.75vw, 24px);
+  --talk-fs: calc(clamp(17px, 1.75vw, 24px) * var(--text-scale, 1));
   --talk-bottom: clamp(14px, 3.5vh, 36px);
   --talk-box-h: calc(var(--talk-fs) * 4.5 + 64px);
   --talk-portrait-h: min(62vh, 620px);

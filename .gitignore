@@ -4,8 +4,8 @@ dist/
 *.log
 .env
 .env.*
-# gerado no postinstall
-frontend/public/basis/
+# source maps do build, tirados do dist pelo tools/optimize-assets.mjs (não são publicados)
+frontend/dist-maps/
 # saves do backend em dev
 backend/data/
 # gerados pelo Python e pelo Blender

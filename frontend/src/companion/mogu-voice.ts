@@ -8,7 +8,7 @@ import type { MoguCall } from './bond-director';
 export class MoguVoice {
   private buffer: AudioBuffer | null = null;
 
-  /** `output`: o canal de efeitos, que já obedece aos volumes do jogador. */
+  /** `output`: o canal de vozes, que já obedece aos volumes do jogador. */
   constructor(
     private readonly ctx: BaseAudioContext,
     private readonly output: AudioNode,

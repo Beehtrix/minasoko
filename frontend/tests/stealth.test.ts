@@ -40,11 +40,12 @@ describe('visibilidade da Nagi', () => {
     expect(dark.lightAt(20, 0, 0)).toBeCloseTo(0.1);
   });
 
-  it('agachada vale metade, correndo vale mais, parada menos', () => {
+  it('agachada vale menos que a metade, correndo vale mais, parada menos', () => {
     const field = new StealthField(null, source());
     const standing = field.describe(body({ speed: 2 }), 0).visibility;
     expect(standing).toBeCloseTo(1);
-    expect(field.describe(body({ speed: 2, crouching: true }), 0).visibility).toBeCloseTo(0.5);
+    expect(stealthConfig.crouchFactor).toBeLessThanOrEqual(0.5);
+    expect(field.describe(body({ speed: 2, crouching: true }), 0).visibility).toBeCloseTo(stealthConfig.crouchFactor);
     expect(movementFactor(0)).toBe(stealthConfig.stillFactor);
     expect(movementFactor(6)).toBe(stealthConfig.runFactor);
     const dim = new StealthField(null, source({ ambient: 0.4 }));

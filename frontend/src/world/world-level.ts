@@ -26,7 +26,7 @@ import { yardOf } from './site-leveling';
 import { siteTraining, type TrainingSpot } from '../combat/training-yard';
 import { fromSite, type Site, type SitePiece } from './village-layout';
 import { LanternFlames, siteLanterns, type Lantern } from './lanterns';
-import { bellsOf, cascadesOf, shoreline, type SoundMap } from './soundscape';
+import { bellsOf, cascadesOf, shoreAtTide, shoreline, tideShorelines, type SoundMap } from './soundscape';
 import { loadBuilding, placeBuilding, type BuildingModel } from './buildings';
 import type { Footprint } from './map-marks';
 import { tideConfig } from '../data/config';
@@ -417,16 +417,9 @@ export class WorldLevel implements Level {
     const streams = def.streams ?? [];
     const shoreOf = (pick: (w: WaterBody) => boolean): { x: number; z: number }[] =>
       def.waters.flatMap((w, i) => (pick(w) ? shoreline(this.terrain, ground.waterMasks[i]) : []));
-    // O mar com maré: a beira em cinco níveis, da baixa à alta; a de agora entra em `setTide`
+    // O mar com maré: a beira em vários níveis, da baixa à alta (soundscape.ts); a de agora entra em `setTide`
     this.seaShores = def.waters.flatMap((w, i) =>
-      w.open && w.tidal
-        ? [0, 0.25, 0.5, 0.75, 1].map((k) => {
-            const level = tideConfig.low + (tideConfig.high - tideConfig.low) * k;
-            const high = ground.waterMasks[i];
-            const mask = high.map((v, j) => (v && this.terrain.heights[j] < w.level + level ? 1 : 0));
-            return { level, points: shoreline(this.terrain, mask) };
-          })
-        : [],
+      w.open && w.tidal ? tideShorelines(this.terrain, ground.waterMasks[i], w.level, tideConfig.low, tideConfig.high) : [],
     );
     this.sounds = {
       streams,
@@ -660,11 +653,8 @@ export class WorldLevel implements Level {
     this.waters.forEach((water, i) => {
       if (this.def.waters[i].tidal) water.tide = level;
     });
-    if (this.seaShores.length) {
-      let best = this.seaShores[0];
-      for (const shore of this.seaShores) if (Math.abs(shore.level - level) < Math.abs(best.level - level)) best = shore;
-      this.sounds.seaShore = best.points;
-    }
+    const shore = shoreAtTide(this.seaShores, level);
+    if (shore) this.sounds.seaShore = shore.points;
   }
 
   /**

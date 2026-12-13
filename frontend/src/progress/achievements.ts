@@ -136,6 +136,12 @@ export class AchievementTracker {
     });
   }
 
+  /** Esquece tudo, só na memória ("Apagar todos os dados" tira a chave do armazenamento depois). */
+  clear(): void {
+    this.unlocked.clear();
+    this.counters.clear();
+  }
+
   private set(counter: FeatCounter, value: number): void {
     this.counters.set(counter, value);
     const fresh = this.list.filter((a) => a.counter === counter && !this.unlocked.has(a.id) && value >= (a.goal ?? 1));

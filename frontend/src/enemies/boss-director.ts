@@ -12,7 +12,8 @@ import { actPhase, angleDiff, type Abbot, type AbbotAct, type AbbotFoe, type Abb
  * `AbbotFeature` (abbot-feature.ts). Aqui só há lógica, para os testes rodarem sem o mundo.
  *
  *   Fase 1 (100–66%), água no tornozelo: varrida, estocada e "sino no chão" (salto + onda em anel);
- *     depois do salto ele fica preso: a janela de castigo.
+ *     depois do salto ele fica preso: a janela de castigo. Golpes seguidos demais (2 ou 3) e ele entra
+ *     em guarda: apara e contra-ataca (a brecha é esperar o golpe dele, não martelar).
  *   Fase 2 (66–33%): toca o sino das costas → a água sobe à cintura, dois funayūrei aparecem e o véu
  *     d'água o protege. Cada sino lateral que a Nagi toca baixa um degrau; com os três, a água
  *     escoa e ele cai de joelhos (a janela grande, dano dobrado). Se a janela passar e ele ainda
@@ -131,6 +132,7 @@ export type BossNews =
   | 'sealBroken' // o selo quebrou: a água funda
   | 'defeated' // a vida acabou: a derrota começa (o registro já guardou)
   | 'gone' // desfez-se: o atalho abre, o selo de tinta aparece
+  | 'coda' // a luz subiu e a música fechou (`defeat.coda` depois de sumir): o fim do templo
   | 'reset'; // a luta voltou ao começo (a Nagi morreu, saiu, o debug)
 
 /** Os funayūrei que ele chama: quem os põe e tira do mapa (enemies.ts `spawn`/`despawn`). */
@@ -177,6 +179,8 @@ export class BossDirector {
   private clock = 0;
   /** A Nagi morreu no meio da luta: quando ela voltar, recomeça. */
   private nagiDown = false;
+  /** Segundos até a coda, depois que ele sumiu na luta (-1: nenhuma; vencido pelo save não tem). */
+  private codaLeft = -1;
   private readonly random: () => number;
 
   constructor(
@@ -233,6 +237,7 @@ export class BossDirector {
     this.sinceSlam = 0;
     this.clock = 0;
     this.nagiDown = false;
+    this.codaLeft = -1;
     if (this.defeated) {
       this.settle();
       return;
@@ -283,6 +288,10 @@ export class BossDirector {
     const a = this.abbot;
     switch (this.stage) {
       case 'done':
+        if (this.codaLeft >= 0) {
+          this.codaLeft -= dt;
+          if (this.codaLeft < 0) this.news.push('coda');
+        }
         return [];
       case 'idle':
         a.fixedUpdate(dt, null, this.hooks.groundAt);
@@ -319,9 +328,16 @@ export class BossDirector {
     this.phase = 1;
     this.abbot.engaged = true;
     this.abbot.hpFloor = this.floorOf(1);
+    this.abbot.guardAfter = this.guardCount();
     this.abbot.start('stand');
     this.rest = 0.8;
     this.news.push('fight');
+  }
+
+  /** Depois de quantos golpes seguidos ele entra em guarda (sorteado entre os dois do config). */
+  private guardCount(): number {
+    const [lo, hi] = cfg.guard.after;
+    return lo + Math.floor(this.random() * (hi - lo + 1));
   }
 
   private fight(dt: number, foe: BossFoe | null): AbbotStrike[] {
@@ -345,6 +361,11 @@ export class BossDirector {
     // Os funayūrei desmaiados saem
     this.pruneShades();
 
+    // Aparou: o contra-ataque sai logo (o preparo dele é o aviso)
+    if (a.act === 'guard' && a.parried && a.t >= cfg.guard.riposte) {
+      a.start('counter', foe ?? undefined);
+      this.guarded();
+    }
     if (a.done) this.afterAct(foe);
     if (a.act === 'stand') this.think(dt, foe);
     else if (a.act === 'under' && foe) this.stalk(dt, foe);
@@ -382,6 +403,12 @@ export class BossDirector {
         // A janela passou com vida acima de 1/3: levanta e enche o salão de novo
         a.start('rise');
         this.next = 'ringBack';
+        return;
+      case 'guard':
+        // Ninguém bateu na guarda: volta a andar, com o fôlego curto
+        a.start('stand');
+        this.guarded();
+        this.rest = cfg.rest[0][0];
         return;
       case 'seal':
       case 'stagger':
@@ -455,17 +482,23 @@ export class BossDirector {
     return null;
   }
 
+  /** A guarda acabou: a próxima vem depois de outro sorteio de golpes seguidos. */
+  private guarded(): void {
+    this.abbot.guardAfter = this.phase === 1 ? this.guardCount() : 0;
+    this.abbot.streak = 0;
+  }
+
   private restTime(): number {
     const [lo, hi] = cfg.rest[this.phase - 1];
     return lo + (hi - lo) * this.random();
   }
 
-  /** Debaixo d'água: vai até onde ela está; perto do fim, para de seguir (dá para fugir das bolhas). */
+  /** Debaixo d'água: vai até onde ela está; perto do fim (`dive.warn`), para de seguir (dá para fugir das bolhas). */
   private stalk(dt: number, foe: BossFoe): void {
     const a = this.abbot;
     const p = a.position;
     const left = cfg.dive.under - a.t;
-    if (left < 0.7) return;
+    if (left < cfg.dive.warn) return;
     const dx = foe.x - p.x;
     const dz = foe.z - p.z;
     const d = Math.hypot(dx, dz);
@@ -518,6 +551,7 @@ export class BossDirector {
     const a = this.abbot;
     this.phase = 2;
     a.hpFloor = this.floorOf(2);
+    a.guardAfter = 0;
     a.veil = true;
     a.wave = null;
     a.start('ringBack');
@@ -616,6 +650,7 @@ export class BossDirector {
   /** Desfez-se de vez: o atalho abre. */
   private vanish(): void {
     this.stage = 'done';
+    this.codaLeft = cfg.defeat.coda;
     this.shortcut = true;
     this.abbot.engaged = false;
     this.abbot.object.visible = false;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Awareness } from '../src/enemies/enemy-ai';
-import { EnemyMarks, enemyMarksConfig, healthWanted, suspicionLook, type MarkedEnemy } from '../src/ui/enemy-marks';
+import { EnemyMarks, enemyMarksConfig, healthWanted, markScale, suspicionLook, type MarkedEnemy } from '../src/ui/enemy-marks';
 
 // O Vitest roda sem DOM aqui: um DOM de mentira, só com o que as marcas usam
 class FakeElement {
@@ -247,6 +247,40 @@ describe('marcas acima dos inimigos', () => {
     e.attacks.telegraph = 0;
     run([e], null, 1);
     expect(glint.hidden).toBe(true);
+  });
+
+  it('o tamanho: ×1 na distância de referência, menor longe e maior perto, mas bem menos que a perspectiva, e preso nos limites', () => {
+    const cfg = enemyMarksConfig;
+    const ref = cfg.screenRef;
+    expect(markScale(cfg.scaleAt, ref)).toBeCloseTo(1);
+    // Longe: menor, mas legível (a perspectiva daria scaleAt / 25 ≈ 0,3)
+    const far = markScale(cfg.range, ref);
+    expect(far).toBeLessThan(0.8);
+    expect(far).toBeGreaterThanOrEqual(cfg.scaleMin - 1e-9);
+    expect(far).toBeGreaterThan((cfg.scaleAt / cfg.range) * 1.8);
+    // Perto: maior, sem passar do teto
+    expect(markScale(4, ref)).toBeGreaterThan(1);
+    expect(markScale(0.5, ref)).toBeCloseTo(cfg.scaleMax);
+    // Diminui sempre com a distância
+    for (let d = 1; d < cfg.range; d += 1) expect(markScale(d + 1, ref)).toBeLessThanOrEqual(markScale(d, ref));
+    // E acompanha a altura da tela, com limites
+    expect(markScale(cfg.scaleAt, ref * 1.5)).toBeCloseTo(1.5);
+    expect(markScale(cfg.scaleAt, 300)).toBeCloseTo(cfg.screenMin);
+    expect(markScale(cfg.scaleAt, 5000)).toBeCloseTo(cfg.screenMax);
+  });
+
+  it('a marca e o brilho levam o tamanho da distância (mais perto, maior)', () => {
+    const near = enemy(0, 2);
+    const far = enemy(0, -14);
+    near.brain.awareness = far.brain.awareness = 'alert';
+    near.attacks.telegraph = 0.8;
+    run([near, far]);
+    const [a, b] = all(ui, 'enemy-mark');
+    const sa = parseFloat(a.vars['--em-scale']);
+    const sb = parseFloat(b.vars['--em-scale']);
+    expect(sa).toBeGreaterThan(sb);
+    expect(sb).toBeGreaterThanOrEqual(enemyMarksConfig.scaleMin * enemyMarksConfig.screenMin - 0.01);
+    expect(one(ui, 'em-glint').vars['--em-scale']).toBe(a.vars['--em-scale']);
   });
 
   it('reaproveita as peças; clear() e dispose() tiram tudo; quem sai da lista leva as suas', () => {

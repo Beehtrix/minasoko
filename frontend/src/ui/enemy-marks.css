@@ -1,8 +1,10 @@
 /* As marcas acima dos inimigos (enemy-marks.ts): a vida em pinceladas vermelhas, menores que as da
    Nagi, a marca da suspeita (um "!" de pincel) e o brilho vermelho do aviso de ataque */
 .enemy-marks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+/* --em-scale (enemy-marks.ts, markScale): o tamanho com a distância e a altura da tela; cresce a
+   partir da base, que fica no ponto acima da cabeça */
 .enemy-mark {
-  position: absolute; transform: translate(-50%, -100%);
+  position: absolute; transform: translate(-50%, -100%) scale(var(--em-scale, 1)); transform-origin: 50% 100%;
   display: flex; flex-direction: column; align-items: center; gap: 5px;
   filter: drop-shadow(0 1px 1.5px rgb(13 10 16 / 0.9));
 }
@@ -53,14 +55,14 @@
 
 /* O aviso do ataque: uma estrelinha vermelha no rosto, tremendo */
 .em-glint {
-  position: absolute; width: 20px; height: 20px; transform: translate(-50%, -50%);
+  position: absolute; width: 20px; height: 20px; transform: translate(-50%, -50%) scale(var(--em-scale, 1));
   background: radial-gradient(circle, rgb(255 238 222) 0 14%, var(--seal) 30%, transparent 62%);
   clip-path: polygon(50% 0, 59% 41%, 100% 50%, 59% 59%, 50% 100%, 41% 59%, 0 50%, 41% 41%);
   animation: em-glint 0.22s ease-in-out infinite alternate;
 }
 @keyframes em-glint {
-  from { transform: translate(-50%, -50%) scale(0.75) rotate(0deg); }
-  to { transform: translate(-50%, -50%) scale(1.15) rotate(12deg); }
+  from { transform: translate(-50%, -50%) scale(calc(0.75 * var(--em-scale, 1))) rotate(0deg); }
+  to { transform: translate(-50%, -50%) scale(calc(1.15 * var(--em-scale, 1))) rotate(12deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {

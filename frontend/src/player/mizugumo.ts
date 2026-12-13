@@ -13,8 +13,14 @@ export const mizugumoConfig = {
    * de pé de sempre), sem chegar à lentidão do raso (`playerConfig.wadeFrom`).
    */
   sinkIn: 0.12,
-  /** Segundos de fôlego sobre a água funda (mais funda que `playerConfig.wadeDepth`); no raso não gasta. */
-  seconds: 4,
+  /**
+   * Segundos de fôlego sobre a água funda (mais funda que `playerConfig.wadeDepth`); no raso não gasta.
+   * Fase 8: medido no lago do claustro (tests/mizugumo-temple.test.ts), o trecho fundo mais longo é o
+   * da praia da câmara até a primeira coluna, 16,7 m: 3,7 s no trote. Com 4 s sobravam 0,3 s (um
+   * desvio do funayūrei e ela afundava); 4,7 s deixam ~1 s de folga. Os outros trechos (12–13 m,
+   * 2,6–3 s) ficam com ~2 s, e na fase 3 do Abade (água funda no salão) dá para ir até ele e voltar.
+   */
+  seconds: 4.7,
   /** Segundos para o fôlego encher de zero, pisando em chão de verdade (terra, pedra, destroço). */
   refill: 2,
   /** Debug: o fôlego não acaba. */

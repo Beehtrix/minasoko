@@ -1,17 +1,40 @@
 import * as THREE from 'three';
 
-export type AudioChannel = 'music' | 'sfx';
+/**
+ * Os canais de som, cada um com o seu volume no menu: a música, os efeitos (a Nagi, os golpes, a
+ * interface), o ambiente (água, vento, bichos, o trabalho dos aldeões) e as vozes (o Mogu, as letras
+ * das conversas, os gritos dos aldeões).
+ */
+export const AUDIO_CHANNELS = ['music', 'sfx', 'ambience', 'voice'] as const;
+export type AudioChannel = (typeof AUDIO_CHANNELS)[number];
 
-/** Áudio via Web Audio do Three: sons 2D (UI/música) e posicionais (mundo). */
+/** Os volumes do menu de configurações, de 0 a 1: o geral e um por canal. */
+export type AudioVolumes = { master: number } & Record<AudioChannel, number>;
+
+/** Um volume lido do menu ou do disco, já entre 0 e 1 (lixo vira 1, o volume cheio). */
+export function clampVolume(v: number): number {
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+}
+
+/** O ganho de cada canal e o geral, já limpos: o que vai para os nós de ganho. */
+export function channelLevels(v: AudioVolumes): AudioVolumes {
+  return {
+    master: clampVolume(v.master),
+    music: clampVolume(v.music),
+    sfx: clampVolume(v.sfx),
+    ambience: clampVolume(v.ambience),
+    voice: clampVolume(v.voice),
+  };
+}
+
+/**
+ * O áudio do jogo, todo sintetizado com Web Audio (nenhum arquivo): um ganho por canal, ligado ao
+ * ouvinte do Three (o volume geral). Quem toca liga os próprios nós em `channelInput(canal)`.
+ */
 export class Audio {
   readonly listener = new THREE.AudioListener();
-  private readonly loader = new THREE.AudioLoader();
-  private readonly buffers = new Map<string, Promise<AudioBuffer>>();
-  private readonly channelVolume: Record<AudioChannel, number> = { music: 1, sfx: 1 };
-  /** Sons tocando agora, com o volume pedido, para o ajuste do menu valer na hora. */
-  private readonly live = new Map<THREE.Audio<AudioNode>, { volume: number; channel: AudioChannel }>();
 
-  /** Um ganho por canal, para sons sintetizados (ex.: os do menu) obedecerem aos mesmos volumes. */
+  /** Um ganho por canal, para os sons sintetizados obedecerem aos volumes do jogador. */
   private readonly channelGain: Record<AudioChannel, GainNode>;
 
   constructor(camera: THREE.Camera) {
@@ -21,7 +44,7 @@ export class Audio {
       gain.connect(this.listener.getInput());
       return gain;
     };
-    this.channelGain = { music: make(), sfx: make() };
+    this.channelGain = { music: make(), sfx: make(), ambience: make(), voice: make() };
     // Navegadores só liberam áudio após um gesto do usuário. Fica escutando sempre: o sistema pode
     // suspender o áudio de novo depois (iOS, fone desligado), e o próximo gesto o traz de volta
     const ctx = this.listener.context;
@@ -43,14 +66,11 @@ export class Audio {
     });
   }
 
-  /** Volumes do menu de configurações, de 0 a 1. */
-  setVolumes(master: number, music: number, sfx: number): void {
-    this.listener.setMasterVolume(master);
-    this.channelVolume.music = music;
-    this.channelVolume.sfx = sfx;
-    this.channelGain.music.gain.value = music;
-    this.channelGain.sfx.gain.value = sfx;
-    for (const [sound, s] of this.live) sound.setVolume(s.volume * this.channelVolume[s.channel]);
+  /** Volumes do menu de configurações, de 0 a 1. Valem na hora, também para o que já está tocando. */
+  setVolumes(volumes: AudioVolumes): void {
+    const v = channelLevels(volumes);
+    this.listener.setMasterVolume(v.master);
+    for (const channel of AUDIO_CHANNELS) this.channelGain[channel].gain.value = v[channel];
   }
 
   get context(): AudioContext {
@@ -60,48 +80,5 @@ export class Audio {
   /** Onde ligar um som feito à mão com Web Audio para ele sair pelo canal, já com os volumes. */
   channelInput(channel: AudioChannel): AudioNode {
     return this.channelGain[channel];
-  }
-
-  load(url: string): Promise<AudioBuffer> {
-    let p = this.buffers.get(url);
-    if (!p) {
-      p = this.loader.loadAsync(url);
-      this.buffers.set(url, p);
-    }
-    return p;
-  }
-
-  async play2D(url: string, volume = 1, channel: AudioChannel = 'sfx'): Promise<THREE.Audio> {
-    const sound = new THREE.Audio(this.listener);
-    sound.setBuffer(await this.load(url));
-    this.track(sound, volume, channel);
-    sound.play();
-    return sound;
-  }
-
-  async playAt(
-    url: string,
-    parent: THREE.Object3D,
-    volume = 1,
-    refDistance = 4,
-    channel: AudioChannel = 'sfx',
-  ): Promise<THREE.PositionalAudio> {
-    const sound = new THREE.PositionalAudio(this.listener);
-    sound.setBuffer(await this.load(url)).setRefDistance(refDistance);
-    parent.add(sound);
-    this.track(sound, volume, channel, () => parent.remove(sound));
-    sound.play();
-    return sound;
-  }
-
-  private track(sound: THREE.Audio<AudioNode>, volume: number, channel: AudioChannel, onEnd?: () => void): void {
-    sound.setVolume(volume * this.channelVolume[channel]);
-    this.live.set(sound, { volume, channel });
-    const onEnded = sound.onEnded.bind(sound);
-    sound.onEnded = () => {
-      onEnded();
-      this.live.delete(sound);
-      onEnd?.();
-    };
   }
 }

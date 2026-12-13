@@ -65,6 +65,11 @@ export class ScreenStack<T> {
   reset(root: T): void {
     this.items = [root];
   }
+
+  /** Troca só a raiz, mantendo as telas abertas por cima (o título refeito com o save importado). */
+  replaceRoot(root: T): void {
+    this.items[0] = root;
+  }
 }
 
 /** Tecla → comando do menu. `closeKeys`: as teclas de pausa e mapa escolhidas pelo jogador. */

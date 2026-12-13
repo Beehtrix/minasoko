@@ -1,0 +1,42 @@
+# Confere cada PR e cada push para a main: tipos, testes e o build do jogo (com a otimização dos
+# modelos). O deploy é outro workflow (deploy.yml), para uma falha de teste não esconder a prévia.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Um push novo no mesmo PR cancela a conferência anterior, que já ficou velha
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Tipos, testes e build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # Node 26 (LTS ativa): o vitest 5 pede ^22.12 || ^24 || >=26 e o Vite 8 pede >=22.12
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+
+      # Opcional: só se a otimização passar a gerar KTX2 com o `toktx` (KTX-Software)
+      # - name: Instalar o KTX-Software (toktx)
+      #   run: |
+      #     curl -fsSL -o ktx.deb https://github.com/KhronosGroup/KTX-Software/releases/download/v4.4.2/KTX-Software-4.4.2-Linux-x86_64.deb
+      #     sudo apt-get install -y ./ktx.deb
+
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build -w frontend

@@ -43,10 +43,15 @@ const WALL = 1;
 export const TEMPLE_LEVELS = {
   /** Átrio e porta. */
   atrium: 3,
-  /** Pátio: o fundo e os dois níveis da água (o sino alterna). */
+  /**
+   * Pátio: o fundo e os dois níveis da água (o sino alterna). A alta (fase 8: era 0,6) põe o topo das
+   * jangadas (0,08 acima d'água) rente ao cais (0,9): a ponte continua o piso do cais, como o desenho
+   * pede, em vez de um degrau de 0,22 para baixo. A borda da câmara fica a 2,7 m da jangada (um pulo e
+   * agarrar: o alcance é 1,4 + 2,1); na baixa, a 5 m (fora do pulo duplo, 4,6).
+   */
   patioFloor: -3,
   patioLow: -1.5,
-  patioHigh: 0.6,
+  patioHigh: 0.82,
   /** Topo da passarela submersa: na baixa, um palmo d'água; na alta, fundo. */
   walkway: -1.6,
   /** A sala do recipiente e o cais: secos até na alta. */
@@ -410,8 +415,8 @@ const WATERS: WaterBody[] = [
 
 /**
  * Os destroços do pátio (world/floaters.ts): a ponte da maré alta, do cais à sacada. Jangadas (2 ×
- * 1,1 m, o topo 0,08 m acima d'água), presas perto de casa: na alta ficam na altura do cais; a última
- * encosta no paredão debaixo da sacada.
+ * 1,1 m, o topo 0,08 m acima d'água), presas perto de casa: na alta o topo fica rente ao cais
+ * (`patioHigh`); a última encosta no paredão debaixo da sacada.
  */
 export const TEMPLE_FLOATERS: FloaterSpot[] = [
   { piece: 'flotsam-raft', x: 16.5, z: 42.6, yaw: 0.3, leash: 0.8 },

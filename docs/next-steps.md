@@ -1,6 +1,7 @@
 # Pendências e próximos passos
 
-> Atualizado em 2026-12-13, com a fase 7 pronta e os modelos dela aguardando aprovação. As fases são as do
+> Atualizado em 2026-12-13, com a fase 8 pronta e aprovada (e os ajustes de maré, combate e
+> dungeon) e os modelos da fase 7 aprovados. As fases são as do
 > [readme](../readme.md#fases) e de [mecânicas](design/mechanics.md).
 
 ## Onde estamos
@@ -15,20 +16,18 @@
 | 5. Combate | ✅ pronta: dano nos alvos, bonecos de treino com os modelos, esquiva no rolamento, empurrão ao levar golpe, trava de mira com passos de guarda, inimigos que levam golpe, desmaiam, levantam e atacam com aviso, a kunai e o jato do Mogu empurrando |
 | 6. Furtividade e inimigos | ✅ pronta: visibilidade, esconderijos, ruído, visão e ouvido, o ciclo ronda → suspeita → alerta → busca → volta, marcas acima da cabeça, ataque furtivo, reverência do kawauso, as ferramentas (pedrinha, fumaça, makibishi, dardo de sono), os disfarces (máscara kawauso, salvo-conduto), os aldeões como testemunhas e as lanternas de papel penduradas nos mapas |
 | 4. Maré | ✅ pronta: ciclo de 6 min com Perlin, sino da maré, banco de areia e porão afundado que só a baixa abre, estacas e marca da máxima nas construções, destroços que boiam |
-| 7. Dungeon | ✅ pronta: a porta trancada do templo no Alagado, o mapa do templo (átrio, pátio alagado, sala do recipiente, câmara dos sapatos, lago do claustro, Salão dos Sinos), águas controladas por sino, balança e comporta, os sapatos *mizugumo*, o Abade em três fases e os objetivos do templo. Os 7 modelos novos aguardam aprovação |
-| 8. Acabamento | não começada |
+| 7. Dungeon | ✅ pronta: a porta trancada do templo no Alagado, o mapa do templo (átrio, pátio alagado, sala do recipiente, câmara dos sapatos, lago do claustro, Salão dos Sinos), águas controladas por sino, balança e comporta, os sapatos *mizugumo*, o Abade em três fases e os objetivos do templo. Os 7 modelos novos aprovados em 2026-12-13 |
+| 8. Acabamento | ✅ pronta: save com versão, migração, exportar e importar; canais de som (ambiente, vozes), sons e música novos; menus (acessibilidade, dados, créditos, fim do templo); otimização no build; CI e deploy no Cloudflare Pages. Aprovada em 2026-12-13 |
 
 Além de Minasoko, Iwane e Homura existem como mapas-rascunho, ligados pelos portões (torii), e o
 templo, a primeira dungeon, pela porta do Alagado.
 
 ## 1. Aprovações
 
-**Aguardando (fase 7):** os modelos do templo, com prévias em `docs/previews/` (geradas com
-`npm run assets:build -- <modelo>`) e no visualizador: `temple-door`, `temple-hall`,
-`temple-cloister`, `sunken-bell`, `sluice-balance`, `temple-ruins` e o chefe `abade`; e a dungeon
-jogada do começo ao fim (`?notitle&map=templo` para ir direto, pasta "Templo" e "Abade" no debug).
-As poses do Abade são todas em código e ainda não foram vistas na folha de poses.
-
+Aprovados em 2026-12-13: os 7 modelos do templo (`temple-door`, `temple-hall`, `temple-cloister`,
+`sunken-bell`, `sluice-balance`, `temple-ruins` e o chefe `abade`), a dungeon e a fase 8 inteira,
+com os números novos de maré, furtividade, jato, marcas, Abade e *mizugumo* (§6), e as versões
+detalhadas (kit 2) dos bichos.
 
 Tudo o que estava aguardando aprovação foi aprovado em 2026-12-11: a fase 2 (animações da Nagi e o
 lenço), as árvores, o terceiro lote de construções (com as pontes), o mapa principal, pedras e
@@ -42,9 +41,34 @@ vista no visualizador (`?scene=viewer&model=<modelo>`), e aprovação antes de e
 
 - **Backend sem autenticação** (`backend/src/routes/saves.ts`): fica como está por decisão de
   2026-12-11. O jogo salva no navegador e não usa o backend; ele serve só para desenvolvimento e
-  não deve ser publicado. Contas e ranking ficam para a fase 8.
+  não deve ser publicado. Contas, ranking e save na nuvem ficaram fora da fase 8
+  (decisão de 2026-12-13): o deploy é só estático.
 - **Histórico do git reescrito em 2026-12-11** (prévias removidas): clones antigos precisam ser
   clonados de novo.
+
+### Otimização do build (fase 8), medida em 2026-12-13
+
+O `npm run build -w frontend` roda o `tools/optimize-assets.mjs` depois do `vite build`: os `.glb`
+do `dist` ganham Meshopt (os do git ficam como o Blender exporta), os PNG de `assets/textures` viram
+WebP sem perda (os mesmos pixels) e os `.map` saem do `dist` para `frontend/dist-maps/`. Medido com
+o `vite preview` e um robô no Chrome headless (1280×720, sem cache):
+
+| | antes | depois |
+|---|---|---|
+| `dist` | 86,8 MB | 41,4 MB |
+| modelos (119 `.glb`) | 53,6 MB | 28,5 MB |
+| texturas compartilhadas (44) | 5,35 MB PNG | 3,52 MB WebP |
+| JS | 1 chunk de 5,98 MB + `.map` de 11,5 MB publicado | jogo 0,88 + three 0,74 + rapier 4,33 MB; sem `.map` |
+| fonte | woff + woff2, 7,8 MB (japonês num arquivo de 3,6 MB) | só woff2, em fatias: 0,2–0,3 MB baixados |
+| baixado até o título | 46,0 MB | 23,2 MB |
+| baixado até jogar em Minasoko | 55,4 MB (com a Nagi HD) | 23,1 MB (a HD só ao abrir a mochila) |
+| baixado até jogar no templo | 33,6 MB | 13,2 MB |
+| draw calls Minasoko / templo | 1303 / 508–513 | 1303 / 516 |
+
+FPS no robô: ~60 nos dois (preso no vsync do headless; não distingue). **KTX2** das texturas
+compartilhadas: pronto no script (`MINASOKO_KTX2=1`, pede o `toktx` do KTX-Software), mas não
+gerado: o `toktx` não está nesta máquina. Quando estiver (no CI, o passo comentado no `ci.yml`),
+falta o comparativo lado a lado e, aprovado, o carregador pedir `.ktx2`.
 
 ## 3. Lapidação (antes da fase 4)
 
@@ -56,7 +80,7 @@ Feito em 2026-12-11, com o que existe hoje (sem modelo novo):
 - **Primeiros minutos:** um tutorial só no jogo novo ("Jogar" ou "Novo jogo"; continuar não mostra
   nada): dicas que aparecem uma vez cada (andar, correr, pular, chamar o Mogu, comando, mapa), com
   as teclas do jogador; dá para desligar em
-  Configurações → Áudio → "Dicas na tela". Saindo do acampamento, a ponte arqueada ganhou um par
+  Configurações → Acessibilidade e texto → "Dicas na tela". Saindo do acampamento, a ponte arqueada ganhou um par
   de lanternas e uma aldeã passa por ali com o balde.
 
 Também saiu da tela a linha de estado ("no chão · 0,0 m/s"): ela e o painel de debug agora só
@@ -184,20 +208,40 @@ Em ordem, cada um termina com algo jogável.
 1. **A Vila das Palafitas:** o mapa da vila, para onde a Ume, a Shio, o Masu e a Tsubame se mudam;
    a travessia de barco da Ume (com o cais), a missão da madeira do Masu (`masu:madeira`) e a
    descoberta do segredo da Tsubame (a escolha de confiar nela de novo).
+2. **Pôr no ar:** criar o projeto `minasoko` no Cloudflare Pages e os secrets
+   `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` no GitHub ([readme](../readme.md#deploy)).
+3. **KTX2 das texturas:** com o `toktx` instalado (no CI), gerar o comparativo e aprovar.
 
-2. **Ajustes da maré no jogo:** a duração do ciclo e da espera do sino, a altura do banco (hoje dá
-   para vadear com a maré até +0,7 m), quantos destroços e onde, se a Nagi comenta quando vê o
-   banco aparecer pela primeira vez, e se o som do mar deve acompanhar a beira com mais pontos.
-3. **Ajustes do combate e da furtividade no jogo:**
-   - os números da IA (rapidez da suspeita, ruído, distância de luta);
-   - o empurrão do jato (hoje ~4 m em terra, porque a água funda fica longe da margem);
-   - o tamanho das marcas acima da cabeça;
-4. **Ajustes da dungeon no jogo:** os números do Abade (vida, tempos e dano, em `abbotConfig`), o
-   fôlego dos *mizugumo* (4 s, em `mizugumoConfig`), a altura dos destroços do pátio e as falas.
-5. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e
-   deploy estático.
+## 6. O que mudou nos números (fase 8, aprovado em 2026-12-13)
+
+Medidos com robôs e simulações, aprovados pelo usuário. Cada um tem o motivo comentado no config;
+se algo destoar jogando, o lugar de mexer está entre parênteses.
+- **Maré** (`tideConfig`, `world/tide-flats.ts`): a baixa desceu para −1,05 m e o banco para −0,85 m
+  (dá pé só até ~+0,2 m); o sino segura 45 s (era 60); a fala do banco não foi vista no jogo; o mar
+  em três pontos; a baixa mais funda expõe mais lodo no mundo todo.
+- **Furtividade** (`stealthConfig`, `enemyAiConfig`): agachada passa a ~4 m de um kawauso; em pé a 8 m,
+  ~1 s até a marca laranja e mais ~1 s até o alerta.
+- **Jato do Mogu** (`jetPushConfig`): nenhuma ronda de kawauso passa perto de água funda (a mais
+  perto fica a 54 m); o jato leva até a água quem a Nagi atrair até a margem.
+- **Marcas** (`enemyMarksConfig`): o tamanho perto e a 20–25 m.
+- **Abade** (`abbotConfig`): 180 de vida, a guarda depois de 2–3 golpes seguidos e o contra de 0,5 s; a
+  pose da guarda (só em código, não vista); o pátio na alta (cais só 8 cm acima d'água).
+- **Mizugumo:** 4,7 s de fôlego.
+- **Som:** nenhum som novo foi ouvido, só medido: o gemido da Nagi, o "?" e o "!" de cada inimigo
+  (e o baque de tambor no "!"), pássaros, sapos (a detecção do Alagado é por heurística: ver se
+  aparecem na praia na baixa), a música de luta e a do Abade.
+- **Menus:** as 6 abas quebram em duas linhas; importar e apagar dados só na tela de início; o
+  "reduzir movimento" vale na hora para câmera e menus, e para a abertura, o véu e a conversa só ao
+  recarregar; o tempo jogado conta também nas conversas.
+- **Otimização:** normais e oclusão em 8 bits nas construções e bichos (nos prints não se vê
+  diferença); a primeira abertura da mochila espera a Nagi HD baixar.
 
 ## Em aberto (decisões de design)
+
+- Noite ou lugares escuros: hoje a luz de fundo é sempre a do dia, então a luz não pesa na
+  furtividade (achado da fase 8).
+- Rondas de kawauso perto de água funda: nenhuma passa a menos de 54 m dela; o jato do Mogu só leva
+  à água quem a Nagi atrair até a margem.
 
 - Aldeões: conversa.
 - Quem governa Iwane e Homura, e em que ponto da história a Nagi sai de Minasoko

@@ -63,6 +63,8 @@ export class CameraRig {
   private trauma = 0;
   private time = 0;
   reducedMotion = false;
+  /** Força da tremida escolhida pelo jogador (configurações → acessibilidade), de 0 a 1: multiplica cada tranco. */
+  shakeScale = 1;
   /** Graus a mais no campo de visão agora (correndo); quem aplica é o main, sobre o das configurações. */
   fovKick = 0;
   private roll = 0;
@@ -111,8 +113,8 @@ export class CameraRig {
 
   /** Um tranco na câmera (o golpe que ela levou): `strength` de 0 a 1. */
   shake(strength: number): void {
-    if (this.reducedMotion) return;
-    this.trauma = Math.min(1, this.trauma + strength);
+    if (this.reducedMotion || this.shakeScale <= 0) return;
+    this.trauma = Math.min(1, this.trauma + strength * this.shakeScale);
   }
 
   addLook(dx: number, dy: number): void {

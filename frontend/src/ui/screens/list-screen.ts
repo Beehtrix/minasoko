@@ -67,5 +67,7 @@ export class ListScreen implements MenuScreen {
 
   private paint(): void {
     this.buttons.forEach((b, i) => b.classList.toggle('focused', i === this.focus.index));
+    // Com o texto grande a lista pode passar da altura do rolo: a escolhida fica à vista
+    if (this.el.isConnected) this.buttons[this.focus.index]?.scrollIntoView({ block: 'nearest' });
   }
 }

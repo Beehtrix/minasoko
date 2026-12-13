@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type GUI from 'lil-gui';
-import { SHOTS, type AmbientShot } from '../core/ambience';
+import type { AmbientShot } from '../core/ambience';
 import type { RAPIER } from '../core/physics';
 import { itemDef } from '../data/items';
 import { text } from '../ui/strings';
@@ -80,8 +80,8 @@ export const TEMPLE_CHEST = {
   label: 'Abrir o baú',
 };
 
-/** O som do sino de comporta: o próprio, quando o core/ambience.ts tiver, senão o da maré. */
-const BELL_SHOT = ('sunkenBell' in SHOTS ? 'sunkenBell' : 'tideBell') as AmbientShot;
+/** O som do sino de comporta (core/ambience.ts). */
+const BELL_SHOT: AmbientShot = 'sunkenBell';
 
 /** Um mecanismo achado no mapa: a definição, a peça pelo tag, onde fica e a chave no registro. */
 export interface PlacedMechanism<D extends MechanismDef = MechanismDef> {
@@ -180,8 +180,8 @@ interface ChestRig {
 }
 
 /**
- * A feature dos mecanismos (world/map-features.ts). O quanto já foi despejado em cada balança fica
- * na memória (some com "Jogo novo"); cheia, a balança fica cheia pelo registro.
+ * A feature dos mecanismos (world/map-features.ts). O quanto já foi despejado em cada balança vai
+ * no save (`fillsSnapshot`/`restoreFills`; some com "Jogo novo"); cheia, a balança fica cheia pelo registro.
  */
 export class TempleMechanisms implements MapFeature {
   readonly id = 'templo-mecanismos';
@@ -245,6 +245,19 @@ export class TempleMechanisms implements MapFeature {
 
   reset(): void {
     this.fills.clear();
+  }
+
+  /** Para o save: o despejado em cada balança ainda não cheia (as cheias já estão no registro). */
+  fillsSnapshot(): Record<string, number> {
+    return Object.fromEntries(this.fills);
+  }
+
+  /** Continuar o jogo salvo: as balanças pela metade voltam como estavam (o que havia na memória some). */
+  restoreFills(data: Record<string, number> | null | undefined): void {
+    this.fills.clear();
+    for (const [key, fill] of Object.entries(data ?? {})) if (fill > 0) this.fills.set(key, fill);
+    // O travessão vai ao ângulo novo sem animar
+    for (const rig of this.balances) rig.angle = Number.NaN;
   }
 
   update(ctx: FeatureContext, dt: number): void {
