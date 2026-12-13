@@ -1,6 +1,6 @@
 # Pendências e próximos passos
 
-> Atualizado em 2026-12-12, com todas as aprovações de arte e de documentos em dia. As fases são as do
+> Atualizado em 2026-12-13, com a fase 7 pronta e os modelos dela aguardando aprovação. As fases são as do
 > [readme](../readme.md#fases) e de [mecânicas](design/mechanics.md).
 
 ## Onde estamos
@@ -15,11 +15,20 @@
 | 5. Combate | ✅ pronta: dano nos alvos, bonecos de treino com os modelos, esquiva no rolamento, empurrão ao levar golpe, trava de mira com passos de guarda, inimigos que levam golpe, desmaiam, levantam e atacam com aviso, a kunai e o jato do Mogu empurrando |
 | 6. Furtividade e inimigos | ✅ pronta: visibilidade, esconderijos, ruído, visão e ouvido, o ciclo ronda → suspeita → alerta → busca → volta, marcas acima da cabeça, ataque furtivo, reverência do kawauso, as ferramentas (pedrinha, fumaça, makibishi, dardo de sono), os disfarces (máscara kawauso, salvo-conduto), os aldeões como testemunhas e as lanternas de papel penduradas nos mapas |
 | 4. Maré | ✅ pronta: ciclo de 6 min com Perlin, sino da maré, banco de areia e porão afundado que só a baixa abre, estacas e marca da máxima nas construções, destroços que boiam |
-| 7 e 8 | não começadas |
+| 7. Dungeon | ✅ pronta: a porta trancada do templo no Alagado, o mapa do templo (átrio, pátio alagado, sala do recipiente, câmara dos sapatos, lago do claustro, Salão dos Sinos), águas controladas por sino, balança e comporta, os sapatos *mizugumo*, o Abade em três fases e os objetivos do templo. Os 7 modelos novos aguardam aprovação |
+| 8. Acabamento | não começada |
 
-Além de Minasoko, Iwane e Homura existem como mapas-rascunho, ligados pelos portões (torii).
+Além de Minasoko, Iwane e Homura existem como mapas-rascunho, ligados pelos portões (torii), e o
+templo, a primeira dungeon, pela porta do Alagado.
 
 ## 1. Aprovações
+
+**Aguardando (fase 7):** os modelos do templo, com prévias em `docs/previews/` (geradas com
+`npm run assets:build -- <modelo>`) e no visualizador: `temple-door`, `temple-hall`,
+`temple-cloister`, `sunken-bell`, `sluice-balance`, `temple-ruins` e o chefe `abade`; e a dungeon
+jogada do começo ao fim (`?notitle&map=templo` para ir direto, pasta "Templo" e "Abade" no debug).
+As poses do Abade são todas em código e ainda não foram vistas na folha de poses.
+
 
 Tudo o que estava aguardando aprovação foi aprovado em 2026-12-11: a fase 2 (animações da Nagi e o
 lenço), as árvores, o terceiro lote de construções (com as pontes), o mapa principal, pedras e
@@ -34,7 +43,6 @@ vista no visualizador (`?scene=viewer&model=<modelo>`), e aprovação antes de e
 - **Backend sem autenticação** (`backend/src/routes/saves.ts`): fica como está por decisão de
   2026-12-11. O jogo salva no navegador e não usa o backend; ele serve só para desenvolvimento e
   não deve ser publicado. Contas e ranking ficam para a fase 8.
-- **Adiado da fase 3:** a reverência despejando água em mecanismos (dungeon).
 - **Histórico do git reescrito em 2026-12-11** (prévias removidas): clones antigos precisam ser
   clonados de novo.
 
@@ -167,14 +175,14 @@ Em ordem, cada um termina com algo jogável.
    - os números da IA (rapidez da suspeita, ruído, distância de luta);
    - o empurrão do jato (hoje ~4 m em terra, porque a água funda fica longe da margem);
    - o tamanho das marcas acima da cabeça;
-3. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
-   *mizugumo*, chefe Abade).
+3. **Ajustes da dungeon no jogo:** os números do Abade (vida, tempos e dano, em `abbotConfig`), o
+   fôlego dos *mizugumo* (4 s, em `mizugumoConfig`), a altura dos destroços do pátio e as falas.
 4. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e
    deploy estático.
 
 ## Em aberto (decisões de design)
 
-- Aldeões: conversa, tecla de interagir; Iwane e Homura ainda não têm aldeões.
+- Aldeões: conversa.
 - Quem governa Iwane e Homura, e em que ponto da história a Nagi sai de Minasoko
   ([províncias](design/provinces.md#em-aberto-não-precisa-decidir-agora)).
 - O Mogu fora da água em Iwane e Homura (o prato seca depressa).

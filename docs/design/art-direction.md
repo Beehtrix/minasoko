@@ -39,6 +39,7 @@ polígonos, texturas pequenas com detalhe pintado, luz simples e névoa.
 | Companheiro (Mogu) | 7.000 a 8.000 | 1024 px de cor (com oclusão assada) + 1024 px de normal map; arquivo abaixo de 1,5 MB |
 | Aldeões | 3.500 a 4.500 | 512 px de cor (com oclusão assada) + 512 px de normal map; arquivo abaixo de 500 KB |
 | Inimigos | 3.500 a 4.500 | 512 px de cor (com oclusão assada) + 512 px de normal map; arquivo abaixo de 500 KB |
+| Chefes (o Abade) | 6.000 a 7.500 | 512 px de cor (com oclusão assada) + 512 px de normal map; arquivo abaixo de 700 KB |
 | Outros NPCs | 1.500 a 2.500 | 256 px |
 | Animais (kit 2: pele lisa, tufos, normal map) | 2.000 a 3.500 | 512 px de cor (com oclusão assada) + 512 px de normal map; arquivo abaixo de 400 KB |
 | Pássaros (kit 2: asa com coberteiras, plumas, normal map) | 800 a 2.500 | 512 px de cor (com oclusão assada) + 512 px de normal map (pássaros pequenos: 256 px); arquivo abaixo de 300 KB |
@@ -147,6 +148,13 @@ Luz e hora do dia:
 | Aldeã | versão detalhada (roupa em camadas, normal map) aprovada em 2026-12-11 | `villager-woman.png`, `villager-woman-face.png`, `villagers-in-game.png` |
 | Lanterna de papel vermelha (*aka-chōchin*) num poste de rua | gerada já detalhada (kit 2) em 2026-12-11, falta aprovar | `paper-lantern.png`, `paper-lantern-close.png`, `paper-lantern-far.png` |
 | Carpas do lago (selvagem *magoi*, *kohaku* e *yamabuki*) | aprovadas em 2026-12-11 | `carp.png` |
+| Portão afundado do templo (folhas, fechadura) | gerado (kit 2) em 2026-12-13, falta aprovar | `temple-door.png` e closes `temple-door-*.png` |
+| Salão dos Sinos (hondō arruinado, telhado desabado no meio, selo de bronze, escombros da passagem leste) | gerado (kit 2) em 2026-12-13, falta aprovar | `temple-hall.png` e closes `temple-hall-*.png` |
+| Claustro do templo (*kairō* reto, canto, desabado, sacada; muro) | gerado (kit 2) em 2026-12-13, falta aprovar | `temple-cloister.png` e closes `temple-cloister-*.png` |
+| Sino afundado (*bonshō* num *shōrō* quebrado) | gerado (kit 2) em 2026-12-13, falta aprovar | `sunken-bell.png` e closes `sunken-bell-*.png` |
+| Balança com recipiente e comporta | gerados (kit 2) em 2026-12-13, falta aprovar | `sluice-balance.png` e closes `sluice-balance-*.png` |
+| Ruínas do templo (tocos e colunas caídas, viga, degraus, altar, baú laqueado) | geradas (kit 2) em 2026-12-13, falta aprovar | `temple-ruins.png` e closes `temple-ruins-*.png` |
+| Abade do templo afundado (chefe) | gerado (camadas, normal map) em 2026-12-13, falta aprovar | `abade.png`, `abade-face.png` |
 
 As carpas já nadam no lago de Minasoko (14, em cardumes no raso, onde a água ainda deixa ver; a cauda ondula em código e elas disparam quando a Nagi chega perto). Os inimigos por enquanto só fazem ronda e guarda; visão, suspeita e combate entram com as mecânicas de furtividade.
 
