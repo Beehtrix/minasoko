@@ -9,6 +9,7 @@ import { PATHS, villageTrailAt } from '../village-paths';
 import type { MapDefinition, Mood, WaterBody } from './map-definition';
 import { MINASOKO_VILLAGERS } from './minasoko-villagers';
 import { MINASOKO_PICKUPS } from './minasoko-pickups';
+import { TEMPLE_ISLET } from '../tide-flats';
 
 const FOG_COLOR = '#b7c6cf';
 
@@ -86,6 +87,7 @@ export const MINASOKO: MapDefinition = {
     { name: 'Portão de Iwane', x: NORTH_GATE.x + 26, z: NORTH_GATE.z + 12 },
     { name: 'Colinas do poente', x: -200, z: -130 },
     { name: 'Alagado', x: MARSH.west + 75, z: 20 },
+    { name: 'Templo afundado', x: TEMPLE_ISLET.x - 2, z: TEMPLE_ISLET.z - 14 },
   ],
   trailAt: villageTrailAt,
   paths: PATHS,
@@ -186,7 +188,11 @@ export const MINASOKO: MapDefinition = {
   backdrop: { mount: { x: -340, z: -1750, radius: 860, height: 760, model: 'mount-snow' } },
   mood: { day: DAY, dusk: DUSK },
   trees: MINASOKO_TREES,
-  gates: [{ id: 'norte', site: 'portão do norte', to: { map: 'iwane', gate: 'sul' } }],
+  gates: [
+    { id: 'norte', site: 'portão do norte', to: { map: 'iwane', gate: 'sul' } },
+    // O portão afundado na ilhota do fim do 2º banco de areia: trancado até a chave do porão
+    { id: 'templo', site: 'portão do templo afundado', kind: 'door', lock: { item: 'temple-key', key: 'minasoko/templo/porta' }, to: { map: 'templo', gate: 'entrada' } },
+  ],
   // O lago é a casa do Mogu e o fundo da tela de início: os Afogados ficam no mar
   // (o mapa é grande: mais Afogados do que o padrão, espalhados pelo mar e pelo alagado)
   enemies: { avoid: [{ x: LAKE.x, z: LAKE.z, radius: LAKE.radius + 14 }], counts: { funayurei: 4, 'nure-onna': 3 } },

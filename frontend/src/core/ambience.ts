@@ -34,7 +34,7 @@ export interface AmbientSense {
 }
 
 /** Os sons de um instante só, tocados num ponto do mundo. */
-export type AmbientShot = 'broom' | 'hoe' | 'pulley' | 'bucket' | 'bale' | 'rustle' | 'net' | 'step' | 'paddle' | 'bell' | 'tideBell' | 'pop';
+export type AmbientShot = 'broom' | 'hoe' | 'pulley' | 'bucket' | 'bale' | 'rustle' | 'net' | 'step' | 'paddle' | 'bell' | 'tideBell' | 'sunkenBell' | 'pop';
 
 /** De 1 (até `ref` m) a 0 (em `max` m), caindo suave. */
 export function falloff(d: number, ref: number, max: number): number {
@@ -66,6 +66,8 @@ export const SHOTS: Record<AmbientShot, { ref: number; max: number; volume: numb
   bell: { ref: 20, max: 260, volume: 0.32 },
   // O sino da maré: pequeno, mais agudo e mais curto que o do templo
   tideBell: { ref: 8, max: 140, volume: 0.3 },
+  // O sino de comporta do templo, meio afundado: mais grave, abafado pela água e tremendo devagar
+  sunkenBell: { ref: 10, max: 120, volume: 0.34 },
   pop: { ref: 0.8, max: 7, volume: 0.06 },
 };
 
@@ -193,6 +195,8 @@ export class Ambience {
         return this.bell(pan, t, v);
       case 'tideBell':
         return this.bell(pan, t, v, 228, 0.45);
+      case 'sunkenBell':
+        return this.sunkenBell(pan, t, v, r);
     }
   }
 
@@ -221,6 +225,29 @@ export class Ambience {
       osc.stop(t + decay * ring + 0.1);
       beat.stop(t + decay * ring + 0.1);
     }
+  }
+
+  /**
+   * O sino debaixo d'água: o mesmo bronze, mais grave e mais longo, passado por um passa-baixas
+   * (~500 Hz: a água come o brilho) e com um tremor lento no volume, como a onda que ele levanta.
+   */
+  private sunkenBell(out: AudioNode, t: number, v: number, pitch: number): void {
+    const muffle = this.ctx.createBiquadFilter();
+    muffle.type = 'lowpass';
+    muffle.frequency.value = 500;
+    muffle.Q.value = 0.9;
+    const tremor = this.ctx.createGain();
+    tremor.gain.value = 0.8;
+    const lfo = this.ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = 1.3;
+    const depth = this.ctx.createGain();
+    depth.gain.value = 0.2;
+    lfo.connect(depth).connect(tremor.gain);
+    muffle.connect(tremor).connect(out);
+    this.bell(muffle, t, v, 68 * pitch, 1.25);
+    lfo.start(t);
+    lfo.stop(t + 14);
   }
 
   /** Liga, ajusta e (longe) silencia uma camada contínua. */

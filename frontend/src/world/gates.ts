@@ -16,8 +16,13 @@ const ZONE = { halfX: 2.6, near: -0.9, far: -5.5 };
 /** Onde quem chega aparece: à frente do torii. */
 const ARRIVAL = 3.4;
 
-/** O terreno de um portão em (x, z). `yaw`: para onde a frente olha (0 = sul), sempre o lado de dentro. */
-export function gateSite(name: string, x: number, z: number, yaw: number): Site {
+/**
+ * O terreno de um portão em (x, z). `yaw`: para onde a frente olha (0 = sul), sempre o lado de dentro.
+ * `kind: 'door'`: no lugar do torii e das lanternas, a porta do templo (`temple-door`, com muro
+ * curto dos lados), que só deixa passar aberta (world/temple-doors.ts). Sem lanternas: a porta é
+ * ruína, e quem quiser luz ali põe a sua (o átrio do templo tem a lanterna de descanso dele).
+ */
+export function gateSite(name: string, x: number, z: number, yaw: number, kind: Gate['kind'] = 'torii'): Site {
   return {
     name,
     x,
@@ -26,11 +31,14 @@ export function gateSite(name: string, x: number, z: number, yaw: number): Site 
     halfX: HALF_X,
     halfZ: HALF_Z,
     blend: BLEND,
-    pieces: [
-      { model: 'torii', piece: 'torii' },
-      { model: 'stone-lantern', piece: 'stone-lantern', dx: -3.6, dz: 2.6 },
-      { model: 'stone-lantern', piece: 'stone-lantern', dx: 3.6, dz: 2.6 },
-    ],
+    pieces:
+      kind === 'door'
+        ? [{ model: 'temple-door', piece: 'temple-door' }]
+        : [
+            { model: 'torii', piece: 'torii' },
+            { model: 'stone-lantern', piece: 'stone-lantern', dx: -3.6, dz: 2.6 },
+            { model: 'stone-lantern', piece: 'stone-lantern', dx: 3.6, dz: 2.6 },
+          ],
   };
 }
 

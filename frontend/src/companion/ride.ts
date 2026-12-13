@@ -90,6 +90,8 @@ export class Ride implements Rescuer {
 
   canRescue(feet: THREE.Vector3): boolean {
     const m = this.mogu.feet;
+    // Na água parada das dungeons ele não a leva: ela volta ao seco (o caminho é o do quebra-cabeça)
+    if (this.world.noRide?.(feet.x, feet.z)) return false;
     return this.state === 'off' && this.available() && this.mogu.dish >= cfg.rescueCost && Math.hypot(m.x - feet.x, m.z - feet.z) <= cfg.rescueReach;
   }
 
@@ -98,7 +100,7 @@ export class Ride implements Rescuer {
     const feet = this.player.feet;
     const surface = feet.y + Math.max(0, this.world.waterDepth(feet.x, feet.y, feet.z));
     this.hold.set(feet.x, surface - cfg.holdBelow, feet.z);
-    this.mogu.spill(cfg.rescueCost);
+    this.mogu.spill(cfg.rescueCost, false);
     this.mogu.dive(feet.x, feet.z, surface, this.player.facing);
     this.board(cfg.rescueTime);
     this.rescues++;
@@ -112,6 +114,7 @@ export class Ride implements Rescuer {
     const m = this.mogu.feet;
     const p = this.player.feet;
     if (Math.hypot(m.x - p.x, m.z - p.z) > cfg.mountReach || Math.abs(m.y - p.y) > 1.6) return false;
+    if (this.world.noRide?.(m.x, m.z)) return false;
     // A fundura de verdade, do fundo até a superfície (ele boia acima do fundo)
     const floor = this.mogu.groundAt(m.x, m.z, m.y + 2, 10);
     return floor !== null && this.world.waterDepth(m.x, floor, m.z) >= moguConfig.rideMinDepth;

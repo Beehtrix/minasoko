@@ -204,6 +204,8 @@ describe.each([MINASOKO, IWANE, HOMURA])('itens no chão de $name', (map) => {
 const ALL = Object.values(MAPS).flatMap((map) => (map.pickups ?? []).map((def) => ({ map: map.id, def })));
 const lotsOf = (item: string, map?: string) => ALL.filter((l) => l.def.item === item && (!map || l.map === map));
 const itemOf = (id: string): ItemDef => GAME_ITEMS.find((d) => d.id === id)!;
+/** Os mapas que não são dungeon. */
+const PROVINCES = Object.values(MAPS).filter((m) => !m.dungeon).map((m) => m.id);
 
 describe('onde as ferramentas ninja aparecem', () => {
   it('cada ponto traz de 1 até uma pilha cheia (o que vale na hora, quantos for); itens-chave vêm um só e não voltam', () => {
@@ -219,8 +221,8 @@ describe('onde as ferramentas ninja aparecem', () => {
     }
   });
 
-  it('pedrinhas em montes de 3 a 5 que voltam, em todo mapa', () => {
-    for (const map of Object.keys(MAPS)) expect(lotsOf('pebble', map).length, map).toBeGreaterThanOrEqual(3);
+  it('pedrinhas em montes de 3 a 5 que voltam, em todo mapa (as dungeons têm só comida)', () => {
+    for (const map of PROVINCES) expect(lotsOf('pebble', map).length, map).toBeGreaterThanOrEqual(3);
     for (const { def } of lotsOf('pebble')) {
       expect(def.count).toBeGreaterThanOrEqual(3);
       expect(def.count).toBeLessThanOrEqual(5);
@@ -228,9 +230,9 @@ describe('onde as ferramentas ninja aparecem', () => {
     }
   });
 
-  it('fumaça perto da guarda e dos portões, e estrepes em todo mapa', () => {
+  it('fumaça perto da guarda e dos portões, e estrepes em todo mapa (fora as dungeons)', () => {
     expect(lotsOf('smoke-bomb', 'minasoko').length).toBeGreaterThanOrEqual(2);
-    for (const map of Object.keys(MAPS)) {
+    for (const map of PROVINCES) {
       expect(lotsOf('smoke-bomb', map).length, map).toBeGreaterThanOrEqual(1);
       expect(lotsOf('makibishi', map).length, map).toBeGreaterThanOrEqual(2);
     }

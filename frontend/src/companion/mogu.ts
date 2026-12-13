@@ -105,6 +105,8 @@ export interface MoguWorld {
   waterDepth: (x: number, y: number, z: number) => number;
   /** Os círculos de luz (lanternas acesas) que ele evita ao andar. */
   lights?: () => readonly { x: number; z: number; radius: number }[];
+  /** Água em que ele não leva ninguém nas costas (`WaterBody.noRide`: a água parada das dungeons). */
+  noRide?: (x: number, z: number) => boolean;
 }
 
 function angleDiff(from: number, to: number): number {
@@ -310,7 +312,7 @@ export class Mogu {
         const x = nagi.x + Math.sin(facing) * ahead + Math.cos(facing) * side;
         const z = nagi.z + Math.cos(facing) * ahead - Math.sin(facing) * side;
         const floor = this.groundAt(x, z, nagi.y + 3, 10);
-        if (floor === null || this.world.waterDepth(x, floor, z) < cfg.rideMinDepth) continue;
+        if (floor === null || this.world.waterDepth(x, floor, z) < cfg.rideMinDepth || this.world.noRide?.(x, z)) continue;
         this.water.set(x, floor, z);
         this.goal = 'offer';
         this.offerClock = 0;
@@ -357,9 +359,17 @@ export class Mogu {
     return true;
   }
 
-  /** Derrama parte do prato (a reverência faz isso). */
-  spill(amount: number): void {
+  /**
+   * Quem quer saber quando o Mogu derrama o prato (onde e quanto saiu de fato): as balanças e os
+   * recipientes dos sinos do templo (world/map-features.ts, `moguSpill`).
+   */
+  onSpill: ((at: THREE.Vector3, amount: number) => void) | null = null;
+
+  /** Derrama parte do prato (a reverência faz isso). `pour`: falso no jato, que não é despejar. */
+  spill(amount: number, pour = true): void {
+    const before = this.dish;
     this.dish = Math.max(0, this.dish - amount);
+    if (pour && before - this.dish > 1e-4) this.onSpill?.(this.feet, before - this.dish);
   }
 
   /** A Nagi subiu nas costas dele: larga o que fazia e passa a ir para onde o jogador manda. */
@@ -489,7 +499,7 @@ export class Mogu {
       if (this.acting === 'shake' && (crossed(0.2) || crossed(0.75))) this.noises.push('shake');
       if (this.acting === 'bow' && before < BOW_SPILL_AT && this.actTime >= BOW_SPILL_AT && this.speed < 0.3 && !this.swimming) this.spill(this.deepBow ? this.dish : cfg.bowSpill);
       if (this.acting === 'jet' && before < JET_FIRE_AT && this.actTime >= JET_FIRE_AT && this.dish >= cfg.jetCost - 1e-6) {
-        this.spill(cfg.jetCost);
+        this.spill(cfg.jetCost, false);
         this.shots.push(this.jetTarget.clone());
       }
       if (this.actTime >= GESTURE_TIME[this.acting]) {

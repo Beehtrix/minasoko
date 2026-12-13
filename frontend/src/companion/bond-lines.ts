@@ -39,6 +39,8 @@ export const BOND_LINES = {
   lantern: ['Uma lanterna apagada…', 'Dá pra acender aquela.', 'Um lugar pra voltar. Boa.'],
   /** Na beira de uma queda, ele puxa a manga dela. */
   teeter: ['Eu sei, eu sei.', 'Calma. Eu não vou cair.', 'Tá, eu me afasto.'],
+  /** Ela andando sobre a água funda com os mizugumo. */
+  stride: ['…Eu tô andando na água.', 'Olha, Mogu. Sem afundar.', 'Não ri. Ainda tô de pé.'],
 } as const;
 
 /** Chegando a uma província, pela natureza dela (o elemento do mapa). */

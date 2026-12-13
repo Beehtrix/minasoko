@@ -11,13 +11,13 @@ import { gateSiteOf } from '../src/world/gates';
 import { MAPS } from '../src/world/maps';
 
 describe('botão de interagir', () => {
-  const none = { mount: null, kindle: null, ring: null, open: null, talk: null, give: null, greet: null, bow: null };
+  const none = { mount: null, kindle: null, ring: null, open: null, use: null, talk: null, give: null, greet: null, bow: null };
 
   it('uma coisa só por vez: a mais perto; no empate, subir no Mogu, acender, dar, cumprimentar', () => {
     expect(chooseInteraction(none)).toBeNull();
     expect(chooseInteraction({ ...none, bow: 1, greet: 1 })).toBe('greet');
     expect(chooseInteraction({ ...none, bow: 1, greet: 1, kindle: 1 })).toBe('kindle');
-    expect(chooseInteraction({ mount: 1, kindle: 1, ring: 1, open: 1, talk: 1, give: 1, greet: 1, bow: 1 })).toBe('mount');
+    expect(chooseInteraction({ mount: 1, kindle: 1, ring: 1, open: 1, use: 1, talk: 1, give: 1, greet: 1, bow: 1 })).toBe('mount');
     // Quem tem conversa (a Tsubame) conversa: nem cumprimento nem dar item
     expect(chooseInteraction({ ...none, talk: 1, give: 1, greet: 1, bow: 1 })).toBe('talk');
     expect(chooseInteraction({ ...none, talk: 1.5, kindle: 1 })).toBe('kindle');

@@ -75,6 +75,13 @@ export const BUILDINGS = [
   // Lanterna de papel pendurada num poste (tools/blender/build-paper-lantern.py): nos portões e nas
   // rondas; a corda se corta e o barril (nó `paper-lantern_barrel`) cai
   'paper-lantern',
+  // O Templo dos Sinos Afundados (fase 7): porta, salão, claustro, sinos, balança e comporta, ruínas
+  'temple-door',
+  'temple-hall',
+  'temple-cloister',
+  'sunken-bell',
+  'sluice-balance',
+  'temple-ruins',
 ] as const;
 export type BuildingName = (typeof BUILDINGS)[number];
 

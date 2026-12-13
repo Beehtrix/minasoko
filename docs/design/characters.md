@@ -120,7 +120,11 @@ Educado ao extremo, curioso sobre humanos, medroso em terra seca.
   **Vira aliado no fim:** quando a Nagi quebra o selo e a onda vem, Isari luta ao lado dela para
   proteger o povo do castelo. Ele carrega a culpa do selo; ajudar a sobreviver à onda é a redenção.
 - **Abade do templo afundado**: chefe da primeira dungeon. Ficou no templo quando a água subiu e foi
-  transformado pelo rio.
+  transformado pelo rio. Alto e curvado, de manto de monge encharcado e rasgado, com algas e cracas,
+  a pele cinza-azulada de afogado; leva às costas o sino de bronze rachado do templo, preso por
+  cordas, e o cajado *shakujō* de argolas. Não fala: toca o sino. Vencido, o sino racha de vez e ele
+  se desfaz em luz do rio, e a Nagi o deixa ir ("Descanse, abade. O rio já pode levá-lo."). A luta
+  está em [mecânicas](mechanics.md#o-abade).
 
 ## Aldeões de Minasoko
 

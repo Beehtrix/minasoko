@@ -1,4 +1,5 @@
 import type { FloaterSpot } from '../floaters';
+import type { MechanismDef } from '../mechanism-defs';
 import type * as THREE from 'three';
 import type { Score } from '../../core/generative-music';
 import type { DistantBackdropOptions } from '../../render/distant-backdrop';
@@ -65,6 +66,18 @@ export interface WaterBody {
    * Sem isto, vale o alcance da inundação a partir de `source`.
    */
   covers?: (x: number, z: number) => boolean;
+  /**
+   * Água controlada (dungeons: sinos de comporta, comportas, o salão do chefe): o nível sobe e desce
+   * entre `min` e `max` (m, absolutos) pelo `WaterLevels` (world/water-levels.ts), começando em
+   * `start` (sem isto, `level`). O alcance (`source`) é medido no `max`. Não se soma à maré.
+   */
+  control?: { id: string; min: number; max: number; start?: number };
+  /**
+   * Água parada das dungeons (o pátio, o claustro de baixo e o lago do templo): o Mogu nada nela,
+   * mas não leva a Nagi nas costas (nem resgate, nem montaria). Quem afunda volta ao seco, e o
+   * caminho é o do quebra-cabeça (os níveis, os destroços, os mizugumo). Precisa de `covers`.
+   */
+  noRide?: boolean;
 }
 
 /** Uma passagem para outro mapa: um torii na borda. */
@@ -74,6 +87,17 @@ export interface Gate {
   site: string;
   /** Para onde leva: o mapa e o portão de chegada lá. */
   to: { map: string; gate: string };
+  /**
+   * O que fica no terreno: o torii (padrão) ou uma porta (`temple-door`), que só deixa passar
+   * aberta. A zona de travessia e a chegada são as mesmas.
+   */
+  kind?: 'torii' | 'door';
+  /**
+   * Porta trancada: só abre com este item (que fica com a Nagi) e, aberta, fica aberta pela chave
+   * `key` no registro de itens pegos (PickupLedger, vai no save). Sem isto, a porta abre e fecha à
+   * toa (como um torii).
+   */
+  lock?: { item: string; key: string };
 }
 
 export type Element = 'water' | 'earth' | 'fire';
@@ -87,6 +111,11 @@ export interface MapDefinition {
   name: string;
   kanji: string;
   element: Element;
+  /**
+   * Dungeon: um lugar fechado (o templo afundado), não uma província. Sem aldeões, sem sentinelas
+   * nem rondas, sem lanternas de papel: só os Afogados, os mecanismos e o caminho.
+   */
+  dungeon?: boolean;
   /** Lado do mapa (m) e células por lado. */
   size: number;
   cells: number;
@@ -132,14 +161,16 @@ export interface MapDefinition {
   animals?: Pick<AnimalWorld, 'herds' | 'salt'>;
   /** Carpas: em qual água (pelo `name`) e quantas. Sem isto, o mapa não tem peixe. */
   carps?: { water: string; count: number; salt?: number };
-  /** Quantos inimigos de cada tipo, no máximo (sem isto, os de Minasoko). */
-  enemies?: Pick<EnemyWorld, 'counts' | 'salt' | 'avoid'>;
+  /** Quantos inimigos de cada tipo, no máximo (sem isto, os de Minasoko), e os postos à mão (`posts`). */
+  enemies?: Pick<EnemyWorld, 'counts' | 'salt' | 'avoid' | 'posts'>;
   /** Os aldeões e o que cada um faz (sem isto, o mapa não tem gente). */
   villagers?: VillagerPostDef[];
   /** O que boia na água do mapa (world/floaters.ts, peças do flotsam.glb). */
   floaters?: FloaterSpot[];
   /** Itens no chão, pegos ao passar por cima (world/pickups.ts). */
   pickups?: PickupDef[];
+  /** Os mecanismos das dungeons: sinos de comporta, balanças, comportas, baús (world/mechanism-defs.ts). */
+  mechanisms?: readonly MechanismDef[];
   backdrop?: Omit<DistantBackdropOptions, 'haze' | 'sunDir' | 'bounds' | 'groundY'>;
   score?: Score;
   /** Força do som do vento (0 a 1). */

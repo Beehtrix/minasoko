@@ -138,18 +138,20 @@ export class TideBellRig {
 }
 
 /**
- * Põe cada cópia do nó (perto e longe) num pivô em (0, y, z) do espaço da peça, para girar em volta
- * dele (o badalo e o sino daqui, a tampa do baú do porão em tide-chest.ts).
+ * Põe cada cópia do nó (perto e longe) num pivô em (x, y, z) do espaço da peça (x padrão 0), para
+ * girar em volta dele (o badalo e o sino daqui, a tampa do baú do porão em tide-chest.ts, as folhas
+ * da porta do templo em temple-doors.ts, nas dobradiças dos lados).
  */
-export function pivotNodes(holder: THREE.Object3D, at: { node: string; y: number; z: number }): THREE.Object3D[] {
+export function pivotNodes(holder: THREE.Object3D, at: { node: string; x?: number; y: number; z: number }): THREE.Object3D[] {
+  const x = at.x ?? 0;
   return holder.getObjectsByProperty('name', at.node).map((node) => {
     const parent = node.parent!;
     const pivot = new THREE.Group();
     pivot.name = `${at.node}-pivot`;
-    pivot.position.set(node.position.x, node.position.y + at.y, node.position.z + at.z);
+    pivot.position.set(node.position.x + x, node.position.y + at.y, node.position.z + at.z);
     parent.add(pivot);
     pivot.add(node);
-    node.position.set(0, -at.y, -at.z);
+    node.position.set(-x, -at.y, -at.z);
     return pivot;
   });
 }

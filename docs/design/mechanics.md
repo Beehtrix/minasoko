@@ -169,16 +169,16 @@ mergulha e a traz à tona. Se não, ela volta à última borda segura e perde vi
   (com folga de 1,5 m) e sai de dentro deles; com ela parada na luz, ele espera na borda.
 - Na **água rasa** a Nagi anda mais devagar: a partir de 0,25 m, até a metade da velocidade com a
   água no peito (1,1 m).
-- Ficam para depois: o jato empurrando inimigos para a água (combate, fase 5), a reverência
-  despejando água em mecanismos (roda d'água, balança, recipiente de sino: dungeon) e as
-  lanternas de papel penduradas, que esperam o modelo (`tools/blender/build-paper-lantern.py`, para
-  gerar no Mac) e já entram no mesmo sistema (`paper-lantern`, chama a 1,62 m).
+- Depois entraram o jato empurrando inimigos para a água (fase 5), as lanternas de papel
+  penduradas (fase 6) e a reverência despejando água na balança do templo (fase 7, abaixo).
 
 **Reverência**
 - **Fraqueza:** os Kawauso se curvam para o Mogu, ele se curva de volta e derrama a água. A Nagi
   pode interromper atacando o Kawauso durante a reverência (janela curta).
-- **Puzzle:** o jogador pode mandar o Mogu se curvar perto de um mecanismo para despejar água
-  (balança, roda d'água, recipiente de sino).
+- **Puzzle:** a reverência perto da balança do templo (até 2,5 m do recipiente) despeja o que sai
+  do prato no recipiente (`Mogu.onSpill` → `MapFeature.moguSpill`): a reverência comum despeja
+  25% de um prato, a funda o prato inteiro. Cada despejo baixa um pouco o travessão; cheio, a
+  comporta sobe ([Dungeon](#dungeon-templo-dos-sinos-afundados)). O jato e o resgate não contam.
 
 ### Microinterações com a Nagi
 
@@ -293,11 +293,124 @@ também uma conversa de teste com o Mogu no painel de desenvolvimento (pasta "Co
   o Mogu, a montaria, os inimigos e os sons. Rotas de quem anda e poleiros das garças nascem com a
   alta (a água nunca chega neles); os funayūrei e as nure-onna que a baixa deixa no seco ficam
   expostos (sem se refazer). O Mogu indo encher o prato reconfere se a água ainda está lá.
-- **Dungeons:** o jogador controla o nível com sinos e comportas.
+- **Dungeons:** o jogador controla o nível com sinos e comportas (abaixo, em
+  [Dungeon](#dungeon-templo-dos-sinos-afundados)).
 - **Técnico:** `world/tide.ts` (o relógio) passa o nível ao `WorldLevel.setTide`, que move a malha
   do mar (`uTide` no shader, a mesma conta no `heightAt`) e a profundidade. A máscara do mar é medida
   na alta a partir do sul, então buracos de dentro do mapa não enchem. Debug: pasta "Maré" (fase,
   ponto do ciclo, velocidade, ir para a baixa ou a alta, tocar o sino) e `?tide=low|high|0..1` na URL.
+
+## Dungeon: Templo dos Sinos Afundados
+
+Feito na fase 7 (o mapa em `world/maps/temple.ts`; os mecanismos em `world/temple-doors.ts` e
+`world/temple-mechanisms.ts`; o chefe em `enemies/abbot.ts`, `enemies/boss-director.ts` e
+`enemies/abbot-feature.ts`; os sapatos em `player/mizugumo.ts`).
+
+**O caminho, do começo ao fim**
+1. **A chave:** no baú do porão afundado, que só abre na maré baixa ([Maré](#maré)).
+2. **O portão:** a leste da ilhota do porão, um segundo banco de areia (seco só perto da baixa)
+   leva à ilhota do templo, com o portão afundado (`temple-door`). Sem a chave, "Está trancada.";
+   com ela, a Nagi gira a chave, as folhas abrem para dentro, a fechadura cai e a porta fica aberta
+   para sempre (registro `minasoko/templo/porta`, no save). A chave fica com ela. Atravessar a
+   porta leva ao mapa do templo, como os torii levam às outras províncias.
+3. **O templo** é um mapa próprio, fechado numa bacia de rocha (paredões de 15 m), na penumbra
+   azul-esverdeada. As salas, do sul para o norte:
+   - **Átrio:** a lanterna de pedra (ponto de retorno) e o **sino do átrio**, que alterna a água do
+     pátio entre a baixa e a alta.
+   - **Pátio alagado:** na baixa, a passarela submersa (um palmo d'água) leva à ala oeste; o resto é
+     fundo. Na alta, os destroços boiam na altura do cais e fazem a ponte até a sacada da câmara.
+   - **Sala do recipiente** (ala oeste): o Mogu se curva na balança e despeja o prato no recipiente;
+     cheio, o travessão desce, a **comporta** sobe e o claustro de baixo escoa, abrindo o caminho do
+     átrio até o cais.
+   - **Câmara dos sapatos** (ala leste, pela sacada): o baú com os *mizugumo*, guardado por Afogados
+     postos à mão. Ao abrir, a Nagi fala dos sapatos do clã.
+   - **Lago do claustro:** água funda e parada, atravessada correndo de coluna em coluna com os
+     sapatos. A água do templo não é do Mogu: ali ele não a leva nas costas (`WaterBody.noRide`).
+   - **Salão dos Sinos:** a arena do Abade. Antes dele, outra lanterna.
+4. **O Abade** (abaixo). Vencido, deixa um selo de tinta, e os escombros da passagem leste do
+   salão caem: o atalho de volta.
+
+**Os objetivos** (`story/objectives.ts`): entre o santuário e Iwane, "Achar a chave do templo no
+porão afundado", "Abrir o portão do templo afundado", "Recuperar os sapatos *mizugumo*" e "Enfrentar
+o Abade no Salão dos Sinos". Cumprem-se pelo que acontece (ter o item, a porta aberta, o chefe
+vencido: `Objective.done`), não pela chegada; o ponto deles só orienta a faixa de rumo e o mapa.
+
+### Águas controladas
+
+Uma água com `control` (`WaterBody.control: { id, min, max, start }`) sobe e desce por pedido, fora
+da maré: o `WaterLevels` do mapa (`world/water-levels.ts`) corre até o nível pedido com a mesma curva
+suave da maré, e o `WorldLevel.setWaterLevel` move a malha dela e a profundidade de todos (Nagi,
+Mogu, inimigos, sons). O alcance é medido no `max`. Os pedidos vão no save (`waters`, por
+`mapa/id`), também os dos mapas de onde ela saiu. No templo: `patio` (o sino do átrio), `claustro-baixo`
+(a comporta) e `salao` (o chefe e os sinos laterais); o `lago` é fixo.
+
+### Mecanismos
+
+Declarados no mapa (`MapDefinition.mechanisms`, tipos em `world/mechanism-defs.ts`), cada um preso à
+sua peça pelo `tag`. O estado que dura vai no registro de itens pegos (`${mapa}/${tag}`).
+- **Sino de comporta** (`sunken-bell`): "Tocar o sino"; a Nagi bate o tronco, o sino balança e a água
+  vai ao próximo nível do ciclo. Não toca de novo com a água correndo nem com o sino balançando.
+- **Balança** (`sluice-balance`): a reverência do Mogu perto do recipiente soma o que ele derramou
+  (veja [Reverência](#mogu)); cada despejo baixa um pouco o travessão e a Nagi comenta; cheio, abre a
+  comporta e manda a água para o nível dela.
+- **Comporta** (`sluice-gate`): a tábua sobe 2,6 m em 2 s; o colisor dela sai no fim da subida.
+- **Baú** (`temple-chest`): como o do porão, com um item, a fala da Nagi e, se for o caso, só com a
+  água baixa.
+- **Portas** (`Gate.kind: 'door'`, `Gate.lock`): uma porta trancada barra a passagem (colisor no vão
+  e `MapFeature.gateOpen`) até abrir com o item.
+
+Técnico: as coisas próprias de um mapa são `MapFeature`s (`world/map-features.ts`, registradas em
+`world/game-features.ts`), com ganchos que o main chama (montar, interagir, passo, quadro, reverência
+e jato do Mogu, portões, jogo novo, debug). Debug: pasta "Templo" (níveis das águas, dar a chave e os
+sapatos, abrir as portas, resetar os mecanismos) e `?map=templo` na URL.
+
+### Sapatos *mizugumo*
+
+- **Passivos:** com eles no inventário, a água sob os pés (a partir de 0,25 m) vira chão. Os pés
+  afundam 12 cm (as boias cedem com o peso): os passos chapinham e fazem ondinha, sem a lentidão do
+  raso. Funcionam em todos os mapas.
+- **Fôlego:** 4 s, gastos só sobre água mais funda que 1,1 m (onde ela não dá pé) e também no ar de
+  um pulo sobre ela; volta cheio em 2 s pisando em chão de verdade (terra, pedra, coluna, destroço,
+  jangada). Um anel fino ao lado da tigelinha do prato (蜘) mostra quanto resta e pisca abaixo de
+  25%.
+- **Acabou:** ela afunda, e vale o de sempre (o Mogu a busca, ou a água a devolve à margem). A água só
+  volta a segurá-la depois que ela pisa no seco.
+- Enquanto anda na água, ela não hesita na beira nem recua dela, e o Mogu não oferece as costas. Na
+  primeira vez sobre a água funda ela comenta ("…Eu tô andando na água.") e o Mogu dá pulinhos.
+- Técnico: o `PlayerController` ganhou um chão de água (`waterFloor`, `onWater`), sem colisor (o
+  projeto não tem grupos de colisão: um colisor de verdade pegaria a câmera e os inimigos); o
+  `DeepWaterGuard` não age enquanto ela está na água. Números em `mizugumoConfig`; debug: pasta
+  "Mizugumo".
+
+### O Abade
+
+Monge do templo que ficou quando a água subiu e foi transformado pelo rio: manto encharcado e rasgado,
+algas, pele cinza-azulada, o sino de bronze rachado nas costas e o cajado *shakujō*. Acorda quando a
+Nagi entra no salão (a menos de 10 m): levanta-se do estrado, a barra em pinceladas aparece na base da
+tela ("Abade do Templo Afundado") e, 3,2 s depois, a luta vale. 48 de vida; cada fase segura o dano
+no limite dela até virar.
+- **Fase 1 (água no tornozelo):** varrida do cajado (dano 2, rola-se por baixo), estocada com avanço
+  (dano 2) e, a cada três golpes, o **sino no chão**: salta até 8 m onde ela estava, bate (dano 3 em
+  2,2 m) e solta uma onda baixa em anel (dano 2), que se pula ou atravessa rolando. Depois fica
+  2,4 s preso: a janela de castigo.
+- **Fase 2 (a partir de 2/3):** toca o sino das costas, o salão enche até a cintura, dois funayūrei
+  aparecem e um véu d'água o protege de tudo. Cada um dos três **sinos laterais** que a Nagi toca
+  baixa a água um degrau; com os três, a água escoa, o véu cai e ele fica 7 s de joelhos levando dano
+  dobrado. Se a janela passar com vida sobrando, ele se levanta e enche o salão de novo.
+- **Fase 3 (a partir de 1/3):** quebra o selo de bronze do piso e o salão fica fundo de vez. A Nagi
+  luta sobre a água com os *mizugumo*, recarregando nos tocos de coluna. Ele afunda, segue a Nagi por
+  baixo (bolhas e uma marca na água), emerge com um golpe em área (dano 3) e fica 3,4 s exposto; o
+  jato do Mogu nele exposto o faz cambalear 2,4 s, com dano dobrado.
+- **Imune** ao ataque furtivo, ao dardo de sono e aos empurrões.
+- **Derrota:** ajoelha, o sino racha de vez e ele se desfaz em luz do rio. Fica no registro
+  (`templo/abade`, salvo na hora), a água volta ao tornozelo, os escombros da passagem leste caem e um
+  selo de tinta flutua no meio do salão (+1 pincelada). "Descanse, abade. O rio já pode levá-lo."
+- **Se a Nagi cair**, ela volta à lanterna de antes do salão e a luta recomeça inteira (vida cheia,
+  água baixa, sinos e selo de volta). Sair do mapa também. Vencido, ele não volta.
+- Técnico: o corpo e os golpes em `enemies/abbot.ts` (cápsulas com aviso, como os inimigos), as fases
+  em `enemies/boss-director.ts`, a ligação com o mapa, a barra (`ui/boss-bar.ts`), os sinos, o selo e
+  o escombro em `enemies/abbot-feature.ts`. Os funayūrei da fase 2 entram pelo `Enemies.spawn`.
+  Números em `abbotConfig`; debug: pasta "Abade" (fase, vida, invencível, reiniciar, vencer).
 
 ## Furtividade
 
@@ -537,7 +650,8 @@ Feito (`world/stealth.ts`, `enemies/enemy-senses.ts`, `enemies/enemy-brain.ts`; 
   - Em desenvolvimento há itens de teste (pedra, amuleto, chave) e a pasta "Itens" do painel de
     debug, que dá esses e os do jogo.
 - **Itens de progressão:**
-  - Sapatos *mizugumo* (primeira dungeon): andar sobre a água por alguns segundos.
+  - Sapatos *mizugumo* (primeira dungeon): andar sobre a água por alguns segundos
+    ([regras](#sapatos-mizugumo)).
   - Gancho *kaginawa* (depois): alcançar telhados e atravessar vãos.
 
 ### Lista de itens
@@ -645,8 +759,8 @@ oferecendo, e o item vai para o inventário, com "+2 Pepino" acima da barra e o 
 
 | Item | Tipo | O que faz | Fase |
 |---|---|---|---|
-| Sapatos *mizugumo* | Passivo | Andar sobre a água por alguns segundos (Templo dos Sinos) | sem uso até a 7 |
-| Chave do templo | — | Abre a porta da dungeon. Fica no baú do porão afundado, que só a maré baixa abre (4) | sem uso até a 7 |
+| ✅ Sapatos *mizugumo* | Passivo | Andar sobre a água por 4 s (o fôlego volta em terra). No baú da Câmara dos sapatos do templo | ✅ |
+| ✅ Chave do templo | — | Abre o portão afundado do templo, no Alagado (fica com a Nagi). No baú do porão afundado, que só a maré baixa abre | ✅ |
 | Gancho *kaginawa* | Ativo, com atalho na barra | Alcançar telhados e atravessar vãos (Cidade-Castelo) | sem uso, depois |
 | ✅ Salvo-conduto (*tegata*) | Passivo | Os soldados Kurozumi não desconfiam dela andando à vista; perde o valor no mapa se ela bate em alguém. Na porta do quartel da guarda de Minasoko | ✅ |
 | ✅ Máscara Kawauso | Ativo (Pôr/Tirar no inventário) | Disfarce: de longe, os kawauso não a veem; cai ao correr, rolar, atacar, apanhar ou ser encarada. Do primeiro kawauso derrubado | ✅ |
@@ -717,7 +831,7 @@ Cada fase termina com algo jogável. Situação atual e próximos passos: [next-
 6. **Furtividade e inimigos** ✅ pronta: Kawauso (visão, luz, suspeita, reverência), Afogados,
    apagar e cortar lanternas, ataque furtivo, ferramentas ninja, disfarces e testemunhas.
    *Pronta quando dar para passar por uma patrulha sem lutar, e lutar também for possível.*
-7. **Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos *mizugumo*,
-   chefe Abade).
+7. **Dungeon** ✅ pronta: Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
+   *mizugumo*, chefe Abade).
    *Pronta quando der para jogar do começo ao fim.*
 8. **Acabamento:** save, som, menus, otimização e deploy.

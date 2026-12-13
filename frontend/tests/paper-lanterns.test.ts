@@ -44,7 +44,8 @@ describe.skipIf(!glbExists(PATH))('paper-lantern.glb: o barril à parte', () => 
   });
 });
 
-describe.each(Object.values(MAPS))('lanternas de papel em $name', (def: MapDefinition) => {
+// As dungeons (o templo afundado) não têm lanternas de papel: só as de pedra, de descanso
+describe.each(Object.values(MAPS).filter((m) => !m.dungeon))('lanternas de papel em $name', (def: MapDefinition) => {
   const papers = (): ReturnType<typeof siteLanterns> => siteLanterns(def.sites, def.siteHeight).filter((l) => l.kind === 'paper');
 
   it('há algumas, e cada uma vira alvo da corda (acesa, pendurada)', () => {
@@ -63,7 +64,8 @@ describe.each(Object.values(MAPS))('lanternas de papel em $name', (def: MapDefin
   });
 
   it('o portão de cada mapa tem um par delas, junto das sentinelas', () => {
-    for (const gate of def.gates) {
+    // Só os torii: a porta de uma dungeon (o templo afundado, na ilhota da maré) não tem guarda nem lanterna
+    for (const gate of def.gates.filter((g) => g.kind !== 'door')) {
       const site = gateSiteOf(def, gate);
       expect(site.pieces.filter((p) => p.model === 'paper-lantern'), gate.site).toHaveLength(2);
     }

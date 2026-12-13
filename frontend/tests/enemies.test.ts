@@ -83,7 +83,13 @@ describe.each(Object.values(MAPS))('inimigos de $name', (def: MapDefinition) => 
     }
   });
 
-  it('há sentinelas nos portões, sem tapar a passagem, e rondas Kawauso', () => {
+  it('há sentinelas nos portões, sem tapar a passagem, e rondas Kawauso (nas dungeons, só os Afogados)', () => {
+    if (def.dungeon) {
+      expect(of('kurozumi-soldier')).toHaveLength(0);
+      expect(of('kawauso')).toHaveLength(0);
+      expect(enemies.enemies.every((e) => e.kind.id === 'funayurei' || e.kind.id === 'nure-onna')).toBe(true);
+      return;
+    }
     const soldiers = of('kurozumi-soldier');
     expect(soldiers.length).toBeGreaterThanOrEqual(2);
     for (const s of soldiers) {
@@ -109,7 +115,9 @@ describe.each(Object.values(MAPS))('inimigos de $name', (def: MapDefinition) => 
 
   it('os Afogados só existem onde há água de verdade', () => {
     const drowned = [...of('funayurei'), ...of('nure-onna')];
-    if (def.enemies?.counts?.funayurei === 0) expect(drowned).toHaveLength(0);
+    // Sem sorteio de Afogados, só os dos postos à mão (as dungeons)
+    const posted = (def.enemies?.posts ?? []).filter((p) => p.kind === 'funayurei' || p.kind === 'nure-onna');
+    if (def.enemies?.counts?.funayurei === 0) expect(drowned).toHaveLength(posted.length);
     for (const f of of('funayurei')) expect(depth(f)).toBeGreaterThan(1.2);
     for (const n of of('nure-onna')) {
       expect(depth(n)).toBeGreaterThan(0.15);
@@ -156,7 +164,7 @@ describe.each(Object.values(MAPS))('inimigos de $name', (def: MapDefinition) => 
     expect(THREE.MathUtils.radToDeg(worstTurn), worstAt).toBeLessThan(25);
     // as rondas andam de verdade e param para olhar; as sentinelas não saem do posto
     for (const k of of('kawauso')) expect(walked.get(k)).toBeGreaterThan(120);
-    expect(watched).toBeGreaterThan(60);
+    if (!def.dungeon) expect(watched).toBeGreaterThan(60);
     for (const s of of('kurozumi-soldier')) expect(walked.get(s)).toBeLessThan(0.01);
   });
 

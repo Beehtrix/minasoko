@@ -78,10 +78,13 @@ describe('portões', () => {
     expect(game.set('playing')).toBe(true);
   });
 
-  it('as três províncias ficam em linha: Minasoko, Iwane, Homura', () => {
-    expect(MAPS.minasoko.gates.map((g) => g.to.map)).toEqual(['iwane']);
-    expect(MAPS.iwane.gates.map((g) => g.to.map).sort()).toEqual(['homura', 'minasoko']);
-    expect(MAPS.homura.gates.map((g) => g.to.map)).toEqual(['iwane']);
+  it('as três províncias ficam em linha: Minasoko, Iwane, Homura (e o templo, pela porta afundada de Minasoko)', () => {
+    const torii = (id: string): string[] => MAPS[id].gates.filter((g) => g.kind !== 'door').map((g) => g.to.map);
+    expect(torii('minasoko')).toEqual(['iwane']);
+    expect(MAPS.minasoko.gates.filter((g) => g.kind === 'door').map((g) => g.to.map)).toEqual(['templo']);
+    expect(torii('iwane').sort()).toEqual(['homura', 'minasoko']);
+    expect(torii('homura')).toEqual(['iwane']);
+    expect(MAPS.templo.gates.map((g) => g.to.map)).toEqual(['minasoko']);
   });
 
   it('em Iwane, o leito seco do rio liga os dois portões a pé', async () => {
@@ -114,7 +117,8 @@ describe('mapas', () => {
         const depth = (x: number, y: number, z: number): number => waterDepth(def.waters, ground.waterMasks, ground.terrain, x, y, z);
         expect(depth(ground.spawn.x, ground.spawn.y, ground.spawn.z)).toBeLessThanOrEqual(0);
         expect(ground.terrain.slopeAt(ground.spawn.x, ground.spawn.z)).toBeLessThan(20);
-        for (const site of def.sites) {
+        // (as salas alagadas do templo ficam debaixo d'água de propósito: tests/temple-map.test.ts)
+        for (const site of def.sites.filter((s) => !s.flooded)) {
           const y = def.siteHeight(site);
           for (const [sx, sz] of [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
             const p = fromSite(site, sx * site.halfX, sz * site.halfZ);
@@ -138,7 +142,9 @@ describe('mapas', () => {
           expect(back!.to).toEqual({ map: def.id, gate: gate.id });
 
           const site = gateSiteOf(def, gate);
-          expect(site.pieces.some((p) => p.model === 'torii'), 'tem um torii').toBe(true);
+          // Um torii, ou a porta do templo (`kind: 'door'`)
+          const piece = gate.kind === 'door' ? 'temple-door' : 'torii';
+          expect(site.pieces.some((p) => p.model === piece), `tem ${piece}`).toBe(true);
           const arrival = gateArrival(site);
           // Quem chega fica fora da zona de travessia (senão voltaria na hora), no seco e no plano
           expect(inGateZone(site, arrival.x, arrival.z)).toBe(false);

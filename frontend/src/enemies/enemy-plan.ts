@@ -27,6 +27,8 @@ export interface EnemyWorld {
   avoid?: readonly Blocker[];
   /** Quantos de cada, no máximo (sem isto: 2 rondas Kawauso, sentinelas em todo portão, 2 funayūrei, 1 nure-onna). */
   counts?: Partial<Record<EnemyKindId, number>>;
+  /** Postos à mão (dungeons): entram como estão, além do sorteio (que `counts` pode zerar). */
+  posts?: readonly EnemyPost[];
   salt?: number;
 }
 
@@ -198,13 +200,15 @@ export class EnemyGround {
 export function planEnemies(world: EnemyWorld, ground = new EnemyGround(world)): EnemyPost[] {
   const want = { ...DEFAULTS, ...world.counts };
   const salt = world.salt ?? 0;
-  const posts: EnemyPost[] = [];
+  const posts: EnemyPost[] = [...(world.posts ?? [])];
   const off = (x: number, z: number): boolean => !world.avoid?.some((a) => Math.hypot(x - a.x, z - a.z) < a.radius);
   const far = (x: number, z: number): boolean => Math.hypot(x - world.spawn.x, z - world.spawn.z) > AWAY && off(x, z);
 
   // Sentinelas: um de cada lado do caminho, uns passos para dentro do torii
   let soldiers = 0;
   for (const gate of world.gates) {
+    // A porta do templo afundado (na ilhota da maré) não tem guarda: só os torii
+    if (gate.pieces.some((p) => p.piece === 'temple-door')) continue;
     const ahead = fromSite(gate, 0, 1);
     const facing = Math.atan2(ahead.x - gate.x, ahead.z - gate.z);
     for (const side of [-1, 1]) {
