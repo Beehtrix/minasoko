@@ -21,6 +21,9 @@ export const MINASOKO_VILLAGERS: VillagerPostDef[] = [
   { act: 'stroll', model: 'villager-woman', at: { x: 20, z: 21.5 }, route: [{ x: 33, z: 23.3 }, { x: 24.5, z: 15 }, { x: 13, z: 12.5 }], extra: 'bucket' },
   // Capina ao lado do monte de feno da casa da estrada, do lado de fora da cerca
   { act: 'hoe', model: 'villager-man', at: { site: 'casa da estrada', x: -9, z: 6.2 }, yaw: 0.4 },
+  // A Tsubame, a mensageira: anda entre o quadro de avisos e o poço, de olho em quem chega à praça.
+  // Tem nome e fala: o botão de interagir abre a conversa dela (dialogue/conversations.ts)
+  { act: 'stroll', model: 'tsubame', at: { x: 11, z: 18 }, route: [{ x: 21, z: 17 }, { x: 22.5, z: 23 }], talk: 'tsubame' },
   // ---- Volta do lago ----
   // Vai do caminho do oeste até a ponte arqueada e volta, com o balde: é quem se encontra primeiro
   // descendo do acampamento

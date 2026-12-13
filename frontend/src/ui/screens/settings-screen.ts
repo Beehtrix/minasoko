@@ -1,5 +1,5 @@
 import { resolveGraphics } from '../../core/quality';
-import { QUALITY_MODES, SETTINGS_RANGE, type GrassDensity, type QualityMode, type Settings, type SettingsSection, type SettingsStore, type ShadowQuality } from '../../core/settings';
+import { QUALITY_MODES, SETTINGS_RANGE, TEXT_SPEEDS, type GrassDensity, type QualityMode, type Settings, type SettingsSection, type SettingsStore, type ShadowQuality, type TextSpeed } from '../../core/settings';
 import { canBind, labelFor, rebind, visibleActions, type BindAction } from '../../data/bindings';
 import { devToolsAllowed } from '../../core/dev-tools';
 import { FocusList, type NavCommand } from '../menu-nav';
@@ -243,6 +243,20 @@ export class SettingsScreen implements MenuScreen {
             (v) => (v ? t.yes : t.no),
             (s) => s.audio.hints,
             (v) => this.store.update('audio', { hints: v }),
+          ),
+          this.choice<TextSpeed>(
+            t.textSpeed,
+            TEXT_SPEEDS,
+            (v) => t.textSpeedOptions[v],
+            (s) => s.audio.textSpeed,
+            (v) => this.store.update('audio', { textSpeed: v }),
+          ),
+          this.choice<boolean>(
+            t.autoAdvance,
+            [false, true],
+            (v) => (v ? t.yes : t.no),
+            (s) => s.audio.autoAdvance,
+            (v) => this.store.update('audio', { autoAdvance: v }),
           ),
           this.action(t.restore, () => this.store.reset('audio')),
         ];

@@ -1,6 +1,7 @@
 import { healthConfig } from '../data/config';
 import { sanitizeInventory, type Catalog, type InventoryData } from '../inventory/inventory';
 import { sanitizeCheckpoint, type Checkpoint } from '../player/checkpoint';
+import { sanitizeFlags } from '../dialogue/flags';
 import { sanitizeQuests, type QuestData } from '../story/quest-log';
 import { sanitizePickups } from '../world/pickups';
 import { sanitizeTide, type TideState } from '../world/tide';
@@ -50,6 +51,8 @@ export interface SaveGame {
   tide?: TideState;
   /** Os níveis das águas controladas das dungeons (world/water-levels.ts), por `mapa/id`. */
   waters?: WaterLevelsState;
+  /** As marcas das conversas (dialogue/flags.ts): o que já foi dito e escolhido; sem isto, nada. */
+  talk?: string[];
 }
 
 const STORAGE_KEY = 'minasoko.save.v1';
@@ -72,6 +75,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, ca
   const quests = sanitizeQuests(r.quests);
   const tide = sanitizeTide(r.tide);
   const waters = sanitizeWaterLevels(r.waters);
+  const talk = sanitizeFlags(r.talk);
   return {
     map: r.map,
     x: r.x as number,
@@ -93,6 +97,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, ca
     ...(quests ? { quests } : {}),
     ...(tide ? { tide } : {}),
     ...(waters ? { waters } : {}),
+    ...(talk ? { talk } : {}),
   };
 }
 

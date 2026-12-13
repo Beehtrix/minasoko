@@ -118,7 +118,7 @@ describe.each([MINASOKO, IWANE, HOMURA])('aldeões de $name', (def) => {
     expect(villagers.villagers).toHaveLength(def.villagers!.length);
     expect(villagers.villagers.length).toBeGreaterThanOrEqual(8);
     expect(villagers.villagers.length).toBeLessThanOrEqual(24);
-    for (const id of VILLAGER_KIND_IDS) expect(villagers.villagers.filter((v) => v.kind.id === id).length).toBeGreaterThanOrEqual(3);
+    for (const id of ['villager-man', 'villager-woman'] as const) expect(villagers.villagers.filter((v) => v.kind.id === id).length).toBeGreaterThanOrEqual(3);
     // Em Minasoko todo trabalho tem alguém; nas províncias secas não há rede nem casa de chá, e em
     // Homura, de ferreiros, também não há roça
     const acts: readonly VillagerAct[] = def === MINASOKO ? VILLAGER_ACTS : def === IWANE ? ['sweep', 'draw-water', 'tend-rack', 'hoe', 'carry', 'stroll'] : ['sweep', 'draw-water', 'carry', 'stroll'];

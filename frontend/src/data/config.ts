@@ -82,6 +82,15 @@ export const cameraConfig = {
   rollMax: 1.5, // graus de inclinação nas curvas
   rollGain: 0.0045, // inclinação (rad) por (rad/s de giro × m/s)
   landDip: 0.12, // m que a mira desce no pouso mais pesado
+  // Conversa: a câmera chega mais perto, de lado (rad a partir das costas dela), quase na altura
+  // dos olhos, mirando entre os dois (fração do caminho até quem fala com ela) e mais baixo (m),
+  // para os dois subirem na tela e ficarem acima da caixa de fala
+  talkDistance: 3.3,
+  talkDrop: 0.8,
+  talkSide: 0.95,
+  talkPitch: 0.14,
+  talkBetween: 0.42,
+  talkTurn: 3,
 };
 
 /** Vida da Nagi, em pontos: cada pincelada na tela vale 2 (dá para perder meia). */

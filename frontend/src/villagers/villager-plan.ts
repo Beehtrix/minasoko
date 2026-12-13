@@ -3,6 +3,7 @@ import type { Terrain } from '../world/terrain';
 import { fromSite, type Site } from '../world/village-layout';
 import { ACTS, type VillagerAct } from './villager-acts';
 import type { VillagerKindId } from './villager-kinds';
+import type { ConversationId } from '../dialogue/conversations';
 import type { VillagerProp } from './villager-props';
 
 /** Um ponto do mapa: dentro de um terreno (x para a direita de quem olha a fachada, z para a frente) ou, sem `site`, no mundo. */
@@ -26,6 +27,8 @@ export interface VillagerPostDef {
   seat?: number;
   /** Leva isto pendurado na mão esquerda (quem passeia) ou tem ao lado, no chão (quem trabalha parado). */
   extra?: VillagerProp;
+  /** Quem tem nome e fala: o botão de interagir abre esta conversa (dialogue/), no lugar do cumprimento. */
+  talk?: ConversationId;
 }
 
 /** O que os aldeões sabem do mapa. */
