@@ -3,7 +3,7 @@ import { GAME_SCORE, type Score } from '../../core/generative-music';
 import { Perlin } from '../../core/noise';
 import { gateSite } from '../gates';
 import { carveBasin, levelSites, smoothstep, type Basin } from '../site-leveling';
-import { distanceToSite, type Site, type SitePiece } from '../village-layout';
+import { distanceToSite, gateLanterns, paperLantern, withPieces, type Site, type SitePiece } from '../village-layout';
 import { gradePaths, pathAt, type Path } from '../paths';
 import type { MapDefinition, Mood } from './map-definition';
 import { HOMURA_PICKUPS } from './homura-pickups';
@@ -111,11 +111,13 @@ const marker = (name: string, x: number, z: number): Site => ({
 });
 
 const SITES: Site[] = [
-  gateSite('portão do sul', 2, GATE_Z, Math.PI),
+  // A chegada de Iwane: lanternas de papel junto das sentinelas
+  withPieces(gateSite('portão do sul', 2, GATE_Z, Math.PI), gateLanterns()),
   // Vila dos ferreiros, no patamar do sul
   smithy('forja de baixo', 44, 196, 2.7),
   smithy('forja de cima', 78, 166, -2.3),
-  smithHouse('casa do ferreiro', -12, 204, 2.8),
+  // Na ronda dos Kawauso da vila: a lanterna de papel na quina da frente
+  smithHouse('casa do ferreiro', -12, 204, 2.8, [paperLantern(-5.6, 5.2)]),
   smithHouse('casa da estrada', 58, 230, -2.8),
   smithHouse('casa do mestre', -24, 168, 2.2),
   { name: 'poço', x: 22, z: 178, yaw: 0, halfX: 2.5, halfZ: 2.5, blend: 4, pieces: [{ model: 'well', piece: 'well' }] },

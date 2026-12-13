@@ -67,8 +67,8 @@ export const BUILDINGS = [
   'tatara-furnace',
   'spring-bath',
   'fire-shrine',
-  // Lanterna de papel num poste (tools/blender/build-paper-lantern.py): o modelo já existe, mas
-  // nenhum terreno a usa ainda
+  // Lanterna de papel pendurada num poste (tools/blender/build-paper-lantern.py): nos portões e nas
+  // rondas; a corda se corta e o barril (nó `paper-lantern_barrel`) cai
   'paper-lantern',
 ] as const;
 export type BuildingName = (typeof BUILDINGS)[number];

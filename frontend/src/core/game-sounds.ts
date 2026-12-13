@@ -316,28 +316,181 @@ export class GameSounds {
   }
 
   // --- pedrinha (agente "Pedrinha") ---
-  /** A pedrinha: saindo da mão, e batendo onde cai. */
-  pebble(_kind: 'throw' | 'land', _strength = 1): void {}
+  /**
+   * A pedrinha: saindo da mão, um zunido miúdo (mais baixo e mais curto que o da kunai: é uma pedra
+   * pequena, sem lâmina cortando o ar); batendo onde cai, o estalo seco de pedra (um clique agudo com
+   * um corpo curto e grave por baixo) e um quique menor logo depois, como pedra que pula uma vez.
+   */
+  pebble(kind: 'throw' | 'land', strength = 1): void {
+    if (this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = 0.9 + Math.random() * 0.2;
+    const s = strength;
+    if (kind === 'throw') {
+      return this.burst(t, 0.12, { type: 'bandpass', from: 600, to: 2000 * vary, q: 1.8, volume: 0.11 * s, attack: 0.025 });
+    }
+    // O estalo: o clique da pedra (agudo, curtíssimo) e o corpo dela (grave, seco, sem ressoar)
+    this.burst(t, 0.035, { type: 'bandpass', from: 3400 * vary, to: 1800, q: 2.4, volume: 0.24 * s, attack: 0.001 });
+    this.thump(t, 520 * vary, 210, 0.045, 0.2 * s);
+    // O quique: mais fraco, mais agudo e mais curto, um tiquinho depois (varia um pouco a cada vez)
+    const hop = t + 0.07 + Math.random() * 0.05;
+    this.burst(hop, 0.022, { type: 'bandpass', from: 3900 * vary, to: 2400, q: 2.8, volume: 0.09 * s, attack: 0.001 });
+  }
   // --- fim da pedrinha ---
 
   // --- bomba de fumaça (agente "Bomba de fumaça") ---
-  /** A bomba de fumaça: saindo da mão, e o estouro com o chiado da fumaça. */
-  smoke(_kind: 'throw' | 'burst', _strength = 1): void {}
+  /**
+   * A bomba de fumaça: o sopro curto de quando sai da mão; no estouro, um "puf" grave e abafado
+   * (o baque, um estalo de casca e um bafo de ar) e depois o chiado comprido da fumaça saindo,
+   * que vai escurecendo e some devagar.
+   */
+  smoke(kind: 'throw' | 'burst', strength = 1): void {
+    if (this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = 0.9 + Math.random() * 0.2;
+    const s = strength;
+    if (kind === 'throw') {
+      this.burst(t, 0.2, { type: 'bandpass', from: 600, to: 1800 * vary, q: 1.6, volume: 0.13 * s, attack: 0.04 });
+      return;
+    }
+    this.thump(t, 150 * vary, 48, 0.14, 0.36 * s);
+    this.burst(t, 0.06, { type: 'bandpass', from: 1900 * vary, to: 700, q: 1.2, volume: 0.24 * s, attack: 0.002 });
+    this.burst(t, 0.5, { type: 'lowpass', from: 650 * vary, to: 160, q: 0.6, volume: 0.22 * s, attack: 0.01 });
+    this.smokeHiss(t + 0.04, 2.8, 0.085 * s, vary);
+  }
+
+  /** O chiado da fumaça: ruído em laço (o `burst` não dura tanto), do agudo ao grave, sumindo. */
+  private smokeHiss(t: number, duration: number, volume: number, vary: number): void {
+    if (volume <= 0) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer();
+    src.loop = true;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 0.5;
+    filter.frequency.setValueAtTime(4200 * vary, t);
+    filter.frequency.exponentialRampToValueAtTime(1100, t + duration);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + 0.12);
+    gain.gain.setTargetAtTime(0.0001, t + 0.5, duration / 4);
+    src.connect(filter).connect(gain).connect(this.output);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + duration + 0.05);
+  }
   // --- fim da bomba de fumaça ---
 
   // --- makibishi (agente "Makibishi") ---
-  /** Os estrepes: espalhando no chão, e alguém pisando. */
-  caltrops(_kind: 'scatter' | 'step', _strength = 1): void {}
+  /**
+   * Os estrepes: espalhando no chão (um punhado de ferrinhos chacoalhando na terra, os tiques cada
+   * vez mais espaçados, sobre um baque leve), e alguém pisando (uma picada metálica aguda e um
+   * gemido abafado, de boca fechada).
+   */
+  caltrops(kind: 'scatter' | 'step', strength = 1): void {
+    if (this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = 0.9 + Math.random() * 0.2;
+    const s = strength;
+    if (kind === 'scatter') {
+      this.burst(t, 0.12, { type: 'lowpass', from: 900, to: 300, volume: 0.1 * s, attack: 0.004 });
+      for (let i = 0; i < 11; i++) {
+        // Os primeiros caem juntos; os últimos ainda rolam um pouco
+        const at = t + 0.38 * (i / 11) ** 1.6 + Math.random() * 0.02;
+        const f = (2600 + Math.random() * 3200) * vary;
+        const loud = (0.05 + Math.random() * 0.07) * (1 - (i / 11) * 0.5) * s;
+        this.burst(at, 0.025, { type: 'bandpass', from: f, to: f * 0.7, q: 3.5, volume: loud, attack: 0.001 });
+        if (i % 3 === 0) this.caltropPing(at, f * 1.3, loud * 0.5, 0.06);
+      }
+      return;
+    }
+    // A picada: dois parciais altos que não casam (aço) e um estalo
+    this.caltropPing(t, 3900 * vary, 0.05 * s, 0.12);
+    this.caltropPing(t, 6150 * vary, 0.03 * s, 0.08);
+    this.burst(t, 0.03, { type: 'highpass', from: 4200, to: 2600, volume: 0.1 * s, attack: 0.001 });
+    // O gemido: um tom grave de garganta, filtrado (abafado), que sobe e despenca, com um sopro pelo nariz
+    const g = t + 0.06;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(118 * vary, g);
+    osc.frequency.linearRampToValueAtTime(150 * vary, g + 0.07);
+    osc.frequency.exponentialRampToValueAtTime(92 * vary, g + 0.32);
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 520;
+    filter.Q.value = 1.2;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, g);
+    gain.gain.exponentialRampToValueAtTime(0.16 * s, g + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0001, g + 0.34);
+    osc.connect(filter).connect(gain).connect(this.output);
+    osc.start(g);
+    osc.stop(g + 0.36);
+    this.burst(g, 0.26, { type: 'bandpass', from: 700, to: 420, q: 1.4, volume: 0.06 * s, attack: 0.03 });
+  }
+
+  /** Um tinido curtinho de aço (um parcial senoidal que some depressa). */
+  private caltropPing(t: number, freq: number, volume: number, decay: number): void {
+    if (volume <= 0) return;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+    osc.connect(gain).connect(this.output);
+    osc.start(t);
+    osc.stop(t + decay + 0.02);
+  }
   // --- fim da makibishi ---
 
   // --- dardo de sono (agente "Dardo de sono") ---
-  /** O dardo: o sopro da zarabatana, e o acerto (baixinho). */
-  dart(_kind: 'blow' | 'hit', _strength = 1): void {}
+  /**
+   * O dardo de sono, tudo baixinho (é a arma quieta): o sopro, um "ffft" curto de ar pelo bambu (o
+   * fôlego, um chiado largo e médio que sobe um pouco, com um toque oco e grave do tubo por baixo); e
+   * a picada no acerto, um tique agudo e miudinho, quase nada.
+   */
+  dart(kind: 'blow' | 'hit', strength = 1): void {
+    if (this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = 0.92 + Math.random() * 0.16;
+    const s = strength;
+    if (kind === 'blow') {
+      this.burst(t, 0.11, { type: 'bandpass', from: 1300 * vary, to: 2600 * vary, q: 0.9, volume: 0.07 * s, attack: 0.012 });
+      return this.thump(t, 190 * vary, 150, 0.06, 0.025 * s);
+    }
+    this.burst(t, 0.018, { type: 'bandpass', from: 5200 * vary, to: 3800, q: 3, volume: 0.04 * s, attack: 0.001 });
+  }
   // --- fim do dardo de sono ---
 
   // --- máscara kawauso (agente "Máscara kawauso") ---
-  /** A máscara: pôr, tirar, e cair do rosto. */
-  mask(_kind: 'on' | 'off' | 'fell'): void {}
+  /**
+   * A máscara: pôr é o farfalhar do cordão de pano e o toque seco da laca no rosto (um clique de
+   * madeira com corpo curto); tirar, o pano escorregando, baixinho, e o cordão solto; caindo do rosto,
+   * a madeira laqueada batendo no chão e quicando duas vezes, cada vez mais fraca e mais depressa.
+   */
+  mask(kind: 'on' | 'off' | 'fell'): void {
+    if (this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = 0.9 + Math.random() * 0.2;
+    switch (kind) {
+      case 'on':
+        this.burst(t, 0.18, { type: 'bandpass', from: 700, to: 1700 * vary, q: 1.2, volume: 0.1, attack: 0.05 });
+        this.burst(t + 0.16, 0.03, { type: 'bandpass', from: 2600 * vary, to: 1500, q: 3, volume: 0.16, attack: 0.001 });
+        return this.thump(t + 0.16, 330 * vary, 190, 0.05, 0.12);
+      case 'off':
+        this.burst(t, 0.26, { type: 'bandpass', from: 1500 * vary, to: 600, q: 0.9, volume: 0.08, attack: 0.06 });
+        return this.burst(t + 0.2, 0.12, { type: 'bandpass', from: 900, to: 1400 * vary, q: 1.4, volume: 0.05, attack: 0.03 });
+      case 'fell':
+        // A madeira oca: o baque com um tom de caixa (mais agudo que um corpo) e o clique da laca
+        for (const [at, strength] of [[0, 1], [0.13, 0.45], [0.22, 0.2]] as const) {
+          const when = t + at * vary;
+          this.thump(when, 420 * vary, 230, 0.06, 0.2 * strength);
+          this.burst(when, 0.04, { type: 'bandpass', from: 2200 * vary, to: 1200, q: 2.6, volume: 0.2 * strength, attack: 0.001 });
+        }
+        return;
+    }
+  }
   // --- fim da máscara ---
 
   /**

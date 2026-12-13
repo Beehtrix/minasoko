@@ -6,8 +6,9 @@ import type { CombatTarget, CombatTargets, Hit } from '../combat/targets';
 import { Perlin } from '../core/noise';
 import type { Physics } from '../core/physics';
 import { enemyAiConfig as ai } from '../data/config';
+import { sleepConfig as sleepCfg } from '../data/config'; // o dardo de sono (bloco do dardo de sono)
 import { distanceToSite, type Site } from '../world/village-layout';
-import type { EnemyAiContext, EnemyStepResult, EnemyStrike, SenseReport } from './enemy-ai';
+import type { Awareness, EnemyAiContext, EnemyStepResult, EnemyStrike, SenseReport } from './enemy-ai';
 import { emptySense } from './enemy-ai';
 import { EnemyAttacks } from './enemy-attacks';
 import { EnemyBrain, EnemySquad, type BrainBody } from './enemy-brain';
@@ -149,6 +150,11 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
     return this.combat.alive;
   }
 
+  /** Como a cabeça está (os sentidos usam: o salvo-conduto não acalma quem já está em alerta). */
+  get awareness(): Awareness {
+    return this.brain.awareness;
+  }
+
   takeHit(hit: Hit): boolean {
     if (!this.combat.alive) return false;
     // Ataque furtivo: um golpe de verdade, por trás, com ele fora do alerta, derruba de uma vez
@@ -166,15 +172,54 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
   }
 
   // --- dardo de sono (agente "Dardo de sono") ---
-  /** O dardo de sono: fora do alerta, dorme sem alarme; em alerta, só fica tonto. Devolve se fez efeito. */
-  sleep(_seconds: number, _from: { readonly x: number; readonly z: number }): boolean {
-    return false;
+  /**
+   * O dardo de sono (`from`: de onde veio). Fora do alerta, dorme `seconds` sem alarme: a cabeça não
+   * fica sabendo de nada (sem `brain.onHit`; no chão, ela só larga a luta, como no desmaio), o ataque
+   * e a reverência param, e ele cai de lado (`EnemyCombat.sleep`). Em alerta, só fica tonto: lento
+   * por um tempo (`sleepConfig.dazeSeconds`), e devolve false. A nure-onna não dorme. Devolve se dormiu.
+   */
+  sleep(seconds: number, from: { readonly x: number; readonly z: number }): boolean {
+    if (this.kind.id === 'nure-onna' || !this.combat.canAct) return false;
+    if (this.brain.awareness === 'alert') {
+      this.slow(sleepCfg.dazeFactor, sleepCfg.dazeSeconds);
+      return false;
+    }
+    this.bow.interrupt();
+    this.attacks.cancel();
+    return this.combat.sleep(seconds, from);
   }
   // --- fim do dardo de sono ---
 
   // --- makibishi (agente "Makibishi") ---
-  /** Anda a `factor` da velocidade por `seconds` (os estrepes; o dardo em alerta). */
-  slow(_factor: number, _seconds: number): void {}
+  /** A lentidão: a fração da velocidade e os segundos que faltam (0: anda normal). */
+  private slowBy = 1;
+  private slowLeft = 0;
+
+  /**
+   * Anda a `factor` da velocidade por `seconds` (os estrepes; o dardo em alerta). Uma lentidão por
+   * cima da outra fica com a mais forte e a mais comprida. O tempo corre enquanto ele anda (na ronda
+   * ou pela cabeça): apanhando ou atacando, a lentidão espera.
+   */
+  slow(factor: number, seconds: number): void {
+    if (!(seconds > 0)) return;
+    const f = THREE.MathUtils.clamp(factor, 0, 1);
+    this.slowBy = this.slowLeft > 0 ? Math.min(this.slowBy, f) : f;
+    this.slowLeft = Math.max(this.slowLeft, seconds);
+  }
+
+  /** Está lento agora? */
+  get slowed(): boolean {
+    return this.slowLeft > 0;
+  }
+
+  /** A fração da velocidade que ele usa neste quadro (1 sem lentidão); conta o tempo dela. */
+  private slowness(dt: number): number {
+    if (this.slowLeft <= 0) return 1;
+    const f = this.slowBy;
+    this.slowLeft = Math.max(0, this.slowLeft - dt);
+    if (this.slowLeft === 0) this.slowBy = 1;
+    return f;
+  }
   // --- fim da makibishi ---
 
   /** O golpe veio de mais de `sneakAngle` da frente dele? (quem bateu está do lado contrário ao empurrão) */
@@ -361,6 +406,7 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
       // A Nagi no caminho, logo à frente: ele espera em vez de passar por cima dela
       if (this.blocked()) wanted = 0;
     }
+    wanted *= this.slowness(dt); // makibishi: lento (os estrepes, o dardo)
     this.speed += (wanted - this.speed) * (1 - Math.exp(-dt * 5));
     position.x += Math.sin(this.facing) * this.speed * dt;
     position.z += Math.cos(this.facing) * this.speed * dt;
@@ -399,6 +445,7 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
       const rate = this.tactics.turnRate;
       this.facing += THREE.MathUtils.clamp(angleDiff(this.facing, face) * (1 - Math.exp(-dt * 8)), -rate * dt, rate * dt);
     }
+    wanted *= this.slowness(dt); // makibishi: lento (os estrepes, o dardo)
     this.speed += (wanted - this.speed) * (1 - Math.exp(-dt * 5));
     if (this.speed < 1e-3 && wanted === 0) this.speed = 0;
     const step = this.speed * dt;

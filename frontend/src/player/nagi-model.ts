@@ -210,6 +210,39 @@ const HELD_TURN: Record<string, [number, number, number]> = {
   'grilled-fish': [0, -Math.PI / 2, 0],
 };
 
+// --- máscara kawauso (agente "Máscara kawauso") ---
+/**
+ * A máscara kawauso no rosto (`setMask`), presa ao osso do olhar (`headLook`: a malha da cabeça segue
+ * ele). O modelo do item (tools/blender/build-item-kawauso-mask.py) vem deitado como no chão: o fundo
+ * em y = 0, o rosto para cima (+y) e o alto da cabeça para -z, com a origem no meio do fundo, na
+ * altura do centro da máscara. Aqui ele gira 90° em x (o rosto para a frente, +z, e o alto para cima)
+ * e encolhe um pouco (a do item tem 18 cm; o rosto dela, ~15). Os buracos dos olhos (2,8 cm × 1,1
+ * acima do centro, no item) ficam na altura dos olhos dela (y 1,4885 no Blender, o osso em 1,43), e o
+ * fundo encosta na frente do capuz (z ~0,10), com o nariz escondido dentro.
+ */
+const FACE_MASK = {
+  position: [0, 0.034, 0.093] as [number, number, number],
+  turnX: Math.PI / 2,
+  scale: 0.82,
+};
+
+/** Sem o modelo do item (testes, falha ao carregar): uma placa cor de marfim no lugar do rosto. */
+function makeFaceMask(): THREE.Group {
+  const root = new THREE.Group();
+  root.name = 'face-mask';
+  root.position.fromArray(FACE_MASK.position);
+  root.rotation.x = FACE_MASK.turnX;
+  root.scale.setScalar(FACE_MASK.scale);
+  const plate = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 6), new THREE.MeshLambertMaterial({ color: 0xdccfae }));
+  // No espaço do item: largo em x, raso em y (o rosto para cima), alto em z
+  plate.scale.set(1, 0.3, 0.92);
+  plate.position.y = 0.012;
+  root.add(plate);
+  root.visible = false;
+  return root;
+}
+// --- fim da máscara ---
+
 export class NagiModel {
   /** Raiz do visual (vai dentro do PlayerController). */
   readonly object = new THREE.Group();
@@ -236,6 +269,8 @@ export class NagiModel {
   private lanternGlow: THREE.MeshLambertMaterial[];
   /** A luz da lanterna de papel: fica sempre na cena (apagada, intensidade zero). */
   readonly lanternLight: THREE.PointLight;
+  /** A máscara kawauso no rosto (`setMask`). */
+  readonly faceMask: THREE.Group;
 
   /** `rig` é a raiz do esqueleto (alvo do AnimationMixer). */
   private constructor(readonly rig: THREE.Object3D) {
@@ -266,6 +301,8 @@ export class NagiModel {
     this.lanternGlow = [hip.paper];
     this.lanternLight = hip.light;
     this.bones.hips.add(this.hipLantern);
+    this.faceMask = makeFaceMask();
+    this.headLook.add(this.faceMask);
 
     const anchor = new THREE.Object3D();
     anchor.position.copy(SCARF_ANCHOR);
@@ -308,6 +345,11 @@ export class NagiModel {
     for (const m of this.lanternGlow) m.emissive.setRGB(0.95 * g, 0.55 * g, 0.22 * g);
   }
 
+  /** A máscara kawauso no rosto, ou não (player/kawauso-mask.ts). */
+  setMask(on: boolean): void {
+    this.faceMask.visible = on;
+  }
+
   /**
    * Troca as peças feitas em código pelos modelos dos itens (inventory/item-art.ts): na mão, cada
    * item com modelo, segurado pelo ponto de pegar; na faixa, a lanterna de papel, que acende pela
@@ -327,6 +369,14 @@ export class NagiModel {
       piece.visible = false;
       this.held.add(piece);
       this.heldPieces.set(id, piece);
+    }
+    // A máscara kawauso: o modelo do item no lugar da placa (a origem dele no meio do fundo)
+    const mask = models.instance('kawauso-mask', 'center');
+    const maskArt = itemArt('kawauso-mask');
+    if (mask && maskArt) {
+      for (const child of [...this.faceMask.children]) child.removeFromParent();
+      mask.position.fromArray(maskArt.center);
+      this.faceMask.add(mask);
     }
     const lantern = models.instance('paper-lantern', 'grip');
     if (lantern) {

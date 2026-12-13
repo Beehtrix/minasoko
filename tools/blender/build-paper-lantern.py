@@ -7,11 +7,14 @@ dos portões e dos postos de guarda: o Mogu apaga com o jato d'água e a Nagi ac
 (frontend/src/world/lanterns.ts, `paper-lantern`, chama a 1,62 m, 0,55 m para o lado).
 
 Jogo: o poste é um obstáculo fino (colisão do poste só); a lanterna fica acima da cabeça da Nagi
-quando ela passa por baixo do braço (2,30 m).
+quando ela passa por baixo do braço (2,30 m). O barril (papel, aros e a argola da tampa) é um nó
+filho à parte, `paper-lantern_barrel`, na mesma origem da peça: quando a kunai ou o golpe corta o
+cordão, o jogo esconde esse nó e deixa cair uma cópia dele (lanterns.ts, `LanternFlames`).
 
 Rodar:  blender -b -P tools/blender/build-paper-lantern.py   (ou: npm run assets:build -- paper-lantern)
 Gera:   assets-src/paper-lantern.blend, frontend/public/assets/models/paper-lantern.glb,
-        docs/previews/paper-lantern.png
+        docs/previews/paper-lantern.png, docs/previews/paper-lantern-close.png e
+        docs/previews/paper-lantern-cut.png (o poste sem o barril, como fica depois do corte)
 """
 import math
 import os
@@ -77,7 +80,13 @@ def build():
     # Chapéu do poste: tampa de tábua e um bico de quatro águas, para a chuva não entrar no veio
     AD.block(b, S.DARK, (0.0, POST_Y + 0.025, 0.0), 0.06, 0.06, 0.025)
     AD.lathe(b, S.DARK, 0.0, 0.0, [(0.088, POST_Y + 0.025), (0.0, POST_Y + 0.075)], n=4, smooth=False)
-    lantern(b, ARM_X)
+    # O barril vai num nó à parte: o jogo solta só ele quando a corda é cortada
+    with b.node('barrel'):
+        lantern(b, ARM_X)
+        # Argola da tampa, onde o cordão amarra: cai junto com o barril
+        top = BODY_Y1 + RIM_H + 0.008
+        AD.lathe(b, S.DARK, ARM_X, 0.0, [(0.03, top - 0.004), (0.028, top + 0.012), (0.012, top + 0.035)], n=8,
+                 sharp=(1,))
 
     with b.details():
         # Cunha que trava o braço do outro lado do poste
@@ -89,17 +98,40 @@ def build():
         hook = [(x, HOOK_Y + 0.01, 0), (x, HOOK_Y - 0.05, 0), (x + 0.004, HOOK_Y - 0.075, 0),
                 (x + 0.02, HOOK_Y - 0.088, 0), (x + 0.036, HOOK_Y - 0.078, 0), (x + 0.04, HOOK_Y - 0.06, 0)]
         AD.rope(b, S.BRONZE, hook, 0.006, n=5)
-        # Cordão: do fundo do gancho até a argola da tampa, e a argola
+        # Cordão: do fundo do gancho até a argola da tampa (a argola vai com o barril)
         top = BODY_Y1 + RIM_H + 0.008
         AD.rope(b, S.DARK, [(x + 0.012, HOOK_Y - 0.084, 0), (x + 0.004, HOOK_Y - 0.13, 0), (x, top + 0.035, 0)],
                 0.006, n=5)
-        AD.lathe(b, S.DARK, x, 0.0, [(0.03, top - 0.004), (0.028, top + 0.012), (0.012, top + 0.035)], n=8,
-                 sharp=(1,))
 
     # Colisão: só o poste (a lanterna fica acima da cabeça)
     b.col_box((-0.12, 0, -0.12), (0.12, POST_Y, 0.12))
     return b
 
 
+CLOSE = dict(az=30, el=12, center=(0.3, 1.88, 0.0), size=1.3)
+
 # De perto: o braço, o gancho e a lanterna (docs/previews/paper-lantern-close.png)
-finish(build(), budget=1500, closeups=[('close', dict(az=30, el=12, center=(0.3, 1.88, 0.0), size=1.3))])
+finish(build(), budget=1500, closeups=[('close', CLOSE)])
+
+
+def cut_preview():
+    """O mesmo quadro de perto, sem o barril: o poste como fica depois que a corda é cortada."""
+    import fcntl
+    import tempfile
+
+    import bpy
+    from lib import preview
+    from lib.architecture import ROOT
+    from lib.mesh import to_bl
+    from mathutils import Vector
+
+    post = bpy.data.objects['paper-lantern']
+    hide = [bpy.data.objects[n] for n in ('paper-lantern_barrel', 'paper-lantern_col', 'scale-figure')]
+    shot = dict(CLOSE, center=post.location + Vector(to_bl(CLOSE['center'])), hide=hide)
+    with open(os.path.join(tempfile.gettempdir(), 'minasoko-blender-render.lock'), 'w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        preview.render_grid(os.path.join(ROOT, 'docs', 'previews', 'paper-lantern-cut.png'), [shot], cols=1, res=(900, 700))
+    print('PAPER_LANTERN_CUT_OK previa=docs/previews/paper-lantern-cut.png')
+
+
+cut_preview()

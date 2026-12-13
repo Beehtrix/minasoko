@@ -48,7 +48,7 @@ import { AchievementTracker, type FeatCounter } from './progress/achievements';
 import { FeatToast } from './ui/feat-toast';
 import { NagiStage } from './ui/nagi-stage';
 import { Ambience, type Hearing } from './core/ambience';
-import { VillageSounds } from './villagers/village-sounds';
+import { ShoutVoice, VillageSounds } from './villagers/village-sounds';
 import { nearestSpot, streamSpot } from './world/soundscape';
 import { bondConfig } from './companion/bond-director';
 import { labelFor, loadKeyboardLayout, type BindAction } from './data/bindings';
@@ -91,7 +91,7 @@ import { CheckpointTracker } from './player/checkpoint';
 import { HOTBAR_SLOTS, Inventory } from './inventory/inventory';
 import { Perlin } from './core/noise';
 import { ItemModels, itemArt } from './inventory/item-art';
-import { itemUseConfig, registerGameUses, takeInstant, useSelected, type CarriedLantern, type MoguFeeding, type PendingUse } from './inventory/item-use';
+import { hasUse, itemUseConfig, registerGameUses, takeInstant, useKey, useSelected, type CarriedLantern, type MoguFeeding, type PendingUse } from './inventory/item-use';
 import { Hotbar } from './ui/hotbar';
 import { PickupField, PickupLedger, PickupView, pickupConfig, placePickups, type Pickup } from './world/pickups';
 import { DEV_ITEMS, GAME_ITEMS, itemDef, registerItems } from './data/items';
@@ -248,10 +248,48 @@ async function main(): Promise<void> {
   const smokeFx = new SmokeFx(scene);
   const caltrops = new CaltropField(scene, itemModels);
   const toolUsers: Record<string, ToolUser> = {
-    pebble: new PebbleThrower({ lob }),
-    'smoke-bomb': new SmokeBombThrower({ lob, smoke }),
+    pebble: new PebbleThrower({
+      lob,
+      origin: handOrigin,
+      // A pedrinha: o zunido ao sair da mão e o estalo de pedra onde bate (mais abafado num corpo)
+      onEvent: (e) => {
+        if (!game.playing) return;
+        if (e.kind === 'throw') return sounds.pebble('throw');
+        const d = Math.hypot(e.x - player.feet.x, e.z - player.feet.z);
+        if (d > 30) return;
+        const near = Math.max(0.3, 1 - d / 30);
+        sounds.pebble('land', e.struck ? near * 0.6 : near);
+      },
+    }),
+    'smoke-bomb': new SmokeBombThrower({
+      lob,
+      smoke,
+      feet: () => player.feet,
+      lockTarget: () => lock.target,
+      onEvent: (e) => {
+        if (!game.playing) return;
+        if (e.kind === 'throw') return sounds.smoke('throw');
+        const d = Math.hypot(e.x - player.feet.x, e.z - player.feet.z);
+        if (d < 40) sounds.smoke('burst', Math.max(0.3, 1 - d / 40));
+      },
+    }),
     makibishi: new MakibishiThrower({ lob, field: caltrops }),
-    'sleep-dart': new SleepDartShooter({ physics, scene, targets, origin: handOrigin, lockTarget: () => lock.target, ignore: () => player.collider, models: itemModels }),
+    'sleep-dart': new SleepDartShooter({
+      physics,
+      scene,
+      targets,
+      origin: handOrigin,
+      lockTarget: () => lock.target,
+      ignore: () => player.collider,
+      models: itemModels,
+      // O sopro e a picada, baixinhos (o dardo não faz ruído para os guardas)
+      onEvent: (e) => {
+        if (!game.playing) return;
+        if (e.kind === 'blow') return sounds.dart('blow');
+        const d = Math.hypot(e.x - player.feet.x, e.z - player.feet.z);
+        if (e.kind === 'target' && d < 25) sounds.dart('hit', Math.max(0.3, 1 - d / 25));
+      },
+    }),
   };
   const tools = { can: (id: string) => toolUsers[id]?.can() ?? false, use: (id: string) => toolUsers[id]?.use() ?? false };
   // Os disfarces: a máscara kawauso no rosto e o salvo-conduto (vale até ela bater em alguém no mapa)
@@ -405,6 +443,8 @@ async function main(): Promise<void> {
   // Os sons do lugar: água, trabalho na vila, o sino e as lanternas (core/ambience.ts)
   const ambience = new Ambience(audio.context, audio.channelInput('sfx'));
   const villageSounds = new VillageSounds();
+  // O grito das testemunhas (o ruído para os guardas sai à parte, por takeShouts)
+  const shoutVoice = new ShoutVoice(audio.context, audio.channelInput('sfx'));
   const hearing: Hearing = { x: 0, z: 0, rightX: 1, rightZ: 0 };
   const lookDir = new THREE.Vector3();
   let lastStroke = 0;
@@ -695,6 +735,9 @@ async function main(): Promise<void> {
   const pickLine = (pool: readonly string[]): string => pool[Math.floor(Math.random() * pool.length)];
   const playVillage = (cue: VillageCue): void => {
     switch (cue.kind) {
+      case 'shout':
+        shoutVoice.play(cue.at.x, cue.at.z, hearing, Math.hypot(cue.at.x - hearing.x, cue.at.z - hearing.z), cue.voice);
+        return;
       case 'line':
         subtitle.show(cue.text);
         attention = 3.5;
@@ -989,6 +1032,7 @@ async function main(): Promise<void> {
   // A Nagi do inventário: a versão HD (~90 mil triângulos e atlas de 8192 px, só para esta tela), com os
   // mesmos itens na mão; sem ela, uma cópia da do jogo. O palco desenha na resolução da tela, não
   // na da opção de gráficos: ali o detalhe é o que se quer ver
+  let stageNagi: NagiModel | null = null;
   const nagiStage = new NagiStage({
     load: async () => {
       const copy = await NagiModel.load(assets, NAGI_HD_MODEL_URL).catch((err) => {
@@ -996,6 +1040,8 @@ async function main(): Promise<void> {
         return NagiModel.load(assets);
       });
       copy.useItemModels(itemModels);
+      copy.setMask(mask.on);
+      stageNagi = copy;
       return copy;
     },
     resolution: () => Math.min(window.devicePixelRatio || 1, 2),
@@ -1017,6 +1063,7 @@ async function main(): Promise<void> {
         health.fill();
         checkpoints.reset();
         inventory.clear();
+        mask.reset();
         carried.lit = false;
         pickupLedger.clear();
         pickups?.clearDropped();
@@ -1093,6 +1140,17 @@ async function main(): Promise<void> {
     (stack) => dropAhead(stack.id, stack.count),
     {
       stage: nagiStage,
+      // Os itens-chave com uso (a máscara kawauso: pôr e tirar), pela aba deles
+      keyUse: {
+        usable: (id) => hasUse(id),
+        label: (id) => (id === 'kawauso-mask' ? (mask.on ? 'Tirar' : mask.canToggle() ? 'Pôr' : `Pôr (${Math.ceil(mask.cooldown)} s)`) : null),
+        ready: (id) => id !== 'kawauso-mask' || mask.canToggle(),
+        use: (id) => {
+          useKey({ health, inventory, mask }, id);
+          nagi.setMask(mask.on);
+          stageNagi?.setMask(mask.on);
+        },
+      },
       quests: {
         story: () => questLog.storyEntries(OBJECTIVES, objectives.index, (id) => MAPS[id]?.name),
         village: () => questLog.villageEntries(),
@@ -1546,6 +1604,7 @@ async function main(): Promise<void> {
       health.restore(save.health ?? health.max);
       checkpoints.restore(save.checkpoint ?? null);
       inventory.load(save.inventory ?? null);
+      mask.reset();
       carried.lit = false;
       pickupLedger.restore(save.pickups ?? null);
       pin = save.pin ?? null;
@@ -1810,9 +1869,16 @@ async function main(): Promise<void> {
       let struck = false;
       // Os inimigos: percebem, pensam, apanham, atacam; os golpes deles pegam a Nagi
       const foes = mapOf()?.enemies;
+      noises.push(...caltrops.fixedUpdate(dt, foes?.enemies ?? []));
+      // Os estrepes: espalhando no chão, e quem pisou
+      for (const e of caltrops.takeEvents()) {
+        if (!game.playing) continue;
+        const d = Math.hypot(e.x - player.feet.x, e.z - player.feet.z);
+        if (d > 30) continue;
+        sounds.caltrops(e.kind, Math.max(0.3, 1 - d / 30));
+      }
       if (foes) {
         const f = player.feet;
-        noises.push(...caltrops.fixedUpdate(dt, foes.enemies));
         const seen =
           game.playing && !health.dead && player.state !== 'ride'
             ? stealth.describe(
@@ -1821,7 +1887,7 @@ async function main(): Promise<void> {
               )
             : null;
         // Os disfarces: a máscara no rosto, o salvo-conduto ainda válido neste mapa
-        const nagiNow = seen && { ...seen, masked: mask.on, pass: inventory.has('tegata') && tegata.valid };
+        const nagiNow = seen && { ...seen, masked: mask.on && inventory.has('kawauso-mask'), pass: inventory.has('tegata') && tegata.valid };
         const mf = mogu?.feet;
         const step = foes.fixedUpdate(dt, {
           nagi: nagiNow,
@@ -1902,6 +1968,7 @@ async function main(): Promise<void> {
         seenBy: seenByKawauso,
       });
       if (maskEvent && game.playing) sounds.mask(maskEvent);
+      if (maskEvent === 'fell' && game.playing) subtitle.show('A máscara caiu.');
       const water = waterGuard.fixedUpdate();
       if (water === 'returned') shakeIn = 0.3;
       if (water === 'rescued') rescuedRide = true;
@@ -2049,6 +2116,8 @@ async function main(): Promise<void> {
         flash = Math.max(0, flash - frameDt / FLASH_TIME);
         nagi.setFlash(flash * flash);
         lanternGlow = THREE.MathUtils.damp(lanternGlow, carried.lit ? 1 : 0, 6, frameDt);
+        nagi.setMask(mask.on);
+        stageNagi?.setMask(mask.on);
         nagi.setLantern(inventory.has('paper-lantern'), lanternGlow * (0.85 + 0.15 * lanternFlicker.noise1(time * 3.1)));
         nagi.scarf.update(frameDt, time);
         if (mogu?.object.visible) {
@@ -2062,6 +2131,8 @@ async function main(): Promise<void> {
         kunai.render(frameDt);
         lob.render(frameDt);
         for (const t of Object.values(toolUsers)) t.render(frameDt);
+        // À noite, a fumaça escurece junto com a luz do mapa
+        smokeFx.light = Math.max(0.35, mapOf()?.ambientLight() ?? 1);
         smokeFx.update(frameDt, smoke);
         enemyMarks.update(frameDt, mapOf()?.enemies.enemies ?? [], camera, lock.target);
         lockMarker.update(lock.target, time);

@@ -233,8 +233,7 @@ export const GAME_ITEMS: readonly ItemDef[] = [
     kind: 'key',
     maxStack: 1,
     icon: '札',
-    pending: true, // fase 6
-    description: 'Tegata de madeira com o selo do clã Kurozumi: os postos de pedágio deixam passar.',
+    description: 'Tegata de madeira com o selo do clã Kurozumi: os soldados deixam passar quem anda com calma. Bater em alguém tira o valor do selo até sair da região.',
   },
   {
     id: 'kawauso-mask',

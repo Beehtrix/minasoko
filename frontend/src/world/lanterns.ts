@@ -2,9 +2,9 @@ import type { CombatTarget, Hit } from '../combat/targets';
 import * as THREE from 'three';
 import { palette } from '../data/palette';
 import { flameMaterial } from '../render/flame-material';
-import { fromSite, type Site } from './village-layout';
+import { fromSite, type Site, type SitePiece } from './village-layout';
 
-/** As lanternas que têm fogo: as de pedra (tōrō) e as de papel (chōchin, ainda sem terreno que as use). */
+/** As lanternas que têm fogo: as de pedra (tōrō) e as de papel (chōchin, penduradas num poste). */
 export type LanternKind = 'stone' | 'paper';
 
 /**
@@ -17,6 +17,12 @@ const LANTERN_PIECES: Record<string, { kind: LanternKind; flameAt: number; out?:
   // No meio do barril de papel, pendurado na ponta do braço (tools/blender/build-paper-lantern.py)
   'paper-lantern': { kind: 'paper', flameAt: 1.62, out: 0.55 },
 };
+
+/**
+ * O nó do barril de papel dentro da peça `paper-lantern` (build-paper-lantern.py, `b.node('barrel')`):
+ * quando a corda é cortada, ele some do poste e uma cópia dele cai.
+ */
+export const LANTERN_BARREL = 'paper-lantern_barrel';
 
 export const lanternConfig = {
   /** Até onde (m) a luz de uma lanterna acesa alcança no chão: o Mogu evita, e os guardas vão ver. */
@@ -49,6 +55,8 @@ export interface Lantern {
   lit: boolean;
   /** A corda foi cortada (golpe ou kunai): a lanterna caiu e não acende mais. Só as de papel. */
   cut?: boolean;
+  /** A peça do terreno de onde ela veio: o mundo acha por ela o poste posto (e o barril dele). */
+  readonly piece?: SitePiece;
 }
 
 /** A lanterna pende de uma corda (a de papel, na ponta do braço)? A de pedra (tōrō) não. */
@@ -74,7 +82,7 @@ export function siteLanterns(sites: readonly Site[], siteHeight: (site: Site) =>
       const turn = p.dyaw ?? 0;
       const at = fromSite(site, (p.dx ?? 0) + arm * Math.cos(turn), (p.dz ?? 0) - arm * Math.sin(turn));
       const ground = siteHeight(site);
-      out.push({ kind: kind.kind, yaw: site.yaw + turn, x: at.x, y: ground + kind.flameAt, z: at.z, ground, lit: true });
+      out.push({ kind: kind.kind, yaw: site.yaw + turn, x: at.x, y: ground + kind.flameAt, z: at.z, ground, lit: true, piece: p });
     }
   }
   return out;
@@ -102,10 +110,21 @@ export class LanternFlames {
   /** O papel aceso das janelinhas, um grupo por lanterna (vazio nas que não têm janela). */
   private readonly windows: THREE.Group[] = [];
   private readonly level: number[] = [];
-  /** A queda de cada lanterna de corda cortada: quanto já desceu (m), a velocidade e o barril que cai. */
-  private readonly falls: ({ drop: number; speed: number; prop: THREE.Mesh } | null)[] = [];
+  /**
+   * A queda de cada lanterna de corda cortada: quanto já desceu (m), a velocidade, o barril que cai
+   * (girando em volta do próprio centro, que estava a `top` m de altura) e se ele é a cópia do barril
+   * de verdade (que divide a malha e o material com o poste: não se libera aqui).
+   */
+  private readonly falls: ({ drop: number; speed: number; prop: THREE.Object3D; top: number; real: boolean } | null)[] = [];
 
-  constructor(readonly lanterns: readonly Lantern[]) {
+  /**
+   * `postOf`: a peça posta no mundo de cada lanterna (o poste com o nó `LANTERN_BARREL`). Sem ela
+   * (ou num modelo antigo, sem o nó), cai um barril simples no lugar.
+   */
+  constructor(
+    readonly lanterns: readonly Lantern[],
+    private readonly postOf: (lantern: Lantern) => THREE.Object3D | undefined = () => undefined,
+  ) {
     this.object.name = 'lantern-flames';
     const material = flameMaterial(this.time);
     const plane = new THREE.PlaneGeometry(FLAME_W, FLAME_H);
@@ -171,21 +190,14 @@ export class LanternFlames {
 
   /**
    * A lanterna de corda cortada cai até o chão e tomba de lado, e a chama desce junto enquanto
-   * apaga. O barril de papel faz parte da peça de construção (paper-lantern.glb, uma malha só): não
-   * dá para soltá-lo dela, então quem cai é um barril simples, do mesmo tamanho e cor.
+   * apaga. Quem cai é o barril de verdade: o nó `LANTERN_BARREL` some do poste (de perto e de longe)
+   * e uma cópia dele, no mesmo lugar, despenca. Sem o poste, um barril simples do mesmo tamanho.
    */
   private fall(i: number, dt: number): void {
     const l = this.lanterns[i];
-    let f = this.falls[i];
-    if (!f) {
-      const prop = new THREE.Mesh(fallingBarrel(), new THREE.MeshLambertMaterial({ color: '#a3322b' }));
-      prop.name = 'lantern-falling';
-      prop.position.set(l.x, l.y + FALL_CENTER, l.z);
-      this.object.add(prop);
-      f = this.falls[i] = { drop: 0, speed: 0, prop };
-    }
+    const f = (this.falls[i] ??= this.release(l));
     // Deitado, o centro do barril fica a um raio do chão
-    const floor = Math.max(0, l.y + FALL_CENTER - (l.ground + BARREL_R));
+    const floor = Math.max(0, f.top - (l.ground + BARREL_R));
     if (f.drop < floor) {
       f.speed += lanternConfig.fallGravity * dt;
       f.drop = Math.min(floor, f.drop + f.speed * dt);
@@ -193,12 +205,42 @@ export class LanternFlames {
       // No chão: tomba de lado
       f.prop.rotation.z = Math.min(Math.PI / 2, f.prop.rotation.z + dt * 6);
     }
-    f.prop.position.y = l.y + FALL_CENTER - f.drop;
+    f.prop.position.y = f.top - f.drop;
     this.flames[i].position.y = l.y - f.drop;
     this.glows[i].position.y = l.y + 0.1 - f.drop;
   }
 
+  /** Solta o barril da lanterna `l` do poste: esconde o de verdade e põe a cópia que vai cair. */
+  private release(l: Lantern): { drop: number; speed: number; prop: THREE.Object3D; top: number; real: boolean } {
+    // O barril que cai gira em volta do próprio centro, virado como a lanterna (tomba para o lado do braço)
+    const prop = new THREE.Group();
+    prop.name = 'lantern-falling';
+    prop.rotation.y = l.yaw;
+    const barrels = this.postOf(l)?.getObjectsByProperty('name', LANTERN_BARREL) ?? [];
+    if (barrels.length > 0) {
+      const real = barrels[0];
+      real.updateWorldMatrix(true, true);
+      new THREE.Box3().setFromObject(real).getCenter(prop.position);
+      prop.updateMatrix();
+      // A cópia fica onde o barril estava: a sua matriz no grupo é a do barril no mundo, vista do grupo
+      const copy = real.clone();
+      copy.visible = true;
+      new THREE.Matrix4().copy(prop.matrix).invert().multiply(real.matrixWorld).decompose(copy.position, copy.quaternion, copy.scale);
+      prop.add(copy);
+      // O poste fica só com o gancho e o cordão (o barril aparece duas vezes, de perto e de longe)
+      for (const b of barrels) b.visible = false;
+      this.object.add(prop);
+      return { drop: 0, speed: 0, prop, top: prop.position.y, real: true };
+    }
+    prop.position.set(l.x, l.y + FALL_CENTER, l.z);
+    prop.add(new THREE.Mesh(fallingBarrel(), new THREE.MeshLambertMaterial({ color: '#a3322b' })));
+    this.object.add(prop);
+    return { drop: 0, speed: 0, prop, top: prop.position.y, real: false };
+  }
+
   dispose(): void {
+    // A cópia do barril de verdade divide a malha e o material com o poste: quem libera é o mundo
+    for (const f of this.falls) if (f?.real) f.prop.removeFromParent();
     this.object.removeFromParent();
     this.glows[0]?.material.map?.dispose();
     this.object.traverse((o) => {

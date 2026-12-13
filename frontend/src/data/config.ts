@@ -410,25 +410,176 @@ export const lobConfig = {
 };
 
 /** A pedrinha (combat/pebble.ts). */
-export const pebbleConfig = {};
+export const pebbleConfig = {
+  /** Até onde vai (m), no alvo ou não; sem alvo, cai a `ahead` m à frente dela. */
+  range: 15,
+  ahead: 12,
+  /** Gira no ar (graus por segundo). */
+  spin: 540,
+  /** O barulho onde bate: forte e longe (os guardas vêm ver; sozinho, não põe ninguém em alerta). */
+  noiseRadius: 12, // m
+  noiseStrength: 1,
+  /** Batendo num corpo, ela quica de volta e cai a tanto (m) dele, do lado de quem jogou: o barulho é ali. */
+  bounceBack: 0.8,
+};
 
 /** A bomba de fumaça e a nuvem (combat/smoke-bomb.ts, world/smoke.ts, render/smoke-fx.ts). */
-export const smokeConfig = {};
+export const smokeConfig = {
+  // O arremesso
+  /** Alcance (m), no alvo ou não; sem alvo, cai a tanto à frente dela. */
+  range: 12,
+  ahead: 7,
+  /** O alvo travado a menos disto (m) dos pés dela: estoura ali mesmo, aos pés, sem voo. */
+  feetRange: 2,
+  /** Gira no ar (graus por segundo; 0 voa de pé). */
+  spin: 0,
+  /** Espera entre uma bomba e outra (s), além da do arco. */
+  cooldown: 0.6,
+  /** O estouro se ouve um pouco: um "puf" abafado (raio em m, força 0 a 1). */
+  noiseRadius: 3.5,
+  noiseStrength: 0.5,
+  // A nuvem
+  /** O raio cheio (m), e de quanto começa no estouro (fração). */
+  radius: 4,
+  startRadius: 0.35,
+  /** Cresce até o raio cheio em tanto tempo (s), e dura tanto ao todo (s). */
+  grow: 0.7,
+  life: 8,
+  /** Nos últimos tantos segundos vai se desfazendo: afina e encolhe até esta fração do raio. */
+  fade: 2.5,
+  fadeRadius: 0.55,
+  /** Leva tanto tempo (s) para engrossar a ponto de tapar a visão (quem olha vê o estouro). */
+  thicken: 0.2,
+  /** Do chão (um pouco abaixo dele) até esta altura (m): a nuvem é baixa e larga. */
+  height: 2.5,
+  below: 0.4,
+  /** Nuvens ao mesmo tempo, no máximo (estourando mais uma, some a mais velha). */
+  maxClouds: 4,
+  // O desenho (render/smoke-fx.ts)
+  /** Fumos por nuvem (o pool tem `maxClouds` × isso). */
+  puffs: 48,
+  /** Lado de um fumo (m), do menor ao maior, com a nuvem cheia. */
+  puffSize: [2.0, 3.4] as [number, number],
+  /** Cinza claro no alto, mais escuro embaixo. */
+  lit: '#a8a49c',
+  dark: '#6e6b66',
+  opacity: 0.92,
+  /** Quanto cada fumo vagueia (m) e quão depressa (ruído por segundo); sobe devagar (m/s). */
+  wander: 0.45,
+  wanderRate: 0.18,
+  rise: 0.06,
+  /** Fumos a menos disto da câmera (m) somem: dentro da nuvem dá para ver um pouco em volta. */
+  nearFade: [0.6, 2.4] as [number, number],
+};
 
 /** Os estrepes makibishi (combat/caltrops.ts). */
-export const caltropConfig = {};
+export const caltropConfig = {
+  /** O arremesso (combat/lob.ts): até onde vai no alvo travado, e onde cai sem alvo (m à frente). */
+  range: 4,
+  ahead: 2.2,
+  /** O raio da mancha (m): quem encosta o corpo nesse círculo pisou. */
+  radius: 1.5,
+  /** Quantos estrepes cada mancha mostra (sorteado entre os dois). */
+  piecesMin: 9,
+  piecesMax: 12,
+  /** O modelo é do tamanho de verdade (~6 cm): um pouco maior para se ler de longe, na câmera do jogo. */
+  scale: 1.6,
+  /** Na mancha, os estrepes se espalham mais no rumo do arremesso (o círculo vira uma elipse). */
+  stretch: 1.25,
+  /** Inclinação ao acaso de cada estrepe (graus), assentando no chão. */
+  tilt: 14,
+  /** Quanto dura uma mancha (s); nos últimos `sink` segundos os estrepes afundam na terra. */
+  life: 60,
+  sink: 3,
+  /** Diferença de altura (m) acima da qual quem passa está em outro andar (não pisa). */
+  reachY: 0.7,
+  /** Quem pisa: o dano (uma vez por mancha), a lentidão (fração da velocidade, por quanto tempo). */
+  damage: 1,
+  slowFactor: 0.35,
+  slowSeconds: 4,
+  /** O ruído de dor de quem pisou: até onde se ouve (m) e a força (0 a 1). */
+  painRadius: 8,
+  painStrength: 0.8,
+};
 
 /** O dardo de sono (combat/sleep-dart.ts) e o sono dos inimigos. */
-export const sleepConfig = {};
+export const sleepConfig = {
+  // O voo: reto, rápido e quase sem queda (a mira já compensa o pouco que cai); sem barulho nenhum
+  speed: 40, // m/s
+  gravity: 0.8, // m/s² enquanto voa
+  fallGravity: 9.81, // m/s² depois do alcance, caindo
+  maxRange: 30, // m: daí ele perde a força e cai
+  maxLife: 3, // s no ar, no máximo
+  /** O dardo sai da boca, não da mão: tanto (m) acima da origem que o jogo dá. */
+  rise: 0.12,
+  // O acerto: a agulha (uma esfera fininha) contra a cápsula do alvo
+  hitRadius: 0.05, // m
+  sampleStep: 0.1, // m entre as amostras do segmento contra os alvos
+  // A mira (a mesma ajuda da kunai): travado, no pescoço; sem trava, o mais perto num cone à
+  // frente; sem ninguém, reto à frente, na altura da boca
+  chest: 0.7, // fração da altura do alvo
+  assistCone: 15, // graus, para cada lado da frente
+  assistRange: 22, // m
+  ahead: 25, // m: sem alvo, mira um ponto tão à frente
+  // Soprar de novo só depois disto (s)
+  cooldown: 0.5,
+  // O sono: fora do alerta, dorme tanto (s), sem alarme; em alerta, só fica tonto (lento)
+  seconds: 45,
+  dazeFactor: 0.5, // fração da velocidade
+  dazeSeconds: 3,
+};
 
 /** A máscara kawauso (player/kawauso-mask.ts, enemies/mask-sense.ts). */
-export const maskConfig = {};
+export const maskConfig = {
+  /** Além disto (m), o kawauso não desconfia dela de máscara: nem a vê. */
+  farRange: 6,
+  /** Mais perto, quanto ele a vê (a suspeita sobe a esta fração da velocidade). */
+  nearSight: 0.25,
+  /** Encarada por um kawauso a até tanto (m), por tanto tempo somado (s), a máscara cai. */
+  stareRange: 3,
+  stareTime: 3,
+  /** Quanto do tempo encarada ela esquece por segundo longe dos olhos (s/s): passar perto de novo soma. */
+  stareForget: 0.25,
+  /** Depois de cair, tanto tempo (s) até dar para pôr de novo. Tirar não tem espera. */
+  cooldown: 10,
+};
 
 /** O salvo-conduto tegata (enemies/pass-sense.ts). */
-export const passConfig = {};
+export const passConfig = {
+  /** Os tipos que respeitam o selo (ids de enemies/enemy-kinds.ts). */
+  kinds: ['kurozumi-soldier'] as readonly string[],
+  /**
+   * Folga (m/s) acima do `stealthConfig.runSpeed` que ainda conta como andar com calma: o trote padrão
+   * fica bem em cima dele e não pode piscar entre "andando" e "correndo".
+   */
+  runSlack: 0.3,
+};
 
 /** Os aldeões como testemunhas (villagers/witnesses.ts). */
-export const witnessConfig = {};
+export const witnessConfig = {
+  /** Até onde (m) um aldeão vê a luta, um caído ou a fumaça, e o meio-ângulo (rad) da frente dele (o do `sees` da vila). */
+  range: 16,
+  sightHalfAngle: 1.9,
+  /** Os olhos dele, acima dos pés (m). */
+  eyeHeight: 1.5,
+  /** Para onde ele olha num caído (m acima dos pés do caído; como os guardas) e na fumaça (m acima do estouro). */
+  fallenHeight: 0.3,
+  smokeHeight: 1,
+  /** A borda da nuvem (m do centro): a nuvem tapa o meio, então ele vê a fumaça estourar se enxerga a borda do lado dele. */
+  smokeEdge: 4.5,
+  /** Dois caídos a menos disto (m) contam como o mesmo: um grito por caído, não um por passo. */
+  sameBody: 2,
+  /** O grito: um ruído no lugar dele, ouvido até `shoutRadius` m (os guardas que ouvem vão olhar). */
+  shoutRadius: 14,
+  shoutStrength: 1,
+  /** O susto antes de sair correndo (s). */
+  startle: 0.45,
+  /** Corre para um ponto livre a esta distância (m), para longe da Nagi; na ida, a passada da tarefa vezes `pace`. */
+  fleeDistance: 15,
+  pace: 2.2,
+  /** Agachado e escondido lá (s), antes de voltar ao que fazia. Sem caminho para fugir, encolhe-se onde está. */
+  hide: 30,
+};
 
 /** A trava de mira (player/lock-on.ts). */
 export const lockOnConfig = {

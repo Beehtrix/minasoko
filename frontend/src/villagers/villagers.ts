@@ -5,7 +5,7 @@ import { createFigure, referenceFigure, type Figure } from '../characters/figure
 import { Perlin } from '../core/noise';
 import { cellRandom } from '../core/random';
 import type { EnemyGround } from '../enemies/enemy-plan';
-import { ACTS, poseAct, type ActInfo, type ActPose } from './villager-acts';
+import { ACTS, lean, poseAct, type ActInfo, type ActPose } from './villager-acts';
 import { VILLAGER_KINDS, VILLAGER_KIND_IDS, VILLAGER_TINTS, villagerModelUrl, type VillagerKind, type VillagerKindId } from './villager-kinds';
 import { FACING_GESTURES, VILLAGER_GESTURE_TIME, poseGesture, type GestureEffect, type VillagerGesture } from './villager-gestures';
 import { planVillagers, villagerGround, type RoutePoint, type VillagerPost, type VillagerPostDef, type VillagerWorld } from './villager-plan';
@@ -38,6 +38,18 @@ interface Errand {
   acted: boolean;
   /** Para onde ele olhava no posto, para voltar do mesmo jeito. */
   facing: number;
+  /** A passada da ida, vezes a de sempre (quem foge corre). */
+  pace: number;
+  /** Quanto (s) ele fica lá, agachado e escondido, depois do gesto (quem fugiu). */
+  hold: number;
+  /** Uma fuga (correndo ou para se esconder), não um serviço. */
+  flight: boolean;
+}
+
+/** O que muda numa tarefa: `pace` na ida (correndo, > 1) e `hold` s agachado e escondido lá antes de voltar. */
+export interface ErrandStyle {
+  pace?: number;
+  hold?: number;
 }
 
 const noise = new Perlin(5163);
@@ -87,8 +99,9 @@ function tint(material: THREE.Material, color: string): THREE.Material {
 }
 
 /**
- * Um aldeão no mundo: gente comum, cuidando da vida. Não luta, não foge e não fala; nota a Nagi
- * quando ela chega perto, acompanha com a cabeça e cumprimenta.
+ * Um aldeão no mundo: gente comum, cuidando da vida. Não luta e não fala; nota a Nagi quando ela
+ * chega perto, acompanha com a cabeça e cumprimenta. Quem vê uma luta corre e se esconde um tempo
+ * (villagers/witnesses.ts).
  */
 export class Villager {
   readonly figure: Figure;
@@ -142,6 +155,8 @@ export class Villager {
   private errand: Errand | null = null;
   /** Quanto do recuo do susto ele faz (quem está se acostumando com o Mogu recua menos). */
   private backScale = 1;
+  /** 0 a 1: agachado, mãos sobre a cabeça (escondido depois de fugir). */
+  private crouch = 0;
 
   constructor(
     readonly post: VillagerPost,
@@ -271,11 +286,18 @@ export class Villager {
 
   /**
    * Sai do posto pelo caminho `to` (já com as esquinas), faz `gesture` de frente para `target` e
-   * chama `onAct` no meio dele; depois volta por `back` e retoma o que fazia.
+   * chama `onAct` no meio dele; depois volta por `back` e retoma o que fazia. `style`: correndo na ida
+   * e agachado lá um tempo (quem foge de uma luta, villagers/witnesses.ts).
    */
-  sendOnErrand(to: RoutePoint[], back: RoutePoint[], target: THREE.Vector3, gesture: VillagerGesture, actAt: number, onAct: () => void): void {
-    this.errand = { to, back, leg: 'go', next: 0, gesture, target: target.clone(), onAct, actAt, acted: false, facing: this.facing };
+  sendOnErrand(to: RoutePoint[], back: RoutePoint[], target: THREE.Vector3, gesture: VillagerGesture, actAt: number, onAct: () => void, style: ErrandStyle = {}): void {
+    const { pace = 1, hold = 0 } = style;
+    this.errand = { to, back, leg: 'go', next: 0, gesture, target: target.clone(), onAct, actAt, acted: false, facing: this.facing, pace, hold, flight: pace > 1 || hold > 0 };
     this.gesture = null;
+  }
+
+  /** Fugindo ou escondido (uma tarefa com espera agachada lá): não está no posto. */
+  get hiding(): boolean {
+    return this.errand !== null && this.errand.flight && this.errand.leg !== 'back';
   }
 
   /** `player`: os pés da Nagi, ou `null` se ela não está no mapa. */
@@ -349,11 +371,23 @@ export class Villager {
     const fx = this.effect;
     if (this.gesture) poseGesture(this.gesture, this.gestureTime, this.figure, fx);
     else Object.assign(fx, { bow: 0, headPitch: 0, headRoll: 0, toTarget: 0, back: 0 });
-    pose.bow = Math.max(g * free, this.stoop, fx.bow);
-    pose.headPitch += fx.headPitch;
+    // Escondido: agachado (o quadril quase no chão), curvado e de mãos sobre a cabeça; correndo, o corpo vai à frente
+    const e = this.errand;
+    this.crouch += ((e && e.leg === 'act' && e.hold > 0 ? 1 : 0) - this.crouch) * ease(4, dt);
+    const rush = e && e.leg === 'go' && e.pace > 1 ? THREE.MathUtils.clamp(this.speed / kind.speed - 1, 0, 1) : 0;
+    pose.sit = 0.8 * this.crouch;
+    pose.bow = Math.max(g * free, this.stoop, fx.bow, 0.55 * this.crouch, 0.2 * rush);
+    pose.headPitch += fx.headPitch + 16 * this.crouch;
     poseBiped(this.figure, kind.style, pose);
     poseAct(this.post.def.act, this.figure, act);
     if (this.gesture) poseGesture(this.gesture, this.gestureTime, this.figure, fx);
+    if (this.crouch > 0.01) {
+      const b = this.figure.bones;
+      lean(b.upperArm_L, this.crouch, -125, 0, -16);
+      lean(b.forearm_L, this.crouch, -78);
+      lean(b.upperArm_R, this.crouch, -125, 0, 16);
+      lean(b.forearm_R, this.crouch, -78);
+    }
     if (fx.headRoll) this.figure.bones.head.rotateZ(fx.headRoll * DEG);
 
     this.object.position.copy(position).addScaledVector(this.backDir, fx.back * this.backScale);
@@ -390,7 +424,9 @@ export class Villager {
         e.acted = true;
         e.onAct();
       }
-      if (!this.gesture) {
+      // Quem fugiu fica agachado lá o tempo todo; só sai depois de se levantar
+      if (!this.gesture && e.hold > 0) e.hold = Math.max(0, e.hold - dt);
+      if (!this.gesture && e.hold <= 0 && this.crouch < 0.25) {
         e.leg = 'back';
         e.next = 0;
       }
@@ -401,7 +437,7 @@ export class Villager {
       const dz = to.z - position.z;
       const turn = angleDiff(this.facing, Math.atan2(dx, dz));
       this.facing += THREE.MathUtils.clamp(turn * ease(6, dt), -3 * dt, 3 * dt);
-      wanted = kind.speed * 1.15 * THREE.MathUtils.clamp(1.3 - Math.abs(turn) / 0.9, 0.12, 1);
+      wanted = kind.speed * 1.15 * (e.leg === 'go' ? e.pace : 1) * THREE.MathUtils.clamp(1.3 - Math.abs(turn) / 0.9, 0.12, 1);
       if (Math.hypot(dx, dz) < 0.35) {
         e.next++;
         if (e.next >= path.length) {

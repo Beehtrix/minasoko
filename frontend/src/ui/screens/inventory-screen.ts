@@ -24,12 +24,94 @@ const HINTS: Record<Tab, string> = {
   feats: text.hints.inventoryFeats,
 };
 
+/** O que a aba de itens-chave diz sobre usar (o botão e o rodapé). */
+const KEY_USE_TEXT = {
+  use: 'Usar',
+  hint: '↑ ↓ escolher · Enter usar · Q E abas · Esc voltar',
+};
+
+/**
+ * O uso de um item-chave pela aba de itens-chave (eles não ficam na barra): a máscara kawauso, pôr e
+ * tirar. O main liga ao `useKey` (inventory/item-use.ts).
+ */
+export interface KeyItemUse {
+  /** O item-chave tem uso (item-use.ts, `hasUse`)? Sem uso, ele não ganha o botão. */
+  usable(id: string): boolean;
+  /** O nome do botão agora ("Pôr", "Tirar"); sem ele (ou null), "Usar". */
+  label?(id: string): string | null;
+  /** Dá para usar agora? Sem ele, sempre; não dando, o botão fica apagado. */
+  ready?(id: string): boolean;
+  /** Usa (Enter, A ou o clique no botão). */
+  use(id: string): void;
+}
+
 /** O que mais a tela mostra, além da mochila: cada parte é opcional (sem ela, a aba some). */
 export interface InventoryExtras {
   /** A Nagi de corpo inteiro, à esquerda. */
   stage?: NagiStage | null;
   quests?: QuestSource | null;
   feats?: AchievementTracker | null;
+  /** Usar os itens-chave que têm uso, pela aba deles; sem isto, a aba só lista. */
+  keyUse?: KeyItemUse | null;
+}
+
+/**
+ * O foco na lista de itens-chave e o Usar (a parte da tela sem DOM, para testar): ↑ ↓ andam dando a
+ * volta, e usar só chama o `KeyItemUse` com um item-chave que ela tem e que tem uso.
+ */
+export class KeyItemsFocus {
+  private at = 0;
+
+  constructor(
+    private readonly inventory: Inventory,
+    private readonly keyUse: KeyItemUse | null,
+  ) {}
+
+  /** A posição em foco na lista (sempre dentro dela). */
+  get index(): number {
+    return Math.min(this.at, Math.max(0, this.inventory.keyItems.length - 1));
+  }
+
+  /** O item-chave em foco, ou null com a lista vazia. */
+  get current(): string | null {
+    return this.inventory.keyItems[this.index] ?? null;
+  }
+
+  /** Algum item-chave da lista tem uso (o rodapé fala do Enter)? */
+  get anyUsable(): boolean {
+    return this.inventory.keyItems.some((id) => this.usable(id));
+  }
+
+  focus(index: number): void {
+    this.at = Math.max(0, Math.min(index, this.inventory.keyItems.length - 1));
+  }
+
+  /** Anda o foco (dando a volta); devolve se mudou. */
+  move(step: number): boolean {
+    const n = this.inventory.keyItems.length;
+    if (n <= 1 || step === 0) return false;
+    this.at = (((this.index + Math.sign(step)) % n) + n) % n;
+    return true;
+  }
+
+  usable(id: string): boolean {
+    return !!this.keyUse?.usable(id);
+  }
+
+  ready(id: string): boolean {
+    return this.usable(id) && (this.keyUse!.ready?.(id) ?? true);
+  }
+
+  label(id: string): string {
+    return this.keyUse?.label?.(id) ?? KEY_USE_TEXT.use;
+  }
+
+  /** Usa o item-chave (o em foco, sem `id`); devolve se chamou o uso. */
+  use(id: string | null = this.current): boolean {
+    if (!id || !this.inventory.keyItems.includes(id) || !this.usable(id)) return false;
+    this.keyUse!.use(id);
+    return true;
+  }
 }
 const COLUMNS = HOTBAR_SLOTS;
 /** Fileiras na tela: as 3 da mochila e, embaixo, a barra. */
@@ -74,6 +156,8 @@ export function moveCell(cell: number, cmd: 'up' | 'down' | 'left' | 'right'): n
  * - Largar (G, X no controle, ou o botão ao lado): um do que está na mão ou, sem nada na mão, do
  *   espaço em foco; com Ctrl (ou Shift), a pilha toda. O item cai à frente da Nagi.
  * - Fechando, o que estava na mão volta para o inventário.
+ * - Itens-chave: ↑ ↓ escolhem e Enter (A) usa o que tem uso (a máscara kawauso: pôr e tirar); com o
+ *   mouse, o botão ao lado dele.
  */
 export class InventoryScreen implements MenuScreen {
   readonly title = t.title;
@@ -98,6 +182,7 @@ export class InventoryScreen implements MenuScreen {
   private readonly stage: NagiStage | null;
   private readonly questsPanel: QuestsPanel | null;
   private readonly featsPanel: FeatsPanel | null;
+  private readonly keyFocus: KeyItemsFocus;
   private refresh: () => void = () => {};
   private tab: Tab = 'bag';
   private focus = cellOf(0);
@@ -114,6 +199,7 @@ export class InventoryScreen implements MenuScreen {
     this.stage = extras.stage ?? null;
     this.questsPanel = extras.quests ? new QuestsPanel(extras.quests) : null;
     this.featsPanel = extras.feats ? new FeatsPanel(extras.feats) : null;
+    this.keyFocus = new KeyItemsFocus(inventory, extras.keyUse ?? null);
     this.tabs = TABS.filter((tab) => (tab === 'quests' ? !!this.questsPanel : tab === 'feats' ? !!this.featsPanel : true));
     this.tabs.forEach((tab) => {
       const b = el('button', 'inv-tab', t.tabs[tab]);
@@ -181,6 +267,7 @@ export class InventoryScreen implements MenuScreen {
   /** O rodapé muda com a aba; o da mochila, com as teclas que o jogador escolheu. */
   get hint(): string {
     const b = this.settings.value.bindings;
+    if (this.tab === 'keys' && this.keyFocus.anyUsable) return KEY_USE_TEXT.hint;
     return HINTS[this.tab].replace('{hotbar}', this.hotbarKeys()).replace('{drop}', labelFor(b.dropItem));
   }
 
@@ -191,6 +278,7 @@ export class InventoryScreen implements MenuScreen {
   open(): void {
     this.tab = 'bag';
     this.focus = cellOf(this.inventory.selected);
+    this.keyFocus.focus(0);
     this.mouse = null;
     this.paint();
     this.stage?.start();
@@ -219,10 +307,14 @@ export class InventoryScreen implements MenuScreen {
       case 'right':
         if (this.tab === 'quests') return this.questsPanel?.command(cmd) ?? false;
         if (this.tab === 'feats') return this.featsPanel?.command(cmd) ?? false;
-        // Itens-chave: a lista rola pelo teclado e pelo controle, não só pela roda do mouse
+        // Itens-chave: o foco anda na lista (e ela rola até ele); com um item só, a lista rola pelo
+        // teclado e pelo controle, não só pela roda do mouse
         if (this.tab === 'keys') {
           if (cmd === 'left' || cmd === 'right') return false;
-          this.keysEl.scrollBy({ top: cmd === 'down' ? KEYS_SCROLL : -KEYS_SCROLL, behavior: 'smooth' });
+          if (this.keyFocus.move(cmd === 'down' ? 1 : -1)) {
+            this.paintKeys();
+            this.keysEl.querySelector('.inv-key-item.focused')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          } else this.keysEl.scrollBy({ top: cmd === 'down' ? KEYS_SCROLL : -KEYS_SCROLL, behavior: 'smooth' });
           return true;
         }
         if (this.tab !== 'bag') return false;
@@ -230,6 +322,7 @@ export class InventoryScreen implements MenuScreen {
         this.setFocus(moveCell(this.focus, cmd));
         return true;
       case 'confirm':
+        if (this.tab === 'keys') return this.useKey(this.keyFocus.current);
         if (this.tab !== 'bag') return false;
         this.take(() => this.inventory.click(slotAt(this.focus)));
         return true;
@@ -286,6 +379,15 @@ export class InventoryScreen implements MenuScreen {
     };
     if (this.inventory.cursor) this.inventory.dropCursor(all, sink);
     else this.inventory.dropFromSlot(slotAt(this.focus), all, sink);
+  }
+
+  /** Usa um item-chave (Enter, A ou o botão) e redesenha a lista: o botão muda (Pôr ↔ Tirar). */
+  private useKey(id: string | null): boolean {
+    if (!id || !this.keyFocus.usable(id)) return false;
+    this.keyFocus.use(id);
+    this.paintKeys();
+    this.refresh();
+    return true;
   }
 
   /** Pega ou solta (`act`); se a mão estava vazia e agora leva algo, a Nagi do palco recebe o item. */
@@ -397,7 +499,9 @@ export class InventoryScreen implements MenuScreen {
       return;
     }
     const list = el('ul', 'inv-keys-list');
-    for (const def of items) {
+    // O foco só aparece quando há o que usar (sem isso, a lista é só para ler)
+    const focused = this.keyFocus.anyUsable ? this.keyFocus.current : null;
+    items.forEach((def, i) => {
       const li = el('li', 'inv-key-item');
       const text = el('div', 'inv-key-text');
       text.append(el('strong', '', def.name), el('span', '', def.description));
@@ -405,8 +509,30 @@ export class InventoryScreen implements MenuScreen {
       const icon = el('span', 'inv-icon');
       paintItemIcon(icon, def.id, def.icon);
       li.append(icon, text);
+      const index = this.inventory.keyItems.indexOf(def.id);
+      if (focused) {
+        li.classList.toggle('focused', def.id === focused);
+        // O foco acompanha o mouse
+        li.addEventListener('pointerenter', () => {
+          if (this.keyFocus.index === index) return;
+          this.keyFocus.focus(index);
+          this.keysEl.querySelectorAll('.inv-key-item').forEach((node, k) => node.classList.toggle('focused', k === i));
+        });
+      }
+      // Item-chave com uso: o botão (Pôr, Tirar...)
+      if (this.keyFocus.usable(def.id)) {
+        li.classList.add('usable');
+        const button = el('button', 'inv-key-use', this.keyFocus.label(def.id));
+        button.type = 'button';
+        button.disabled = !this.keyFocus.ready(def.id);
+        button.addEventListener('click', () => {
+          this.keyFocus.focus(index);
+          this.useKey(def.id);
+        });
+        li.append(button);
+      }
       list.append(li);
-    }
+    });
     this.keysEl.replaceChildren(list);
   }
 }

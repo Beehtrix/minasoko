@@ -3,7 +3,7 @@ import { GAME_SCORE, type Score } from '../../core/generative-music';
 import { Perlin } from '../../core/noise';
 import { gateSite } from '../gates';
 import { carveBasin, levelSites, smoothstep, type Basin } from '../site-leveling';
-import { distanceToSite, type Site, type SitePiece } from '../village-layout';
+import { distanceToSite, gateLanterns, paperLantern, withPieces, type Site, type SitePiece } from '../village-layout';
 import { gradePaths, pathAt, type Path } from '../paths';
 import type { MapDefinition, Mood } from './map-definition';
 import { IWANE_PICKUPS } from './iwane-pickups';
@@ -120,8 +120,9 @@ const granary = (name: string, p: { x: number; z: number }, yaw: number): Site =
 const well = (name: string, p: { x: number; z: number }): Site => ({ name, ...p, yaw: 0, halfX: 2.5, halfZ: 2.5, blend: 4, pieces: [{ model: 'well', piece: 'well' }] });
 
 const SITES: Site[] = [
-  gateSite('portão do sul', riverX(GATE_Z), GATE_Z, Math.PI),
-  gateSite('portão do norte', riverX(-GATE_Z), -GATE_Z, 0),
+  // Os dois portões têm lanternas de papel junto das sentinelas
+  withPieces(gateSite('portão do sul', riverX(GATE_Z), GATE_Z, Math.PI), gateLanterns()),
+  withPieces(gateSite('portão do norte', riverX(-GATE_Z), -GATE_Z, 0), gateLanterns()),
   // A vila, no patamar baixo da margem leste, com as fachadas viradas para o leito
   stoneHouse('casa do sul', bank(70, 32), WEST + 0.12),
   stoneHouse('casa do meio', bank(20, 33), WEST - 0.1),
@@ -165,7 +166,8 @@ const SITES: Site[] = [
   stoneHouse('casa da subida', pouso(-226, 32), WEST - 0.05, [prop('haystack', -5.8, 3.5)]),
   stoneHouse('casa da estalagem', pouso(-196, 54), WEST, [prop('rice-bales', -5.6, 2.5, 0.3)]),
   stoneHouse('casa do arrieiro', pouso(-236, 54), WEST + 0.1, [prop('cart', -5.6, 1, 1.4)]),
-  yard('praça do pouso', pouso(-250, 30), WEST, [{ model: 'well', piece: 'well' }, prop('notice-board', -3.5, 2.5, 0.4), prop('barrels', 3.8, 2.8, 0.3)], 5),
+  // A praça fica na ronda dos Kawauso: a lanterna de papel ilumina o poço
+  yard('praça do pouso', pouso(-250, 30), WEST, [{ model: 'well', piece: 'well' }, prop('notice-board', -3.5, 2.5, 0.4), prop('barrels', 3.8, 2.8, 0.3), paperLantern(3.4, -3.4, Math.PI)], 5),
   granary('celeiro do pouso', pouso(-256, 56), WEST),
   yard('jizōs do portão', pouso(-272, 14), WEST, [sacred('jizo-row')], 2.5),
 

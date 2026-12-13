@@ -193,7 +193,7 @@ export class WorldLevel implements Level {
   readonly carps: Carps | null = null;
   readonly enemies: Enemies;
   readonly villagers: Villagers;
-  /** As lanternas com fogo (as de pedra dos terrenos): acesas, apagadas pelo jato do Mogu, reacesas pela Nagi. */
+  /** As lanternas com fogo (as de pedra e as de papel penduradas): acesas, apagadas pelo jato do Mogu, reacesas pela Nagi; as de papel também se cortam. */
   readonly lanterns: Lantern[];
   /** Onde ficam os bonecos de treino (o main monta o pátio: combat/training-yard.ts). */
   readonly training: TrainingSpot[];
@@ -318,6 +318,7 @@ export class WorldLevel implements Level {
     this.root.add(this.grass.object);
 
     // Construções: cada peça no chão nivelado do seu terreno
+    const placed = new Map<SitePiece, THREE.Object3D>();
     for (const site of def.sites) {
       const y = def.siteHeight(site);
       for (const p of site.pieces) {
@@ -325,7 +326,9 @@ export class WorldLevel implements Level {
         if (!piece) continue;
         const at = fromSite(site, p.dx ?? 0, p.dz ?? 0);
         const yaw = site.yaw + (p.dyaw ?? 0);
-        this.root.add(placeBuilding(piece, physics, new THREE.Vector3(at.x, pieceHeight(this.terrain, site, p) ?? y, at.z), yaw));
+        const holder = placeBuilding(piece, physics, new THREE.Vector3(at.x, pieceHeight(this.terrain, site, p) ?? y, at.z), yaw);
+        this.root.add(holder);
+        placed.set(p, holder);
         // A caixa foi medida com a peça onde ela estava no .glb; colocada, ela fica na origem
         const o = piece.visual.position;
         const { min, max } = piece.box;
@@ -346,7 +349,8 @@ export class WorldLevel implements Level {
       lakeShore: shoreOf((w) => !!w.muddy),
       bells: bellsOf(def.sites),
     };
-    this.flames = new LanternFlames(this.lanterns);
+    // A lanterna de papel cortada solta o barril do próprio poste
+    this.flames = new LanternFlames(this.lanterns, (l) => (l.piece ? placed.get(l.piece) : undefined));
     this.root.add(this.flames.object);
 
     this.birds = new Birds(birds, {
