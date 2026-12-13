@@ -1,0 +1,132 @@
+/*
+ * A caixa das conversas: os retratos saem das laterais de baixo, a caixa de papel fica por cima
+ * deles, com o nome numa faixa de tinta e o selo vermelho, e a escolha sobe acima da caixa.
+ * A caixa tem altura fixa (três linhas): as opções sempre aparecem no mesmo lugar.
+ */
+.talk {
+  --talk-fs: clamp(17px, 1.75vw, 24px);
+  --talk-bottom: clamp(14px, 3.5vh, 36px);
+  --talk-box-h: calc(var(--talk-fs) * 4.5 + 64px);
+  --talk-portrait-h: min(62vh, 620px);
+  position: absolute; inset: 0; z-index: 15; pointer-events: none;
+  font-family: "Yuji Syuku", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
+}
+.talk[hidden], .talk.away { display: none; }
+
+/* Retratos: quem fala aceso e inteiro; quem escuta apagado e um pouco recuado */
+.talk-portrait {
+  --flip: 1;
+  position: absolute; bottom: 0; height: var(--talk-portrait-h); aspect-ratio: 3 / 4;
+  opacity: 0; transition: opacity 0.32s ease, translate 0.32s ease;
+}
+.talk-portrait.left { left: clamp(4px, 1.5vw, 24px); translate: -48px 0; }
+.talk-portrait.right { right: clamp(4px, 1.5vw, 24px); translate: 48px 0; }
+/* Os retratos olham para a direita: no lado direito, espelhados para olhar o centro */
+.talk-portrait.flip { --flip: -1; }
+.talk.showing .talk-portrait { opacity: 1; translate: 0 0; }
+.talk-face {
+  display: block; width: 100%; height: 100%; object-fit: contain; object-position: bottom;
+  transform: translateY(16px) scale(calc(var(--flip) * 0.95), 0.95); transform-origin: bottom center;
+  transition: filter 0.25s ease, transform 0.25s ease;
+  filter: brightness(0.45) saturate(0.5) drop-shadow(0 0 1px rgb(13 10 16 / 0.8));
+}
+.talk-portrait.speaking .talk-face {
+  filter: drop-shadow(0 6px 18px rgb(13 10 16 / 0.55));
+  transform: scale(var(--flip), 1);
+}
+
+/* A ação de quem fala, entre colchetes, ao lado do retrato ("[acena]"), acima da plaquinha do nome */
+.talk-act {
+  position: absolute; bottom: calc(var(--talk-box-h) + var(--talk-bottom) + 64px);
+  padding: 4px 12px 5px; font-size: calc(var(--talk-fs) * 0.68); letter-spacing: 0.05em; white-space: nowrap;
+  color: var(--ink); background: var(--paper) var(--paper-img) 0 0 / 512px 512px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.4);
+  opacity: 0; transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.talk-portrait.left .talk-act { left: 62%; transform: rotate(-2deg) translateY(6px); }
+.talk-portrait.right .talk-act { right: 62%; transform: rotate(2deg) translateY(6px); }
+.talk-act.visible { opacity: 1; }
+.talk-portrait.left .talk-act.visible { transform: rotate(-2deg); }
+.talk-portrait.right .talk-act.visible { transform: rotate(2deg); }
+
+/* A caixa: papel washi, tinta escura, a faixa do índigo dela embaixo */
+.talk-box {
+  position: absolute; left: 50%; bottom: var(--talk-bottom); box-sizing: border-box;
+  width: min(1000px, 70vw); height: var(--talk-box-h); padding: 34px 44px 30px;
+  font-size: var(--talk-fs); color: var(--ink);
+  background: var(--paper) var(--paper-img) 0 0 / 512px 512px; border-bottom: 5px solid var(--indigo);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.5), inset 0 0 22px rgb(120 84 40 / 0.32);
+  opacity: 0; transform: translate(-50%, 14px); transition: opacity 0.32s ease, transform 0.32s ease;
+}
+.talk.showing .talk-box { opacity: 1; transform: translate(-50%, 0); }
+
+/* O nome: o selo vermelho com o kanji e a faixa de tinta, do lado de quem fala */
+.talk-name {
+  position: absolute; top: -24px; left: 26px; display: flex; align-items: center; gap: 10px;
+  padding: 2px 30px 6px 4px; color: var(--paper); font-size: calc(var(--talk-fs) * 0.92); letter-spacing: 0.08em;
+  background: var(--stroke-img) center / 100% 100% no-repeat;
+}
+.talk-box[data-side="right"] .talk-name { left: auto; right: 26px; flex-direction: row-reverse; padding: 2px 4px 6px 30px; }
+.talk-seal {
+  display: grid; place-items: center; width: 42px; height: 42px; font-size: 24px; line-height: 1;
+  background: var(--seal); color: var(--paper); transform: rotate(-5deg);
+  -webkit-mask: var(--seal-mask) center / 100% 100%; mask: var(--seal-mask) center / 100% 100%;
+}
+
+.talk-text { margin: 0; line-height: 1.5; letter-spacing: 0.04em; }
+.talk-unsaid { visibility: hidden; }
+/* Fala só de ação (o Mogu): mais clara e espaçada, como rubrica */
+.talk-text.acting { color: rgb(26 20 32 / 0.68); letter-spacing: 0.1em; }
+
+.talk-next {
+  position: absolute; right: 22px; bottom: 26px; font-size: 14px; color: var(--seal); opacity: 0;
+}
+.talk-next::before { content: "▼"; }
+.talk-next.visible { opacity: 1; animation: talk-next 0.9s ease-in-out infinite; }
+@keyframes talk-next { 50% { transform: translateY(4px); } }
+.talk-hint { position: absolute; right: 22px; bottom: 6px; font-size: 12px; letter-spacing: 0.06em; opacity: 0.5; }
+.talk-reader { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/*
+ * A escolha: tiras de papel acima da caixa, alinhadas à direita dela (o meio da tela fica livre
+ * para os dois na cena); a destacada vira pincelada de tinta e inclina
+ */
+.talk-choices {
+  position: absolute; right: calc(50% - min(1000px, 70vw) / 2 + 24px); bottom: calc(var(--talk-bottom) + var(--talk-box-h) + 26px);
+  display: grid; gap: 10px; justify-items: end; margin: 0; padding: 0; list-style: none;
+  pointer-events: auto; opacity: 0; transition: opacity 0.25s ease;
+}
+.talk.choosing .talk-choices { opacity: 1; }
+.talk-choice {
+  display: flex; align-items: center; gap: 14px; min-width: min(380px, 70vw); padding: 8px 28px 9px 12px;
+  font: inherit; font-size: calc(var(--talk-fs) * 0.92); letter-spacing: 0.05em; text-align: left;
+  color: var(--ink); background: var(--paper) var(--paper-img) 0 0 / 512px 512px; border: 0; cursor: pointer;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.4);
+  transition: transform 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+.talk-choice-n {
+  display: grid; place-items: center; width: 26px; height: 26px; font-size: 15px;
+  border: 1.5px solid currentColor; border-radius: 50%; opacity: 0.7;
+}
+.talk-choice.selected {
+  color: var(--paper); background: var(--ink) var(--stroke-img) center / 100% 100% no-repeat;
+  transform: translateX(-14px) rotate(-1.2deg);
+}
+.talk-choice.selected .talk-choice-n { color: var(--paper); background: var(--seal); border-color: var(--seal); opacity: 1; }
+
+/* Tela estreita: a caixa ocupa a largura e os retratos ficam menores, mais escondidos atrás dela */
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .talk { --talk-portrait-h: min(44vh, 440px); }
+  .talk-box { width: 94vw; padding: 32px 24px 28px; }
+  .talk-choices { right: 3vw; }
+  .talk-choice { min-width: 0; width: 86vw; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .talk-portrait, .talk-face, .talk-box, .talk-act, .talk-choices, .talk-choice { transition: opacity 0.12s linear; }
+  .talk-portrait.left, .talk-portrait.right { translate: 0 0; }
+  .talk-box { transform: translateX(-50%); }
+  .talk-face { transform: scale(var(--flip), 1); }
+  .talk-choice.selected { transform: none; }
+  .talk-next.visible { animation: none; }
+}

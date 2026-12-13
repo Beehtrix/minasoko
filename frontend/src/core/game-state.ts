@@ -1,14 +1,17 @@
 /** Em que tela o jogo está. */
-export type GameMode = 'title' | 'story' | 'playing' | 'paused' | 'travel';
+export type GameMode = 'title' | 'story' | 'playing' | 'paused' | 'travel' | 'dialogue';
 
 const ALLOWED: Record<GameMode, readonly GameMode[]> = {
   title: ['playing', 'story'],
   // Abertura: o pergaminho que conta a história antes de o jogo começar
   story: ['playing'],
-  playing: ['paused', 'travel'],
-  paused: ['playing', 'title'],
+  playing: ['paused', 'travel', 'dialogue'],
+  // Pausar no meio de uma conversa volta para ela
+  paused: ['playing', 'title', 'dialogue'],
   // Viagem entre mapas: a tela escurece, o outro mapa carrega e o jogo volta
   travel: ['playing'],
+  // Conversa: a Nagi para e a caixa de diálogo entra; o mundo segue vivo em volta
+  dialogue: ['playing', 'paused'],
 };
 
 type Listener = (mode: GameMode, previous: GameMode) => void;
@@ -17,7 +20,7 @@ type Listener = (mode: GameMode, previous: GameMode) => void;
  * Máquina de estados do jogo: título → (abertura) → jogando ⇄ pausado → título, e jogando ⇄
  * viajando.
  * Só o estado `playing` lê o input; `title` e `paused` mostram o menu; `story` mostra o
- * pergaminho da abertura e `travel`, só o véu da viagem.
+ * pergaminho da abertura, `travel` só o véu da viagem e `dialogue`, a caixa da conversa.
  */
 export class GameState {
   private current: GameMode;

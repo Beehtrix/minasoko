@@ -74,6 +74,13 @@ export class CameraRig {
    * oposto ao alvo, e enquadra os dois. null: a câmera é do jogador.
    */
   lockFocus: THREE.Vector3 | null = null;
+  /**
+   * Conversa: onde está quem fala com ela. A câmera chega mais perto, vai para o lado das costas
+   * dela e mira entre os dois, para os dois rostos aparecerem. Vale mais que a mira travada.
+   */
+  talkFocus: THREE.Vector3 | null = null;
+  /** O alcance da câmera agora: vai aos poucos até o da conversa (perto) ou o de sempre. */
+  private reach = cfg.distance;
 
   constructor(
     readonly camera: THREE.PerspectiveCamera,
@@ -153,19 +160,39 @@ export class CameraRig {
   /** `heightOffset` abaixa o ponto de mira (ex.: ao agachar). */
   update(focus: THREE.Vector3, frameDt: number, heightOffset = 0): void {
     this.target.set(focus.x, focus.y + cfg.height + heightOffset + this.dip, focus.z);
+    if (this.talkFocus) {
+      this.target.x += (this.talkFocus.x - focus.x) * cfg.talkBetween;
+      this.target.z += (this.talkFocus.z - focus.z) * cfg.talkBetween;
+      this.target.y -= cfg.talkDrop;
+    }
     if (!this.initialized || this.target.distanceToSquared(this.lastTarget) > SNAP_JUMP * SNAP_JUMP) {
       // Primeira vez, ou ela foi teleportada (voltou da água funda, renasceu): a câmera vai junto,
       // sem varrer o caminho por dentro de morros e casas
       this.smoothTarget.copy(this.target);
-      this.currentDistance = cfg.distance;
+      this.currentDistance = this.reach = this.talkFocus ? cfg.talkDistance : cfg.distance;
       this.initialized = true;
     } else {
       this.smoothTarget.lerp(this.target, 1 - Math.exp(-cfg.followLerp * frameDt));
     }
     this.lastTarget.copy(this.target);
 
+    // Conversa: o giro vai para trás dela, meio de lado (o lado mais perto de onde a câmera já
+    // está), e a inclinação desce quase à altura dos olhos
+    if (this.talkFocus) {
+      const dx = this.talkFocus.x - focus.x;
+      const dz = this.talkFocus.z - focus.z;
+      if (dx * dx + dz * dz > 0.04) {
+        const back = Math.atan2(dx, dz) + Math.PI;
+        const turn = (w: number): number => Math.atan2(Math.sin(w - this.yaw), Math.cos(w - this.yaw));
+        const a = turn(back + cfg.talkSide);
+        const b = turn(back - cfg.talkSide);
+        const k = 1 - Math.exp(-cfg.talkTurn * frameDt);
+        this.yaw += (Math.abs(a) <= Math.abs(b) ? a : b) * k;
+        this.pitch += (cfg.talkPitch - this.pitch) * k;
+      }
+    }
     // Mira travada: o giro vai sozinho para trás dela (do lado oposto ao alvo) e a inclinação assenta
-    if (this.lockFocus) {
+    else if (this.lockFocus) {
       const dx = focus.x - this.lockFocus.x;
       const dz = focus.z - this.lockFocus.z;
       if (dx * dx + dz * dz > 1.2 * 1.2) {
@@ -183,15 +210,17 @@ export class CameraRig {
     // Direção do alvo para a câmera
     this.setDir(Math.min(cfg.maxPitch, this.pitch + this.lift));
 
+    // Na conversa a câmera chega perto aos poucos, e se afasta de novo aos poucos depois
+    this.reach += ((this.talkFocus ? cfg.talkDistance : cfg.distance) - this.reach) * (1 - Math.exp(-2.5 * frameDt));
     // Colisão: até onde a esfera vai antes de bater em algo
-    let allowed = cfg.distance;
+    let allowed = this.reach;
     const hit = this.physics.world.castShape(
       this.smoothTarget,
       { x: 0, y: 0, z: 0, w: 1 },
       this.dir,
       this.probe,
       0,
-      cfg.distance,
+      this.reach,
       true,
       RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
       undefined,

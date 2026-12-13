@@ -88,6 +88,9 @@ export const text = {
     sfx: 'Efeitos',
     subtitles: 'Legendas das falas',
     hints: 'Dicas na tela',
+    textSpeed: 'Velocidade do texto',
+    textSpeedOptions: { slow: 'Lenta', normal: 'Normal', fast: 'Rápida', instant: 'Instantânea' },
+    autoAdvance: 'Avançar as falas sozinho',
     bindingsNote: 'Só o teclado pode ser trocado. As setas também movem a Nagi.',
     restore: 'Restaurar padrão',
     yes: 'Sim',
@@ -181,6 +184,9 @@ export const text = {
   /** O navegador recusou o save (aparece uma vez, no lugar das dicas). */
   saveFailed: 'O navegador não deixou salvar (navegação privada ou sem espaço): o progresso vale só até fechar a aba.',
   feat: { label: 'Conquista' },
+
+  /** A caixa das conversas: {key} é a tecla (ou botão) de continuar. */
+  talk: { label: 'Conversa', next: '{key} continuar', hold: 'segure para acelerar', choose: '↑ ↓ escolher · {key} confirmar' },
 
   waypoint: { east: '東', south: '南', west: '西', via: 'Portão para' },
 
