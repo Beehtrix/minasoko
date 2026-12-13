@@ -66,6 +66,9 @@ const FADE_OUT: Record<AnimGroup, number> = { ground: 0.14, crouch: 0.24, air: 0
 /** Segundos do fade de entrada e de saída de um gesto sentada. */
 const GESTURE_FADE = 0.3;
 
+/** Segundos para a mão fechar no item, ou abrir. */
+const FIST_TIME = 0.1;
+
 /** Segundos do fade de um gesto em pé, e a velocidade (m/s) a partir da qual andar o interrompe. */
 const STAND_FADE = 0.22;
 const STAND_BREAK = 0.6;
@@ -116,6 +119,9 @@ export class NagiAnimator {
   private readonly groupRamp: Record<AnimGroup, number> = { ground: 1, crouch: 0, air: 0, land: 0, roll: 0, attack: 0, hang: 0, climb: 0 };
   /** Peso de cada golpe dentro do grupo de ataque (a troca entre golpes também tem fade). */
   private readonly attackRamp: number[] = ATTACK_CLIPS.map((_, i) => (i === 0 ? 1 : 0));
+  /** Quanto cada mão está fechada (rampa linear, 0 a 1). */
+  private fistR = 0;
+  private fistL = 0;
   /** Ângulo do mortal (rad, 0 a 2π). */
   private flipAngle = 0;
 
@@ -540,6 +546,7 @@ export class NagiAnimator {
     // Gesto em pé: toma o lugar da pose de chão enquanto dura, com fade na entrada e na saída
     let standW = 0;
     let holding = false;
+    let fist: 'right' | 'both' | undefined;
     if (this.stand) {
       const action = this.actions[this.stand];
       const cue = STAND_CUES[this.stand];
@@ -547,12 +554,17 @@ export class NagiAnimator {
       const ending = action.time >= action.getClip().duration - STAND_FADE || interrupted;
       if (interrupted || (cue.at !== undefined && action.time >= cue.at)) this.cueStand();
       holding = !interrupted && !!cue.hold && action.time >= cue.hold[0] && action.time <= cue.hold[1];
+      if (holding) fist = cue.fist;
       this.standBlend = THREE.MathUtils.clamp(this.standBlend + (ending ? -dt : dt) / STAND_FADE, 0, 1);
       standW = smoothstep(0, 1, this.standBlend);
       this.setWeight(this.stand, ground * standW);
       if (ending && this.standBlend <= 0) this.stand = null;
     }
     this.model.held.visible = holding;
+    // A mão fecha no item e abre quando ele sai (em ~0,1 s)
+    this.fistR = THREE.MathUtils.clamp(this.fistR + (fist ? dt : -dt) / FIST_TIME, 0, 1);
+    this.fistL = THREE.MathUtils.clamp(this.fistL + (fist === 'both' ? dt : -dt) / FIST_TIME, 0, 1);
+    this.model.setFist(smoothstep(0, 1, this.fistR), smoothstep(0, 1, this.fistL));
     // Camadas aditivas tocadas uma vez: o clipe começa e termina sem soma nenhuma, então o peso
     // pode ser 1 o tempo todo e cair para 0 no fim sem estalo
     // Camadas mantidas: o peso vai até o pedido em ~0,35 s; caída, nenhuma

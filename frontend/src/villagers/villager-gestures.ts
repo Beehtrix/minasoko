@@ -169,13 +169,16 @@ export function poseGesture(g: VillagerGesture, t: number, figure: Figure, out: 
       break;
     }
     case 'cower': {
+      // As mãos na cabeça (pulsos acima das orelhas, dedos no cocuruto) e os cotovelos à frente do rosto
       const w = envelope(t, total, 0.15, 0.6);
-      lean(b.upperArm_L, w, -125, 0, -16);
-      lean(b.forearm_L, w, -78);
-      lean(b.upperArm_R, w, -125, 0, 16);
-      lean(b.forearm_R, w, -78);
-      out.bow = 0.28 * w;
-      out.headPitch = 14 * w;
+      lean(b.upperArm_L, w, -115, 10, 24);
+      lean(b.forearm_L, w, -114);
+      lean(b.hand_L, w, 20, 0, -10);
+      lean(b.upperArm_R, w, -115, -10, -24);
+      lean(b.forearm_R, w, -114);
+      lean(b.hand_R, w, 20, 0, 10);
+      out.bow = 0.34 * w;
+      out.headPitch = 18 * w;
       out.back = 0.25 * smooth(t / 0.3);
       break;
     }

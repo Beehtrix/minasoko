@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { poseBiped, restBipedPose } from '../characters/biped-pose';
+import { poseBiped, restBipedPose, type BipedStyle } from '../characters/biped-pose';
 import { createFigure, referenceFigure, type Figure } from '../characters/figure';
 import { Perlin } from '../core/noise';
 import { cellRandom } from '../core/random';
@@ -71,9 +71,39 @@ const UPRIGHT = new THREE.Vector3(-0.03, -1, 0.12).normalize();
 /** Quanto a ponta da ferramenta fica abaixo da mão direita, ao longo do cabo (m: mínimo, máximo). */
 const REACH: Record<string, [number, number]> = { broom: [0.35, 1.1], hoe: [0.7, 1.05] };
 
+/**
+ * Escondido (quem fugiu de uma luta): encolhido no chão, tronco dobrado sobre as pernas, cabeça baixa
+ * e as duas mãos no alto da cabeça, os cotovelos à frente do rosto. Ele fica de cócoras, pés chapados
+ * e joelhos abertos; ela se ajoelha de joelhos juntos (de cócoras o kosode abre na frente), com o
+ * quadril bem inclinado para a barra da saia, presa ao quadril, não entrar no chão. Graus, como em
+ * `lean`; `thigh`/`upperArm`/`hand` = [x, y, z] do lado esquerdo (o direito espelha y e z).
+ */
+interface HidePose {
+  hips: number;
+  spine: number;
+  chest: number;
+  neck: number;
+  head: number;
+  thigh: [number, number, number];
+  shin: number;
+  foot: number;
+  upperArm: [number, number, number];
+  forearm: number;
+  hand: [number, number, number];
+}
+
+const HIDE_POSES: Record<VillagerKindId, HidePose> = {
+  'villager-man': { hips: 20, spine: 25, chest: 20, neck: 15, head: 20, thigh: [-115, 18, 0], shin: 135, foot: -40, upperArm: [-100, 0, 24], forearm: -120, hand: [40, -40, -40] },
+  'villager-woman': { hips: 55, spine: 6, chest: 8, neck: 15, head: 20, thigh: [-100, 4, 0], shin: 135, foot: 60, upperArm: [-100, 0, 24], forearm: -120, hand: [40, -40, -40] },
+};
+/** Raio do joelho (m): ajoelhado, é ele que encosta no chão. */
+const KNEE_PAD = 0.06;
+
 const right = new THREE.Vector3();
 const left = new THREE.Vector3();
 const dir = new THREE.Vector3();
+const knee = new THREE.Vector3();
+const ankle = new THREE.Vector3();
 const tinted = new WeakMap<THREE.Material, Map<string, THREE.Material>>();
 
 function angleDiff(from: number, to: number): number {
@@ -157,6 +187,10 @@ export class Villager {
   private backScale = 1;
   /** 0 a 1: agachado, mãos sobre a cabeça (escondido depois de fugir). */
   private crouch = 0;
+  /** 0 a 1: correndo na fuga. */
+  private rush = 0;
+  /** O jeito de andar do modelo, alongado quando ele corre. */
+  private readonly style: BipedStyle;
 
   constructor(
     readonly post: VillagerPost,
@@ -166,6 +200,7 @@ export class Villager {
   ) {
     const { def } = post;
     this.kind = VILLAGER_KINDS[def.model];
+    this.style = { ...this.kind.style };
     this.info = ACTS[def.act];
     this.seed = index * 5.77 + 2.3;
     this.figure = gltf ? createFigure(gltf, this.kind.skeleton) : referenceFigure(this.kind.skeleton);
@@ -366,34 +401,70 @@ export class Villager {
     pose.headYaw = this.glance;
     pose.headPitch = this.pitch;
     pose.move += (Math.min(1, this.speed / kind.speed || 0) - pose.move) * ease(6, dt);
-    pose.phase = (pose.phase + (this.speed * dt * TAU) / (kind.style.stride * this.size)) % TAU;
+    // Fugindo: corre de passada mais longa, joelhos e braços mais soltos, cotovelos dobrados e o corpo à frente
+    const e = this.errand;
+    const rush = e && e.leg === 'go' && e.pace > 1 ? THREE.MathUtils.clamp(this.speed / kind.speed - 1, 0, 1) : 0;
+    this.rush += (rush - this.rush) * ease(5, dt);
+    const style = this.style;
+    style.stride = kind.style.stride * (1 + 0.15 * this.rush);
+    style.knee = kind.style.knee * (1 + 1.0 * this.rush);
+    style.arms = kind.style.arms * (1 + 0.7 * this.rush);
+    style.elbow = kind.style.elbow + 55 * this.rush;
+    pose.phase = (pose.phase + (this.speed * dt * TAU) / (style.stride * this.size)) % TAU;
     // O gesto: os braços vão direto nos ossos (depois do trabalho); reverência e cabeça somam aqui
     const fx = this.effect;
     if (this.gesture) poseGesture(this.gesture, this.gestureTime, this.figure, fx);
     else Object.assign(fx, { bow: 0, headPitch: 0, headRoll: 0, toTarget: 0, back: 0 });
-    // Escondido: agachado (o quadril quase no chão), curvado e de mãos sobre a cabeça; correndo, o corpo vai à frente
-    const e = this.errand;
+    // Escondido: encolhido no chão, de mãos na cabeça (hide)
     this.crouch += ((e && e.leg === 'act' && e.hold > 0 ? 1 : 0) - this.crouch) * ease(4, dt);
-    const rush = e && e.leg === 'go' && e.pace > 1 ? THREE.MathUtils.clamp(this.speed / kind.speed - 1, 0, 1) : 0;
-    pose.sit = 0.8 * this.crouch;
-    pose.bow = Math.max(g * free, this.stoop, fx.bow, 0.55 * this.crouch, 0.2 * rush);
-    pose.headPitch += fx.headPitch + 16 * this.crouch;
-    poseBiped(this.figure, kind.style, pose);
+    pose.bow = Math.max(g * free, this.stoop, fx.bow, 0.32 * this.rush);
+    pose.headPitch += fx.headPitch;
+    poseBiped(this.figure, style, pose);
     poseAct(this.post.def.act, this.figure, act);
     if (this.gesture) poseGesture(this.gesture, this.gestureTime, this.figure, fx);
-    if (this.crouch > 0.01) {
-      const b = this.figure.bones;
-      lean(b.upperArm_L, this.crouch, -125, 0, -16);
-      lean(b.forearm_L, this.crouch, -78);
-      lean(b.upperArm_R, this.crouch, -125, 0, 16);
-      lean(b.forearm_R, this.crouch, -78);
-    }
+    if (this.crouch > 0.01) this.hide(this.crouch, time);
     if (fx.headRoll) this.figure.bones.head.rotateZ(fx.headRoll * DEG);
 
     this.object.position.copy(position).addScaledVector(this.backDir, fx.back * this.backScale);
     this.object.rotation.y = this.facing;
     if (this.bale) this.bale.visible = this.carrying;
     if (this.tool) this.holdTool();
+  }
+
+  /**
+   * Leva o corpo, na medida `w`, para a pose de escondido (HIDE_POSES), com um tremor leve; depois
+   * desce (ou sobe) o quadril até o mais baixo dos tornozelos e joelhos encostar no chão, sem afundar.
+   */
+  private hide(w: number, time: number): void {
+    const { bones: b, rest } = this.figure;
+    const p = HIDE_POSES[this.kind.id];
+    const shiver = (k: number): number => noise.noise2(time * 7 + k * 13.1, this.seed * 1.7) * w;
+    lean(b.hips, w, p.hips);
+    lean(b.spine, w, p.spine);
+    lean(b.chest, w, p.chest + 1.6 * shiver(1));
+    lean(b.neck, w, p.neck);
+    lean(b.head, w, p.head + 2 * shiver(2), 2.5 * shiver(3));
+    for (const side of ['L', 'R'] as const) {
+      const s = side === 'L' ? 1 : -1;
+      lean(b[`thigh_${side}`], w, p.thigh[0], s * p.thigh[1], s * p.thigh[2]);
+      lean(b[`shin_${side}`], w, p.shin);
+      lean(b[`foot_${side}`], w, p.foot);
+      lean(b[`upperArm_${side}`], w, p.upperArm[0] + 2 * shiver(4), s * p.upperArm[1], s * p.upperArm[2]);
+      lean(b[`forearm_${side}`], w, p.forearm);
+      lean(b[`hand_${side}`], w, p.hand[0], s * p.hand[1], s * p.hand[2]);
+    }
+    // Pés no chão: a altura do tornozelo e do joelho de cada perna, contada do quadril pelos ossos
+    const footRest = rest.hips.y + rest.thigh_L.y + rest.shin_L.y + rest.foot_L.y;
+    let lift = -Infinity;
+    for (const side of ['L', 'R'] as const) {
+      const thigh = b[`thigh_${side}`];
+      const shin = b[`shin_${side}`];
+      ankle.copy(b[`foot_${side}`].position).applyQuaternion(shin.quaternion).add(shin.position);
+      knee.copy(shin.position).applyQuaternion(thigh.quaternion).add(thigh.position).applyQuaternion(b.hips.quaternion);
+      ankle.applyQuaternion(thigh.quaternion).add(thigh.position).applyQuaternion(b.hips.quaternion);
+      lift = Math.max(lift, footRest - (b.hips.position.y + ankle.y), KNEE_PAD - (b.hips.position.y + knee.y));
+    }
+    b.hips.position.y += lift;
   }
 
   /** Quem trabalha parado: alterna trabalho e descanso, e para quando a Nagi chega perto. */
