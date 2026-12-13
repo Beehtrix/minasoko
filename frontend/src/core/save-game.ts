@@ -1,6 +1,7 @@
 import { healthConfig } from '../data/config';
 import { sanitizeInventory, type Catalog, type InventoryData } from '../inventory/inventory';
 import { sanitizeCheckpoint, type Checkpoint } from '../player/checkpoint';
+import { sanitizeFlags } from '../dialogue/flags';
 import { sanitizeQuests, type QuestData } from '../story/quest-log';
 import { sanitizePickups } from '../world/pickups';
 import { sanitizeTide, type TideState } from '../world/tide';
@@ -47,6 +48,8 @@ export interface SaveGame {
   quests?: QuestData;
   /** Onde a maré estava (world/tide.ts); sem isto, no começo do ciclo. */
   tide?: TideState;
+  /** As marcas das conversas (dialogue/flags.ts): o que já foi dito e escolhido; sem isto, nada. */
+  talk?: string[];
 }
 
 const STORAGE_KEY = 'minasoko.save.v1';
@@ -68,6 +71,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, ca
   const pickups = sanitizePickups(r.pickups);
   const quests = sanitizeQuests(r.quests);
   const tide = sanitizeTide(r.tide);
+  const talk = sanitizeFlags(r.talk);
   return {
     map: r.map,
     x: r.x as number,
@@ -88,6 +92,7 @@ export function sanitizeSave(raw: unknown, knownMap: (id: string) => boolean, ca
     ...(typeof r.objective === 'string' && r.objective.length <= 64 ? { objective: r.objective } : {}),
     ...(quests ? { quests } : {}),
     ...(tide ? { tide } : {}),
+    ...(talk ? { talk } : {}),
   };
 }
 

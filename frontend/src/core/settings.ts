@@ -6,6 +6,11 @@ export type GrassDensity = 'off' | 'low' | 'high';
 export type QualityLevel = 'low' | 'medium' | 'high';
 /** `auto`: o jogo escolhe o nível pelo tempo de quadro; `custom`: valem os campos ajustados à mão. */
 export type QualityMode = 'auto' | QualityLevel | 'custom';
+/** Com que pressa as letras das conversas aparecem (`instant`: a fala inteira de uma vez). */
+export type TextSpeed = 'slow' | 'normal' | 'fast' | 'instant';
+export const TEXT_SPEEDS: readonly TextSpeed[] = ['slow', 'normal', 'fast', 'instant'];
+/** Letras por segundo de cada velocidade. */
+export const TEXT_CPS: Record<TextSpeed, number> = { slow: 22, normal: 40, fast: 75, instant: Infinity };
 
 export interface Settings {
   graphics: {
@@ -37,6 +42,10 @@ export interface Settings {
     subtitles: boolean;
     /** As dicas que aparecem uma vez nos primeiros minutos (como andar, correr, chamar o Mogu). */
     hints: boolean;
+    /** Velocidade das letras nas conversas (dialogue/). */
+    textSpeed: TextSpeed;
+    /** A conversa segue sozinha depois de cada fala (as escolhas sempre esperam). */
+    autoAdvance: boolean;
   };
   bindings: Bindings;
 }
@@ -72,7 +81,7 @@ export function createDefaults(pixelRatio = 1): Settings {
       showFps: false,
     },
     camera: { mouseSensitivity: 1, stickSensitivity: 1, invertY: false, fov: 60 },
-    audio: { master: 1, music: 0.8, sfx: 1, subtitles: true, hints: true },
+    audio: { master: 1, music: 0.8, sfx: 1, subtitles: true, hints: true, textSpeed: 'normal', autoAdvance: false },
     bindings: { ...DEFAULT_BINDINGS },
   };
 }
@@ -109,6 +118,8 @@ export function sanitize(raw: unknown, defaults: Settings): Settings {
   const a = r.audio as Record<string, unknown> | undefined;
   if (a && typeof a.subtitles === 'boolean') out.audio.subtitles = a.subtitles;
   if (a && typeof a.hints === 'boolean') out.audio.hints = a.hints;
+  if (a && TEXT_SPEEDS.includes(a.textSpeed as TextSpeed)) out.audio.textSpeed = a.textSpeed as TextSpeed;
+  if (a && typeof a.autoAdvance === 'boolean') out.audio.autoAdvance = a.autoAdvance;
   const bindings = completeBindings(r.bindings);
   if (validBindings(bindings)) {
     // Copia só as ações conhecidas, na ordem dos padrões

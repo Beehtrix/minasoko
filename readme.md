@@ -128,7 +128,10 @@ world/     world-level.ts (recorte de mundo), terrain-shape.ts (relevo por Perli
            apagadas, o fogo delas e os círculos de luz), stream.ts (riacho em degraus:
            canal, poços e foz) e village-stream.ts (o riacho do oeste), test-level.ts (fase de teste),
            model-viewer-level.ts (visualizador), level-loader.ts (lê nomes do .glb)
-ui/        HUD, menus, legenda das falas, tips.ts (as dicas dos primeiros minutos, uma vez cada), interaction.ts (o que o
+dialogue/  as conversas: o roteiro (conversations.ts, com falas, escolhas, rótulos e marcas), quem fala
+           (speakers.ts), o diretor (dialogue-director.ts: letras, avanço e escolha), as marcas que vão no
+           save (flags.ts), a voz das letras (talk-voice.ts) e os retratos (portraits.ts)
+ui/        HUD, menus, legenda das falas, dialogue-box.ts (a caixa das conversas, com os retratos), tips.ts (as dicas dos primeiros minutos, uma vez cada), interaction.ts (o que o
            botão de interagir faz agora e o aviso em cima do alvo) e dish-meter.ts (o prato do Mogu no canto)
 data/      config ajustável, nagi-skeleton.json (gerado pelo Blender), itens, inimigos e fases
 ```
@@ -153,6 +156,10 @@ construções, `architecture.py` (kit de peças que já emitem a colisão) e `ar
 Uma construção nova começa copiando `build-house-minka.py`; `build-arch-kit-test.py` mostra todos os
 tipos de telhado e de parede e gera a peça que os testes usam (`frontend/tests/fixtures/`).
 Os ossos saem alinhados com o mundo, então as animações escritas em código valem direto no `.glb`.
+Os retratos das conversas saem do `.blend` do personagem, sem refazer o modelo:
+`npm run assets:build -- portrait` (ou `blender -b -P tools/blender/build-portrait.py -- nagi`, `mogu`,
+`tsubame`) gera um busto por expressão em `frontend/public/assets/portraits/` e a prévia
+`docs/previews/portraits-<id>.png`; o que muda a cara de cada expressão fica em `lib/portrait.py`.
 Orçamentos de triângulos e textura: [direção de arte](docs/design/art-direction.md).
 
 ### Prévias no repositório

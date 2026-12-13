@@ -9,7 +9,7 @@ import { devToolsAllowed } from './core/dev-tools';
 import { GameState } from './core/game-state';
 import { GameSounds } from './core/game-sounds';
 import { GAME_SCORE, GenerativeMusic, MENU_SCORE, STORY_SCORE } from './core/generative-music';
-import { SettingsStore, browserStorage, createDefaults, type Settings } from './core/settings';
+import { SettingsStore, TEXT_CPS, browserStorage, createDefaults, type Settings } from './core/settings';
 import { SaveStore, type MapPin } from './core/save-game';
 import { QualityGovernor, deviceResolution, guessLevel, readDeviceHints, resolveGraphics } from './core/quality';
 import { PlayerController } from './player/player-controller';
@@ -34,7 +34,7 @@ import { PlayerSoundTracker } from './player/player-sound-events';
 import { Hud } from './ui/hud';
 import { MOGU_SPOT, TitleScene } from './title/title-scene';
 import { MOGU_MODEL_URL, MOGU_SKELETON, Mogu, moguConfig } from './companion/mogu';
-import { type NagiEvent, BondDirector, type BondCue } from './companion/bond-director';
+import { type NagiEvent, BondDirector, type BondCue, type MoguAct } from './companion/bond-director';
 import { Ride } from './companion/ride';
 import { COMMAND_LABELS, CommandMarker, pickTarget, type CommandTarget } from './companion/mogu-command';
 import { WaterJets } from './render/water-jet';
@@ -58,6 +58,11 @@ import { labelFor, loadKeyboardLayout, type BindAction } from './data/bindings';
 import { padLabels } from './ui/strings';
 import { MoguVoice } from './companion/mogu-voice';
 import { Subtitle } from './ui/subtitle';
+import { DialogueBox } from './ui/dialogue-box';
+import { CONVERSATIONS, type ConversationId } from './dialogue/conversations';
+import { DialogueFlags } from './dialogue/flags';
+import { TalkVoice } from './dialogue/talk-voice';
+import type { LineStep } from './dialogue/types';
 import { BootScreen } from './ui/boot-screen';
 import { GameMenu } from './ui/game-menu';
 import { MenuSounds } from './ui/menu-sounds';
@@ -682,11 +687,14 @@ async function main(): Promise<void> {
     // A mais perto vale (o que está atrás dela conta como mais longe)
     const reach = (to: { x: number; z: number }): number => interactionReach(feet, player.facing, to);
     const villagerReach = neighbor ? reach(neighbor.position) : null;
+    // Quem tem nome e conversa (a Tsubame): o botão abre a conversa, no lugar do cumprimento
+    const talker = neighbor?.post.def.talk ?? null;
     const kind = chooseInteraction({
       mount: ride?.canMount() ? reach(mogu!.feet) : null,
       kindle: dark ? reach(dark) : null,
       ring: bellFree ? reach(tideBell!.stand) : null,
       open: chestShut ? reach(chest!.stand) : null,
+      talk: talker ? villagerReach : null,
       give: giving ? villagerReach : null,
       greet: villagerReach,
       bow: moguNear ? reach(mogu!.feet) : null,
@@ -751,6 +759,21 @@ async function main(): Promise<void> {
           },
         };
       }
+      case 'talk': {
+        const v = neighbor!;
+        const head = new THREE.Vector3();
+        return {
+          kind,
+          at: new THREE.Vector3(v.position.x, v.position.y + 2.1, v.position.z),
+          look: new THREE.Vector3(v.position.x, v.position.y + 1.45, v.position.z),
+          run: () => {
+            // Ela para e fica de frente; a câmera enquadra o rosto dela, que pode estar se virando
+            v.talking = true;
+            const started = startTalk(talker!, () => head.set(v.position.x, v.position.y + 1.45, v.position.z), () => (v.talking = false));
+            if (!started) v.talking = false;
+          },
+        };
+      }
       case 'give': {
         const item = offered!.id;
         return {
@@ -803,6 +826,7 @@ async function main(): Promise<void> {
         shoutVoice.play(cue.at.x, cue.at.z, hearing, Math.hypot(cue.at.x - hearing.x, cue.at.z - hearing.z), cue.voice);
         return;
       case 'line':
+        if (game.mode === 'dialogue') return;
         subtitle.show(cue.text);
         attention = 3.5;
         return;
@@ -1076,7 +1100,7 @@ async function main(): Promise<void> {
     if (!world || !canSave() || swapping) return;
     // Montada, o último seco é onde ela subiu (pode ser do outro lado do lago): vale o seco ao lado dele
     const safe = ride?.landNear() ?? waterGuard.safe;
-    const ok = saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.promised, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, quests: questLog.serialize(), ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize(), tide: tide.snapshot() });
+    const ok = saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.promised, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, quests: questLog.serialize(), ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize(), tide: tide.snapshot(), ...(talkFlags.serialize().length ? { talk: talkFlags.serialize() } : {}) });
     if (!ok && saveWarning === 'none') saveWarning = 'pending';
     warnSaveFailed();
   };
@@ -1093,6 +1117,56 @@ async function main(): Promise<void> {
   let mapData: MapData | null = null;
   let mapMarks: MapMarks | null = null;
   const menuSounds = new MenuSounds(audio.context, audio.channelInput('sfx'));
+  // As conversas (dialogue/): a caixa com os retratos, a voz das letras e as marcas (vão no save)
+  const talkFlags = new DialogueFlags();
+  /** Com quem ela conversa agora (a câmera enquadra os dois e ela olha para lá); null fora da conversa. */
+  let talkPartner: (() => THREE.Vector3) | null = null;
+  const talkFocus = new THREE.Vector3();
+  /** Uma fala entrou: o gesto de quem fala acontece no mundo, e o Mogu faz o som dele. */
+  const talkLine = (line: LineStep): void => {
+    if (line.who === 'mogu' && mogu?.object.visible) {
+      // Os gestos de cada um são conferidos nos testes (tests/dialogue.test.ts)
+      if (line.gesture) mogu.play(line.gesture as MoguAct, player.feet);
+      moguVoice.play(line.call ?? 'ack');
+    } else if (line.who === 'nagi' && line.gesture && STAND_GESTURES.includes(line.gesture as StandGesture)) {
+      animator.playGesture(line.gesture as StandGesture);
+    }
+  };
+  const talk = new DialogueBox(uiRoot, {
+    text: text.talk,
+    sounds: menuSounds,
+    voice: new TalkVoice(audio.context, audio.channelInput('sfx')),
+    pace: () => ({ cps: TEXT_CPS[settings.value.audio.textSpeed], auto: settings.value.audio.autoAdvance }),
+    interactCode: () => settings.value.bindings.interact,
+    pauseCode: () => settings.value.bindings.pause,
+    nextKey: () => keyFor('interact'),
+    logKey: () => (input.usingGamepad ? 'X' : 'L'),
+    reducedMotion,
+    onLine: talkLine,
+    onPause: () => pause(),
+  });
+  /** Conversa de teste (painel e console): com o Mogu, ele; sem ele, um ponto 2 m à frente dela. */
+  const devTalk = (id: ConversationId): boolean => {
+    if ((CONVERSATIONS[id].cast as readonly string[]).includes('mogu') && mogu?.object.visible) return startTalk(id, moguLook);
+    const f = player.feet;
+    const ahead = new THREE.Vector3(f.x + Math.sin(player.facing) * 2, f.y + 1.5, f.z + Math.cos(player.facing) * 2);
+    return startTalk(id, () => ahead);
+  };
+  /**
+   * Começa a conversa `id` com quem está em `partner` (a posição, lida todo quadro: quem fala pode
+   * se mexer). Ela para, vira para lá, e o jogo volta quando a conversa acaba.
+   */
+  const startTalk = (id: ConversationId, partner: (() => THREE.Vector3) | null, onEnd?: () => void): boolean => {
+    if (!game.playing || player.state !== 'move' || !game.set('dialogue')) return false;
+    talkPartner = partner;
+    if (partner) faceTarget(partner());
+    void talk.play(CONVERSATIONS[id], talkFlags).then(() => {
+      talkPartner = null;
+      onEnd?.();
+      if (game.mode === 'dialogue') game.set('playing');
+    });
+    return true;
+  };
   // A Nagi do inventário: a versão HD (~90 mil triângulos e atlas de 8192 px, só para esta tela), com os
   // mesmos itens na mão; sem ela, uma cópia da do jogo. O palco desenha na resolução da tela, não
   // na da opção de gráficos: ali o detalhe é o que se quer ver
@@ -1135,6 +1209,7 @@ async function main(): Promise<void> {
         if (mogu) mogu.dish = 1;
         objectives.reset();
         questLog.clear();
+        talkFlags.clear();
         announceGoal = true;
         // Jogo novo: o tutorial começa do zero (as dicas só existem nele; continuar não mostra nenhuma)
         tips.reset();
@@ -1149,7 +1224,7 @@ async function main(): Promise<void> {
       },
       hasSave: () => canSave() && saves.exists,
       continueGame: () => void continueGame(),
-      resume: () => game.set('playing'),
+      resume: () => game.set(talk.active ? 'dialogue' : 'playing'),
       toTitle: () => void toTitle(),
     },
     settings,
@@ -1245,6 +1320,17 @@ async function main(): Promise<void> {
       return;
     }
     storyMusic.stop();
+    // Na conversa a música e o vento seguem; a caixa entra e o HUD do jogo sai da frente
+    const talking = game.mode === 'dialogue';
+    talk.setVisible(talking);
+    if (talking) {
+      menu.hide();
+      input.setEnabled(false);
+      for (const part of [subtitle, tipBox, dishMeter, healthStrokes, hotbar, waypoint, compass, prompt, commandPrompt]) part.setVisible(false);
+      debug.setSuppressed(true);
+      input.lockPointer();
+      return;
+    }
     const playing = game.playing;
     // No acampamento quem aparece é o Mogu da tela de início, espiando do lago
     if (mogu) mogu.object.visible = !(game.mode === 'title' && title);
@@ -1287,7 +1373,8 @@ async function main(): Promise<void> {
     }
     // Pausar salva (inclusive quando a aba sai da frente ou a janela perde o foco); voltar ao jogo
     // também, pelo que ela mexeu na pausa (o marcador no mapa, a mochila)
-    if ((mode === 'paused' && previous === 'playing') || (mode === 'playing' && previous === 'paused')) saveNow();
+    // Sair de uma conversa também: o que se escolheu nela fica marcado
+    if ((mode === 'paused' && (previous === 'playing' || previous === 'dialogue')) || (mode === 'playing' && (previous === 'paused' || previous === 'dialogue'))) saveNow();
     // Voltar ao título recomeça a fase: a Nagi volta ao ponto de partida
     if (mode === 'title' && previous === 'paused') {
       // No mundo aberto quem a leva de volta (ao acampamento) é a tela de início
@@ -1297,6 +1384,7 @@ async function main(): Promise<void> {
       bond.reset();
       scout.reset();
       subtitle.clear();
+      talk.stop();
     }
     // Saindo do acampamento, o Mogu está no lago, onde espiava: vem nadando até ela
     if (mode === 'playing' && (previous === 'title' || previous === 'story') && title && mogu && level instanceof WorldLevel) {
@@ -1327,7 +1415,7 @@ async function main(): Promise<void> {
   // Esc sem o mouse preso (ex.: jogando no controle) chega como tecla comum
   window.addEventListener('keydown', (e) => {
     // defaultPrevented: o menu já usou este mesmo Esc para fechar; não é para pausar de novo
-    if (e.code === 'Escape' && !e.repeat && !e.defaultPrevented && game.playing) pause();
+    if (e.code === 'Escape' && !e.repeat && !e.defaultPrevented && (game.playing || game.mode === 'dialogue')) pause();
   });
   window.addEventListener('blur', pause);
   document.addEventListener('visibilitychange', () => {
@@ -1469,6 +1557,13 @@ async function main(): Promise<void> {
     gm.add({ high: () => tide.jump('high') }, 'high').name('Ir para a alta');
     gm.add({ call: () => tide.call() }, 'call').name('Tocar o sino da maré');
     gm.close();
+  }
+  {
+    // As conversas de teste: com o Mogu, ele é quem responde; as outras, com alguém à frente dela
+    const gd = debug.gui.addFolder('Conversa');
+    for (const id of Object.keys(CONVERSATIONS) as ConversationId[]) gd.add({ go: () => devTalk(id) }, 'go').name(id);
+    gd.add({ clear: () => talkFlags.clear() }, 'clear').name('Apagar as marcas');
+    gd.close();
   }
 
   // Troca de mapa com o jogo rodando: o mapa atual sai inteiro do mundo e o outro entra no lugar.
@@ -1692,6 +1787,7 @@ async function main(): Promise<void> {
       pickupLedger.restore(save.pickups ?? null);
       pin = save.pin ?? null;
       questLog.load(save.quests);
+      talkFlags.load(save.talk);
       // Um jogo salvo de antes das conquistas: o que ele já tem conta
       reportStory();
       reportBag();
@@ -2210,6 +2306,10 @@ async function main(): Promise<void> {
           attention = Math.max(0, attention - frameDt);
         }
         subtitle.update(frameDt);
+        // A conversa: as letras, a voz e o controle dela; a câmera enquadra os dois
+        const talkingTo = game.mode === 'dialogue' && talkPartner ? talkPartner() : null;
+        if (game.mode === 'dialogue') talk.update(frameDt);
+        cam.talkFocus = talkingTo ? talkFocus.copy(talkingTo) : null;
         // A câmera em movimento: abre o campo de visão correndo, inclina nas curvas (fora da partida, nada)
         yard?.render(frameDt);
         kunai.render(frameDt);
@@ -2237,7 +2337,8 @@ async function main(): Promise<void> {
           title.update(frameDt, time, (menu.visible && !menu.atRoot) || game.mode === 'story');
           menu.setTouring(title.touring);
         }
-        if (game.playing && village) {
+        // Os aldeões seguem a vida durante a conversa (só as falas deles esperam)
+        if ((game.playing || game.mode === 'dialogue') && village) {
           const f = player.feet;
           const world = mapOf();
           const floor = world ? world.terrain.heightAt(f.x, f.z) : f.y;
@@ -2260,7 +2361,8 @@ async function main(): Promise<void> {
         }
         villageEvents.length = 0;
         // A maré: o mar sobe e desce; na virada, o sino do templo toca (se o mapa tem mar)
-        if (tide.update(frameDt) && mapOf()?.tidal) bellWait = Math.min(bellWait, 1.5);
+        // Na conversa a maré espera, como o resto do relógio do jogo
+        if (game.mode !== 'dialogue' && tide.update(frameDt) && mapOf()?.tidal) bellWait = Math.min(bellWait, 1.5);
         mapOf()?.setTide(tide.level);
         // A tampa dos baús da maré segue o registro do save (aberto fica aberto, também ao carregar)
         for (const c of mapOf()?.tideChests ?? []) mapOf()!.holdTideChest(c, pickupLedger.isTaken(c.key, Date.now()));
@@ -2275,7 +2377,7 @@ async function main(): Promise<void> {
         prompt.update(choice?.at ?? null, keyFor('interact'), choice ? (choice.label ?? INTERACTION_LABELS[choice.kind]) : '', camera);
         // Para onde a cabeça dela vai: o alvo do botão, um inimigo, um item no chão, o Mogu
         const look = chooseLook(player.object.position, {
-          interact: choice?.look ?? null,
+          interact: choice?.look ?? talkingTo,
           threat: game.playing ? lookThreat() : null,
           item: game.playing ? nearestPickup() : null,
           mogu: mogu?.object.visible ? moguEyes.set(mogu.object.position.x, mogu.object.position.y + MOGU_SKELETON.measures.eyes, mogu.object.position.z) : null,
@@ -2350,7 +2452,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, enemies: () => mapOf()?.enemies ?? null, targets, kunai, stealth, douse, lob, smoke, caltrops, toolUsers, mask, tegata, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, enemies: () => mapOf()?.enemies ?? null, targets, kunai, stealth, douse, lob, smoke, caltrops, toolUsers, mask, tegata, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage, talk: devTalk, talkFlags, interactionNow } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

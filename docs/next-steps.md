@@ -156,20 +156,31 @@ faixa, e o ícone renderizado dele na barra, na mochila e na aba de itens-chave
 ([mecânicas](design/mechanics.md#lista-de-itens)). Junto saiu uma correção: o peixe na mão ficava
 escondido dentro do braço.
 
+✅ **Caixa de diálogo:** conversas com retrato de cada lado (quem fala aceso), caixa de papel com o
+nome no selo, letras entrando com voz, ações entre colchetes (o Mogu só responde assim), escolhas
+com marcas no save, a câmera enquadrando os dois, velocidade do texto e avanço automático nas
+configurações ([mecânicas](design/mechanics.md#conversas)). Os retratos são renders do Blender
+(Nagi, Mogu e Tsubame, cinco expressões cada) e a primeira conversa de verdade é a da Tsubame, a
+mensageira, que anda pela praça de Minasoko: "Conversar" no botão de interagir, escolhas que ela
+lembra no save e o histórico das falas (L / X).
+
 ## 5. Próximos passos
 
 Em ordem, cada um termina com algo jogável.
 
-1. **Ajustes da maré no jogo:** a duração do ciclo e da espera do sino, a altura do banco (hoje dá
+1. **Mais conversas:** os outros NPCs da Vila das Palafitas, cada um com modelo, retratos
+   (`build-portrait.py`) e conversa; e uma conversa da Tsubame que muda depois do templo.
+
+2. **Ajustes da maré no jogo:** a duração do ciclo e da espera do sino, a altura do banco (hoje dá
    para vadear com a maré até +0,7 m), quantos destroços e onde, se a Nagi comenta quando vê o
    banco aparecer pela primeira vez, e se o som do mar deve acompanhar a beira com mais pontos.
-2. **Ajustes do combate e da furtividade no jogo:**
+3. **Ajustes do combate e da furtividade no jogo:**
    - os números da IA (rapidez da suspeita, ruído, distância de luta);
    - o empurrão do jato (hoje ~4 m em terra, porque a água funda fica longe da margem);
    - o tamanho das marcas acima da cabeça;
-3. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
+4. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
    *mizugumo*, chefe Abade).
-4. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e
+5. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e
    deploy estático.
 
 ## Em aberto (decisões de design)
