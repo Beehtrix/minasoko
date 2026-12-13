@@ -290,6 +290,12 @@ export class Abbot implements CombatTarget {
       this.emit('veil', hit.x, hit.y, hit.z, 0.6);
       return false;
     }
+    // Na virada de fase (levantar, tocar o sino das costas, quebrar o selo) o golpe não pega: senão a
+    // fase seguinte acaba antes de a água chegar
+    if (this.act === 'rise' || this.act === 'ringBack' || this.act === 'seal') {
+      this.shrug();
+      return false;
+    }
     // Sem ataque furtivo, sem recuo, sem desmaio: só a vida (até o limite da fase)
     const damage = this.invincible ? 0 : hit.damage * this.damageScale();
     this.hp = Math.max(this.hpFloor, this.hp - damage);
