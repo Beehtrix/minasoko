@@ -183,7 +183,7 @@ mergulha e a traz à tona. Se não, ela volta à última borda segura e perde vi
 ### Microinterações com a Nagi
 
 Pequenas cenas entre os dois durante a exploração. A Nagi fala (legenda de pincel na base da tela,
-que pode ser desligada em Configurações → Áudio); o Mogu responde com gestos e sons. Uma por vez,
+que pode ser desligada em Configurações → Acessibilidade e texto); o Mogu responde com gestos e sons. Uma por vez,
 com pelo menos 6 s de silêncio entre elas, e só com ele a menos de 12 m.
 
 | Gatilho | Mogu | Nagi |
@@ -250,7 +250,7 @@ diálogo (`frontend/src/dialogue/` e `frontend/src/ui/dialogue-box.ts`):
 - **No mundo:** a Nagi para e vira para quem fala com ela. A câmera chega perto, por cima do ombro
   dela, e enquadra os dois acima da caixa. Os aldeões seguem a vida em volta; a maré, as missões, o
   vínculo com o Mogu e o salvamento automático esperam o fim da conversa.
-- **Configurações → Áudio:** velocidade do texto (lenta, normal, rápida, instantânea) e avançar as
+- **Configurações → Acessibilidade e texto:** velocidade do texto (lenta, normal, rápida, instantânea) e avançar as
   falas sozinho. As escolhas sempre esperam.
 
 Os retratos são renderizados no Blender a partir dos modelos, com uma expressão por fala (neutra,
@@ -279,16 +279,20 @@ abre qualquer conversa.
 ## Maré
 
 - **Mundo aberto:** ciclo automático de 6 minutos (`tideConfig` em `data/config.ts`): 75 s parada
-  na baixa (−0,9 m), 105 s subindo, 75 s parada na alta (+0,8 m), 105 s descendo. Perlin 1D mexe
+  na baixa (−1,05 m), 105 s subindo, 75 s parada na alta (+0,8 m), 105 s descendo. Perlin 1D mexe
   ±0,08 m no nível e ±10% no ritmo, para não parecer relógio. Só o mar tem maré (`tidal` na água do
   mapa): lago, nascente e riacho ficam no nível de sempre. A maré corre até na tela de início e vai
   no save. Na virada (chegou à baixa ou à alta), o sino do templo toca.
 - **Sino da maré** (`world/tide-bells.ts`, no alto da Beira do Alagado): "Tocar o sino" (Interagir)
   faz a Nagi puxar a corda do badalo; ele bate no sino e a maré corre para a próxima virada
-  (subindo ou na baixa → alta; descendo ou na alta → baixa) em 20 s, segura 60 s e o ciclo segue
+  (subindo ou na baixa → alta; descendo ou na alta → baixa) em 20 s, segura 45 s e o ciclo segue
   dali. Correndo, o sino não muda nada. É o primeiro passo do controle da maré da dungeon.
 - **O caminho da maré baixa** (`world/tide-flats.ts`): do pé do sino sai um banco de areia (topo em
-  −0,4 m) até a ilhota do porão afundado, entre dois canais e cercada por um fosso (−2,3 m). Na
+  −0,85 m: dá pé só com a maré até ~+0,2 m) até a ilhota do porão afundado, entre dois canais e
+  cercada por um fosso (−2,5 m). Na primeira vez que o banco aparece seco, a Nagi comenta ("A água
+  baixou… tem um caminho de areia até a ilhota.", marca `nagi:banco`). São 14 destroços; dois
+  boiam nos fossos do segundo banco e do templo, marcando o caminho até a porta. O som do mar sai de
+  três pontos ao longo da beira, que acompanham a linha d'água da maré. Na
   baixa o banco fica seco e os canais com água dos lados; no mar médio, raso; na alta, com 1,2 m,
   fundo demais para ela (a água a devolve à beira). O fosso não dá pé nem na baixa.
 - **Porão afundado** (`sunken-cellar`, `world/tide-chest.ts`): na ilhota, de porta para o banco,
@@ -386,7 +390,7 @@ sapatos, abrir as portas, resetar os mecanismos) e `?map=templo` na URL.
 - **Passivos:** com eles no inventário, a água sob os pés (a partir de 0,25 m) vira chão. Os pés
   afundam 12 cm (as boias cedem com o peso): os passos chapinham e fazem ondinha, sem a lentidão do
   raso. Funcionam em todos os mapas.
-- **Fôlego:** 4 s, gastos só sobre água mais funda que 1,1 m (onde ela não dá pé) e também no ar de
+- **Fôlego:** 4,7 s (o maior trecho fundo do lago do claustro leva 3,7 s no trote), gastos só sobre água mais funda que 1,1 m (onde ela não dá pé) e também no ar de
   um pulo sobre ela; volta cheio em 2 s pisando em chão de verdade (terra, pedra, coluna, destroço,
   jangada). Um anel fino ao lado da tigelinha do prato (蜘) mostra quanto resta e pisca abaixo de
   25%.
@@ -404,24 +408,28 @@ sapatos, abrir as portas, resetar os mecanismos) e `?map=templo` na URL.
 Monge do templo que ficou quando a água subiu e foi transformado pelo rio: manto encharcado e rasgado,
 algas, pele cinza-azulada, o sino de bronze rachado nas costas e o cajado *shakujō*. Acorda quando a
 Nagi entra no salão (a menos de 10 m): levanta-se do estrado, a barra em pinceladas aparece na base da
-tela ("Abade do Templo Afundado") e, 3,2 s depois, a luta vale. 48 de vida; cada fase segura o dano
-no limite dela até virar.
+tela ("Abade do Templo Afundado") e, 3,2 s depois, a luta vale. 180 de vida (cada fase pensada para 60–90 s); cada fase segura o
+dano no limite dela até virar.
 - **Fase 1 (água no tornozelo):** varrida do cajado (dano 2, rola-se por baixo), estocada com avanço
   (dano 2) e, a cada três golpes, o **sino no chão**: salta até 8 m onde ela estava, bate (dano 3 em
   2,2 m) e solta uma onda baixa em anel (dano 2), que se pula ou atravessa rolando. Depois fica
-  2,4 s preso: a janela de castigo.
-- **Fase 2 (a partir de 2/3):** toca o sino das costas, o salão enche até a cintura, dois funayūrei
+  2,4 s preso: a janela de castigo. **Guarda:** depois de 2 ou 3 golpes seguidos dela (menos de 1 s
+  entre um e outro), ele atravessa o cajado e apara por 0,7 s; aparou, contra-ataca com uma varrida
+  curta (0,5 s de aviso, dano 2), e a recuperação dela é a brecha. Não guarda na janela do salto.
+- **Fase 2 (a partir de 60% da vida):** toca o sino das costas, o salão enche até a cintura, dois funayūrei
   aparecem e um véu d'água o protege de tudo. Cada um dos três **sinos laterais** que a Nagi toca
   baixa a água um degrau; com os três, a água escoa, o véu cai e ele fica 7 s de joelhos levando dano
   dobrado. Se a janela passar com vida sobrando, ele se levanta e enche o salão de novo.
-- **Fase 3 (a partir de 1/3):** quebra o selo de bronze do piso e o salão fica fundo de vez. A Nagi
+- **Fase 3 (a partir de 30% da vida):** quebra o selo de bronze do piso e o salão fica fundo de vez. A Nagi
   luta sobre a água com os *mizugumo*, recarregando nos tocos de coluna. Ele afunda, segue a Nagi por
-  baixo (bolhas e uma marca na água), emerge com um golpe em área (dano 3) e fica 3,4 s exposto; o
+  baixo (bolhas e uma marca na água), emerge (0,9 s de aviso) com um golpe em área (dano 3) e fica 3,4 s exposto; o
   jato do Mogu nele exposto o faz cambalear 2,4 s, com dano dobrado.
 - **Imune** ao ataque furtivo, ao dardo de sono e aos empurrões.
 - **Derrota:** ajoelha, o sino racha de vez e ele se desfaz em luz do rio. Fica no registro
   (`templo/abade`, salvo na hora), a água volta ao tornozelo, os escombros da passagem leste caem e um
   selo de tinta flutua no meio do salão (+1 pincelada). "Descanse, abade. O rio já pode levá-lo."
+  2,5 s depois, um pergaminho marca o fim do capítulo (tempo jogado e o que foi achado) e o jogo
+  segue ("Continuar explorando").
 - **Se a Nagi cair**, ela volta à lanterna de antes do salão e a luta recomeça inteira (vida cheia,
   água baixa, sinos e selo de volta). Sair do mapa também. Vencido, ele não volta.
 - Técnico: o corpo e os golpes em `enemies/abbot.ts` (cápsulas com aviso, como os inimigos), as fases
@@ -437,7 +445,7 @@ Feito (`world/stealth.ts`, `enemies/enemy-senses.ts`, `enemies/enemy-brain.ts`; 
 - **Visibilidade da Nagi** (0 a 1) = luz × postura × movimento × água.
   - **Luz:** os círculos das lanternas acesas, a lanterna de papel na mão e a luz do dia ou da noite
     do mapa.
-  - **Postura e movimento:** agachada ×0,5; parada ×0,7; andando ×1; correndo (acima de 4,5 m/s)
+  - **Postura e movimento:** agachada ×0,4; parada ×0,7; andando ×1; correndo (acima de 4,5 m/s)
     ×1,5. Dentro d'água, ×0,8.
   - **Escondida** (ninguém vê): agachada no capim alto, ou com algo sólido logo acima da cabeça
     (debaixo de um deque, de um beiral baixo).
@@ -484,7 +492,8 @@ Feito (`world/stealth.ts`, `enemies/enemy-senses.ts`, `enemies/enemy-brain.ts`; 
 - **Marcas acima da cabeça** (`ui/enemy-marks.ts`): a vida em traços de pincel vermelhos, um traço
   a cada 2 pontos, quando ele apanha (somem 3 s depois) ou está na trava de mira; o "!" de pincel
   da suspeita, laranja enchendo, vermelho no alerta; um brilho vermelho no rosto no aviso do ataque.
-  Nada aparece além de 25 m.
+  Nada aparece além de 25 m. O tamanho acompanha a distância (sem encolher como a perspectiva) e a
+  altura da tela; os números em `enemyMarksConfig`.
 - **Kawauso e o Mogu (reverência):** um kawauso que vê o Mogu a até 6 m, fora do alerta, se curva;
   o Mogu se curva de volta e derrama o prato inteiro. Bater no kawauso interrompe. Uma vez a cada
   90 s.
@@ -618,7 +627,8 @@ Feito (`world/stealth.ts`, `enemies/enemy-senses.ts`, `enemies/enemy-brain.ts`; 
   30 m/s e tira 1 de vida. Na parede fica cravada e cai depois de 20 s; no chão fica para recolher.
   Onde bate, faz barulho (10 m): um guarda perto vai olhar. Corta a corda da lanterna de papel.
 - **O Mogu no combate:** o comando (F) também mira inimigos ("Empurrar"). O jato empurra forte, sem
-  tirar vida, e pode levar quem anda até a água.
+  tirar vida: em terra, um escorregão de ~4 m; com água funda a até 9 m à frente (±25°), leva o
+  inimigo até ela.
 - **Se debatendo na água:** kawauso ou soldado em água funda (mais de 0,9 m) se debate por 4 s
   (soldado 2,5 s), não ataca, leva o dobro de dano e depois nada até a margem mais perto.
 - **Afogados:** dentro d'água se regeneram (já feito: o funayūrei, acima); só dá para derrotá-los em
@@ -830,6 +840,24 @@ Perlin), não senos:
 **Técnico:** um módulo `core/noise.ts` (Perlin 2D/3D e fBm, com semente) e o equivalente GLSL em
 `render/glsl-perlin.ts`.
 
+## Acabamento: save, som e menus
+
+- **Save** (`core/save-game.ts`): um slot no navegador, gravado a cada 15 s jogando e nos momentos
+  que importam (pausa, viagem, lanterna, objetivo, baú, porta). Tem versão (`SAVE_VERSION`) e
+  migração em cadeia; um save sem versão vale como v1. Vai tudo do mundo que a Nagi muda: itens e
+  baús, portas, águas, o Abade, presentes dos aldeões, balanças pela metade, a máscara, conversas,
+  missões, maré e o tempo jogado. Não vão, de propósito: inimigos derrotados, lanternas do mapa e a
+  luta do Abade pela metade. Configurações → Dados: exportar (`.json`), importar e apagar (só na tela
+  de início, para o save automático não gravar por cima).
+- **Som:** tudo sintetizado (WebAudio). Quatro canais com volume próprio: música, efeitos, ambiente
+  (água, vento, bichos, trabalho dos aldeões) e vozes (Mogu, letras das conversas, aldeões). Música
+  gerada: menu, abertura, cada mapa, uma camada de luta com algum inimigo em alerta, o Abade por fase
+  e uma coda na derrota.
+- **Menus:** Configurações com Gráficos, Câmera e controle, Áudio, Acessibilidade e texto (legendas,
+  dicas, velocidade do texto, avançar sozinho, tamanho do texto, tremida de câmera, reduzir movimento),
+  Teclas e Dados. Créditos no título. A pausa mostra o tempo jogado e o rumo. Vencido o Abade, um
+  pergaminho fecha o capítulo e o jogo segue.
+
 ## Roadmap
 
 Cada fase termina com algo jogável. Situação atual e próximos passos: [next-steps.md](../next-steps.md).
@@ -851,4 +879,4 @@ Cada fase termina com algo jogável. Situação atual e próximos passos: [next-
 7. **Dungeon** ✅ pronta: Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
    *mizugumo*, chefe Abade).
    *Pronta quando der para jogar do começo ao fim.*
-8. **Acabamento:** save, som, menus, otimização e deploy.
+8. **Acabamento** ✅ pronta: save, som, menus, otimização e deploy.
