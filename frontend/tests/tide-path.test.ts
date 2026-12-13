@@ -2,7 +2,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { playerConfig, tideConfig } from '../src/data/config';
 import { DeepWaterGuard } from '../src/player/deep-water-guard';
 import { MINASOKO } from '../src/world/maps/minasoko';
-import { CELLAR, SANDBAR, sandbarDistance } from '../src/world/tide-flats';
+import { CELLAR, ISLET, SANDBAR, TEMPLE_BAR, TEMPLE_ISLET, isletDistance, sandbarDistance } from '../src/world/tide-flats';
+import { MINASOKO_FLOATERS } from '../src/world/maps/minasoko-tide';
+import { gateArrival } from '../src/world/gates';
 import { TIDE_CHEST, lidAngle, nearestTideChest, siteTideChests } from '../src/world/tide-chest';
 import { fromSite, toSite } from '../src/world/village-layout';
 import { addCollisionAt, modelPath, readGlb } from './support/glb';
@@ -12,7 +14,7 @@ import { PlayerSim } from './support/player-sim';
 
 /**
  * O caminho da maré baixa (world/tide-flats.ts): o banco de areia do Alagado, da beira até a
- * ilhota do porão. Seco na baixa, raso no mar médio, fundo demais na alta.
+ * ilhota do porão. Seco na baixa, na cintura no mar médio, fundo demais a partir de ~+0,2 m.
  */
 const CELLAR_SITE = MINASOKO.sites.find((s) => s.name === 'porão afundado')!;
 let sim: PlayerSim;
@@ -52,12 +54,15 @@ function crest(): { x: number; z: number }[] {
 const depth = (x: number, z: number, tide: number): number => worldWaterDepth(ground.terrain, x, ground.terrain.heightAt(x, z), z, tide);
 
 describe('o banco de areia da maré baixa', () => {
-  it('fica seco na baixa, raso no mar médio e fundo demais na alta', () => {
+  it('fica seco na baixa, dá pé no mar médio e passa do peito dela a partir de ~+0,2 m', () => {
     const points = crest();
     expect(points.length).toBeGreaterThan(10);
+    // A parada na baixa fica entre `low` e `low + 2 × wobble` (o Perlin): o banco seco em toda ela
+    const lowTop = tideConfig.low + 2 * tideConfig.wobble;
     for (const p of points) {
-      expect(depth(p.x, p.z, tideConfig.low), `baixa em (${p.x}, ${p.z})`).toBeLessThanOrEqual(0);
-      expect(depth(p.x, p.z, 0), `médio em (${p.x}, ${p.z})`).toBeLessThan(0.5);
+      expect(depth(p.x, p.z, lowTop), `baixa em (${p.x}, ${p.z})`).toBeLessThanOrEqual(0);
+      expect(depth(p.x, p.z, 0), `médio em (${p.x}, ${p.z})`).toBeLessThan(playerConfig.wadeDepth);
+      expect(depth(p.x, p.z, 0.3), `+0,3 em (${p.x}, ${p.z})`).toBeGreaterThan(playerConfig.wadeDepth);
       expect(depth(p.x, p.z, tideConfig.high), `alta em (${p.x}, ${p.z})`).toBeGreaterThan(playerConfig.wadeDepth);
     }
   });
@@ -72,16 +77,20 @@ describe('o banco de areia da maré baixa', () => {
     expect(wet / points.length).toBeGreaterThan(0.7);
   });
 
-  /** Anda pelo banco da beira até a ilhota com a maré `tide`. Devolve se chegou e quantas vezes voltou. */
-  function cross(tide: number): { arrived: boolean; returns: number } {
+  /**
+   * Anda pelo banco da beira até a ilhota com a maré `tide` (ou por outro traçado: `route`, que
+   * começa no seco). Devolve se chegou e quantas vezes voltou.
+   */
+  function cross(tide: number, route?: readonly (readonly [number, number])[]): { arrived: boolean; returns: number } {
     const depthAt = (x: number, y: number, z: number): number => worldWaterDepth(ground.terrain, x, y, z, tide);
     sim.player.waterDepthAt = depthAt;
     const [sx, sz] = SANDBAR.points[0];
-    sim.placeAt(sx - 2, sz + 1, ground.terrain.heightAt(sx - 2, sz + 1));
+    const path = route ?? [[sx - 2, sz + 1], ...SANDBAR.points.slice(1)];
+    sim.placeAt(path[0][0], path[0][1], ground.terrain.heightAt(path[0][0], path[0][1]));
     sim.step(0.3);
     const guard = new DeepWaterGuard({ spawn: sim.feet, waterDepthAt: depthAt }, sim.player);
     let returns = 0;
-    for (const [x, z] of SANDBAR.points.slice(1)) {
+    for (const [x, z] of path.slice(1)) {
       for (let i = 0; i < 8 * 60; i++) {
         const f = sim.feet;
         const dx = x - f.x;
@@ -96,7 +105,7 @@ describe('o banco de areia da maré baixa', () => {
       if (returns > 0) break;
     }
     sim.move(0, 0);
-    const [ex, ez] = SANDBAR.points[SANDBAR.points.length - 1];
+    const [ex, ez] = path[path.length - 1];
     return { arrived: Math.hypot(sim.feet.x - ex, sim.feet.z - ez) < 1.5, returns };
   }
 
@@ -110,6 +119,44 @@ describe('o banco de areia da maré baixa', () => {
     const r = cross(tideConfig.high);
     expect(r.returns).toBeGreaterThan(0);
     expect(r.arrived).toBe(false);
+  });
+
+  it('só dá pé perto da baixa: com a maré em +0,15 ela ainda passa; em +0,3, volta', () => {
+    expect(cross(0.15)).toEqual({ arrived: true, returns: 0 });
+    const r = cross(0.3);
+    expect(r.returns).toBeGreaterThan(0);
+    expect(r.arrived).toBe(false);
+  });
+
+  it('o 2º banco, da ilhota do porão à porta do templo, tem o mesmo limite', () => {
+    const gate = MINASOKO.sites.find((s) => s.name === 'portão do templo afundado')!;
+    const door = gateArrival(gate);
+    const route = [...TEMPLE_BAR.points, [door.x, door.z] as const];
+    expect(cross(tideConfig.low, route)).toEqual({ arrived: true, returns: 0 });
+    expect(cross(0.15, route)).toEqual({ arrived: true, returns: 0 });
+    expect(cross(0.3, route).arrived).toBe(false);
+  });
+});
+
+describe('os destroços do Alagado', () => {
+  const near = (x: number, z: number): number => Math.min(sandbarDistance(x, z, SANDBAR).d, sandbarDistance(x, z, TEMPLE_BAR).d);
+  const marsh = MINASOKO_FLOATERS.filter((f) => near(f.x, f.z) < 15);
+
+  it('os perto dos bancos nunca chegam ao topo deles (a corda é curta)', () => {
+    expect(marsh.length).toBeGreaterThanOrEqual(5);
+    for (const f of marsh) {
+      const reach = f.leash ?? 6;
+      expect(near(f.x, f.z) - reach, `${f.piece} (${f.x}, ${f.z})`).toBeGreaterThan(Math.max(SANDBAR.half + SANDBAR.wobble, TEMPLE_BAR.half + TEMPLE_BAR.wobble) + 0.5);
+    }
+  });
+
+  it('nos fossos, boiam até na baixa: dá para ler de longe onde não dá pé', () => {
+    const inMoat = (r: number): boolean => r > 1.1 && r < 1.6;
+    const moat = marsh.filter((f) => inMoat(isletDistance(f.x, f.z, ISLET)) || inMoat(isletDistance(f.x, f.z, TEMPLE_ISLET)));
+    const deep = moat.filter((f) => ground.terrain.heightAt(f.x, f.z) < tideConfig.low - 1);
+    // O do fosso do porão, a tábua ao lado do 2º banco e o barril do fosso do templo
+    expect(deep.length).toBeGreaterThanOrEqual(3);
+    expect(deep.some((f) => isletDistance(f.x, f.z, TEMPLE_ISLET) < 1.6)).toBe(true);
   });
 });
 

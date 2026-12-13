@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sharedTexture } from '../core/assets';
 import { retroMaterial } from './retro-material';
 import { applyTideMarks } from './tide-marks';
 
@@ -36,14 +37,12 @@ const cache = new Map<string, THREE.MeshLambertMaterial>();
 const textures = new Map<string, { map: THREE.Texture; normal: THREE.Texture }>();
 const loading: Promise<void>[] = [];
 
-function load(url: string, data: boolean): THREE.Texture {
+function load(name: string, data: boolean): THREE.Texture {
   let done: () => void = () => {};
   loading.push(new Promise((resolve) => (done = resolve)));
-  // Se a textura falhar, a construção aparece sem ela (e o erro vai para o console), mas o jogo segue
-  const tex = new THREE.TextureLoader().load(url, done, undefined, (err) => {
-    console.error(`Textura "${url}" não carregou`, err);
-    done();
-  });
+  // Se a textura falhar, a construção aparece sem ela (e o erro vai para o console), mas o jogo segue.
+  // PNG no dev, WebP no build (core/assets.ts)
+  const tex = sharedTexture(name, () => done());
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.flipY = false; // convenção do glTF
   if (data) tex.colorSpace = THREE.NoColorSpace;
@@ -53,7 +52,7 @@ function load(url: string, data: boolean): THREE.Texture {
 function texturesOf(name: string): { map: THREE.Texture; normal: THREE.Texture } {
   let t = textures.get(name);
   if (!t) {
-    t = { map: load(`/assets/textures/${name}.png`, false), normal: load(`/assets/textures/${name}-normal.png`, true) };
+    t = { map: load(name, false), normal: load(`${name}-normal`, true) };
     textures.set(name, t);
   }
   return t;

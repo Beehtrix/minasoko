@@ -3,8 +3,10 @@ import type GUI from 'lil-gui';
 import type { CombatTargets } from '../combat/targets';
 import type { Ambience, Hearing } from '../core/ambience';
 import type { GameSounds } from '../core/game-sounds';
+import type { GenerativeMusic } from '../core/generative-music';
 import type { Physics } from '../core/physics';
 import type { Mogu } from '../companion/mogu';
+import type { DialogueFlags } from '../dialogue/flags';
 import type { Ride } from '../companion/ride';
 import type { Inventory } from '../inventory/inventory';
 import type { Health } from '../player/health';
@@ -50,6 +52,8 @@ export interface FeatureContext {
   readonly inventory: Inventory;
   /** Registro de itens pegos, que vai no save: baús abertos, portas abertas, chefes vencidos. */
   readonly ledger: PickupLedger;
+  /** As marcas das conversas (dialogue/flags.ts, vão no save): também o que a Nagi já comentou sozinha. */
+  readonly talk: DialogueFlags;
   /** As águas controladas do mapa montado. */
   readonly waters: WaterLevels;
   /** Os alvos de golpe (o chefe se registra aqui). */
@@ -58,6 +62,8 @@ export interface FeatureContext {
   readonly ambience: Ambience;
   /** Quem ouve (a Nagi, com o lado da câmera): para `ambience.shot`. */
   readonly hearing: Hearing;
+  /** A música do mapa (fase 8): a luta com o Abade troca a partitura por fase e fecha com a coda. */
+  readonly music?: Pick<GenerativeMusic, 'followBoss'>;
   /** Está jogando (não no título, na pausa ou viajando)? */
   readonly playing: boolean;
   /** A Nagi faz um gesto parada, virada para `target`; `effect` roda no instante certo do gesto. */

@@ -1,0 +1,48 @@
+/* Fim de capítulo: um pergaminho no meio da tela, sobre o jogo escurecido (o salão continua lá atrás) */
+.chapter:focus { outline: none; }
+.chapter {
+  position: absolute; inset: 0; z-index: 18; display: grid; place-content: center; justify-items: center; gap: clamp(8px, 1.6vh, 16px);
+  padding: 4vh 4vw; background: radial-gradient(ellipse at center, rgb(13 10 16 / 0.55), rgb(13 10 16 / 0.88));
+  opacity: 0; pointer-events: none; transition: opacity 0.6s ease;
+  font-family: "Yuji Syuku", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", Georgia, serif;
+}
+.chapter[hidden] { display: none; }
+.chapter.showing { opacity: 1; pointer-events: auto; }
+.chapter-scroll {
+  width: min(620px, 90vw); max-height: 82vh; overflow-y: auto; box-sizing: border-box;
+  padding: clamp(18px, 3.4vh, 34px) clamp(22px, 4vw, 52px) clamp(16px, 3vh, 30px);
+  background: var(--paper) var(--paper-img) 0 0 / 512px 512px; color: var(--ink);
+  border-block: 12px solid var(--wood-dark);
+  box-shadow: 0 18px 60px rgb(0 0 0 / 0.6), inset 0 0 70px rgb(90 70 45 / 0.22);
+  transform: translateY(14px); transition: transform 0.6s cubic-bezier(0.2, 0.75, 0.25, 1);
+  scrollbar-width: thin; scrollbar-color: rgb(26 20 32 / 0.45) transparent;
+}
+.chapter.showing .chapter-scroll { transform: none; }
+.chapter-top { display: flex; align-items: center; gap: 12px; }
+.chapter-done { font-size: calc(15px * var(--text-scale, 1)); letter-spacing: 0.1em; opacity: 0.7; }
+.chapter-title {
+  margin: 12px 0 14px; padding-bottom: 14px; font-weight: 400; line-height: 1.2; letter-spacing: 0.03em;
+  font-size: calc(clamp(24px, 3vw, 34px) * var(--text-scale, 1));
+  background: var(--stroke-thin-img) left bottom / 100% 9px no-repeat;
+}
+.chapter-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin: 0 0 14px; font-size: calc(19px * var(--text-scale, 1)); }
+.chapter-label { font-size: calc(14px * var(--text-scale, 1)); font-weight: 400; letter-spacing: 0.06em; opacity: 0.65; }
+.chapter-value { font-variant-numeric: tabular-nums; }
+.chapter-found-head { margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid rgb(26 20 32 / 0.4); }
+.chapter-found { margin: 0 0 20px; padding: 0; list-style: none; display: grid; gap: 7px; font-size: calc(18px * var(--text-scale, 1)); line-height: 1.35; }
+.chapter-found li { position: relative; padding-left: 18px; }
+.chapter-found li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 7px; height: 7px; background: var(--seal); transform: rotate(45deg); }
+/* O único botão: sempre "escolhido", como a opção focada do menu (pincelada de tinta, letra clara, selo) */
+.chapter-continue {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 30px 9px 12px;
+  font: inherit; font-size: calc(23px * var(--text-scale, 1)); text-align: left; cursor: pointer; border: 0;
+  color: var(--paper); background: var(--stroke-img) center / 100% 100% no-repeat;
+}
+.chapter-continue:hover, .chapter-continue:focus-visible { outline: none; color: var(--lantern); }
+.chapter-hint { margin: 0; color: var(--paper); font-size: calc(14px * var(--text-scale, 1)); letter-spacing: 0.08em; opacity: 0.55; }
+.chapter.still, .chapter.still .chapter-scroll { transition-duration: 0.15s; }
+.chapter.still .chapter-scroll { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .chapter, .chapter-scroll { transition-duration: 0.15s; }
+  .chapter-scroll { transform: none; }
+}

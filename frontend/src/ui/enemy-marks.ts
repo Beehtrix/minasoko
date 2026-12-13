@@ -20,6 +20,27 @@ export const enemyMarksConfig = {
   lift: 0.35,
   /** O brilho do aviso fica isto (m) abaixo do topo da cabeça (no rosto). */
   glintDrop: 0.2,
+  /**
+   * O tamanho com a distância (fase 8): antes as marcas tinham sempre os mesmos pixels, enormes
+   * junto de um inimigo pequeno lá longe e miúdas numa tela grande. Agora valem ×1 a `scaleAt` m da
+   * câmera e mudam com (scaleAt / distância)^`scaleFalloff` (bem menos que a perspectiva, que é ^1:
+   * a 25 m a perspectiva daria ×0,3, ilegível), presas entre `scaleMin` (longe, ainda se lê o "!") e
+   * `scaleMax` (perto, numa luta, sem tapar a cabeça dele). Com a câmera a ~6 m da Nagi, um inimigo
+   * na frente dela fica a 7–9 m: ×1 a ×0,9.
+   */
+  scaleAt: 7,
+  scaleFalloff: 0.4,
+  scaleMin: 0.65,
+  scaleMax: 1.2,
+  /**
+   * E com a altura da tela: o desenho do CSS vale para `screenRef` px de altura e cresce ou encolhe
+   * com ela (entre `screenMin` e `screenMax`), para o "!" ocupar a mesma fração da tela em 720p e em
+   * 4K. Antes eram sempre 27 px: ~4% da altura em 720p, mas 2,5% em 1080p e 1,9% em 1440p, miúdo ao
+   * lado do inimigo. Agora o "!" fica com ~3,7% da altura a 7 m (40 px em 1080p) e ~2,4% a 25 m.
+   */
+  screenRef: 720,
+  screenMin: 0.8,
+  screenMax: 3,
 };
 const cfg = enemyMarksConfig;
 
@@ -46,6 +67,17 @@ export function suspicionLook(awareness: Awareness, suspicion: number): { show: 
     return { show: true, alert: false, fill: THREE.MathUtils.clamp(suspicion, 0, 1) };
   }
   return { show: false, alert: false, fill: 0 };
+}
+
+/**
+ * O tamanho das marcas (×1 = o desenho do CSS) para um inimigo a `distance` m da câmera, numa tela
+ * de `screenHeight` px de altura.
+ */
+export function markScale(distance: number, screenHeight: number): number {
+  const d = Math.max(0.01, distance);
+  const far = THREE.MathUtils.clamp((cfg.scaleAt / d) ** cfg.scaleFalloff, cfg.scaleMin, cfg.scaleMax);
+  const screen = THREE.MathUtils.clamp(screenHeight / cfg.screenRef, cfg.screenMin, cfg.screenMax);
+  return far * screen;
 }
 
 // Cada pincelada um pouco torta, para parecer feita à mão (como as da Nagi)
@@ -97,10 +129,12 @@ export class EnemyMarks {
     const frame = ++this.frame;
     camPos.setFromMatrixPosition(camera.matrixWorld);
     const step = cfg.fade > 0 ? dt / cfg.fade : 1;
+    const screen = typeof window === 'undefined' ? cfg.screenRef : window.innerHeight;
     for (const e of enemies) {
       const p = e.position;
       const top = p.y + e.height;
-      const near = camPos.distanceToSquared(projected.set(p.x, top + cfg.lift, p.z)) <= cfg.range * cfg.range;
+      const distance = camPos.distanceTo(projected.set(p.x, top + cfg.lift, p.z));
+      const near = distance <= cfg.range;
       const on = e.alive && near;
       const look = suspicionLook(e.brain.awareness, e.brain.suspicion);
       const wantHp = on && healthWanted(e.alive, e.combat.lastHit, lockTarget === e);
@@ -118,8 +152,10 @@ export class EnemyMarks {
       const offscreen = projected.z > 1 || Math.abs(projected.x) > 1.1 || Math.abs(projected.y) > 1.1;
       const faded = slot.hpAlpha <= 0 && slot.alertAlpha <= 0;
       setHidden(slot, slot.mark, 'mark', offscreen || faded);
+      const scale = markScale(distance, screen).toFixed(2);
       if (!offscreen && !faded) {
         place(slot, slot.mark, 'mark', projected);
+        setVar(slot, slot.mark, '--em-scale', scale);
         setStyle(slot, slot.hp, 'opacity', slot.hpAlpha.toFixed(2));
         setStyle(slot, slot.alert, 'opacity', slot.alertAlpha.toFixed(2));
         this.paintHealth(slot, e.combat.hp, e.combat.maxHp);
@@ -135,6 +171,7 @@ export class EnemyMarks {
         glint = projected.z <= 1 && Math.abs(projected.x) <= 1.1 && Math.abs(projected.y) <= 1.1;
         if (glint) {
           place(slot, slot.glint, 'glint', projected);
+          setVar(slot, slot.glint, '--em-scale', scale);
           setStyle(slot, slot.glint, 'opacity', (0.35 + 0.65 * telegraph).toFixed(2));
         }
       }

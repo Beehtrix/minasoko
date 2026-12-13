@@ -9,7 +9,7 @@ import { PHYSICS_STEP, bowConfig, jetPushConfig } from '../src/data/config';
 import { Enemies, type Enemy, type EnemyKindId, type EnemyWorld } from '../src/enemies';
 import { emptySense, type SenseReport } from '../src/enemies/enemy-ai';
 import { createKnockMover, findShore, type KnockMover } from '../src/enemies/enemy-combat';
-import { jetPush } from '../src/enemies/jet-push';
+import { jetPush, waterAhead, type JetGround } from '../src/enemies/jet-push';
 import { KawausoBow } from '../src/enemies/kawauso-bow';
 import { gateSiteOf } from '../src/world/gates';
 import type { Lantern } from '../src/world/lanterns';
@@ -162,6 +162,91 @@ describe('o jato do Mogu e a água funda (Minasoko, com física)', () => {
     expect(shore).not.toBeNull();
     expect(g.depthAt(shore.x, shore.z)).toBeLessThan(jetPushConfig.shoreDepth);
     expect(Math.hypot(shore.x - deep.x, shore.z - deep.z)).toBeLessThan(5);
+  });
+
+  it('em terra, sem água à frente, o jato leva uns 4 m (speed / drag), escorregando por quase 1 s', () => {
+    const e = of('kawauso');
+    const g = enemies.ground;
+    // Chão livre com 7 m livres em +x e nada de água a até waterReach + 1 m em volta
+    let spot: { x: number; z: number } | null = null;
+    for (let r = 10; r < 300 && !spot; r += 4) {
+      for (let a = 0; a < Math.PI * 2 && !spot; a += 0.4) {
+        const x = Math.round(g.world.spawn.x + Math.sin(a) * r);
+        const z = Math.round(g.world.spawn.z + Math.cos(a) * r);
+        let ok = true;
+        for (let s = 0; s <= 7 && ok; s += 0.5) for (const l of [-0.6, 0, 0.6]) ok &&= g.clear(x + s, z + l);
+        for (let k = 0; k < 16 && ok; k++) ok = g.depthAt(x + Math.sin(k * 0.39) * (jetPushConfig.waterReach + 1), z + Math.cos(k * 0.39) * (jetPushConfig.waterReach + 1)) <= 0.05;
+        if (ok) spot = { x, z };
+      }
+    }
+    expect(spot).not.toBeNull();
+    place(e, spot!.x, spot!.z);
+    const start = e.position.clone();
+    const mouth = new THREE.Vector3(start.x - 3, start.y + 0.7, start.z);
+    expect(jetPush([e], new THREE.Vector3(start.x, start.y + 1, start.z), mouth)).toBe(1);
+    run(e, 0.3);
+    // Ainda escorregando depois de 0,3 s (o golpe, com o freio dele, já teria parado)
+    const early = e.position.x - start.x;
+    expect(early).toBeLessThan((jetPushConfig.speed / jetPushConfig.drag) * 0.75);
+    run(e, 2);
+    const slid = e.position.x - start.x;
+    expect(slid).toBeGreaterThan(jetPushConfig.speed / jetPushConfig.drag - 0.4);
+    expect(slid).toBeLessThan(jetPushConfig.speed / jetPushConfig.drag + 0.3);
+    expect(e.combat.state).not.toBe('flounder');
+    run(e, 6);
+  });
+
+  it('com a água funda a 6–9 m à frente (mais longe que o escorregão de terra), o jato leva o kawauso até ela', () => {
+    const e = of('kawauso');
+    const g = enemies.ground;
+    // Uma beira de verdade em que a água funda fica longe: nada fundo a menos de 5 m em volta
+    let scene: { x: number; z: number; yaw: number; d: number } | null = null;
+    for (let x = -300; x <= 300 && !scene; x += 2) {
+      for (let z = -300; z <= 300 && !scene; z += 2) {
+        if (!g.clear(x, z)) continue;
+        for (let k = 0; k < 16 && !scene; k++) {
+          const yaw = (k / 16) * Math.PI * 2;
+          const w = waterAhead(g, x, z, yaw);
+          if (!w || w.distance < 6 || w.distance > jetPushConfig.waterReach) continue;
+          let near = false;
+          for (let j = 0; j < 16 && !near; j++) near = g.depthAt(x + Math.sin(j * 0.39) * 5, z + Math.cos(j * 0.39) * 5) > jetPushConfig.flounderDepth;
+          if (!near) scene = { x, z, yaw, d: w.distance };
+        }
+      }
+    }
+    expect(scene, 'uma beira com a água funda a 6–9 m').not.toBeNull();
+    place(e, scene!.x, scene!.z);
+    const p = e.position;
+    const mouth = new THREE.Vector3(p.x - Math.sin(scene!.yaw) * 3, p.y + 0.7, p.z - Math.cos(scene!.yaw) * 3);
+    expect(jetPush([e], new THREE.Vector3(p.x, p.y + 1, p.z), mouth)).toBe(1);
+    run(e, 3, () => e.combat.state === 'flounder');
+    expect(e.combat.state).toBe('flounder');
+    expect(g.depthAt(e.position.x, e.position.z)).toBeGreaterThan(jetPushConfig.flounderDepth);
+    // Sai pela margem como sempre
+    run(e, 40, () => e.combat.state !== 'flounder');
+    expect(e.combat.state).not.toBe('flounder');
+    run(e, 6);
+  });
+
+  it('a água à frente: a mais perto no leque do rumo; parede no caminho ou longe demais, nada', () => {
+    // Um chão de mentira: água funda a partir de z = 7; um muro em x = 3 (de z = 2 a 4)
+    const deepAt = 7;
+    const ground = (wall: boolean): JetGround => ({
+      depthAt: (_x, z) => (z >= deepAt ? 2 : 0),
+      clear: (x, z) => !(wall && Math.abs(x) < 3 && z > 2 && z < 4),
+    });
+    const straight = waterAhead(ground(false), 0, 0, 0)!;
+    expect(straight.distance).toBeCloseTo(deepAt, 0);
+    expect(straight.yaw).toBeCloseTo(0);
+    // Mirando 20° de lado, ainda acha (e o rumo puxa para a água)
+    const side = waterAhead(ground(false), 0, 0, (20 * Math.PI) / 180)!;
+    expect(side).not.toBeNull();
+    expect(side.distance).toBeLessThanOrEqual(jetPushConfig.waterReach);
+    // Um muro no caminho tapa as direções que passam por ele
+    expect(waterAhead(ground(true), 0, 0, 0)).toBeNull();
+    // De costas para a água, ou longe demais, nada
+    expect(waterAhead(ground(false), 0, 0, Math.PI)).toBeNull();
+    expect(waterAhead(ground(false), 0, -(jetPushConfig.waterReach + 1), 0)).toBeNull();
   });
 
   it('o jato não empurra quem está no chão, nem a nure-onna', () => {

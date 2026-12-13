@@ -52,7 +52,7 @@ export function fakeFeatureContext(opts: {
     inventory,
     ledger,
     waters,
-    sounds: { training: (kind: string) => void log.sounds.push(kind) },
+    sounds: { training: (kind: string) => void log.sounds.push(kind), templeDoor: (kind: string) => void log.sounds.push(kind) },
     ambience: { shot: (kind: string) => void log.shots.push(kind) },
     hearing: { x: 0, z: 0, right: { x: 1, z: 0 } },
     playing: true,

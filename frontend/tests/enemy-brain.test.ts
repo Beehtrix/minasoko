@@ -135,8 +135,8 @@ describe('a cabeça dos inimigos (Minasoko)', () => {
     const log = () => {
       if (seen[seen.length - 1] !== s.brain.awareness) seen.push(s.brain.awareness);
     };
-    // Vê de leve: desconfia, para, vira para ela
-    run([s], 2, () => sees(nagi, 0.25), nagi, { each: log });
+    // Vê de leve: desconfia, para, vira para ela (a 6 m, vendo pouco: uns 3 s)
+    run([s], 3.5, () => sees(nagi, 0.25), nagi, { each: log });
     expect(s.brain.awareness).toBe('suspicious');
     expect(s.brain.target).not.toBeNull();
     // Vê bem: alerta
@@ -163,8 +163,8 @@ describe('a cabeça dos inimigos (Minasoko)', () => {
     const s = of('kurozumi-soldier');
     placeAt(s, open);
     const spot = { x: open.x + 5, z: open.z };
-    run([s], 0.5, () => sees(spot, 0.6), null);
-    run([s], 0.5, () => sees(spot, 0.6), null);
+    run([s], 0.5, () => sees(spot, 0.8), null);
+    run([s], 0.5, () => sees(spot, 0.8), null);
     expect(s.brain.awareness).toBe('suspicious');
     let fastest = 0;
     run([s], 8, nothing, null, { each: () => (fastest = Math.max(fastest, s.speed)) });
@@ -215,7 +215,8 @@ describe('a cabeça dos inimigos (Minasoko)', () => {
     const s = of('kurozumi-soldier');
     placeAt(s, open);
     const near = { x: open.x + 4, z: open.z };
-    run([s], 1.5, () => sees(near, 1), near);
+    // Em alerta, corre um pouco atrás dela (sai da ronda)
+    run([s], 2.5, () => sees(near, 1), near);
     expect(s.brain.awareness).toBe('alert');
     const gone = { x: open.x + enemyAiConfig.giveUp + 5, z: open.z };
     run([s], 0.2, () => sees(gone, 1), gone);

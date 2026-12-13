@@ -3,8 +3,8 @@ import { Perlin } from '../core/noise';
 /**
  * O caminho da maré baixa, no Alagado (terrain-shape.ts): um banco de areia que sai da beira e vai
  * até a ilhota do porão afundado, entre dois canais. Na baixa o banco fica seco e os canais com um
- * palmo d'água dos dois lados (dá para ler o caminho de longe); no mar médio ele fica raso; na alta,
- * fundo demais para a Nagi atravessar (tideConfig.high − crest > playerConfig.wadeDepth).
+ * palmo d'água dos dois lados (dá para ler o caminho de longe); no mar médio a água chega na cintura;
+ * passando de ~+0,2 m, fundo demais para a Nagi atravessar (crest + playerConfig.wadeDepth).
  */
 export const SANDBAR = {
   /** O traçado, da beira (oeste) até a ilhota (leste). */
@@ -16,21 +16,31 @@ export const SANDBAR = {
     [221, -27.5],
     [226, -28.5],
   ] as const,
-  /** Altura do topo do banco (m). */
-  crest: -0.4,
+  /**
+   * Altura do topo do banco (m). −0,4 → −0,85 (fase 8): com o topo em −0,4 dava para vadear até a
+   * maré +0,7 (quase a alta) e o banco não era "o caminho da baixa". Em −0,85 (as ondinhas descem
+   * até −0,89), a água passa do peito dela (wadeDepth 1,1) a partir de ~+0,2 m, e na baixa
+   * (tideConfig.low −1,05, a parada entre −1,05 e −0,89) ele fica seco.
+   */
+  crest: -0.85,
   /** Meia largura do topo (m) e quanto ela ondula. */
   half: 2,
   wobble: 0.6,
-  /** Os canais dos dois lados: largura (m) e fundo (m). */
+  /**
+   * Os canais dos dois lados: largura (m) e fundo (m). channelFloor −1,2 → −1,45 (fase 8), para
+   * os canais ainda terem água na baixa nova (−1,05) e o banco seco se ler de longe.
+   */
   channel: 4,
-  channelFloor: -1.2,
+  channelFloor: -1.45,
 };
 
 /**
  * A ilhota do porão: um fosso fundo em volta dela (fundo demais até na baixa, a não ser pelo banco),
- * para o banco ser o caminho. Centro, raios da elipse (m) e o fundo do fosso.
+ * para o banco ser o caminho. Centro, raios da elipse (m) e o fundo do fosso. moatFloor −2,3 → −2,5
+ * (fase 8): com a baixa em −1,05 e o ruído de ±0,15 do fundo, −2,3 deixaria pontos com 1,1 m, no
+ * limite do pé dela.
  */
-export const ISLET = { x: 236, z: -29, rx: 13, rz: 7.5, moatFloor: -2.3, moatFrom: 1.05, moatTo: 1.6 };
+export const ISLET = { x: 236, z: -29, rx: 13, rz: 7.5, moatFloor: -2.5, moatFrom: 1.05, moatTo: 1.6 };
 
 /** Uma ilhota com fosso: centro, raios da elipse (m), o fundo do fosso e onde ele começa e acaba (em raios). */
 type Islet = typeof ISLET;
@@ -41,11 +51,11 @@ type Islet = typeof ISLET;
  * fica acima da maré alta: quem volta do templo com a maré cheia espera no seco. O fosso dela
  * encosta no da ilhota do porão e corta o pé do barranco, então só o 2º banco (TEMPLE_BAR) chega lá.
  */
-export const TEMPLE_ISLET = { x: 266, z: -29, rx: 9, rz: 8, top: 1.0, moatFloor: -2.3, moatFrom: 1.05, moatTo: 1.6 };
+export const TEMPLE_ISLET = { x: 266, z: -29, rx: 9, rz: 8, top: 1.0, moatFloor: -2.5, moatFrom: 1.05, moatTo: 1.6 };
 
 /**
  * O 2º banco de areia, da ilhota do porão à do templo, por cima dos dois fossos: o mesmo jeito do
- * 1º (seco perto da baixa, fundo demais na alta).
+ * 1º (seco na baixa, dá pé só até ~+0,2 m; o topo e os canais baixaram junto com os dele na fase 8).
  */
 export const TEMPLE_BAR = {
   points: [
@@ -54,11 +64,11 @@ export const TEMPLE_BAR = {
     [253.5, -28.9],
     [258, -29.4],
   ] as const,
-  crest: -0.4,
+  crest: -0.85,
   half: 1.8,
   wobble: 0.5,
   channel: 3.5,
-  channelFloor: -1.2,
+  channelFloor: -1.45,
 };
 
 /** Um banco de areia: traçado, topo, largura e os canais dos lados (ver SANDBAR). */

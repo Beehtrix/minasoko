@@ -51,6 +51,9 @@ export interface AbbotStrike {
  *   rise      levantando (o começo da luta, o fim da janela de joelhos)
  *   stand     de pé, em guarda: anda atrás dela e escolhe o golpe
  *   sweep · thrust · slam   os golpes da fase 1 (a varrida e a estocada valem nas outras também)
+ *   guard     em guarda, o cajado atravessado à frente: apara os golpes dela (fase 1, depois de uns
+ *             golpes seguidos)
+ *   counter   o contra-ataque de quem aparou: uma varrida curta, de aviso mais rápido
  *   ringBack  toca o sino das costas com o cajado (a água sobe)
  *   kneel     de joelhos, sem o véu (a janela grande da fase 2)
  *   seal      bate o cajado no selo do piso (começo da fase 3)
@@ -65,6 +68,8 @@ export type AbbotAct =
   | 'sweep'
   | 'thrust'
   | 'slam'
+  | 'guard'
+  | 'counter'
   | 'ringBack'
   | 'kneel'
   | 'seal'
@@ -85,6 +90,8 @@ export interface AbbotEvent {
     | 'hit' // pegou a Nagi
     | 'hurt' // levou golpe
     | 'veil' // o golpe bateu no véu d'água
+    | 'guard' // pôs o cajado atravessado: vai aparar
+    | 'parry' // aparou um golpe dela
     | 'shrug' // o dardo ou o empurrão não fizeram nada
     | 'bell' // o cajado bateu no sino das costas
     | 'seal' // o cajado quebrou o selo do piso
@@ -135,6 +142,18 @@ function easeOut(u: number): number {
   return 1 - (1 - t) * (1 - t);
 }
 
+/** O formato de uma varrida (a de sempre e a do contra-ataque). */
+interface SweepShape {
+  readonly windup: number;
+  readonly strike: number;
+  readonly recover: number;
+  readonly arc: readonly [number, number];
+  readonly inner: number;
+  readonly reach: number;
+  readonly height: number;
+  readonly radius: number;
+}
+
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
@@ -154,6 +173,10 @@ export function actTime(act: AbbotAct): number {
       return cfg.thrust.windup + cfg.thrust.strike + cfg.thrust.recover;
     case 'slam':
       return cfg.slam.windup + cfg.slam.air + cfg.slam.recover;
+    case 'guard':
+      return cfg.guard.time;
+    case 'counter':
+      return cfg.guard.counter.windup + cfg.guard.counter.strike + cfg.guard.counter.recover;
     case 'ringBack':
       return cfg.ring.time;
     case 'kneel':
@@ -179,7 +202,7 @@ export function actTime(act: AbbotAct): number {
 
 /** Em que parte do golpe ele está: preparo (o aviso), golpe ou recuperação (a janela). */
 export function actPhase(act: AbbotAct, t: number): 'windup' | 'strike' | 'recover' | null {
-  const parts = act === 'sweep' ? cfg.sweep : act === 'thrust' ? cfg.thrust : null;
+  const parts = act === 'sweep' ? cfg.sweep : act === 'thrust' ? cfg.thrust : act === 'counter' ? cfg.guard.counter : null;
   if (parts) return t < parts.windup ? 'windup' : t < parts.windup + parts.strike ? 'strike' : 'recover';
   if (act === 'slam') return t < cfg.slam.windup ? 'windup' : t < cfg.slam.windup + cfg.slam.air ? 'strike' : 'recover';
   return null;
@@ -217,6 +240,15 @@ export class Abbot implements CombatTarget {
   wave: AbbotWave | null = null;
   /** Andando agora (m/s), para a passada. */
   speed = 0;
+  /**
+   * A guarda da fase 1: depois de quantos golpes seguidos dela ele apara (0: não apara; o diretor
+   * sorteia a cada guarda), quantos já vieram em fila e há quanto tempo (s) veio o último.
+   */
+  guardAfter = 0;
+  streak = 0;
+  sinceHit = Infinity;
+  /** Aparou algum golpe nesta guarda (o diretor solta o contra-ataque). */
+  parried = false;
 
   private readonly pose = restBipedPose();
   private readonly turn = new THREE.Group();
@@ -230,6 +262,8 @@ export class Abbot implements CombatTarget {
   private readonly leapFrom = new THREE.Vector3();
   private struck = false;
   private lastT = 0;
+  /** Quando (o `t` da guarda) aparou o último golpe. */
+  private parryAt = -1;
   private readonly events: AbbotEvent[] = [];
   private materials: THREE.Material[] | null = null;
   private readonly collider: RAPIER.Collider | null;
@@ -296,12 +330,47 @@ export class Abbot implements CombatTarget {
       this.shrug();
       return false;
     }
+    // Em guarda (e no preparo do contra-ataque, com o cajado ainda atravessado): apara
+    if (this.act === 'guard' || (this.act === 'counter' && actPhase('counter', this.t) === 'windup')) {
+      this.parried = true;
+      this.parryAt = this.t;
+      this.telegraph = 1;
+      this.emit('parry', hit.x, hit.y, hit.z, 1);
+      return false;
+    }
     // Sem ataque furtivo, sem recuo, sem desmaio: só a vida (até o limite da fase)
-    const damage = this.invincible ? 0 : hit.damage * this.damageScale();
+    const scale = this.damageScale();
+    const damage = this.invincible ? 0 : hit.damage * scale;
     this.hp = Math.max(this.hpFloor, this.hp - damage);
     this.flash = 1;
     this.emit('hurt', x, y + this.height * 0.6, z, Math.min(1, damage / 4));
+    this.countStreak(scale);
     return true;
+  }
+
+  /**
+   * Os golpes seguidos (fase 1): cada um que pegou a menos de `guard.chain` s do anterior entra na
+   * fila; com `guardAfter` na fila, ele para o que estava fazendo (se dá: de pé ou se recuperando de um
+   * golpe) e entra em guarda. Nas janelas de castigo (preso depois do salto) não conta: a janela é
+   * dela.
+   */
+  private countStreak(scale: number): void {
+    if (this.guardAfter <= 0 || scale !== 1) return;
+    this.streak = this.sinceHit <= cfg.guard.chain ? this.streak + 1 : 1;
+    this.sinceHit = 0;
+    if (this.streak < this.guardAfter || !this.canGuard()) return;
+    this.start('guard');
+  }
+
+  /** Dá para entrar em guarda agora? De pé, ou na recuperação da varrida ou da estocada. */
+  private canGuard(): boolean {
+    if (this.act === 'stand') return true;
+    return (this.act === 'sweep' || this.act === 'thrust') && actPhase(this.act, this.t) === 'recover';
+  }
+
+  /** Segundos desde o último golpe aparado nesta ação. */
+  private sinceParry(): number {
+    return this.parryAt < 0 ? Infinity : Math.max(0, this.t - this.parryAt);
   }
 
   /** O dardo de sono não faz efeito (e quem atirou vê que não fez). */
@@ -329,8 +398,17 @@ export class Abbot implements CombatTarget {
     if (aim) this.aim.set(aim.x, this.position.y, aim.z);
     if (act === 'slam') this.leapFrom.copy(this.position);
     const p = this.position;
-    if (act === 'sweep' || act === 'thrust' || act === 'slam') this.emit('windup', p.x, p.y + 2, p.z, 1);
+    if (act === 'sweep' || act === 'thrust' || act === 'slam' || act === 'counter') this.emit('windup', p.x, p.y + 2, p.z, 1);
     if (act === 'sink') this.emit('sink', p.x, p.y, p.z, 1);
+    this.parryAt = -1;
+    if (act === 'guard') {
+      // A fila zera; o aviso acende de uma vez (o brilho frio): ele vai aparar
+      this.streak = 0;
+      this.parried = false;
+      this.telegraph = 1;
+      this.speed = 0;
+      this.emit('guard', p.x, p.y + 1.6, p.z, 1);
+    }
   }
 
   /** A ação de agora acabou (o tempo dela passou)? */
@@ -351,12 +429,17 @@ export class Abbot implements CombatTarget {
   fixedUpdate(dt: number, foe: AbbotFoe | null, groundAt: (x: number, z: number) => number): AbbotStrike[] {
     const strikes: AbbotStrike[] = [];
     this.t += dt;
+    this.sinceHit += dt;
     const p = this.position;
     const phase = actPhase(this.act, this.t);
-    // O aviso: sobe no preparo, some no começo do golpe
-    if (phase === 'windup') {
-      const w = this.act === 'sweep' ? cfg.sweep.windup : this.act === 'thrust' ? cfg.thrust.windup : cfg.slam.windup;
-      this.telegraph = smooth(this.t / w);
+    // O aviso: sobe no preparo, some no começo do golpe; em guarda, aceso (o contra-ataque sai dela)
+    if (this.act === 'guard') {
+      this.telegraph = Math.max(0.6, this.telegraph - dt * 2);
+      if (foe) this.faceToward(foe.x, foe.z, dt, cfg.turn * 1.4);
+      this.heading = this.facing;
+    } else if (phase === 'windup') {
+      const w = this.act === 'sweep' ? cfg.sweep.windup : this.act === 'thrust' ? cfg.thrust.windup : this.act === 'counter' ? cfg.guard.counter.windup : cfg.slam.windup;
+      this.telegraph = this.act === 'counter' ? Math.max(this.telegraph, 0.6 + 0.4 * smooth(this.t / w)) : smooth(this.t / w);
       if (foe) this.faceToward(foe.x, foe.z, dt, cfg.turn * 1.4);
       this.heading = this.facing;
       // O alvo do salto segue ela até o pulo
@@ -381,6 +464,11 @@ export class Abbot implements CombatTarget {
       case 'sweep': {
         const c = cfg.sweep;
         if (phase === 'strike' && foe) this.check(foe, strikes, c.damage, c.knock, c.lift, (u) => this.sweepShape(u), (this.t - c.windup) / c.strike);
+        break;
+      }
+      case 'counter': {
+        const c = cfg.guard.counter;
+        if (phase === 'strike' && foe) this.check(foe, strikes, c.damage, c.knock, c.lift, (u) => this.sweepShape(u, c), (this.t - c.windup) / c.strike);
         break;
       }
       case 'slam': {
@@ -451,6 +539,10 @@ export class Abbot implements CombatTarget {
     this.fade = 0;
     this.wave = null;
     this.speed = 0;
+    this.guardAfter = 0;
+    this.streak = 0;
+    this.sinceHit = Infinity;
+    this.parried = false;
     this.position.set(x, y, z);
     this.facing = facing;
     this.start('meditate');
@@ -484,6 +576,7 @@ export class Abbot implements CombatTarget {
     if (this.act === 'sweep') return cfg.sweep.windup;
     if (this.act === 'thrust') return cfg.thrust.windup;
     if (this.act === 'slam') return cfg.slam.windup;
+    if (this.act === 'counter') return cfg.guard.counter.windup;
     return Infinity;
   }
 
@@ -524,7 +617,7 @@ export class Abbot implements CombatTarget {
     u: number,
   ): void {
     if (this.struck || foe.dodging) return;
-    const w = this.act === 'sweep' ? cfg.sweep : cfg.thrust;
+    const w = this.act === 'sweep' ? cfg.sweep : this.act === 'counter' ? cfg.guard.counter : cfg.thrust;
     const before = (this.lastT - w.windup) / w.strike;
     const r = foe.radius;
     const bottom = foe.y + r;
@@ -541,9 +634,8 @@ export class Abbot implements CombatTarget {
     }
   }
 
-  /** A varrida em `u` (0 a 1): o cajado passa à meia altura, da direita para a esquerda dele. */
-  sweepShape(u: number): [number, number, number, number, number, number, number] {
-    const c = cfg.sweep;
+  /** A varrida em `u` (0 a 1): o cajado passa à meia altura, da direita para a esquerda dele (`c`: a varrida ou o contra-ataque). */
+  sweepShape(u: number, c: SweepShape = cfg.sweep): [number, number, number, number, number, number, number] {
     const p = this.position;
     const a = this.heading + lerp(c.arc[0], c.arc[1], smooth(u)) * DEG;
     const sx = Math.sin(a);
@@ -682,9 +774,27 @@ export class Abbot implements CombatTarget {
 
     const p = actPhase(act, t);
     switch (act) {
-      case 'sweep': {
-        // Puxa o cajado para a direita, baixo; depois passa à meia altura até a esquerda
-        const c = cfg.sweep;
+      case 'guard': {
+        // O cajado atravessado à frente do peito, as duas mãos nele, os joelhos dobrados: a guarda
+        // que se lê de longe (e o brilho frio do aviso por cima); cada golpe aparado dá um tranco
+        const e = smooth(t / 0.12);
+        const jolt = this.parried ? Math.exp(-this.sinceParry() * 9) : 0;
+        leg('L', -26 * e, 48 * e);
+        leg('R', -18 * e, 40 * e);
+        drop(0.1 * e);
+        add('spine', -6 * e - 8 * jolt);
+        add('upperArm_R', -70 * e, -18 * e);
+        add('forearm_R', -50 * e + 12 * jolt);
+        add('upperArm_L', -72 * e, 22 * e);
+        add('forearm_L', -56 * e + 12 * jolt);
+        staff = staff.lerp(new THREE.Vector3(1, 0.22, 0.32).normalize(), e);
+        break;
+      }
+      case 'sweep':
+      case 'counter': {
+        // Puxa o cajado para a direita, baixo; depois passa à meia altura até a esquerda (o
+        // contra-ataque sai da guarda, mais curto)
+        const c = act === 'counter' ? cfg.guard.counter : cfg.sweep;
         const wind = p === 'windup' ? smooth(t / c.windup) : 0;
         const u = p === 'strike' ? smooth((t - c.windup) / c.strike) : p === 'recover' ? 1 : 0;
         const rest = p === 'recover' ? 1 - smooth((t - c.windup - c.strike) / c.recover) : 1;

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type GUI from 'lil-gui';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { SHOTS, type AmbientShot } from '../core/ambience';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { AmbientShot } from '../core/ambience';
+import { gameAssets } from '../core/assets';
 import { Perlin } from '../core/noise';
 import { RAPIER } from '../core/physics';
 import { abbotConfig as cfg, playerConfig } from '../data/config';
@@ -30,19 +30,24 @@ import { bossModelUrl } from './enemy-kinds';
  * registro ao continuar: o diretor confere o registro a cada passo.
  */
 
-/** O nome na barra e as falas da Nagi na luta. */
+/**
+ * O nome na barra e as falas da Nagi na luta: curtas, secas, e cada uma diz o que fazer agora (a
+ * guarda, o véu, a janela, as colunas, o jato). As dicas saem uma vez por luta.
+ */
 export const ABBOT_TEXT = {
   name: 'Abade do Templo Afundado',
-  intro: 'O abade… O rio não o deixou partir.',
+  intro: 'O abade… o rio não o deixou partir.',
+  guard: 'Ele apara se eu insisto… dois golpes e saio.',
   veil: 'A água o protege… os sinos do salão!',
   kneel: 'Agora! Ele caiu de joelhos.',
-  seal: 'O selo quebrou… a água não vai mais baixar.',
+  seal: 'O selo quebrou… agora é fundo de vez. As colunas!',
+  jet: 'Mogu, quando ele subir: o jato!',
   defeat: 'Descanse, abade. O rio já pode levá-lo.',
   bell: SUNKEN_BELL.label,
 };
 
-/** O som dos sinos laterais: o do sino afundado, quando o core/ambience.ts tiver, senão o da maré. */
-const BELL_SHOT = ('sunkenBell' in SHOTS ? 'sunkenBell' : 'tideBell') as AmbientShot;
+/** O som dos sinos laterais: o do sino afundado (core/ambience.ts). */
+const BELL_SHOT: AmbientShot = 'sunkenBell';
 const DEG = Math.PI / 180;
 const noise = new Perlin(4471);
 /** O selo de tinta: pego a até isto (m, no plano) dos pés dela. */
@@ -50,25 +55,25 @@ const SEAL_REACH = 1;
 
 let abbotModel: Promise<GLTF | null> | null = null;
 let sealModel: Promise<GLTF | null> | null = null;
-const loader = (): GLTFLoader => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+/** Pelo carregador do jogo (core/assets.ts: o mesmo cache, Meshopt e KTX2); sem ele (testes), nada. */
+const loadGLTF = (url: string): Promise<GLTF> => gameAssets()?.loadGLTF(url) ?? Promise.reject(new Error('sem carregador'));
 
 /** O .glb do Abade (uma vez por jogo); sem ele, a luta acontece com o corpo invisível. */
 function loadAbbotModel(): Promise<GLTF | null> {
-  abbotModel ??= loader()
-    .loadAsync(bossModelUrl('abade'))
-    .catch((err) => {
-      console.warn('O modelo do Abade não carregou', err);
-      return null;
-    });
+  abbotModel ??= loadGLTF(bossModelUrl('abade')).catch((err) => {
+    console.warn('O modelo do Abade não carregou', err);
+    return null;
+  });
   return abbotModel;
 }
 
 function loadSealModel(): Promise<GLTF | null> {
-  sealModel ??= loader()
-    .loadAsync(itemModelUrl('ink-seal'))
+  // O selo é o mesmo .glb dos itens (ItemModels), dividido no cache: os materiais trocam numa cópia
+  sealModel ??= loadGLTF(itemModelUrl('ink-seal'))
     .then((gltf) => {
-      applyRetroMaterials(gltf.scene);
-      return gltf;
+      const scene = gltf.scene.clone(true);
+      applyRetroMaterials(scene);
+      return { ...gltf, scene };
     })
     .catch(() => null);
   return sealModel;
@@ -93,8 +98,10 @@ interface Mounted {
   seals: THREE.Object3D[];
   rubbles: THREE.Object3D[];
   rubbleCollider: RAPIER.Collider | null;
-  /** Já falou a dica do véu nesta luta? */
+  /** Já falou a dica do véu, da guarda e do jato nesta luta? */
   toldVeil: boolean;
+  toldGuard: boolean;
+  toldJet: boolean;
   debug: GUI | null;
 }
 
@@ -117,6 +124,12 @@ function shadeSpawner(ctx: FeatureContext): ShadeSpawner {
 
 export class AbbotFeature implements MapFeature {
   readonly id = 'abade';
+  /**
+   * O fim do templo: chamado uma vez quando o Abade é vencido na luta (não ao montar o salão já
+   * vencido pelo save), depois de ele se desfazer e a luz subir (`abbotConfig.defeat.coda`). O main
+   * liga aqui o painel do capítulo.
+   */
+  onDefeated?: () => void;
   private m: Mounted | null = null;
   /** Cada montagem do mapa tem a sua vez: o modelo que chega depois de sair não monta nada. */
   private mount = 0;
@@ -163,6 +176,8 @@ export class AbbotFeature implements MapFeature {
       rubbles: hall?.getObjectsByProperty('name', HALL.rubbleNode) ?? [],
       rubbleCollider: null,
       toldVeil: false,
+      toldGuard: false,
+      toldJet: false,
       debug: null,
     };
     this.syncHall(ctx);
@@ -207,6 +222,7 @@ export class AbbotFeature implements MapFeature {
     else ctx.targets.remove(abbot);
     for (const e of director.takeAbbotEvents()) this.event(ctx, m, e);
     for (const n of director.takeNews()) this.news(ctx, m, n);
+    ctx.music?.followBoss(director.stage, director.phase); // a partitura da fase e a coda (fase 8, som)
     abbot.syncCollider();
   }
 
@@ -397,6 +413,19 @@ export class AbbotFeature implements MapFeature {
         s.abbot('hurt', 0.6 + 0.4 * e.strength);
         if (wet) fx.splash(e.x, surface, e.z, 0.5);
         return;
+      case 'guard':
+        // O cajado atravessado: as argolas chacoalham (o aviso que se ouve)
+        return s.abbot('windup', 0.7);
+      case 'parry':
+        // A lâmina no cajado de ferro: o baque da madeira e o tinido do aço
+        s.training('thwack');
+        s.kunai('ground', 0.9);
+        fx.splash(e.x, surface, e.z, 0.35);
+        if (!m.toldGuard) {
+          m.toldGuard = true;
+          ctx.say(ABBOT_TEXT.guard);
+        }
+        return;
       case 'veil':
         s.abbot('veil');
         fx.veilFlash();
@@ -419,6 +448,10 @@ export class AbbotFeature implements MapFeature {
         return fx.splash(e.x, surface, e.z, 1.2);
       case 'emerge':
         s.abbot('emerge');
+        if (!m.toldJet && ctx.mogu) {
+          m.toldJet = true;
+          ctx.say(ABBOT_TEXT.jet);
+        }
         return fx.splash(e.x, surface, e.z, 2.2);
       case 'crack':
         s.abbot('defeat');
@@ -433,7 +466,7 @@ export class AbbotFeature implements MapFeature {
   private news(ctx: FeatureContext, m: Mounted, n: BossNews): void {
     switch (n) {
       case 'intro':
-        m.toldVeil = false;
+        m.toldVeil = m.toldGuard = m.toldJet = false;
         ctx.say(ABBOT_TEXT.intro);
         return;
       case 'veilOff':
@@ -448,6 +481,10 @@ export class AbbotFeature implements MapFeature {
         return;
       case 'gone':
         ctx.save();
+        return;
+      case 'coda':
+        // O fim do templo: a luz subiu e a música fechou (o diretor conta o tempo, só jogando)
+        this.onDefeated?.();
         return;
       case 'reset':
         for (const rig of m.bells) rig.t = -1;
@@ -611,7 +648,7 @@ class BossFx {
       const grow = abbot.act === 'under' ? Math.min(1, abbot.t / cfg.dive.under) : 0;
       this.mark.position.set(p.x, surface + 0.05, p.z);
       this.mark.scale.setScalar(cfg.dive.radius * (0.4 + 0.6 * grow) + 0.1 * noise.noise2(time * 3, 1.7));
-      (this.mark.material as THREE.MeshBasicMaterial).opacity = left < 0.7 ? 0.55 + 0.25 * Math.sin(time * 22) : 0.3;
+      (this.mark.material as THREE.MeshBasicMaterial).opacity = left < cfg.dive.warn ? 0.55 + 0.25 * Math.sin(time * 22) : 0.3;
       if (Math.random() < dt * 14) this.splash(p.x + (Math.random() - 0.5) * 1.6, surface, p.z + (Math.random() - 0.5) * 1.6, 0.25);
     }
     // O véu: uma casca d'água em volta dele, que ondula (Perlin) e brilha quando apanha

@@ -13,6 +13,7 @@ export const text = {
     newGame: { label: 'Novo jogo', kanji: '新' },
     settings: { label: 'Configurações', kanji: '設定' },
     help: { label: 'Ajuda', kanji: '手引' },
+    credits: { label: 'Créditos', kanji: '奥付' },
   },
 
   boot: {
@@ -47,6 +48,10 @@ export const text = {
     settings: { label: 'Configurações', kanji: '設定' },
     help: { label: 'Ajuda', kanji: '手引' },
     toTitle: { label: 'Retornar ao menu principal', kanji: '表題' },
+    /** Cabeçalho da pausa: o tempo jogado e o objetivo atual. */
+    playTime: 'Tempo de jogo',
+    objective: 'Rumo',
+    noObjective: 'Explorar à vontade',
   },
 
   confirmTitle: {
@@ -68,7 +73,7 @@ export const text = {
   settings: {
     title: 'Configurações',
     kanji: '設定',
-    tabs: { graphics: 'Gráficos', camera: 'Câmera e controle', audio: 'Áudio', bindings: 'Teclas' },
+    tabs: { graphics: 'Gráficos', camera: 'Câmera e controle', audio: 'Áudio', access: 'Acessibilidade e texto', bindings: 'Teclas', data: 'Dados' },
     quality: 'Qualidade',
     qualityOptions: { auto: 'Automática', low: 'Baixa', medium: 'Média', high: 'Alta', custom: 'Personalizada' },
     showFps: 'Mostrar FPS',
@@ -86,11 +91,31 @@ export const text = {
     master: 'Volume geral',
     music: 'Música',
     sfx: 'Efeitos',
+    ambience: 'Ambiente',
+    voice: 'Vozes',
     subtitles: 'Legendas das falas',
     hints: 'Dicas na tela',
     textSpeed: 'Velocidade do texto',
     textSpeedOptions: { slow: 'Lenta', normal: 'Normal', fast: 'Rápida', instant: 'Instantânea' },
     autoAdvance: 'Avançar as falas sozinho',
+    shake: 'Tremida da câmera',
+    reduceMotion: 'Reduzir movimento',
+    reduceMotionOptions: { system: 'Como o aparelho', on: 'Ligado', off: 'Desligado' },
+    textScale: 'Tamanho do texto',
+    accessNote: 'Reduzir movimento tira a tremida e o balanço da câmera e encurta as transições.',
+    /** Aba Dados: o jogo salvo como arquivo, e apagar tudo o que o jogo guarda no navegador. */
+    exportSave: 'Exportar o jogo salvo',
+    importSave: 'Importar um jogo salvo',
+    clearData: 'Apagar todos os dados',
+    clearConfirm: 'Sim, apagar tudo',
+    dataNote: 'O jogo fica salvo neste navegador. Exporte um arquivo para guardar uma cópia ou levar o jogo para outro aparelho.',
+    dataLocked: 'Importar e apagar só na tela de início (o jogo em andamento salvaria por cima).',
+    clearAsk: 'Apaga o jogo salvo, as conquistas e as dicas já vistas. As configurações ficam. Confirme de novo para apagar.',
+    exported: 'Arquivo salvo.',
+    nothingToExport: 'Ainda não há jogo salvo para exportar.',
+    imported: 'Jogo importado. Escolha Continuar na tela de início.',
+    importFailed: 'Esse arquivo não é um jogo salvo de Minasoko.',
+    cleared: 'Dados apagados.',
     bindingsNote: 'Só o teclado pode ser trocado. As setas também movem a Nagi.',
     restore: 'Restaurar padrão',
     yes: 'Sim',
@@ -205,7 +230,39 @@ export const text = {
     points: ['北', '北東', '東', '南東', '南', '南西', '西', '北西'],
   },
 
+  /** Créditos: o pergaminho que rola na tela de início. Só quem fez e com o quê. */
+  credits: {
+    title: 'Créditos',
+    kanji: '奥付',
+    sections: [
+      { heading: '', lines: ['Minasoko', '水底'] },
+      { heading: 'Um jogo de', lines: ['Ícaro Wuandson'] },
+      { heading: 'Feito com', lines: ['three.js, para o desenho do mundo', 'Rapier, para a física'] },
+      { heading: 'Modelos', lines: ['Modelados no Blender, por scripts'] },
+      { heading: 'Música e sons', lines: ['Sintetizados na hora, sem nenhum arquivo de áudio'] },
+      { heading: 'Letra', lines: ['Yuji Syuku (SIL Open Font License)'] },
+      { heading: '', lines: ['Obrigado por jogar.'] },
+    ],
+  },
+
+  /** O painel de fim de capítulo (depois do Abade): o jogo não acaba, só marca o capítulo. */
+  chapter: {
+    label: 'Fim do capítulo',
+    temple: 'O Templo dos Sinos Afundados',
+    done: 'Capítulo concluído',
+    playTime: 'Tempo de jogo',
+    found: 'O que foi achado',
+    nothing: 'Nada além do caminho.',
+    seals: 'Selos de tinta',
+    keepExploring: 'Continuar explorando',
+    hint: 'Enter ou clique: continuar explorando',
+  },
+
+  /** O tempo jogado: "2 h 05 min", "12 min", "menos de um minuto". */
+  time: { hours: 'h', minutes: 'min', underMinute: 'menos de um minuto' },
+
   hints: {
+    credits: '↑ ↓ rolar · Esc voltar',
     list: '↑ ↓ escolher · Enter confirmar · Esc voltar',
     root: '↑ ↓ escolher · Enter confirmar',
     settings: '↑ ↓ escolher · ← → ajustar · Q E trocar de aba · Esc voltar',

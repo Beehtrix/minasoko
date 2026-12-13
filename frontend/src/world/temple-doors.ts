@@ -177,7 +177,7 @@ export class TempleDoors implements MapFeature {
     const lock = rig.door.gate.lock;
     if (!lock || rig.t >= 0) return;
     if (!ctx.inventory.has(lock.item)) {
-      ctx.sounds.training('rattle', 0.6);
+      ctx.sounds.templeDoor('locked');
       ctx.notify(TEMPLE_DOOR.locked);
       return;
     }
@@ -190,7 +190,7 @@ export class TempleDoors implements MapFeature {
         rig.t = 0;
         removeCollider(ctx, rig);
         pose(rig);
-        ctx.sounds.training('rattle', 1);
+        ctx.sounds.templeDoor('open');
         ctx.confirm();
         ctx.notify(TEMPLE_DOOR.opened);
         ctx.save();

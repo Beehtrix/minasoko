@@ -176,7 +176,11 @@ export const stealthConfig = {
   // Luz: cheia até esta fração do raio da lanterna, apagando até a borda
   lightCore: 0.6,
   // Postura e movimento (visibilidade = luz × postura × movimento, até 1)
-  crouchFactor: 0.5,
+  // crouchFactor 0,5 → 0,4 (fase 8): agachada a 4–5 m de uma ronda de kawauso de dia, ela era vista
+  // (alerta até 5 m); com 0,4, o piso abaixo e a `sightRate` nova, a suspeita para em ~0,4 a 4 m e
+  // ~0,25 a 5 m. (O jogo ainda não tem noite: a luz de fundo é sempre 1, e o escuro só vai contar
+  // quando houver noite ou lugares escuros.)
+  crouchFactor: 0.4,
   stillSpeed: 0.3, // abaixo disto (m/s), parada
   stillFactor: 0.7,
   walkSpeed: 2, // daqui até runSpeed, andando (×1)
@@ -193,12 +197,18 @@ export const stealthConfig = {
   sightMargin: 0.3,
   // Vista: o alcance encolhe com a visibilidade (alcance × (base + (1 − base) × visibilidade))
   rangeBase: 0.35,
+  // Quanto vale ver alguém de visibilidade quase 0 dentro do alcance (sight × (piso + (1 − piso) ×
+  // visibilidade)). 0,4 → 0,2 (fase 8): com 0,4 a postura quase não pesava perto (agachada a 4,5 m
+  // contava como em pé a 8 m); com 0,2 agachar e o escuro valem de verdade
+  sightFloor: 0.2,
   touch: 1, // a menos disto (m), sente até escondida
   smokeTouch: 0.5, // dentro da fumaça, só esbarrando (m): a fumaça arde nos olhos
   eyeHeight: 0.92, // os olhos, em fração da altura de quem olha
   chestHeight: 0.7, // o alvo, em fração da altura dela
   moguRange: 8,
-  // Ruídos (raio em m)
+  // Ruídos (raio em m). Conferidos na fase 8 e mantidos: com o ouvido do kawauso (×1,3), passos atrás
+  // dele por 2 s o deixam desconfiado a até 3 m andando, 5 m no trote e 7–8 m correndo, e agachada
+  // nunca; um pouso de pulo comum a até 4 m (de uma queda alta, 6 m). O soldado (×0,7): 1, 2 e 4 m.
   quietStep: 0.36, // passo com força abaixo disto: agachada
   quietRadius: 0.8,
   walkStep: 0.44, // força do passo andando (3 m) …
@@ -225,8 +235,16 @@ export const stealthConfig = {
 export const enemyAiConfig = {
   /** A suspeita (0 a 1): a partir daqui ele desconfia; em 1, alerta. */
   suspicious: 0.5,
-  /** Quanto sobe por segundo vendo a Nagi com `sight` 1; bem perto, ×(1 + nearBoost). */
-  sightRate: 0.75,
+  /**
+   * Quanto sobe por segundo vendo a Nagi com `sight` 1; bem perto, ×(1 + nearBoost).
+   * 0,75 → 0,42 (fase 8, medido em simulação com a percepção e a cabeça de verdade, kawauso de
+   * frente, de dia): andando a 8 m, a suspeita chegava em 0,6 s e o alerta 0,6 s depois, sem tempo
+   * de reagir. Agora: 1,1 s até a marca laranja e mais 1,1 s até o alerta (a 6 m, 0,85 s + 0,85 s;
+   * a 10 m, 1,4 s + 1,4 s). De perto continua rápido (a 3 m, alerta em 0,9 s) e, correndo, o ruído
+   * já o deixa desconfiado antes. Com `crouchFactor` e `sightFloor`: agachada, de dia, a ronda do
+   * kawauso passa a 4 m sem desconfiar (no escuro, a 2 m) e a do soldado, a 2–3 m.
+   */
+  sightRate: 0.42,
   nearBoost: 1.5,
   /** Um ruído ouvido com força 1 (já atenuado) soma isto de uma vez; ruído sozinho não passa de `noiseCap`. Abaixo de `hearFloor`, ninguém liga. */
   noiseGain: 0.9,
@@ -239,6 +257,8 @@ export const enemyAiConfig = {
   pushSuspicion: 0.7,
   /** Sem nada por `holdTime` s, a suspeita desce `decay` por segundo. */
   holdTime: 1.5,
+  // decay fica em 0,1 (fase 8: com 0,15 quem desconfiava de algo a ~5 m desistia no meio do caminho,
+  // antes de chegar para olhar; o soldado, lento para virar, leva ~6 s até lá)
   decay: 0.1,
   /** Desconfiado: para e vira por isto (s) antes de ir olhar; para a `lookStop` m do ponto (chegou a `lookReach`); sem nada por `calmTime` s depois de chegar, volta; desiste de chegar em `lookTime` s. */
   pauseTime: 0.8,
@@ -362,8 +382,27 @@ export const jetPushConfig = {
   /** Até onde (m, no chão) do ponto final do jato alguém é empurrado, e a folga vertical (m) acima da cabeça e abaixo dos pés. */
   reach: 1.2,
   vertical: 0.8,
-  /** O empurrão (m/s): com o freio do recuo (`enemyConfig.knockDrag`), leva uns 4 m (as margens de Minasoko descem devagar: a água funda fica a 3 m ou mais do seco). */
-  speed: 28,
+  /**
+   * O empurrão em terra (m/s) e o freio dele (1/s): escorrega `speed / drag` = 4 m, como antes, mas
+   * em ~0,8 s (antes 28 m/s com o freio do golpe, 7/s: os mesmos 4 m num tranco de 0,3 s, que mal
+   * se via). Fase 8: o freio é só do jato; o recuo dos golpes segue com `enemyConfig.knockDrag`.
+   */
+  speed: 12,
+  drag: 3,
+  /**
+   * A água funda à frente: procurada até `waterReach` m, num leque de ±`waterCone` graus em volta do
+   * rumo; achada, o empurrão leva até ela e `waterInto` m para dentro (jet-push.ts). Medido na fase 8
+   * (com física, kawauso em cada beira seca a até 1,5 m da água, jato mirado para a água): da beira
+   * à água funda são 2,5–4 m na maré baixa e média e 3–7,5 m na alta (mediana 5) em Minasoko, ~3 m
+   * em Iwane e 4,5–5,5 m em Homura. Caem na água funda: Minasoko 93–97% em qualquer maré (antes 85%
+   * na baixa e média e 40% na alta), mesmo errando a mira em 40° (88–92%); Homura 10 de 16 (antes 3;
+   * nas outras não há água funda a menos de 20 m). Nenhuma ronda de kawauso passa a menos de 54 m da
+   * água funda (elas contornam as casas, longe da beira): o jato na água é para quem atrai o kawauso
+   * até a margem.
+   */
+  waterReach: 9,
+  waterCone: 25,
+  waterInto: 0.8,
   /** Quem anda: a partir de que fundura (m) se debate (no peito do kawauso), e abaixo de que fundura (m) já saiu da água. */
   flounderDepth: 0.9,
   shoreDepth: 0.25,
@@ -618,10 +657,21 @@ export const lockOnConfig = {
 
 /** A maré do mar (world/tide.ts): o nível sobe e desce em volta do mar médio (0). */
 export const tideConfig = {
-  /** O nível mais baixo e o mais alto (m), já com a variação do Perlin dentro. */
-  low: -0.9,
+  /**
+   * O nível mais baixo e o mais alto (m), já com a variação do Perlin dentro.
+   * low: −0,9 → −1,05 (fase 8). Os bancos de areia baixaram para o topo em −0,85 (world/tide-flats.ts),
+   * para só darem pé perto da baixa (até ~+0,2 m; antes, até +0,7). Com a baixa em −0,9 o Perlin
+   * deixava a parada entre −0,9 e −0,74, e o banco ficaria debaixo de um palmo em metade das baixas;
+   * em −1,05 ela fica entre −1,05 e −0,89, e o banco aparece seco em toda baixa.
+   */
+  low: -1.05,
   high: 0.8,
-  /** O ciclo (s): parada na baixa, subindo, parada na alta, descendo. */
+  /**
+   * O ciclo (s): parada na baixa, subindo, parada na alta, descendo. Continua com 6 min (fase 8): do
+   * sino ao baú são ~6 s correndo (~10 s no trote) e do sino à porta do templo ~10 s, então quem
+   * perde a baixa espera no máximo ~4 min ou toca o sino; o banco seco dura ~1 min e 40 s por ciclo, o baú
+   * abre por ~2 min e 40 s e o banco dá pé por ~3 min e meio.
+   */
   lowHold: 75,
   rising: 105,
   highHold: 75,
@@ -629,9 +679,15 @@ export const tideConfig = {
   /** Perlin 1D: quanto (m) o nível treme em volta da curva e quanto (fração) o ritmo acelera ou atrasa. */
   wobble: 0.08,
   pace: 0.1,
-  /** O sino da maré: a água corre até a próxima virada em tantos segundos e segura lá tantos. */
+  /**
+   * O sino da maré: a água corre até a próxima virada em tantos segundos e segura lá tantos.
+   * rush fica em 20: dá para ver do alto do sino o banco sair da água (seco a ~19 s do toque).
+   * hold: 60 → 45 (fase 8). O sino adianta a baixa, não a estica: com 45 s, depois de tocar o banco
+   * fica seco ~1 min e o baú abre por ~1 min e meio (a parada natural dá ~1 min e 40 s e ~2 min e
+   * 40 s), e o caminho todo leva ~10 s. Tocado por engano na baixa, a alta presa também dura menos.
+   */
   rush: 20,
-  hold: 60,
+  hold: 45,
   /** Debug: multiplica a passagem do tempo da maré (0 congela). */
   speed: 1,
 };
@@ -641,9 +697,19 @@ export const tideConfig = {
  * em segundos, distâncias em metros, dano em pontos da vida da Nagi (2 = uma pincelada).
  */
 export const abbotConfig = {
-  /** Vida: um combo do chão (1 + 1 + 2) tira 4; as fases mudam em 2/3 e 1/3 (a vida para no limite até a troca). */
-  hp: 48,
-  phases: [2 / 3, 1 / 3] as [number, number],
+  /**
+   * Vida: um combo do chão (1 + 1 + 2) tira 4; a vida para no limite da fase até a troca. Fase 8: a
+   * meta é ~60–90 s por fase, medida com uma Nagi-robô que martela combos e rola em 0,3 s
+   * (tests/abbot-pacing.test.ts). Com 48 (2/3 e 1/3) as fases duravam 6, 23 e 35 s. Agora:
+   * - fase 1 (180 → 108, 72 pontos): com a guarda, cada brecha rende 2–3 golpes; o robô leva 52–59 s;
+   * - fase 2 (108 → 54): uma janela de joelhos rende ~40 ao robô, então são dois giros dos sinos
+   *   (~50 s; quem bate menos na janela faz três);
+   * - fase 3 (54 → 0): a dança do fôlego entre as colunas; o robô leva 55–64 s sem usar o jato do Mogu
+   *   (com ele, cambaleando e dano dobrado, cai mais rápido).
+   * O robô não erra: quem joga de verdade fica no meio da faixa ou acima.
+   */
+  hp: 180,
+  phases: [0.6, 0.3] as [number, number],
   /** O corpo que leva golpe e que a Nagi não atravessa (curvado, ~2,2 m; de joelhos, menos). */
   radius: 0.55,
   height: 2.2,
@@ -674,6 +740,25 @@ export const abbotConfig = {
   },
   /** De quantos em quantos ataques, no máximo, vem um salto (na fase 1). */
   slamEvery: 3,
+  /**
+   * A guarda da fase 1 (fase 8: no playtest a fase 1 caía com golpes seguidos): depois de `after`
+   * golpes seguidos (sorteado entre os dois a cada guarda; "seguidos" = a menos de `chain` s um do
+   * outro) ele para, atravessa o cajado e apara o que vier por `time` s; aparou, `riposte` s depois
+   * solta o contra-ataque, uma varrida mais curta que a de sempre.
+   * - `chain` 1 s: o combo emenda golpes a cada ~0,2 s e recomeça em ~0,45 s; quem bate uma vez por
+   *   brecha (a cada 1,5 s ou mais) nunca vê a guarda.
+   * - `time` 0,7 s: cobre o resto de um combo martelado (o 3º golpe vem ~0,4 s depois do 2º).
+   * - o contra-ataque: preparo de 0,5 s (a varrida de sempre tem 0,8): dá para rolar mesmo no meio do
+   *   golpe (rolar cancela o golpe dela a qualquer hora), com o aviso aceso desde a guarda; recuperação
+   *   de 0,9 s: a brecha de quem rolou.
+   */
+  guard: {
+    after: [2, 3] as [number, number],
+    chain: 1,
+    time: 0.7,
+    riposte: 0.15,
+    counter: { windup: 0.5, strike: 0.3, recover: 0.9, arc: [-120, 100] as [number, number], inner: 0.5, reach: 3.1, height: 1, radius: 0.2, damage: 2, knock: 7, lift: 2 },
+  },
   /** Dano a mais nas janelas: depois do salto, de joelhos e cambaleando (jato do Mogu). */
   punish: 2,
   /** Tocar o sino das costas: quanto dura, e em que instante o cajado bate. */
@@ -684,16 +769,26 @@ export const abbotConfig = {
   kneel: 7,
   shades: 2,
   shadeRing: 6,
-  /** Fase 3: afunda, anda debaixo d'água até onde ela estava, emerge (pega a até `radius`) e fica exposto. */
-  dive: { sink: 0.9, under: 2.3, emerge: 0.55, exposed: 3.4, radius: 3, damage: 3, knock: 9, lift: 6, speed: 4.5, depth: 2.6 },
+  /**
+   * Fase 3: afunda, anda debaixo d'água até onde ela estava, emerge (pega a até `radius`) e fica
+   * exposto. `warn`: nos últimos tantos segundos debaixo d'água ele para de segui-la e as bolhas
+   * piscam (fase 8: era 0,7 fixo). Com 0,7, quem reage ao pisca (~0,3 s) e corre (8 m/s) chegava a
+   * 3,2 m quando ele saía, dentro dos 3,35 do golpe: levava sempre. Com 0,9 a corrida chega a 4,8 m e
+   * o rolamento termina a 3,45 m: dá para escapar reagindo ao aviso.
+   */
+  dive: { sink: 0.9, under: 2.3, emerge: 0.55, exposed: 3.4, radius: 3, damage: 3, knock: 9, lift: 6, speed: 4.5, depth: 2.6, warn: 0.9 },
   /** O jato do Mogu o faz cambalear (só de pé, na fase 3). */
   stagger: 2.4,
   /** Levantar do chão para começar a luta e quebrar o selo. */
   intro: 3.2,
   rise: 1.2,
   seal: { time: 1.8, strikeAt: 1.0 },
-  /** Derrota: ajoelha, o sino racha, desfaz-se em luz; quanto dura tudo. */
-  defeat: { kneel: 1.2, crack: 1.5, fade: 5.5 },
+  /**
+   * Derrota: ajoelha, o sino racha, desfaz-se em luz; quanto dura tudo. `coda`: depois de ele sumir,
+   * quanto (s) até avisar o fim do templo (`AbbotFeature.onDefeated`): a luz que o leva acaba de
+   * subir (6 s desde a rachadura, 2 depois de sumir) e a música fecha.
+   */
+  defeat: { kneel: 1.2, crack: 1.5, fade: 5.5, coda: 2.5 },
   /** A luta começa com ela a até isto do meio do salão (e dentro dele). */
   wake: 10,
 };

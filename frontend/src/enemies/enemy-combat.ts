@@ -478,7 +478,8 @@ export class EnemyCombat {
     const p = body.position;
     let dx = this.knockX * dt;
     let dz = this.knockZ * dt;
-    const drag = Math.exp(-dt * cfg.knockDrag);
+    // O jato tem freio próprio, mais macio: ele escorrega levado pela água, não tranca como no golpe
+    const drag = Math.exp(-dt * (this.intoWater ? wet.drag : cfg.knockDrag));
     this.knockX *= drag;
     this.knockZ *= drag;
     if (mover && this.collider) {

@@ -15,6 +15,8 @@ const A5 = 880.0;
 export class MenuSounds {
   private noise: AudioBuffer | null = null;
   private lastTick = -Infinity;
+  /** O próximo 'open' toca isto no lugar do rolo (a bolsa, o mapa), se vier logo (fase 8). */
+  private openAs: { play: () => void; until: number } | null = null;
 
   /** `output`: para onde o som vai (o canal de efeitos, que já obedece aos volumes do jogador). */
   constructor(
@@ -22,7 +24,20 @@ export class MenuSounds {
     private readonly output: AudioNode,
   ) {}
 
+  /**
+   * O menu vai abrir direto na bolsa ou no mapa: o som de abrir é o deles, não o do rolo. Vale só
+   * para o 'open' do próximo meio segundo (se o menu não abrir, o pedido morre sozinho).
+   */
+  openWith(play: () => void): void {
+    this.openAs = { play, until: performance.now() + 500 };
+  }
+
   play(sound: MenuSound): void {
+    if (sound === 'open' && this.openAs) {
+      const { play, until } = this.openAs;
+      this.openAs = null;
+      if (performance.now() <= until) return play();
+    }
     // Antes do primeiro gesto o navegador mantém o áudio parado; um som agendado agora só
     // tocaria depois, fora de hora (o rolo "abrindo" no primeiro clique). Melhor não tocar.
     if (typeof AudioContext !== 'undefined' && this.ctx instanceof AudioContext && this.ctx.state !== 'running') return;

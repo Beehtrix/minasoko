@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loadSharedTexture } from '../core/assets';
 import { cover as tint, trailAt } from './ground-cover';
 import { yardAt } from './village-layout';
 import type { Terrain } from './terrain';
@@ -39,9 +40,9 @@ const TILE = { grass: 5, dirt: 4, rock: 7, sand: 5 };
 
 /** Carrega as quatro texturas e os normal maps gerados por tools/blender/build-terrain-textures.py. */
 export async function loadTerrainTextures(): Promise<TerrainTextures> {
-  const loader = new THREE.TextureLoader();
   const load = async (file: string, color: boolean): Promise<THREE.Texture> => {
-    const t = await loader.loadAsync(`/assets/textures/terrain-${file}.png`);
+    // PNG no dev, WebP no build (core/assets.ts)
+    const t = await loadSharedTexture(`terrain-${file}`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (color) t.colorSpace = THREE.SRGBColorSpace; // o normal map é dado, não cor
     t.anisotropy = 4; // sem isto o chão vira um borrão quando visto rasante

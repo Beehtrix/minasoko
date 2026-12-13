@@ -101,7 +101,7 @@ function seeNagi(eye: Eye, tactics: Tactics, ctx: EnemyAiContext, nagi: NagiStea
   if (inCone) {
     const closeness = 1 - d / range;
     const center = 1 - 0.5 * (angle / tactics.sightHalfAngle) ** 2;
-    sight = (0.25 + 0.75 * closeness) * center * (0.4 + 0.6 * v);
+    sight = (0.25 + 0.75 * closeness) * center * (cfg.sightFloor + (1 - cfg.sightFloor) * v);
   }
   if (around) sight = Math.max(sight, 0.5 + 0.5 * (1 - d / tactics.senseAround));
   return Math.min(1, Math.max(0.01, sight));

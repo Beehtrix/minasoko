@@ -12,7 +12,9 @@ import type { Inventory, ItemStack } from '../inventory/inventory';
 import { ListScreen } from './screens/list-screen';
 import { MapScreen, type MapProvider } from './screens/map-screen';
 import { el, type MenuScreen } from './screens/screen';
-import { SettingsScreen } from './screens/settings-screen';
+import { CreditsScreen } from './screens/credits-screen';
+import { SettingsScreen, type SaveDataActions } from './screens/settings-screen';
+import { formatPlayTime } from './menu-format';
 import { text } from './strings';
 
 export type MenuMode = 'title' | 'paused';
@@ -29,6 +31,12 @@ export interface MenuHost {
   resume(): void;
   /** Da pausa de volta ao título. */
   toTitle(): void;
+  /** O cabeçalho da pausa: tempo jogado (s) e o objetivo atual (null: nenhum agora). */
+  status?: () => { playTime: number; objective: string | null };
+  /** A aba Dados das configurações: exportar, importar e apagar o save. Sem isto, a aba não aparece. */
+  data?: SaveDataActions;
+  /** Reduzir movimento valendo agora (os créditos não rolam sozinhos). */
+  reducedMotion?: () => boolean;
 }
 
 /**
@@ -44,6 +52,8 @@ export class GameMenu {
   private readonly body = el('div', 'menu-body');
   private readonly hint = el('footer', 'menu-hint');
   private readonly sideKanji = el('div', 'side-kanji');
+  /** O cabeçalho da pausa: tempo jogado e objetivo, refeitos a cada vez que ela abre. */
+  private readonly pauseStatus = el('div', 'pause-status');
 
   private titleRoot: ListScreen;
   private readonly pauseRoot: ListScreen;
@@ -68,7 +78,13 @@ export class GameMenu {
     /** O que mais a tela do inventário mostra: a Nagi ao lado, as missões e as conquistas. */
     extras: InventoryExtras = {},
   ) {
-    const settingsScreen = new SettingsScreen(settings);
+    const settingsScreen = new SettingsScreen(settings, {
+      data: host.data,
+      // Com o jogo em andamento, o próximo save gravaria por cima do importado (ou do apagado)
+      dataLocked: () => this.mode === 'paused',
+      onDataChanged: () => this.refreshTitle(),
+    });
+    const creditsScreen = new CreditsScreen(() => host.reducedMotion?.() ?? false);
     const helpScreen = new HelpScreen(settings);
     const mapScreen = new MapScreen(map, (s) => this.sounds?.play(s));
     const inventoryScreen = inventory ? new InventoryScreen(inventory, settings, drop, extras) : null;
@@ -116,6 +132,7 @@ export class GameMenu {
             : [{ ...text.title.play, run: () => this.host.play() }]),
           { ...text.title.settings, run: () => this.push(settingsScreen) },
           { ...text.title.help, run: () => this.push(helpScreen) },
+          { ...text.title.credits, run: () => this.push(creditsScreen) },
         ],
         '',
         text.hints.root,
@@ -135,11 +152,16 @@ export class GameMenu {
         },
       },
     ]);
+    if (host.status) this.pauseRoot.el.prepend(this.pauseStatus);
     this.mapScreen = mapScreen;
     this.inventoryScreen = inventoryScreen;
     this.stack = new ScreenStack<MenuScreen>(this.titleRoot);
 
     this.build(parent);
+    // Texto maior: o CSS abre mais o rolo (a variável --text-scale vem do main, na raiz)
+    const large = (): void => void (this.root.dataset.largeText = String(settings.value.access.textScale > 1));
+    large();
+    settings.subscribe(large);
     window.addEventListener('keydown', (e) => this.onKey(e));
   }
 
@@ -183,6 +205,7 @@ export class GameMenu {
     if (mode === 'title') this.titleRoot = this.buildTitle();
     const root = mode === 'title' ? this.titleRoot : this.pauseRoot;
     root.setFocus(0);
+    if (mode === 'paused') this.paintStatus();
     this.stack.reset(root);
     if (at === 'map') this.stack.push(this.mapScreen);
     if (at === 'inventory' && this.inventoryScreen) this.stack.push(this.inventoryScreen);
@@ -213,6 +236,30 @@ export class GameMenu {
       // Um comando pode fechar o menu; o resto da fila morre com ele
       if (this.open && !this.touring && !this.busy) this.command(cmd);
     }
+  }
+
+  /** Tempo jogado e objetivo no alto da pausa. */
+  private paintStatus(): void {
+    const status = this.host.status?.();
+    if (!status) return;
+    const p = text.pause;
+    const line = (label: string, value: string): HTMLElement => {
+      const row = el('p', 'pause-status-line');
+      row.append(el('span', 'pause-status-label', label), el('span', 'pause-status-value', value));
+      return row;
+    };
+    this.pauseStatus.replaceChildren(line(p.playTime, formatPlayTime(status.playTime)), line(p.objective, status.objective ?? p.noObjective));
+  }
+
+  /**
+   * O save mudou pela aba Dados (importado ou apagado): a lista do título troca entre "Jogar" e
+   * "Continuar/Novo jogo" já, sem esperar o título abrir de novo. As telas de cima ficam onde estão.
+   */
+  private refreshTitle(): void {
+    if (this.mode !== 'title') return;
+    this.titleRoot = this.buildTitle();
+    this.titleRoot.setFocus(0);
+    this.stack.replaceRoot(this.titleRoot);
   }
 
   private command(cmd: NavCommand): void {

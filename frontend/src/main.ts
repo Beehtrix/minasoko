@@ -5,17 +5,17 @@ import { Physics } from './core/physics';
 import { Assets } from './core/assets';
 import { Audio } from './core/audio';
 import { Debug } from './core/debug';
-import { devToolsAllowed } from './core/dev-tools';
+import { devToolsAllowed, gameParams } from './core/dev-tools';
 import { GameState } from './core/game-state';
-import { GameSounds } from './core/game-sounds';
+import { GameSounds, pantGap, strideWarnDue } from './core/game-sounds';
+import { NoticeWatch } from './core/notice-watch';
+import { BirdCalls } from './wildlife/bird-calls';
 import { GAME_SCORE, GenerativeMusic, MENU_SCORE, STORY_SCORE } from './core/generative-music';
-import { SettingsStore, TEXT_CPS, browserStorage, createDefaults, type Settings } from './core/settings';
-import { SaveStore, type MapPin } from './core/save-game';
+import { SettingsStore, TEXT_CPS, browserStorage, createDefaults, motionReduced, type Settings } from './core/settings';
+import { SaveStore, clearAllData, exportSave, giftsFromSave, giftsToSave, importSave, type GiftMemory, type MapPin, type SaveGame } from './core/save-game';
 import { QualityGovernor, deviceResolution, guessLevel, readDeviceHints, resolveGraphics } from './core/quality';
 import { PlayerController } from './player/player-controller';
 import { CameraRig } from './player/camera-rig';
-import { TestLevel } from './world/test-level';
-import { ModelViewerLevel } from './world/model-viewer-level';
 import { WorldLevel } from './world/world-level';
 import { Tide } from './world/tide';
 import { TIDE_CHEST, nearestTideChest } from './world/tide-chest';
@@ -25,6 +25,7 @@ import { NAGI_HD_MODEL_URL, NagiModel } from './player/nagi-model';
 import { NagiAnimator } from './player/nagi-animator';
 import { STAND_GESTURES, type StandGesture } from './player/nagi-clips';
 import { GAME_FEATURES } from './world/game-features';
+import { TEMPLE_MECHANISMS } from './world/temple-mechanisms';
 import type { FeatureContext, FeatureInteraction } from './world/map-features';
 import { WaterLevels, type WaterLevelsState } from './world/water-levels';
 import { EdgeSense, edgeConfig, edgeReaction } from './player/edge-sense';
@@ -44,7 +45,7 @@ import { Ride } from './companion/ride';
 import { COMMAND_LABELS, CommandMarker, pickTarget, type CommandTarget } from './companion/mogu-command';
 import { WaterJets } from './render/water-jet';
 import { lanternConfig, lanternTargets, lightCircles, nearestLantern, type Lantern } from './world/lanterns';
-import { FULL_LINES, GIFT_LINES, RETURN_LINES, VillageDirector, type VillageCue, type VillageEvent } from './villagers/village-director';
+import { FULL_LINES, GIFT_LINES, RETURN_LINES, VillageDirector, villageConfig, type VillageCue, type VillageEvent } from './villagers/village-director';
 import { TIPS, TIP_DONE_LINGER, TipBox, Tips, type TipId } from './ui/tips';
 import { INTERACTION_LABELS, InteractPrompt, chooseInteraction, interactionReach, type InteractionKind } from './ui/interaction';
 import { DishMeter } from './ui/dish-meter';
@@ -55,9 +56,9 @@ import { QuestLog } from './story/quest-log';
 import { AchievementTracker, type FeatCounter } from './progress/achievements';
 import { FeatToast } from './ui/feat-toast';
 import { NagiStage } from './ui/nagi-stage';
-import { Ambience, type Hearing } from './core/ambience';
+import { Ambience, bambooSpot, wetlandAmount, type Hearing } from './core/ambience';
 import { ShoutVoice, VillageSounds } from './villagers/village-sounds';
-import { nearestSpot, streamSpot } from './world/soundscape';
+import { nearestSpot, shoreSpots, streamSpot } from './world/soundscape';
 import { bondConfig } from './companion/bond-director';
 import { labelFor, loadKeyboardLayout, type BindAction } from './data/bindings';
 import { padLabels } from './ui/strings';
@@ -70,6 +71,8 @@ import { TalkVoice } from './dialogue/talk-voice';
 import type { LineStep } from './dialogue/types';
 import { BootScreen } from './ui/boot-screen';
 import { GameMenu } from './ui/game-menu';
+import { ChapterScreen, chapterFound } from './ui/screens/chapter-screen';
+import { ABBOT_FEATURE } from './enemies/abbot-feature';
 import { MenuSounds } from './ui/menu-sounds';
 import { applyTheme } from './ui/theme';
 import { text } from './ui/strings';
@@ -142,7 +145,8 @@ async function main(): Promise<void> {
   // O Mogu da tela de início é cortado na linha d'água
   renderer.localClippingEnabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  const params = new URLSearchParams(location.search);
+  // Na versão publicada, ?scene=, ?notitle, ?map= (e ?model=, ?tide=) só valem com ?debug (core/dev-tools.ts)
+  const params = gameParams(location.search);
   // Sem ?scene= vale o mundo aberto: é ele que aparece atrás da tela de início
   const sceneName = params.get('scene') ?? 'world';
   // Fora da fase de movimento, sem tone mapping: as cores das texturas saem exatas
@@ -168,7 +172,8 @@ async function main(): Promise<void> {
   const input = new Input(canvas, settings);
   const assets = new Assets(renderer);
   const audio = new Audio(camera);
-  const debug = new Debug(renderer);
+  // lil-gui e stats-gl só são baixados com as ferramentas liberadas (core/debug.ts)
+  const debug = await Debug.create(renderer);
   /** O painel de debug (tecla `) só no desenvolvimento ou com ?debug. */
   const devTools = devToolsAllowed();
   // Os painéis de debug não aparecem por cima da abertura
@@ -180,9 +185,10 @@ async function main(): Promise<void> {
   let level: Level =
     sceneName === 'world'
       ? await WorldLevel.load(getMap(params.get('map')), physics, scene, assets)
-      : sceneName === 'viewer'
-        ? new ModelViewerLevel(physics, assets, scene, params.get('model') ?? 'nagi')
-        : new TestLevel(physics);
+      : // As cenas de desenvolvimento vêm à parte (import()), fora do bundle do jogo
+        sceneName === 'viewer'
+        ? new (await import('./world/model-viewer-level')).ModelViewerLevel(physics, assets, scene, params.get('model') ?? 'nagi')
+        : new (await import('./world/test-level')).TestLevel(physics);
   scene.add(level.root);
   boot?.setProgress(0.8, text.boot.nagi);
   // Os modelos dos itens (no chão e na mão) carregam junto com a Nagi
@@ -440,6 +446,8 @@ async function main(): Promise<void> {
   health.onChange((_hp, delta, source) => {
     if (delta >= 0 || source === null) return;
     animator.pulse('hurt');
+    // O baque e o gemido dela (fase 8, som)
+    sounds.nagiHurt(Math.min(1, 0.4 + 0.2 * -delta));
     nagiEvents.push('hurt');
     villageEvents.push({ kind: 'hurt' });
     hitStop = HIT_STOP;
@@ -459,13 +467,24 @@ async function main(): Promise<void> {
   let bowWave = 0;
   /** Ela hesita diante da água funda / se equilibra na beira, neste passo. */
   let edgeNow = { wary: false, teeter: false };
-  const sounds = new GameSounds(audio.context, audio.channelInput('sfx'));
+  // O vento e a fogueira vão para o canal de ambiente; os gritos, para o de vozes (fase 8)
+  const sounds = new GameSounds(audio.context, audio.channelInput('sfx'), audio.channelInput('ambience'));
   // Os sons do lugar: água, trabalho na vila, o sino e as lanternas (core/ambience.ts)
-  const ambience = new Ambience(audio.context, audio.channelInput('sfx'));
+  const ambience = new Ambience(audio.context, audio.channelInput('ambience'));
   const villageSounds = new VillageSounds();
   // O grito das testemunhas (o ruído para os guardas sai à parte, por takeShouts)
-  const shoutVoice = new ShoutVoice(audio.context, audio.channelInput('sfx'));
+  const shoutVoice = new ShoutVoice(audio.context, audio.channelInput('voice'));
   const hearing: Hearing = { x: 0, z: 0, rightX: 1, rightZ: 0 };
+  sounds.hearing = hearing;
+  // Os pássaros cantando e o vigia da atenção dos inimigos (o "?" e o "!", a música de luta)
+  const birdCalls = new BirdCalls();
+  const noticeWatch = new NoticeWatch();
+  /** A terra alagada em volta (sapos, lodo): medida de tempos em tempos, não a cada quadro. */
+  let marshNow = 0;
+  let marshWait = 0;
+  /** O fôlego curto dela cansada: a espera até o próximo e se é o de soltar o ar. */
+  let pantWait = 0.3;
+  let pantOut = true;
   const lookDir = new THREE.Vector3();
   let lastStroke = 0;
   let bellWait = 40 + Math.random() * 40;
@@ -482,6 +501,25 @@ async function main(): Promise<void> {
   let waterLevels = new WaterLevels('', []);
   let savedWaters: WaterLevelsState = {};
   /** A cada quadro: quem ouve é a Nagi (o lado é o da câmera), e cada fonte toca conforme a distância. */
+  /**
+   * Bichos e mata (fase 8, som): as cigarras de dia (mais com mata, nada nas dungeons e no
+   * crepúsculo do título), o bambuzal mais perto com o vento, e a terra alagada (medida a cada meio
+   * segundo: nove pontos de água por medida).
+   */
+  const natureSense = (world: WorldLevel, x: number, z: number, frameDt: number) => {
+    const day = world.def.dungeon ? 0 : world.ambientLight() * (1 - world.dusk);
+    if ((marshWait -= frameDt) <= 0) {
+      marshWait = 0.5;
+      marshNow = world.def.dungeon ? 0 : wetlandAmount(x, z, (px, pz) => world.terrain.heightAt(px, pz), (px, py, pz) => world.waterDepthAt(px, py, pz), world.def.seaLevel);
+    }
+    const grove = world.def.trees?.local?.bamboo;
+    return {
+      cicadas: day * (0.25 + 0.75 * Math.min(1, world.def.trees?.density ?? 1)) * (1 - marshNow * 0.6),
+      bamboo: grove ? bambooSpot(grove, x, z) : null,
+      wind: sounds.windGust,
+      marsh: marshNow,
+    };
+  };
   const listen = (frameDt: number): void => {
     const world = mapOf();
     if (!world) return;
@@ -491,16 +529,22 @@ async function main(): Promise<void> {
     Object.assign(hearing, { x: f.x, z: f.z, rightX: -lookDir.z / len, rightZ: lookDir.x / len });
     const s = world.sounds;
     const lit = nearestLantern(world.lanterns, f.x, f.z, 8, (l) => l.lit);
+    // Parte F (fase 8): o mar em até 3 pontos ao longo da beira de agora (o mais perto e os dos lados)
+    const sea = shoreSpots(s.seaShore, f.x, f.z);
     ambience.update(frameDt, hearing, {
       stream: streamSpot(s.streams, f.x, f.z),
       cascade: nearestSpot(s.cascades, f.x, f.z),
-      sea: nearestSpot(s.seaShore, f.x, f.z),
+      sea: sea[0] ?? null,
+      seaAlong: sea.slice(1),
       lake: nearestSpot(s.lakeShore, f.x, f.z),
       lantern: lit ? { x: lit.x, z: lit.z, d: Math.hypot(lit.x - f.x, lit.z - f.z) } : null,
+      ...natureSense(world, f.x, f.z, frameDt),
     });
     const at = (kind: Parameters<Ambience['shot']>[0], x: number, z: number, vary = 1): void =>
       ambience.shot(kind, x, z, hearing, Math.hypot(x - f.x, z - f.z), vary);
     for (const w of villageSounds.update(world.villagers.villagers)) at(w.kind, w.x, w.z, w.vary);
+    // Os pássaros (fase 8): cada ave canta na sua vez, o bando bate as asas ao levantar
+    for (const c of birdCalls.update(frameDt, world.birds.birds, f)) at(c.kind, c.x, c.z, c.vary);
     // O Mogu nadando: uma braçada, um chape
     if (mogu?.object.visible && mogu.swimming && Math.hypot(mogu.velocity.x, mogu.velocity.z) > 0.3) {
       if (Math.floor(mogu.stroke / Math.PI) !== Math.floor(lastStroke / Math.PI)) at('paddle', mogu.feet.x, mogu.feet.z);
@@ -518,8 +562,20 @@ async function main(): Promise<void> {
       }
     }
   };
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  cam.reducedMotion = reducedMotion;
+  // Acessibilidade (configurações → Acessibilidade e texto): reduzir movimento (a escolha do jogador,
+  // ou o aparelho no `system`), a força da tremida e o tamanho do texto da UI (variável CSS)
+  const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let reducedMotion = motionReduced(settings.value, systemMotion.matches);
+  const applyAccess = (): void => {
+    reducedMotion = motionReduced(settings.value, systemMotion.matches);
+    cam.reducedMotion = reducedMotion;
+    cam.shakeScale = settings.value.access.shake;
+    document.documentElement.toggleAttribute('data-reduce-motion', reducedMotion);
+    document.documentElement.style.setProperty('--text-scale', String(settings.value.access.textScale));
+  };
+  applyAccess();
+  settings.subscribe(applyAccess);
+  systemMotion.addEventListener('change', applyAccess);
   // Tela de início: a cena do acampamento só existe no mapa inicial do mundo aberto
   const createTitle = async (): Promise<TitleScene | null> =>
     level instanceof WorldLevel && level.def.id === HOME_MAP
@@ -615,11 +671,15 @@ async function main(): Promise<void> {
   // A vila: os aldeões reagem à Nagi, ao Mogu, às lanternas e uns aos outros (um diretor por mapa)
   let village: VillageDirector | null = mapOf() ? new VillageDirector(mapOf()!.villagers) : null;
   /** Os presentes da vila de cada mapa por onde ela passou: há quanto tempo cada um deu algo, e quando saiu. */
-  const giftMemory = new Map<string, { ago: Map<number, number>; leftAt: number }>();
-  /** A vila do mapa atual do zero (jogo novo ou continuado): sem presentes nem buscas pela metade. */
-  const freshVillage = (): void => {
+  const giftMemory: GiftMemory = new Map();
+  /**
+   * A vila do mapa atual do zero (jogo novo ou continuado): sem buscas pela metade. Os presentes
+   * vêm do save (`gifts`, até quando cada aldeão espera); jogo novo, nenhum.
+   */
+  const freshVillage = (gifts?: Record<string, number>): void => {
     giftMemory.clear();
-    village = mapOf() ? new VillageDirector(mapOf()!.villagers) : null;
+    for (const [map, m] of giftsFromSave(gifts, villageConfig.giftWait, Date.now(), performance.now())) giftMemory.set(map, m);
+    village = mapOf() ? new VillageDirector(mapOf()!.villagers, giftMemory.get(mapOf()!.def.id)?.ago) : null;
   };
   // Itens no chão: quais já foram pegos (de todos os mapas, vai no save) e os do mapa atual
   const pickupLedger = new PickupLedger();
@@ -639,6 +699,10 @@ async function main(): Promise<void> {
     health,
     inventory,
     ledger: pickupLedger,
+    // Parte F (fase 8): a fala do banco de areia grava a marca nas conversas (talkFlags vem mais abaixo)
+    get talk() {
+      return talkFlags;
+    },
     get waters() {
       return waterLevels;
     },
@@ -648,6 +712,10 @@ async function main(): Promise<void> {
     },
     get ambience() {
       return ambience;
+    },
+    // A música troca com o mapa: o Abade pede a dele pelo contexto (fase 8, som)
+    get music() {
+      return music;
     },
     hearing,
     get playing() {
@@ -845,7 +913,9 @@ async function main(): Promise<void> {
               () => {
                 if (!opens) return void hotbar.notify(text.inventory.chestFlooded);
                 if (inventory.add(TIDE_CHEST.item, 1) === 0) hotbar.notify(`+1 ${itemDef(TIDE_CHEST.item)?.name ?? TIDE_CHEST.item}`);
-                menuSounds.play('confirm');
+                sounds.pickup(); // fase 8: som próprio de pegar item
+                // A chave do templo não pode se perder: o baú aberto e ela na mochila vão já para o save
+                saveNow();
               },
               opens ? TIDE_CHEST.item : null,
             );
@@ -975,7 +1045,7 @@ async function main(): Promise<void> {
               return;
             }
             hotbar.notify(`+${got} ${def.name}`);
-            menuSounds.play('confirm');
+            sounds.pickup(); // fase 8: som próprio de pegar item
             subtitle.show(pickLine(GIFT_LINES[cue.item] ?? ['Obrigada.']));
             attention = 3.5;
           },
@@ -1000,7 +1070,7 @@ async function main(): Promise<void> {
   const bond = new BondDirector();
   // As dicas do Mogu: itens que ela não viu, lanternas apagadas (companion/mogu-hints.ts)
   const scout = new HintScout();
-  const moguVoice = new MoguVoice(audio.context, audio.channelInput('sfx'));
+  const moguVoice = new MoguVoice(audio.context, audio.channelInput('voice'));
   const subtitle = new Subtitle(uiRoot);
   /** O diário de missões (pedidos da vila; o rumo da história é o `objectives`). Vai no save. */
   const questLog = new QuestLog((id) => itemDef(id)?.name ?? id);
@@ -1171,7 +1241,8 @@ async function main(): Promise<void> {
     footFx.amount = g.effects;
     if (!s.graphics.showFps) hud.setFps(null);
     cam.invertY = s.camera.invertY;
-    audio.setVolumes(s.audio.master, s.audio.music, s.audio.sfx);
+    // Os cinco volumes: geral, música, efeitos, ambiente e vozes (fase 8)
+    audio.setVolumes({ master: s.audio.master, music: s.audio.music, sfx: s.audio.sfx, ambience: s.audio.ambience, voice: s.audio.voice });
     subtitle.setEnabled(s.audio.subtitles);
   };
   applySettings(settings.value);
@@ -1200,10 +1271,27 @@ async function main(): Promise<void> {
     if (!world || !canSave() || swapping) return;
     // Montada, o último seco é onde ela subiu (pode ser do outro lado do lago): vale o seco ao lado dele
     const safe = ride?.landNear() ?? waterGuard.safe;
-    const ok = saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.promised, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, quests: questLog.serialize(), ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize(), tide: tide.snapshot(), waters: waterLevels.snapshot(savedWaters), ...(talkFlags.serialize().length ? { talk: talkFlags.serialize() } : {}) });
+    const ok = saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.promised, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, quests: questLog.serialize(), ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize(), tide: tide.snapshot(), waters: waterLevels.snapshot(savedWaters), ...(talkFlags.serialize().length ? { talk: talkFlags.serialize() } : {}), ...savedExtras() });
     if (!ok && saveWarning === 'none') saveWarning = 'pending';
     warnSaveFailed();
   };
+  /** O que o save v2 trouxe (core/save-game.ts): tempo jogado, presentes dos aldeões, balanças pela metade e a máscara. */
+  const savedExtras = (): Pick<SaveGame, 'playTime' | 'gifts' | 'fills' | 'mask'> => {
+    const current = mapOf() && village ? { map: mapOf()!.def.id, ago: village.giftMemory() } : null;
+    const gifts = giftsToSave(giftMemory, current, villageConfig.giftWait, Date.now(), performance.now());
+    const fills = TEMPLE_MECHANISMS.fillsSnapshot();
+    const m = mask.snapshot();
+    return {
+      playTime: Math.round(playSeconds),
+      ...(Object.keys(gifts).length ? { gifts } : {}),
+      ...(Object.keys(fills).length ? { fills } : {}),
+      ...(m.on || m.dropped ? { mask: m } : {}),
+    };
+  };
+  /** Tempo jogado (s): só corre jogando ou conversando (fora de pausa, menus, título e viagem); vai no save. */
+  let playSeconds = 0;
+  /** O tempo jogado, para o menu (cabeçalho da pausa, tela do fim). */
+  const playTime = (): number => playSeconds;
   /** O save falhou: o jogador fica sabendo uma vez, na próxima vez que estiver jogando. */
   let saveWarning: 'none' | 'pending' | 'shown' = 'none';
   const warnSaveFailed = (): void => {
@@ -1212,7 +1300,6 @@ async function main(): Promise<void> {
     tipBox.show([], text.saveFailed);
   };
   let saveClock = 0;
-  let hdNagiRequested = false;
   // O mapa é amostrado do terreno na primeira vez que o jogador abre; só o mundo aberto tem
   let mapData: MapData | null = null;
   let mapMarks: MapMarks | null = null;
@@ -1235,7 +1322,7 @@ async function main(): Promise<void> {
   const talk = new DialogueBox(uiRoot, {
     text: text.talk,
     sounds: menuSounds,
-    voice: new TalkVoice(audio.context, audio.channelInput('sfx')),
+    voice: new TalkVoice(audio.context, audio.channelInput('voice')),
     pace: () => ({ cps: TEXT_CPS[settings.value.audio.textSpeed], auto: settings.value.audio.autoAdvance }),
     interactCode: () => settings.value.bindings.interact,
     pauseCode: () => settings.value.bindings.pause,
@@ -1300,7 +1387,7 @@ async function main(): Promise<void> {
   });
   feats.onUnlock((def) => {
     featToast.show(def);
-    menuSounds.play('confirm');
+    sounds.achievement(); // fase 8: o som da conquista
   });
   const menu = new GameMenu(
     uiRoot,
@@ -1316,6 +1403,7 @@ async function main(): Promise<void> {
         inventory.clear();
         mask.reset();
         carried.lit = false;
+        playSeconds = 0;
         pickupLedger.clear();
         pickups?.clearDropped();
         savedWaters = {};
@@ -1342,6 +1430,25 @@ async function main(): Promise<void> {
       continueGame: () => void continueGame(),
       resume: () => game.set(talk.active ? 'dialogue' : 'playing'),
       toTitle: () => void toTitle(),
+      // Parte C (fase 8): cabeçalho da pausa, aba Dados e reduzir movimento para os créditos
+      status: () => ({ playTime: playTime(), objective: objectives.current?.text ?? null }),
+      data: {
+        exportSave: () => {
+          if (game.mode === 'paused') saveNow();
+          return exportSave(saves);
+        },
+        importSave: (json) => {
+          const save = importSave(json, (id) => Object.hasOwn(MAPS, id), itemDef);
+          return !!save && saves.write(save);
+        },
+        clearAll: () => {
+          // Primeiro a memória (senão a próxima conquista ou dica regravaria o que foi apagado)
+          feats.clear();
+          tips.reset();
+          clearAllData(browserStorage() as Storage | null);
+        },
+      },
+      reducedMotion: () => reducedMotion,
     },
     settings,
     {
@@ -1417,6 +1524,23 @@ async function main(): Promise<void> {
   );
   // Abertura: o pergaminho que conta a história, com a música dela
   const intro = new ScrollCutscene(uiRoot, { panels: INTRO, text: text.story, reducedMotion, sounds: menuSounds });
+  // Fim do templo (Parte C, fase 8): o pergaminho com o tempo jogado e o que foi achado. Se a coda
+  // acabar com ela fora do jogo (pausa, conversa), espera voltar a jogar; voltar ao título desiste.
+  const chapter = new ChapterScreen(uiRoot, { sounds: menuSounds, reducedMotion: () => reducedMotion });
+  let chapterPending = false;
+  const showChapter = (): void => {
+    chapterPending = !game.set('chapter');
+    if (chapterPending) return;
+    const seals = Math.max(0, Math.round((health.max - healthConfig.max) / healthConfig.inkSeal));
+    const keys = inventory.keyItems.filter((id) => !id.startsWith('dev-')).map((id) => itemDef(id)?.name ?? id);
+    void chapter.show({ title: text.chapter.temple, playTime: playTime(), found: chapterFound(seals, keys) }).then(() => game.set('playing'));
+  };
+  game.onChange((mode) => {
+    if (mode === 'title') chapterPending = false;
+    else if (mode === 'playing' && chapterPending) queueMicrotask(showChapter);
+  });
+  // O Abade vencido, depois da coda (enemies/abbot-feature.ts), abre o pergaminho
+  ABBOT_FEATURE.onDefeated = showChapter;
   const storyMusic = new GenerativeMusic(audio.context, audio.channelInput('music'), STORY_SCORE);
   let openMap = false; // a tecla do mapa pausa já abrindo o mapa
   let openInventory = false; // e a do inventário, já no inventário
@@ -1427,6 +1551,14 @@ async function main(): Promise<void> {
       hud.setVisible(false);
       subtitle.setVisible(false);
       debug.setSuppressed(true);
+      return;
+    }
+    // Fim de capítulo: o pergaminho na frente e o mouse solto para o botão; o salão segue lá atrás
+    if (game.mode === 'chapter') {
+      input.setEnabled(false);
+      for (const part of [hud, subtitle, tipBox, dishMeter, strideRing, healthStrokes, hotbar, waypoint, compass, prompt, commandPrompt]) part.setVisible(false);
+      debug.setSuppressed(true);
+      if (document.pointerLockElement) document.exitPointerLock();
       return;
     }
     // Na abertura o acampamento continua lá atrás (fogueira e vento), mas o menu sai e a música muda
@@ -1478,6 +1610,8 @@ async function main(): Promise<void> {
       input.lockPointer();
     } else {
       if (document.pointerLockElement) document.exitPointerLock();
+      // Abrindo direto no mapa ou na bolsa, o som é o deles, não o do rolo (fase 8)
+      if (game.mode !== 'title' && (openMap || openInventory)) menuSounds.openWith(openMap ? () => sounds.mapOpen() : () => sounds.bagOpen());
       menu.show(game.mode === 'title' ? 'title' : 'paused', openMap ? 'map' : openInventory ? 'inventory' : undefined);
       openMap = false;
       openInventory = false;
@@ -1719,6 +1853,8 @@ async function main(): Promise<void> {
       caltrops.clear();
       tegata.reset();
       enemyMarks.clear();
+      noticeWatch.clear();
+      birdCalls.clear();
 
       const gate = def.gates.find((g) => g.id === gateId);
       if (gate) {
@@ -1776,6 +1912,7 @@ async function main(): Promise<void> {
     if (!target || !game.set('travel')) return;
     const hadPointer = input.pointerLocked;
     try {
+      sounds.gate(); // fase 8: o portão rangendo ao atravessar
       await veil.cover({ kanji: target.kanji, name: target.name, note: text.travel[target.element] });
       // O nome fica na tela tempo de ser lido, mesmo que o mapa carregue num instante
       await Promise.all([loadMap(to.map, to.gate), wait(reducedMotion ? 600 : 1500)]);
@@ -1802,6 +1939,7 @@ async function main(): Promise<void> {
     try {
       // Ela cai de joelhos antes de a tela escurecer
       const fall = player.state === 'move' && player.grounded && !ride?.mounted ? animator.collapse() : 0;
+      sounds.nagiFall(); // fase 8: os joelhos no chão e o fôlego saindo
       // Quem está perto leva a mão à boca
       village?.nagiDown(player.feet);
       // O Mogu perto vê: tapa os olhos, aflito
@@ -1838,6 +1976,7 @@ async function main(): Promise<void> {
       game.set('playing');
       saveNow();
       void veil.reveal();
+      sounds.nagiRevive(); // fase 8: a chama da lanterna e o fôlego de volta
       if (hadPointer && !input.pointerLocked) pause();
     }
   };
@@ -1880,7 +2019,8 @@ async function main(): Promise<void> {
       await veil.cover();
       if (mapOf()?.def.id !== save.map) await loadMap(save.map);
       else pickups?.clearDropped();
-      freshVillage();
+      // Os presentes voltam do save (save v1: todos liberados, como antes)
+      freshVillage(save.gifts);
       title?.exit();
       ride?.reset();
       const world = mapOf()!;
@@ -1907,9 +2047,12 @@ async function main(): Promise<void> {
       health.restore(save.health ?? health.max);
       checkpoints.restore(save.checkpoint ?? null);
       inventory.load(save.inventory ?? null);
-      mask.reset();
+      // Depois do inventário: sem a máscara na mochila, nada fica no rosto (player/kawauso-mask.ts)
+      mask.restore(save.mask, inventory.has('kawauso-mask'));
       carried.lit = false;
       pickupLedger.restore(save.pickups ?? null);
+      TEMPLE_MECHANISMS.restoreFills(save.fills);
+      playSeconds = save.playTime ?? 0;
       pin = save.pin ?? null;
       questLog.load(save.quests);
       talkFlags.load(save.talk);
@@ -1992,12 +2135,8 @@ async function main(): Promise<void> {
       let bondInteract = false;
       // Os efeitos dos gestos cuja deixa chegou; fora da partida, os que esperam acontecem já
       settleActs(!game.playing);
-      // A Nagi HD do inventário é pesada: baixa em segundo plano quando a partida começa, para a
-      // primeira abertura da mochila não esperar o download (o carregador guarda no cache)
-      if (game.playing && !hdNagiRequested) {
-        hdNagiRequested = true;
-        void assets.loadGLTF(NAGI_HD_MODEL_URL).catch(() => undefined);
-      }
+      // A Nagi HD do inventário (~6 MB) só é baixada na primeira abertura da mochila (ui/nagi-stage.ts):
+      // quem nunca abre não paga o download, e ele não disputa banda com o mapa no começo da partida
       if (game.playing && player.state !== 'ride' && input.consume('interact') && !acting.length) {
         const choice = interactionNow();
         // Rolando, golpeando ou no ar o botão não faz nada (nem chama o Mogu, que viria à toa)
@@ -2016,7 +2155,7 @@ async function main(): Promise<void> {
         // A cabaça vazia enche quando ela entra na água
         if (player.waterDepth >= itemUseConfig.gourdRefillDepth && inventory.replace('gourd-empty', 'gourd')) {
           hotbar.notify(text.inventory.gourdFilled);
-          menuSounds.play('confirm');
+          sounds.pickup(); // fase 8: som próprio de pegar item
         }
         // Sem a lanterna, na água funda ou montada, ela apaga
         if (carried.lit && (!inventory.has('paper-lantern') || !carried.canLight)) carried.lit = false;
@@ -2026,7 +2165,7 @@ async function main(): Promise<void> {
         for (const e of pickups?.update(dt, player.feet, Date.now(), take) ?? []) {
           if (e.kind === 'taken') {
             hotbar.notify(`+${e.got} ${itemDef(e.pickup.item)?.name ?? e.pickup.item}`);
-            menuSounds.play('confirm');
+            sounds.pickup(); // fase 8: som próprio de pegar item
             // O item voa até a mão: parada, ela se abaixa e pega; andando, só o braço desce
             pickupView.collect(e.pickup.key);
             const slow = player.state === 'move' && player.grounded && Math.hypot(player.velocity.x, player.velocity.z) < 0.6;
@@ -2278,7 +2417,10 @@ async function main(): Promise<void> {
       if (maskEvent && game.playing) sounds.mask(maskEvent);
       if (maskEvent === 'fell' && game.playing) subtitle.show('A máscara caiu.');
       // Os mizugumo: o fôlego sobre a água funda; acabou, ela afunda (e a guarda abaixo a resgata)
+      const strideBefore = stride.breath;
       const strideEvent = stride.fixedUpdate(dt);
+      // O fôlego dos sapatos a ~1 s do fim: o aviso (fase 8, som)
+      if (game.playing && stride.deep && strideWarnDue(strideBefore, stride.breath, mizugumoConfig.seconds)) sounds.strideWarn();
       if (strideEvent === 'deep') nagiEvents.push('stride');
       if (strideEvent === 'sink' && game.playing) {
         const f = player.feet;
@@ -2312,6 +2454,18 @@ async function main(): Promise<void> {
         if (fidget && animator.playGesture(fidget) > 0) {
           bond.restIdle();
           nagiEvents.push({ gesture: fidget });
+        }
+      }
+      // O fôlego curto dela, cansada (fase 8, som): o "hah" e a puxada, mais juntos quanto mais cansada
+      {
+        const gap = game.playing && player.state !== 'ride' && Math.hypot(player.velocity.x, player.velocity.z) < 3 ? pantGap(animator.breath) : null;
+        if (gap === null) {
+          pantWait = 0.3;
+          pantOut = true;
+        } else if ((pantWait -= dt) <= 0) {
+          sounds.nagiPant(pantOut);
+          pantWait = gap * (pantOut ? 0.45 : 0.55);
+          pantOut = !pantOut;
         }
       }
       // Saiu da água funda: tosse e sacode a água (se estiver parada; andando, segue em frente)
@@ -2354,7 +2508,7 @@ async function main(): Promise<void> {
       if (reached) {
         reportStory();
         if (objectives.current) waypoint.announce();
-        menuSounds.play('confirm');
+        sounds.objective(); // fase 8: o som do objetivo cumprido
         saveNow();
       }
       // Salva sozinho de tempos em tempos, enquanto se joga
@@ -2394,7 +2548,9 @@ async function main(): Promise<void> {
       const footing = { feet, facing: player.facing, vx: player.velocity.x, vz: player.velocity.z, water: Math.max(0, wetness) };
       if (game.playing) {
         for (const event of heard) {
-          sounds.play(event);
+          // Sobre a água com os mizugumo, o passo é o das boias (fase 8, som)
+          if (event.name === 'stepWater' && stride.onWater) sounds.waterStride(event.strength, event.variant);
+          else sounds.play(event);
           footFx.play(event, footing);
           // Pouso forte: a mira desce e volta
           if (event.name === 'land' && event.strength > 0.6) cam.land((event.strength - 0.6) / 0.4);
@@ -2461,6 +2617,9 @@ async function main(): Promise<void> {
         smokeFx.light = Math.max(0.35, mapOf()?.ambientLight() ?? 1);
         smokeFx.update(frameDt, smoke);
         enemyMarks.update(frameDt, mapOf()?.enemies.enemies ?? [], camera, lock.target);
+        // O "?" e o "!" dos inimigos, no timbre de cada um, e a camada de luta da música (fase 8, som)
+        for (const n of noticeWatch.update(frameDt, game.playing ? (mapOf()?.enemies.enemies ?? []) : [], player.feet)) sounds.enemyNotice(n.enemy.kind.id, n.level, n.enemy.position);
+        music.setCombat(game.playing && noticeWatch.combat);
         lockMarker.update(lock.target, time);
         cam.lockFocus = lock.target ? lockFocus.set(lock.target.position.x, lock.target.position.y, lock.target.position.z) : null;
         cam.follow(game.playing ? Math.hypot(player.velocity.x, player.velocity.z) : 0, player.visualFacing, frameDt);
@@ -2568,6 +2727,8 @@ async function main(): Promise<void> {
       debug.update();
       // Pausado (inventário aberto), a espera da máscara continua correndo, para o botão "Pôr (N s)"
       if (game.mode === 'paused') mask.tickWait(frameDt);
+      // Tempo jogado: quadro a quadro, sem contar um quadro enorme (aba voltando do segundo plano)
+      if ((game.playing || game.mode === 'dialogue') && !swapping) playSeconds += Math.min(frameDt, 0.25);
       menu.update(frameDt);
       featToast.update(frameDt);
       if (debug.enabled) hud.setStatus(
@@ -2599,7 +2760,7 @@ async function main(): Promise<void> {
   loop.start();
 
   // Expostos para o console durante o desenvolvimento
-  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, enemies: () => mapOf()?.enemies ?? null, targets, kunai, stealth, douse, lob, smoke, caltrops, toolUsers, mask, tegata, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage, waters: () => waterLevels, objectives, talk: devTalk, talkFlags, interactionNow, world: () => mapOf(), featureCtx, features: GAME_FEATURES } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { scene, physics, input, player, health, yard: () => yard, enemies: () => mapOf()?.enemies ?? null, targets, kunai, stealth, douse, lob, smoke, caltrops, toolUsers, mask, tegata, lock, inventory, carried, hotbar, checkpoints, pickups: () => pickups, pickupLedger, cam, assets, audio, ambience, nagi, animator, mogu, ride, jets, command, commandTarget, village: () => village, bond, moguVoice, subtitle, playCue, state: game, settings, governor, strain, renderer, menu, sounds, music, title, loadMap, travel, toTitle, questLog, feats, nagiStage, waters: () => waterLevels, objectives, talk: devTalk, talkFlags, interactionNow, world: () => mapOf(), featureCtx, features: GAME_FEATURES, playTime, saveNow } });
 
   // Tudo pronto e a cena já rodando: a abertura esmaece e o menu entra
   if (boot) {

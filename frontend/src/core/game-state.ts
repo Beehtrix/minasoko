@@ -1,17 +1,19 @@
 /** Em que tela o jogo está. */
-export type GameMode = 'title' | 'story' | 'playing' | 'paused' | 'travel' | 'dialogue';
+export type GameMode = 'title' | 'story' | 'playing' | 'paused' | 'travel' | 'dialogue' | 'chapter';
 
 const ALLOWED: Record<GameMode, readonly GameMode[]> = {
   title: ['playing', 'story'],
   // Abertura: o pergaminho que conta a história antes de o jogo começar
   story: ['playing'],
-  playing: ['paused', 'travel', 'dialogue'],
+  playing: ['paused', 'travel', 'dialogue', 'chapter'],
   // Pausar no meio de uma conversa volta para ela
   paused: ['playing', 'title', 'dialogue'],
   // Viagem entre mapas: a tela escurece, o outro mapa carrega e o jogo volta
   travel: ['playing'],
   // Conversa: a Nagi para e a caixa de diálogo entra; o mundo segue vivo em volta
   dialogue: ['playing', 'paused'],
+  // Fim de capítulo (ui/screens/chapter-screen.ts): o pergaminho na frente; só sai de volta ao jogo
+  chapter: ['playing'],
 };
 
 type Listener = (mode: GameMode, previous: GameMode) => void;

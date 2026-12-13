@@ -9,9 +9,9 @@ import type { Site } from '../src/world/village-layout';
 import { WaterLevels } from '../src/world/water-levels';
 
 /**
- * O Abade (enemies/abbot.ts + boss-director.ts): as fases pela vida, o véu que só cai com os três
- * sinos, as imunidades, a água do salão seguindo a luta, a derrota no registro e o recomeço quando a
- * Nagi morre. Mapa de teste mínimo: só o salão, com a água `salao` do contrato.
+ * O Abade (enemies/abbot.ts + boss-director.ts): as fases pela vida, a guarda da fase 1 contra
+ * golpes seguidos, o véu que só cai com os três sinos, as imunidades, a água do salão seguindo a
+ * luta, a derrota no registro (e a coda do fim do templo) e o recomeço quando a Nagi morre. Mapa de teste mínimo: só o salão, com a água `salao` do contrato.
  */
 const FLOOR = 1;
 const DT = 1 / 60;
@@ -155,14 +155,14 @@ describe('o Abade', () => {
     expect(f.abbot.alive).toBe(true);
   });
 
-  it('as fases trocam pela vida: 2/3 e 1/3, e cada fase segura o dano no limite dela', () => {
+  it('as fases trocam pela vida (nos limites do config), e cada fase segura o dano no limite dela', () => {
     const f = setup();
     engage(f);
     expect(f.abbot.hp).toBe(cfg.hp);
     // Um golpe enorme não pula a fase: para no limite de 2/3
     expect(f.abbot.takeHit(hit(999))).toBe(true);
     expect(f.abbot.hp).toBe(f.director.floorOf(1));
-    expect(f.director.floorOf(1)).toBe(Math.round(cfg.hp * (2 / 3)));
+    expect(f.director.floorOf(1)).toBe(Math.round(cfg.hp * cfg.phases[0]));
     run(f, DT * 2);
     expect(f.director.phase).toBe(2);
     expect(f.abbot.veil).toBe(true);
@@ -278,6 +278,11 @@ describe('o Abade', () => {
     until(f, () => f.director.stage === 'done', cfg.defeat.fade + 2);
     expect(f.director.shortcut).toBe(true);
     expect(f.director.takeNews()).toContain('gone');
+    // A coda (o fim do templo, onde o main liga o painel) vem depois, uma vez só
+    run(f, cfg.defeat.coda - 0.2);
+    expect(f.director.takeNews()).not.toContain('coda');
+    run(f, 0.4);
+    expect(f.director.takeNews()).toEqual(['coda']);
     run(f, cfg.water.calm + 0.5);
     expect(f.waters.levelOf(HALL.water)).toBeCloseTo(FLOOR + cfg.water.ankle);
     // Morrer, recomeçar ou voltar ao mapa não o traz de volta
@@ -299,6 +304,9 @@ describe('o Abade', () => {
     expect(f.director.sealBroken).toBe(true);
     expect(f.director.shortcut).toBe(true);
     expect(f.director.barVisible).toBe(false);
+    // Sem coda: o painel do fim é da luta, não de quem volta ao salão
+    run(f, cfg.defeat.coda + 1);
+    expect(f.director.takeNews()).not.toContain('coda');
   });
 
   it('a morte da Nagi recomeça tudo: vida cheia, água no tornozelo, sinos e selo de volta, sem funayūrei', () => {
@@ -322,5 +330,87 @@ describe('o Abade', () => {
     expect(f.ledger.isTaken(ABBOT_KEY, Date.now())).toBe(false);
     // E começa de novo quando ela entra
     engage(f);
+  });
+  describe('a guarda da fase 1', () => {
+    /** Golpes dela em fila, um a cada `gap` s; devolve quantos contaram. */
+    function combo(f: Fight, count: number, gap: number): number {
+      let landed = 0;
+      for (let i = 0; i < count; i++) {
+        if (f.abbot.takeHit(hit(1))) landed++;
+        run(f, gap);
+      }
+      return landed;
+    }
+    /** A Nagi colada nele, sem rolar (de frente, ao alcance da varrida). */
+    const close = (f: Fight): BossFoe => nagi({ x: f.abbot.position.x, z: f.abbot.position.z + 1.5, dodging: false });
+
+    it('depois de 2 ou 3 golpes seguidos ele apara, e aparando solta o contra-ataque', () => {
+      const f = setup();
+      engage(f);
+      const after = f.abbot.guardAfter;
+      expect(cfg.guard.after).toContain(after);
+      // O combo martelado: os primeiros contam, a guarda entra no que fecha a fila
+      expect(combo(f, after, 0.2)).toBe(after);
+      expect(f.abbot.act).toBe('guard');
+      expect(f.director.takeAbbotEvents().some((e) => e.kind === 'guard')).toBe(true);
+      // Em guarda: o golpe não tira vida (a lâmina bate no cajado)
+      const hp = f.abbot.hp;
+      expect(f.abbot.takeHit(hit(2))).toBe(false);
+      expect(f.abbot.hp).toBe(hp);
+      expect(f.director.takeAbbotEvents().some((e) => e.kind === 'parry')).toBe(true);
+      // Aparou: o contra-ataque, com preparo (o aviso) e golpe de verdade nela
+      run(f, cfg.guard.riposte + DT * 2, close(f));
+      expect(f.abbot.act).toBe('counter');
+      expect(f.abbot.telegraph).toBeGreaterThan(0.5);
+      // No preparo, o cajado ainda está atravessado: apara também
+      expect(f.abbot.takeHit(hit(1))).toBe(false);
+      const strikes: string[] = [];
+      for (let t = 0; t < cfg.guard.counter.windup + cfg.guard.counter.strike; t += DT) strikes.push(...f.director.fixedUpdate(DT, close(f)).map((s) => s.attack));
+      expect(strikes).toContain('counter');
+      // Na recuperação dele, a brecha: o golpe conta
+      expect(f.abbot.takeHit(hit(1))).toBe(true);
+    });
+
+    it('golpes espaçados (uma brecha de cada vez) não acendem a guarda', () => {
+      const f = setup();
+      engage(f);
+      // Um golpe a cada 1,2 s, por um bom tempo, com ela longe (ele não ataca)
+      for (let i = 0; i < 8; i++) {
+        expect(f.abbot.takeHit(hit(1))).toBe(true);
+        run(f, cfg.guard.chain + 0.2, nagi({ z: 20, inside: true }));
+        expect(f.abbot.act).not.toBe('guard');
+      }
+    });
+
+    it('a guarda que ninguém testa passa e ele volta a andar; a próxima vem com outro sorteio', () => {
+      const f = setup();
+      engage(f);
+      combo(f, f.abbot.guardAfter, 0.2);
+      expect(f.abbot.act).toBe('guard');
+      run(f, cfg.guard.time + DT * 2, nagi({ z: 20 }));
+      expect(f.abbot.act).toBe('stand');
+      expect(f.abbot.streak).toBe(0);
+      expect(cfg.guard.after).toContain(f.abbot.guardAfter);
+    });
+
+    it('na janela do salto (preso no chão) ele não apara: a janela é dela', () => {
+      const f = setup();
+      engage(f);
+      f.abbot.start('slam', { x: f.abbot.position.x, z: f.abbot.position.z });
+      run(f, cfg.slam.windup + cfg.slam.air + 0.1, nagi({ z: 30 }));
+      expect(f.abbot.damageScale()).toBe(cfg.punish);
+      expect(combo(f, 6, 0.2)).toBe(6);
+      expect(f.abbot.act).toBe('slam');
+    });
+
+    it('nas fases 2 e 3 não há guarda', () => {
+      const f = setup();
+      toFlood(f);
+      expect(f.abbot.guardAfter).toBe(0);
+      ringAll(f);
+      // De joelhos: martelar vale (e dobra)
+      expect(combo(f, 6, 0.2)).toBe(6);
+      expect(f.abbot.act).toBe('kneel');
+    });
   });
 });
