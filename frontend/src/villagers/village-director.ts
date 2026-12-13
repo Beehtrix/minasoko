@@ -334,7 +334,7 @@ export class VillageDirector {
   /** O grito: um ruído forte no lugar dele, à altura da cabeça, e o som (uma deixa para o jogo). */
   private shout(v: Villager): void {
     const p = v.position;
-    this.cues.push({ kind: 'shout', at: p.clone().setY(p.y + witnessConfig.eyeHeight), voice: v.kind.id === 'villager-man' ? 'man' : 'woman' });
+    this.cues.push({ kind: 'shout', at: p.clone().setY(p.y + witnessConfig.eyeHeight), voice: v.kind.id === 'villager-man' || v.kind.id === 'masu' ? 'man' : 'woman' });
     this.shouts.push({ x: p.x, y: p.y + witnessConfig.eyeHeight, z: p.z, radius: witnessConfig.shoutRadius, strength: witnessConfig.shoutStrength, source: 'shout' });
   }
 

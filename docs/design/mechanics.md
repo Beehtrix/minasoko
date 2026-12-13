@@ -233,6 +233,10 @@ diálogo (`frontend/src/dialogue/` e `frontend/src/ui/dialogue-box.ts`):
   no mundo e o som dele.
 - **Escolhas:** tiras de papel acima da caixa, à direita; a destacada vira pincelada de tinta. Uma
   escolha pode deixar uma marca ("tsubame:desconfia") que vai no save e muda conversas depois.
+- **O que o mundo diz:** as conversas também perguntam pelo jogo, na hora em que começam
+  (`WORLD_FACTS` em `dialogue/flags.ts`): a chave fora do porão (`@chave`), o portão do templo aberto
+  (`@templo`), os sapatos (`@mizugumo`), o Abade vencido (`@abade`) e a maré parada na baixa ou na
+  alta (`@mare-baixa`, `@mare-alta`). Isso não vai no save: é lido de novo a cada conversa.
 - **Controle:** Enter, Espaço, a tecla de interagir, o clique, o A ou o Y continuam. Com a fala
   ainda saindo, o primeiro toque mostra ela inteira. Segurar acelera as letras. Na escolha valem
   ↑ ↓ (ou W S, a roda e o direcional) e os números escolhem direto. Esc, a tecla de pausa e o Start
@@ -256,8 +260,21 @@ o kanji do nome (`tools/blender/build-portrait.py`; ver o [readme](../../readme.
 A primeira conversa de verdade é a da **Tsubame**, a mensageira, que anda pela praça do poço da vila
 de Minasoko: no primeiro encontro ela se apresenta, conta que os Kawauso perguntam pela dupla e,
 se a Nagi quiser ouvir, o boato do templo dos sinos e dos sapatos *mizugumo*. A Nagi pode
-desconfiar dela ("E o que você contou a eles?"), e isso muda o tom dos encontros seguintes. Há
-também uma conversa de teste com o Mogu no painel de desenvolvimento (pasta "Conversa").
+desconfiar dela ("E o que você contou a eles?"), e isso muda o tom dos encontros seguintes. Depois
+do Abade, ela deixa escapar o que não devia saber (e o nome da Nagi, que ninguém lhe disse).
+
+A gente da Vila das Palafitas espera por ela em Minasoko, cada um com modelo, retratos e conversa:
+- **Ume, a barqueira velha**, na Beira do Alagado, ao pé do sino da maré: diz como a maré está agora
+  (o banco seco na baixa, o porão afundado na alta), onde ficam o porão e o portão do templo, e o
+  que espera lá dentro; depois do Abade, que os sinos calaram e que, com cais de novo, leva a Nagi
+  aonde ela quiser.
+- **Shio, a mergulhadora *ama***, na praia dos pescadores: o mundo debaixo d'água, o que a maré
+  devolve, o fôlego (com os *mizugumo*, ela repara nos sapatos) e o pátio dos afogados do templo.
+- **Masu, o carpinteiro de palafitas**, na oficina fora do portão da vila: rabugento e caprichoso;
+  quer madeira do templo afundado (marca `masu:madeira`, para uma missão que ainda virá).
+
+Há também uma conversa de teste com o Mogu no painel de desenvolvimento (pasta "Conversa"), que
+abre qualquer conversa.
 
 ## Maré
 

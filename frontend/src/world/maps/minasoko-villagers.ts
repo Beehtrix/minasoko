@@ -24,6 +24,13 @@ export const MINASOKO_VILLAGERS: VillagerPostDef[] = [
   // A Tsubame, a mensageira: anda entre o quadro de avisos e o poço, de olho em quem chega à praça.
   // Tem nome e fala: o botão de interagir abre a conversa dela (dialogue/conversations.ts)
   { act: 'stroll', model: 'tsubame', at: { x: 11, z: 18 }, route: [{ x: 21, z: 17 }, { x: 22.5, z: 23 }], talk: 'tsubame' },
+  // ---- A gente da Vila das Palafitas (com nome e conversa), enquanto a vila não existe ----
+  // Ume, a barqueira velha: na beira, ao sul da cabana do Alagado, perto do sino da maré
+  { act: 'stroll', model: 'ume', at: { x: 176, z: 43 }, route: [{ x: 185, z: 38 }], talk: 'ume' },
+  // Shio, a ama: na praia dos pescadores, entre as pedras e a areia (seca até na maré alta)
+  { act: 'stroll', model: 'shio', at: { x: -68.5, z: 51 }, route: [{ x: -58.5, z: 47.5 }], talk: 'shio' },
+  // Masu, o carpinteiro: anda em volta da oficina fora do portão, olhando a obra
+  { act: 'stroll', model: 'masu', at: { site: 'oficina', x: 0, z: 6 }, route: [{ site: 'oficina', x: 7, z: 9 }, { site: 'oficina', x: -6, z: 7 }], talk: 'masu' },
   // ---- Volta do lago ----
   // Vai do caminho do oeste até a ponte arqueada e volta, com o balde: é quem se encontra primeiro
   // descendo do acampamento

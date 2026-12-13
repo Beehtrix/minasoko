@@ -172,12 +172,18 @@ configurações ([mecânicas](design/mechanics.md#conversas)). Os retratos são 
 mensageira, que anda pela praça de Minasoko: "Conversar" no botão de interagir, escolhas que ela
 lembra no save e o histórico das falas (L / X).
 
+✅ **Mais conversas:** a Ume (barqueira velha, na Beira do Alagado), a Shio (mergulhadora *ama*, na
+praia dos pescadores) e o Masu (carpinteiro, na oficina), cada um com modelo, retratos e conversa.
+As conversas perguntam pelo mundo na hora (a maré de agora, a chave, o portão, os sapatos, o Abade),
+e depois do Abade cada um comenta o templo; a Tsubame deixa escapar o que não devia saber.
+
 ## 5. Próximos passos
 
 Em ordem, cada um termina com algo jogável.
 
-1. **Mais conversas:** os outros NPCs da Vila das Palafitas, cada um com modelo, retratos
-   (`build-portrait.py`) e conversa; e uma conversa da Tsubame que muda depois do templo.
+1. **A Vila das Palafitas:** o mapa da vila, para onde a Ume, a Shio, o Masu e a Tsubame se mudam;
+   a travessia de barco da Ume (com o cais), a missão da madeira do Masu (`masu:madeira`) e a
+   descoberta do segredo da Tsubame (a escolha de confiar nela de novo).
 
 2. **Ajustes da maré no jogo:** a duração do ciclo e da espera do sino, a altura do banco (hoje dá
    para vadear com a maré até +0,7 m), quantos destroços e onde, se a Nagi comenta quando vê o

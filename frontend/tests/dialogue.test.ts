@@ -3,9 +3,9 @@ import { GESTURE_TIME } from '../src/companion/mogu-gestures';
 import { GameState } from '../src/core/game-state';
 import { sanitizeSave } from '../src/core/save-game';
 import { createDefaults, sanitize } from '../src/core/settings';
-import { CONVERSATIONS } from '../src/dialogue/conversations';
+import { CONVERSATIONS, type ConversationId } from '../src/dialogue/conversations';
 import { DialogueDirector, autoWait, lineText } from '../src/dialogue/dialogue-director';
-import { DialogueFlags, sanitizeFlags } from '../src/dialogue/flags';
+import { DialogueFlags, WORLD_FACTS, flagOf, sanitizeFlags, type WorldFact } from '../src/dialogue/flags';
 import { SPEAKERS } from '../src/dialogue/speakers';
 import type { Conversation, LineStep, Step } from '../src/dialogue/types';
 import { STAND_GESTURES } from '../src/player/nagi-clips';
@@ -73,61 +73,129 @@ describe('conversas do jogo', () => {
     }
   });
 
-  it('toda escolha, em qualquer ordem, chega ao fim (também na segunda vez, com as marcas)', () => {
+  it('as perguntas ao mundo (`@`) são as que o jogo responde, e o mundo não se marca por conversa', () => {
+    const known = new Set<string>(WORLD_FACTS);
     for (const c of all) {
-      for (let pick = 0; pick < 3; pick++) {
-        const flags = new DialogueFlags();
-        for (let round = 0; round < 2; round++) {
-          const d = new DialogueDirector(c, flags);
-          // Cada escolha seguinte pega a opção do lado: quem volta à pergunta não fica num laço
-          let made = 0;
-          let steps = 0;
-          while (!d.done && steps++ < 200) {
-            if (d.choices) d.choose((pick + made++) % d.choices.length);
-            else d.advance();
-          }
-          expect(d.done, `${c.id} (opção ${pick}, volta ${round})`).toBe(true);
-        }
-      }
+      const conditions = c.steps.flatMap((s) => ('if' in s ? [s.if] : 'choose' in s ? s.choose.flatMap((o) => (o.if ? [o.if] : [])) : []));
+      for (const cond of conditions) if (flagOf(cond).startsWith('@')) expect(known.has(flagOf(cond)), `${c.id}: ${cond}`).toBe(true);
+      const sets = c.steps.flatMap((s) => ('set' in s ? [s.set] : 'choose' in s ? s.choose.flatMap((o) => (o.set ? [o.set] : [])) : []));
+      for (const set of sets) expect(set.startsWith('@'), `${c.id}: ${set}`).toBe(false);
     }
+  });
+
+  it('toda escolha, em qualquer ordem e com o mundo em qualquer ponto, chega ao fim (também nas voltas)', () => {
+    const worlds: WorldFact[][] = [[], ['@mare-baixa'], ['@chave', '@templo', '@mare-alta'], ['@chave', '@templo', '@mizugumo', '@abade']];
+    for (const c of all)
+      for (const facts of worlds)
+        for (let pick = 0; pick < 4; pick++) {
+          const flags = new DialogueFlags();
+          flags.setFacts(facts);
+          for (let round = 0; round < 3; round++) {
+            const d = new DialogueDirector(c, flags);
+            // Cada escolha seguinte pega a opção do lado: quem volta à pergunta não fica num laço
+            let made = 0;
+            let steps = 0;
+            while (!d.done && steps++ < 200) {
+              if (d.choices) d.choose((pick + made++) % d.choices.length);
+              else d.advance();
+            }
+            expect(d.done, `${c.id} (opção ${pick}, volta ${round}, ${facts.join(' ')})`).toBe(true);
+          }
+        }
   });
 });
 
-describe('a Tsubame', () => {
-  /** Percorre a conversa escolhendo sempre a opção `pick` (ou a última, se não houver tantas). */
-  const walk = (flags: DialogueFlags, pick: number): string[] => {
-    const d = new DialogueDirector(CONVERSATIONS.tsubame, flags);
-    const said: string[] = [];
-    for (let i = 0; i < 100 && !d.done; i++) {
-      if (d.choices) d.choose(Math.min(pick, d.choices.length - 1));
-      else {
-        said.push(d.text);
-        d.advance();
-        d.advance();
-      }
+/** Percorre a conversa escolhendo sempre a opção `pick` (ou a última, se não houver tantas). */
+function walk(id: ConversationId, flags: DialogueFlags, pick: number): string[] {
+  const d = new DialogueDirector(CONVERSATIONS[id], flags);
+  const said: string[] = [];
+  for (let i = 0; i < 100 && !d.done; i++) {
+    if (d.choices) d.choose(Math.min(pick, d.choices.length - 1));
+    else {
+      said.push(d.text);
+      d.advance();
+      d.advance();
     }
-    return said;
-  };
+  }
+  return said;
+}
 
+/** Marcas novas, com o mundo como em `facts`. */
+function flagsWith(...facts: WorldFact[]): DialogueFlags {
+  const flags = new DialogueFlags();
+  flags.setFacts(facts);
+  return flags;
+}
+
+describe('a Tsubame', () => {
   it('no primeiro encontro se apresenta; depois, só lembra', () => {
     const flags = new DialogueFlags();
-    const first = walk(flags, 2);
+    const first = walk('tsubame', flags, 2);
     expect(first.join(' ')).toContain('Tsubame. Mensageira.');
     expect(flags.has('tsubame:conheceu')).toBe(true);
-    const again = walk(flags, 1);
+    const again = walk('tsubame', flags, 1);
     expect(again.join(' ')).not.toContain('Tsubame. Mensageira.');
     expect(again.length).toBeLessThan(first.length);
   });
 
   it('ouvir o boato marca o templo; desconfiar dela muda o tom dali em diante', () => {
     const curious = new DialogueFlags();
-    walk(curious, 0);
+    walk('tsubame', curious, 0);
     expect(curious.has('tsubame:templo')).toBe(true);
-    expect(walk(curious, 0).join(' ')).toContain('sinos');
+    expect(walk('tsubame', curious, 0).join(' ')).toContain('sinos');
     const wary = new DialogueFlags();
-    walk(wary, 1);
+    walk('tsubame', wary, 1);
     expect(wary.has('tsubame:desconfia')).toBe(true);
-    expect(walk(wary, 0).join(' ')).toContain('E lê.');
+    expect(walk('tsubame', wary, 0).join(' ')).toContain('E lê.');
+  });
+
+  it('depois do Abade, deixa escapar o que sabe uma vez; perguntar quem paga vira desconfiança', () => {
+    const flags = flagsWith('@abade');
+    walk('tsubame', flags, 2);
+    expect(walk('tsubame', flags, 0).join(' ')).toContain('Os Kawauso vão…');
+    expect(flags.has('tsubame:deslize')).toBe(true);
+    expect(flags.has('tsubame:desconfia')).toBe(true);
+    const after = walk('tsubame', flags, 0).join(' ');
+    expect(after).not.toContain('Os Kawauso vão…');
+    expect(after).toContain('E lê.');
+  });
+});
+
+describe('a gente da vila', () => {
+  it('Ume diz a maré de agora, e onde está a chave só enquanto ela não saiu do porão', () => {
+    const low = walk('ume', flagsWith('@mare-baixa'), 0).join(' ');
+    expect(low).toContain('Me chamam de Ume');
+    expect(low).toContain('banco de areia está seco');
+    expect(walk('ume', flagsWith('@mare-alta'), 0).join(' ')).toContain('Cheia.');
+    expect(walk('ume', flagsWith(), 0).join(' ')).toContain('Mexendo.');
+    // A pergunta do porão é a segunda opção; com a chave ela some, e a segunda vira a do templo
+    expect(walk('ume', flagsWith(), 1).join(' ')).toContain('armazém dos monges');
+    const keyed = walk('ume', flagsWith('@chave', '@templo'), 1).join(' ');
+    expect(keyed).not.toContain('armazém dos monges');
+    expect(keyed).toContain('você abriu o portão');
+  });
+
+  it('depois do Abade, cada um comenta uma vez, e depois volta ao de sempre', () => {
+    const lines = { ume: 'Os sinos calaram.', shio: 'Os sinos pararam.', masu: 'viga de cedro' };
+    for (const id of ['ume', 'shio', 'masu'] as const) {
+      const flags = flagsWith();
+      walk(id, flags, 3);
+      expect(flags.has(`${id}:conheceu`), id).toBe(true);
+      expect(walk(id, flags, 3).join(' '), id).not.toContain(lines[id]);
+      flags.setFacts(['@abade']);
+      expect(walk(id, flags, 3).join(' '), id).toContain(lines[id]);
+      expect(walk(id, flags, 3).join(' '), id).not.toContain(lines[id]);
+    }
+  });
+
+  it('Shio repara nos sapatos; Masu pede madeira uma vez só', () => {
+    expect(walk('shio', flagsWith(), 1).join(' ')).not.toContain('Uns quatro segundos.');
+    expect(walk('shio', flagsWith('@mizugumo'), 1).join(' ')).toContain('Uns quatro segundos.');
+    const flags = flagsWith();
+    expect(walk('masu', flags, 2).join(' ')).toContain('tábua boa boiando');
+    expect(flags.has('masu:madeira')).toBe(true);
+    // Com a marca, a opção de ajudar some: a terceira vira "Até logo"
+    expect(walk('masu', flags, 2).join(' ')).not.toContain('tábua boa boiando');
   });
 });
 
@@ -269,6 +337,20 @@ describe('marcas das conversas', () => {
     expect(copy.has('a')).toBe(true);
     copy.clear();
     expect(copy.serialize()).toEqual([]);
+  });
+
+  it('o mundo (`@`) responde às condições, mas não se marca nem vai no save', () => {
+    const flags = new DialogueFlags();
+    flags.add('@abade');
+    expect(flags.test('@abade')).toBe(false);
+    flags.setFacts(['@abade']);
+    flags.add('a');
+    expect(flags.test('@abade')).toBe(true);
+    expect(flags.test('!@abade')).toBe(false);
+    expect(flags.serialize()).toEqual(['a']);
+    flags.setFacts([]);
+    expect(flags.test('!@abade')).toBe(true);
+    expect(sanitizeFlags(['@abade', 'a'])).toEqual(['a']);
   });
 
   it('o save só aceita uma lista de textos curtos', () => {
