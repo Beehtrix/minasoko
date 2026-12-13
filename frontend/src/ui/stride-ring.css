@@ -1,0 +1,17 @@
+/* O fôlego dos mizugumo: um anel fino logo à direita da tigelinha do prato (canto de baixo, à esquerda) */
+.stride {
+  position: absolute; left: calc(clamp(14px, 2vw, 28px) + clamp(48px, 4.4vw, 64px) + 14px); bottom: calc(clamp(14px, 2.5vh, 28px) + 14px);
+  opacity: 0; transition: opacity 0.5s ease; pointer-events: none;
+}
+.stride.visible { opacity: 0.9; }
+.stride[hidden] { display: none; }
+.stride svg { width: clamp(34px, 3vw, 44px); height: auto; overflow: visible; filter: drop-shadow(0 1px 2px rgb(13 10 16 / 0.9)); }
+.stride-track { fill: rgb(13 10 16 / 0.35); stroke: var(--paper); stroke-width: 1.2; opacity: 0.35; }
+.stride-arc { fill: none; stroke: #8fd0dc; stroke-width: 3; stroke-linecap: round; transition: stroke-dashoffset 0.12s linear; }
+.stride-mark {
+  font: 400 15px/1 "Yuji Syuku", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
+  fill: var(--paper); text-anchor: middle; dominant-baseline: central; opacity: 0.85;
+}
+.stride.low .stride-arc { stroke: #e07b4c; animation: stride-blink 0.5s steps(2, jump-none) infinite; }
+@keyframes stride-blink { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .stride, .stride-arc { transition: none; } .stride.low .stride-arc { animation: none; } }

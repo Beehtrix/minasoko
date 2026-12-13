@@ -206,8 +206,8 @@ export const GAME_ITEMS: readonly ItemDef[] = [
     kind: 'key',
     maxStack: 1,
     icon: '蜘',
-    pending: true, // fase 7
-    description: 'Boias de madeira para os pés: andar sobre a água por alguns segundos.',
+    // Passivo (player/mizugumo.ts): com eles na bolsa, a água funda aguenta o peso dela
+    description: 'Boias de madeira para os pés: andar sobre a água por alguns segundos. Em terra firme, o fôlego volta.',
   },
   {
     id: 'temple-key',

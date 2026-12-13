@@ -46,8 +46,9 @@ export class DeepWaterGuard {
 
   /** Chamar depois de `player.postPhysics()`. */
   fixedUpdate(): WaterOutcome {
-    // Montada, a água funda é do Mogu
-    if (!this.level.waterDepthAt || this.player.state === 'ride') return 'safe';
+    // Montada, a água funda é do Mogu; de pé sobre ela (mizugumo, player/mizugumo.ts), não há o que
+    // resgatar, e a água não vira o lugar seguro
+    if (!this.level.waterDepthAt || this.player.state === 'ride' || this.player.onWater) return 'safe';
     const feet = this.player.feet;
     const depth = this.level.waterDepthAt(feet.x, feet.y, feet.z);
     if (depth > cfg.wadeDepth) {

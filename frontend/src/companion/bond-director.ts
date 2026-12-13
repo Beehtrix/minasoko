@@ -22,6 +22,7 @@ export type BondId =
   | 'eat'
   | 'offer'
   | 'teeter'
+  | 'stride'
   | 'hint';
 
 /** Gestos do Mogu (companion/mogu-gestures.ts). */
@@ -92,6 +93,8 @@ export type NagiEvent =
   | 'eat'
   /** Um golpe dela que acerta em volta (o giro, o pouso do mergulho), perto ou não. */
   | 'bigStrike'
+  /** Começou a andar sobre a água funda com os mizugumo (player/mizugumo.ts). */
+  | 'stride'
   /** Começou um gesto à toa (ou sacudir a água): ele imita. */
   | { gesture: string };
 
@@ -191,6 +194,7 @@ const COOLDOWN: Record<BondId, number> = {
   eat: 30,
   offer: 30,
   teeter: 30,
+  stride: 240,
   hint: 6,
 };
 /** Por quanto tempo (s) um gatilho espera a vez antes de ser esquecido. */
@@ -211,15 +215,16 @@ const PATIENCE: Partial<Record<BondId, number>> = {
   eat: 1.5,
   offer: 2,
   teeter: 1.5,
+  stride: 2.5,
   hint: 4,
 };
 /**
  * As cenas que respondem a algo que ela acabou de fazer (golpe sofrido, levantar, um gesto para ele
  * imitar, sem fôlego, comer): saem mesmo no silêncio entre duas cenas, que as faria expirar.
  */
-const PROMPT: ReadonlySet<BondId> = new Set<BondId>(['hurt', 'rise', 'mimic', 'fan', 'eat']);
+const PROMPT: ReadonlySet<BondId> = new Set<BondId>(['hurt', 'rise', 'mimic', 'fan', 'eat', 'stride']);
 /** Quem passa na frente quando dois gatilhos esperam ao mesmo tempo. */
-const PRIORITY: BondId[] = ['rescued', 'carried', 'hurt', 'rise', 'danger', 'offer', 'teeter', 'hint', 'dishDry', 'reunion', 'fan', 'dishFull', 'arrival', 'mimic', 'eat', 'wade', 'idle'];
+const PRIORITY: BondId[] = ['rescued', 'carried', 'hurt', 'rise', 'danger', 'offer', 'teeter', 'stride', 'hint', 'dishDry', 'reunion', 'fan', 'dishFull', 'arrival', 'mimic', 'eat', 'wade', 'idle'];
 const IDLE_ACTS: MoguAct[] = ['tilt', 'fixDish', 'peek', 'taste', 'snap', 'yawn', 'sit'];
 /** Os dois parados há mais que isto (s): ele prefere sentar. */
 const SIT_AFTER = 20;
@@ -387,6 +392,7 @@ export class BondDirector {
       if (e === 'hurt') this.wait('hurt');
       else if (e === 'rise') this.wait('rise');
       else if (e === 'eat' && close) this.wait('eat');
+      else if (e === 'stride') this.wait('stride');
       else if (typeof e === 'object') {
         if (e.gesture === 'handsOnKnees' && close) this.wait('fan');
         else if (MIMIC[e.gesture] && close) {
@@ -545,6 +551,11 @@ export class BondDirector {
       }
       case 'teeter':
         q.push([0, mogu('tug', 'worry', null, true)], [1.4, line(id, BOND_LINES.teeter)]);
+        break;
+      case 'stride':
+        // Ela andando na água: ele acha graça e dá pulinhos (nadando, só a voz)
+        q.push([0.3, line(id, BOND_LINES.stride)], [1.1, mogu(s.mogu.swimming ? null : 'hop', 'happy')]);
+        if (!s.mogu.swimming) q.push([1.9, mogu('hop', null)]);
         break;
     }
     this.queue = q;

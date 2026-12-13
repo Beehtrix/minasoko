@@ -19,6 +19,8 @@ export interface EdgeInput {
   /** O chão perto (logo à frente) e um pouco mais longe. */
   near: GroundAhead;
   far: GroundAhead;
+  /** Com os mizugumo e fôlego (player/mizugumo.ts): a água funda não dá medo, ela anda por cima. */
+  striding?: boolean;
 }
 
 export const edgeConfig = {
@@ -42,7 +44,7 @@ const cfg = edgeConfig;
 export function edgeReaction(e: EdgeInput): { wary: boolean; teeter: boolean } {
   if (e.state !== 'move' || !e.grounded) return { wary: false, teeter: false };
   const deep = playerConfig.wadeDepth * cfg.deepFraction;
-  const wary = e.depth < deep && e.speed < cfg.waryUnder && (e.near.water >= deep || e.far.water >= deep);
+  const wary = !e.striding && e.depth < deep && e.speed < cfg.waryUnder && (e.near.water >= deep || e.far.water >= deep);
   const teeter = !wary && e.speed < cfg.teeterUnder && e.near.drop > cfg.drop && e.near.water < 0.3;
   return { wary, teeter };
 }
