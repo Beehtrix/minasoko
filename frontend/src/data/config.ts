@@ -417,8 +417,10 @@ export const pebbleConfig = {
   /** Gira no ar (graus por segundo). */
   spin: 540,
   /** O barulho onde bate: forte e longe (os guardas vêm ver; sozinho, não põe ninguém em alerta). */
-  noiseRadius: 12, // m
-  noiseStrength: 1,
+  // Mais que 1: perto do ponto o ruído satura, e a ~6 m de um soldado (audição 0,7) ainda passa
+  // da desconfiança (no jogo, com 12 m e 1, ele só virava a cabeça)
+  noiseRadius: 14, // m
+  noiseStrength: 1.5,
   /** Batendo num corpo, ela quica de volta e cai a tanto (m) dele, do lado de quem jogou: o barulho é ali. */
   bounceBack: 0.8,
 };
@@ -570,8 +572,10 @@ export const witnessConfig = {
   /** Dois caídos a menos disto (m) contam como o mesmo: um grito por caído, não um por passo. */
   sameBody: 2,
   /** O grito: um ruído no lugar dele, ouvido até `shoutRadius` m (os guardas que ouvem vão olhar). */
-  shoutRadius: 14,
-  shoutStrength: 1,
+  // Longe: os postos ficam a 20 m ou mais das casas, e a audição do soldado é 0,7 (com 14 m, o grito
+  // de quem viu um guarda cair do lado do posto não chegava ao outro guarda)
+  shoutRadius: 26,
+  shoutStrength: 1.2,
   /** O susto antes de sair correndo (s). */
   startle: 0.45,
   /** Corre para um ponto livre a esta distância (m), para longe da Nagi; na ida, a passada da tarefa vezes `pace`. */

@@ -102,7 +102,7 @@ describe('testemunha de um golpe', () => {
     const s = shouts[0];
     expect(s.source).toBe('shout');
     expect(s.radius).toBe(witnessConfig.shoutRadius);
-    expect(s.strength).toBe(1);
+    expect(s.strength).toBe(witnessConfig.shoutStrength);
     expect(flat(s, home)).toBeLessThan(0.5);
     expect(cues.filter((c) => c.kind === 'shout')).toHaveLength(1);
     expect(v.doing).toBe('startle');

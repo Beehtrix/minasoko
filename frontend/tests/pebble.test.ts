@@ -53,8 +53,8 @@ describe('a pedrinha', () => {
     const n = noises[0];
     expect(n.source).toBe('pebble');
     expect(n.radius).toBe(pebbleConfig.noiseRadius);
-    expect(n.radius).toBeCloseTo(12);
-    expect(n.strength).toBe(1);
+    expect(n.radius).toBeGreaterThanOrEqual(12);
+    expect(n.strength).toBe(pebbleConfig.noiseStrength);
     expect(n.z).toBeGreaterThan(pebbleConfig.ahead - 0.8);
     expect(n.z).toBeLessThan(pebbleConfig.ahead + 0.8);
     expect(Math.abs(n.x)).toBeLessThan(0.2);
