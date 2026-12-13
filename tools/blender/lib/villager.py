@@ -103,6 +103,30 @@ class Villager:
             return {'hips': 1 - side, ('thigh_L' if p.x > 0 else 'thigh_R'): side}
         return weights
 
+    def long_skirt(self, front, back, side_amount):
+        """
+        Barra do kosode comprido: a saia passa do quadril para as coxas aos poucos, da cintura até a
+        barra, como as saias de jogo da época. `front`/`back` = quanto vai para as coxas no meio da
+        frente e de trás, `side_amount` nos lados. No meio o pano fica com as duas coxas pela metade:
+        sentada ou ajoelhada, a parte de trás vai para baixo das coxas (em vez de ficar dura, presa ao
+        quadril, e sair para trás em ponta) e a frente, um pouco mais presa ao quadril, cai entre os
+        joelhos em vez de abrir a boca da saia para a frente.
+        """
+        k = self.k
+
+        def ramp(v, a, b):
+            t = max(0.0, min(1.0, (v - a) / (b - a)))
+            return t * t * (3 - 2 * t)
+
+        def weights(p):
+            x, z = p.x / k, p.z / k
+            center = back + (front - back) * ramp(z, -0.04, 0.04)
+            legs = center + (side_amount - center) * ramp(abs(x), 0.02, 0.10)
+            left = ramp(x, -0.07, 0.07)          # quanto da parte das coxas vai para a esquerda
+            out = {'hips': 1 - legs, 'thigh_L': legs * left, 'thigh_R': legs * (1 - left)}
+            return {b: w for b, w in out.items() if w > 1e-4}
+        return weights
+
     def bones(self):
         k, ax = self.k, self.ax
         base = [
@@ -126,12 +150,17 @@ class Villager:
         torso = []
         if long:
             torso += [
-                r((0, 0.470, 0.004), 0.190 * hp, 0.150, self.skirt(1.0), rz_back=0.150),
-                r((0, 0.640, 0.004), 0.187 * hp, 0.146, self.skirt(1.0), rz_back=0.146),
+                r((0, 0.470, 0.004), 0.190 * hp, 0.150, self.long_skirt(0.5, 1.0, 0.85), rz_back=0.150),
+                r((0, 0.640, 0.004), 0.187 * hp, 0.146, self.long_skirt(0.45, 0.9, 0.95), rz_back=0.146),
+                r((0, 0.800, 0.004), 0.184 * hp, 0.136, self.long_skirt(0.4, 0.65, 1.0), rz_back=0.138),
+                r((0, 0.880, 0.004), 0.178 * hp, 0.128, self.long_skirt(0.2, 0.3, 0.7), rz_back=0.130),
+            ]
+        else:
+            torso += [
+                r((0, 0.800, 0.004), 0.184 * hp, 0.136, self.skirt(0.9), rz_back=0.138),
+                r((0, 0.880, 0.004), 0.178 * hp, 0.128, self.skirt(0.5), rz_back=0.130),
             ]
         torso += [
-            r((0, 0.800, 0.004), 0.184 * hp, 0.136, self.skirt(1.0 if long else 0.9), rz_back=0.138),
-            r((0, 0.880, 0.004), 0.178 * hp, 0.128, self.skirt(0.7 if long else 0.5), rz_back=0.130),
             r((0, 0.965, 0.002), 0.160 * hp, 0.116, {'hips': 1}, rz_back=0.118),
             r((0, 1.020, 0.002), 0.151, 0.113, {'hips': 1}, rz_back=0.112),
             r((0, 1.070, 0.002), 0.150, 0.114, {'hips': 0.4, 'spine': 0.6}, rz_back=0.112),

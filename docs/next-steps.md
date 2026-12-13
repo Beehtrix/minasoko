@@ -166,8 +166,6 @@ Em ordem, cada um termina com algo jogável.
    - os números da IA (rapidez da suspeita, ruído, distância de luta);
    - o empurrão do jato (hoje ~4 m em terra, porque a água funda fica longe da margem);
    - o tamanho das marcas acima da cabeça;
-   - **a saia da aldeã ajoelhada (escondida):** de lado, a parte de trás fica dura e sai em ponta;
-     pede ajustar os pesos da saia no Blender.
 3. **Fase 7, Dungeon:** Templo dos Sinos Afundados (chave, porta, puzzle de maré, sapatos
    *mizugumo*, chefe Abade).
 4. **Fase 8, Acabamento:** save de itens e chaves (o de posição já existe), som, menus, otimização dos `.glb` (meshopt/KTX2) e

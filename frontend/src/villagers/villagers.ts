@@ -74,8 +74,9 @@ const REACH: Record<string, [number, number]> = { broom: [0.35, 1.1], hoe: [0.7,
 /**
  * Escondido (quem fugiu de uma luta): encolhido no chão, tronco dobrado sobre as pernas, cabeça baixa
  * e as duas mãos no alto da cabeça, os cotovelos à frente do rosto. Ele fica de cócoras, pés chapados
- * e joelhos abertos; ela se ajoelha de joelhos juntos (de cócoras o kosode abre na frente), com o
- * quadril bem inclinado para a barra da saia, presa ao quadril, não entrar no chão. Graus, como em
+ * e joelhos abertos; ela se ajoelha de joelhos juntos (de cócoras o kosode abre na frente), sentada
+ * sobre os calcanhares, coxas quase na horizontal: a saia acompanha as coxas (pesos em
+ * lib/villager.py, `long_skirt`), deita sobre os joelhos e não entra no chão. Graus, como em
  * `lean`; `thigh`/`upperArm`/`hand` = [x, y, z] do lado esquerdo (o direito espelha y e z).
  */
 interface HidePose {
@@ -94,7 +95,7 @@ interface HidePose {
 
 const HIDE_POSES: Record<VillagerKindId, HidePose> = {
   'villager-man': { hips: 20, spine: 25, chest: 20, neck: 15, head: 20, thigh: [-115, 18, 0], shin: 135, foot: -40, upperArm: [-100, 0, 24], forearm: -120, hand: [40, -40, -40] },
-  'villager-woman': { hips: 55, spine: 6, chest: 8, neck: 15, head: 20, thigh: [-100, 4, 0], shin: 135, foot: 60, upperArm: [-100, 0, 24], forearm: -120, hand: [40, -40, -40] },
+  'villager-woman': { hips: 20, spine: 18, chest: 16, neck: 18, head: 22, thigh: [-110, 4, 0], shin: 160, foot: 70, upperArm: [-100, 0, 24], forearm: -120, hand: [40, -40, -40] },
 };
 /** Raio do joelho (m): ajoelhado, é ele que encosta no chão. */
 const KNEE_PAD = 0.06;
