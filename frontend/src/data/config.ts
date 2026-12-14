@@ -50,6 +50,9 @@ export const playerConfig = {
   grabCooldown: 0.35,
   // Água: até aqui a Nagi anda dentro d'água; mais fundo, o Mogu a busca (ou ela volta à margem)
   wadeDepth: 1.1,
+  // O "último lugar seco" (player/deep-water-guard.ts) só vale com menos água que isto (m) acima
+  // dele: ao ser guardado e de novo antes de ela voltar para lá (a água pode ter subido)
+  safeSpotDepth: 0.25,
   // No raso ela perde velocidade a partir desta fundura (m), até `wadeSlow` com a água no peito
   wadeFrom: 0.25,
   wadeSlow: 0.5,
@@ -762,8 +765,13 @@ export const abbotConfig = {
     [1.3, 2.3],
     [0.6, 1.2],
   ] as [number, number][],
-  /** Varrida: o cajado passa à meia altura num arco à frente (graus; + = esquerda dele). Rola-se por baixo ou recua-se. */
-  sweep: { windup: 0.8, strike: 0.35, recover: 0.85, arc: [-105, 105] as [number, number], inner: 0.5, reach: 3.3, height: 0.95, radius: 0.2, damage: 2, knock: 7, lift: 2.5, range: [0, 3] as [number, number] },
+  /**
+   * Varrida: o cajado passa à meia altura num arco à frente (graus; + = esquerda dele). Rola-se por baixo ou recua-se.
+   * `skim`: na fase 3 (exposto, com a água funda) ele ergue o cajado e varre rente à superfície, a
+   * tantos m acima dela: à meia altura dele (0,95 do piso) o golpe passava ~1,2 m abaixo de quem
+   * está sobre a água ou num toco e nunca pegava.
+   */
+  sweep: { windup: 0.8, strike: 0.35, recover: 0.85, arc: [-105, 105] as [number, number], inner: 0.5, reach: 3.3, height: 0.95, radius: 0.2, damage: 2, knock: 7, lift: 2.5, range: [0, 3] as [number, number], skim: 0.15 },
   /** Estocada: avança `lunge` e a ponta do cajado chega a `reach` dele. */
   thrust: { windup: 0.65, strike: 0.28, recover: 0.95, lunge: 1.4, reach: 3.7, height: 1.25, radius: 0.18, damage: 2, knock: 8, lift: 2, range: [2.2, 5.2] as [number, number] },
   /**
@@ -789,8 +797,12 @@ export const abbotConfig = {
    * - o contra-ataque: preparo de 0,5 s (a varrida de sempre tem 0,8): dá para rolar mesmo no meio do
    *   golpe (rolar cancela o golpe dela a qualquer hora), com o aviso aceso desde a guarda; recuperação
    *   de 0,9 s: a brecha de quem rolou.
+   * - `front` 75°: o cajado atravessado só apara o que vem pela frente (até tantos graus para cada
+   *   lado de onde ele olha); pelas costas, o golpe pega. A kunai de longe, pela frente, é aparada,
+   *   mas o contra-ataque só sai com ela no alcance dele (`counter.reach`); senão ele sai da guarda.
    */
   guard: {
+    front: 75,
     after: [2, 3] as [number, number],
     chain: 1,
     time: 0.7,
@@ -801,12 +813,25 @@ export const abbotConfig = {
   punish: 2,
   /** Tocar o sino das costas: quanto dura, e em que instante o cajado bate. */
   ring: { time: 2.6, strikeAt: 1.45 },
-  /** Os níveis da água do salão, acima do piso: tornozelo, cintura e funda (os do mapa), e os degraus de cada sino lateral. */
-  water: { ankle: 0.15, waist: 0.9, deep: 1.9, steps: [0.65, 0.4] as [number, number], rise: 4, step: 2.5, drain: 3, flood: 5, calm: 6 },
+  /**
+   * Os níveis da água do salão, acima do piso: tornozelo, cintura e funda (os do mapa), e os degraus de
+   * cada sino lateral. Os tempos (s) de cada subida e descida. `calm`: na derrota, da funda ao
+   * tornozelo; não passa de `defeat.crack` (era 6: na rachadura a água ainda estava a 1,6 m, acima dele
+   * de joelhos, e a luz saía de dentro d'água). Mesmo no pico (~1,8 m/s) a Nagi sobre a água com os
+   * mizugumo acompanha a descida (desce menos de 3 cm por passo).
+   */
+  water: { ankle: 0.15, waist: 0.9, deep: 1.9, steps: [0.65, 0.4] as [number, number], rise: 4, step: 2.5, drain: 3, flood: 5, calm: 1.5 },
   /** Fase 2: de joelhos depois dos três sinos (a janela grande), e quantos funayūrei ele chama (e a que distância do meio). */
   kneel: 7,
   shades: 2,
   shadeRing: 6,
+  /**
+   * O funayūrei derrubado (desmaio, dardo de sono) ou afundado sai da conta na hora, mas só sai do
+   * mapa depois disto (s): a queda (`enemyConfig.fallTime`, 0,5 s) e um pouco deitado, ou o afundar
+   * (0,8 s). Menor que `sunkTime - 1,2` (2,8 s), quando o afundado volta ao posto, e bem menor que o
+   * sono e o desmaio: ele some de vez antes de levantar.
+   */
+  shadeLinger: 2,
   /**
    * Fase 3: afunda, anda debaixo d'água até onde ela estava, emerge (pega a até `radius`) e fica
    * exposto. `warn`: nos últimos tantos segundos debaixo d'água ele para de segui-la e as bolhas
@@ -826,9 +851,11 @@ export const abbotConfig = {
   /**
    * Derrota: ajoelha, o sino racha, desfaz-se em luz; quanto dura tudo. `coda`: depois de ele sumir,
    * quanto (s) até avisar o fim do templo (`AbbotFeature.onDefeated`): a luz que o leva acaba de
-   * subir (6 s desde a rachadura, 2 depois de sumir) e a música fecha.
+   * subir (6 s desde a rachadura, 2 depois de sumir) e a música fecha. `sealWait`: o teto (s, jogando)
+   * da espera pelo selo de tinta que ele deixa: a coda só conta depois que ela pega (o pergaminho
+   * conta os selos), ou depois disto se ela não for pegar.
    */
-  defeat: { kneel: 1.2, crack: 1.5, fade: 5.5, coda: 2.5 },
+  defeat: { kneel: 1.2, crack: 1.5, fade: 5.5, coda: 2.5, sealWait: 30 },
   /** A luta começa com ela a até isto do meio do salão (e dentro dele). */
   wake: 10,
 };

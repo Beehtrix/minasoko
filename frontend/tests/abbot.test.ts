@@ -3,7 +3,7 @@ import type { NagiDefense } from '../src/combat/defense';
 import type { Hit } from '../src/combat/targets';
 import { abbotConfig as cfg } from '../src/data/config';
 import { Abbot, type AbbotStrike } from '../src/enemies/abbot';
-import { ABBOT_KEY, BossDirector, HALL, findArena, type BossFoe, type ShadeSpawner } from '../src/enemies/boss-director';
+import { ABBOT_CHAPTER_KEY, ABBOT_KEY, ABBOT_SEAL_KEY, BossDirector, HALL, findArena, type BossFoe, type ShadeSpawner } from '../src/enemies/boss-director';
 import type { MapDefinition, WaterBody } from '../src/world/maps/map-definition';
 import { PickupLedger } from '../src/world/pickups';
 import type { Site } from '../src/world/village-layout';
@@ -279,7 +279,8 @@ describe('o Abade', () => {
     until(f, () => f.director.stage === 'done', cfg.defeat.fade + 2);
     expect(f.director.shortcut).toBe(true);
     expect(f.director.takeNews()).toContain('gone');
-    // A coda (o fim do templo, onde o main liga o painel) vem depois, uma vez só
+    // A coda (o fim do templo, onde o main liga o painel) vem depois que ela pega o selo, uma vez só
+    f.ledger.claim(ABBOT_SEAL_KEY);
     run(f, cfg.defeat.coda - 0.2);
     expect(f.director.takeNews()).not.toContain('coda');
     run(f, 0.4);
@@ -299,13 +300,14 @@ describe('o Abade', () => {
   it('vencido no save: o salão já monta calmo, com o selo quebrado e o atalho aberto', () => {
     const f = setup();
     f.ledger.claim(ABBOT_KEY);
+    f.ledger.claim(ABBOT_CHAPTER_KEY);
     // O registro chega depois do load (continuar): o passo seguinte acerta
     run(f, DT);
     expect(f.director.stage).toBe('done');
     expect(f.director.sealBroken).toBe(true);
     expect(f.director.shortcut).toBe(true);
     expect(f.director.barVisible).toBe(false);
-    // Sem coda: o painel do fim é da luta, não de quem volta ao salão
+    // Sem coda: o pergaminho já apareceu (a marca no registro)
     run(f, cfg.defeat.coda + 1);
     expect(f.director.takeNews()).not.toContain('coda');
   });

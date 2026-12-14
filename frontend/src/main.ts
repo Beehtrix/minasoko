@@ -17,6 +17,7 @@ import { QualityGovernor, deviceResolution, guessLevel, readDeviceHints, resolve
 import { PlayerController } from './player/player-controller';
 import { CameraRig } from './player/camera-rig';
 import { WorldLevel } from './world/world-level';
+import { loadMapOrReturn } from './world/map-swap';
 import { Tide } from './world/tide';
 import { TIDE_CHEST, nearestTideChest } from './world/tide-chest';
 import { nearestTideBell } from './world/tide-bells';
@@ -41,10 +42,10 @@ import { StrideRing } from './ui/stride-ring';
 import { PlayerSoundTracker } from './player/player-sound-events';
 import { Hud } from './ui/hud';
 import { MOGU_SPOT, TitleScene } from './title/title-scene';
-import { MOGU_MODEL_URL, MOGU_SKELETON, Mogu, moguConfig } from './companion/mogu';
+import { MOGU_MODEL_URL, MOGU_SKELETON, Mogu, moguConfig, type MoguWorld } from './companion/mogu';
 import { type NagiEvent, BondDirector, type BondCue, type MoguAct } from './companion/bond-director';
 import { Ride } from './companion/ride';
-import { COMMAND_LABELS, CommandMarker, pickTarget, type CommandTarget } from './companion/mogu-command';
+import { COMMAND_LABELS, CommandMarker, pickTarget, type CommandEnemy, type CommandTarget } from './companion/mogu-command';
 import { WaterJets } from './render/water-jet';
 import { lanternConfig, lanternTargets, lightCircles, nearestLantern, type Lantern } from './world/lanterns';
 import { FULL_LINES, GIFT_LINES, RETURN_LINES, VillageDirector, villageConfig, type VillageCue, type VillageEvent } from './villagers/village-director';
@@ -75,6 +76,7 @@ import { BootScreen } from './ui/boot-screen';
 import { GameMenu } from './ui/game-menu';
 import { ChapterScreen, chapterFound } from './ui/screens/chapter-screen';
 import { ABBOT_FEATURE } from './enemies/abbot-feature';
+import { ABBOT_CHAPTER_KEY } from './enemies/boss-director';
 import { MenuSounds } from './ui/menu-sounds';
 import { applyTheme } from './ui/theme';
 import { text } from './ui/strings';
@@ -105,7 +107,7 @@ import { EnemyMarks } from './ui/enemy-marks';
 import { TrainingYard, loadTrainingModels } from './combat/training-yard';
 import { LockMarker, LockOn } from './player/lock-on';
 import { Health } from './player/health';
-import { CheckpointTracker } from './player/checkpoint';
+import { CheckpointTracker, continueSpot } from './player/checkpoint';
 import { HOTBAR_SLOTS, Inventory } from './inventory/inventory';
 import { Perlin } from './core/noise';
 import { ItemModels, itemArt } from './inventory/item-art';
@@ -334,6 +336,13 @@ async function main(): Promise<void> {
   const health = new Health();
   /** Aonde ela volta se a vida acabar: a última lanterna de pedra acesa (vai no save). */
   const checkpoints = new CheckpointTracker();
+  // Se a água subir sobre o último lugar seco, ela volta à lanterna do ponto de retorno (neste mapa)
+  // ou à partida do mapa
+  waterGuard.setFallbacks(() => {
+    const back = checkpoints.current;
+    const here = mapOf()?.def.id;
+    return [back && back.map === here ? new THREE.Vector3(back.x, back.y, back.z) : null, level.spawn];
+  });
   // Os itens do jogo e, em desenvolvimento, os de teste
   registerItems(GAME_ITEMS);
   registerGameUses();
@@ -361,6 +370,16 @@ async function main(): Promise<void> {
   player.waterDepthAt = (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0;
   /** A água parada das dungeons (`WaterBody.noRide`): ali o Mogu não a leva nas costas. */
   const moguNoRide = (x: number, z: number): boolean => mapOf()?.def.waters.some((w) => w.noRide && w.covers?.(x, z)) ?? false;
+  /**
+   * O que o Mogu e a montaria sabem do mapa, lido ao vivo do mapa atual. Um só lugar para a abertura
+   * e para toda troca de mapa: `setWorld` troca o objeto inteiro, e um campo esquecido some (o `noRide`
+   * sumia e ele resgatava na água do templo).
+   */
+  const moguWorld = (): MoguWorld => ({
+    waterDepth: (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0,
+    lights: () => moguLights(mapOf()?.lanterns ?? []),
+    noRide: moguNoRide,
+  });
   // Os sapatos mizugumo (passivos): com eles na bolsa, a água funda aguenta o peso dela por um fôlego
   const stride = new WaterStride(physics, player, (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0, () => inventory.has('mizugumo'));
   // O Mogu acompanha a Nagi pelo mundo aberto; sem o modelo, o jogo segue sem ele
@@ -368,12 +387,12 @@ async function main(): Promise<void> {
     level instanceof WorldLevel
       ? await assets
           .loadGLTF(MOGU_MODEL_URL)
-          .then((gltf) => new Mogu(physics, { waterDepth: (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0, lights: () => moguLights(mapOf()?.lanterns ?? []), noRide: moguNoRide }, level.spawn, gltf, player.collider))
+          .then((gltf) => new Mogu(physics, moguWorld(), level.spawn, gltf, player.collider))
           .catch((err) => (console.warn('O Mogu não carregou', err), null))
       : null;
   if (mogu) scene.add(mogu.object);
   // Na água funda o Mogu a busca e a leva nas costas; no acampamento da tela de início ele não está
-  const ride = mogu ? new Ride(player, mogu, { waterDepth: (x, y, z) => level.waterDepthAt?.(x, y, z) ?? 0, noRide: moguNoRide }, () => mogu.object.visible) : null;
+  const ride = mogu ? new Ride(player, mogu, moguWorld(), () => mogu.object.visible) : null;
   waterGuard.setRescuer(ride);
   /** Sentada nas costas dele ou de pé: a pose acompanha a montaria. */
   let seated = false;
@@ -622,13 +641,22 @@ async function main(): Promise<void> {
   const aim = new THREE.Vector3();
   const spoutFrom = new THREE.Vector3();
   const spoutTo = new THREE.Vector3();
+  /** Os inimigos que o Mogu vê: os do mapa e os das features (o chefe, enquanto a luta vale). */
+  const moguFoes = (): CommandEnemy[] => {
+    const foes: CommandEnemy[] = [...(mapOf()?.enemies.enemies ?? [])];
+    eachFeature((f) => {
+      const more = f.moguFoes?.(featureCtx);
+      if (more) foes.push(...more);
+    });
+    return foes;
+  };
   /** O alvo do comando agora: à frente da câmera, a partir da Nagi (só no mundo aberto, com ele em cena). */
   const commandTarget = (): CommandTarget | null => {
     const world = mapOf();
     if (!world || !mogu?.object.visible) return null;
     const target = pickTarget(player.feet, { x: -Math.sin(cam.yaw), z: -Math.cos(cam.yaw) }, {
       lanterns: world.lanterns,
-      enemies: world.enemies.enemies,
+      enemies: moguFoes(),
       groundAt: (x, z) => world.terrain.heightAt(x, z),
       waterDepth: (x, y, z) => world.waterDepthAt(x, y, z),
     });
@@ -959,19 +987,21 @@ async function main(): Promise<void> {
           run: () => {
             // Só abre com o porão quase seco: na alta, ela tenta e a água pesa na tampa
             const opens = world.waterDepthAt(box.x, box.y, box.z) < TIDE_CHEST.dryDepth;
+            // A chave do templo não pode se perder: o baú aberto e ela na mochila vão juntos, já, e já
+            // para o save (pausar no meio do gesto salvaria o baú aberto sem a chave). O gesto é só a cena
+            const got = opens && inventory.add(TIDE_CHEST.item, 1) === 0;
             if (opens) {
               pickupLedger.claim(box.key);
               world.openTideChest(box);
+              saveNow();
             }
             nagiAct(
               'pickup',
               box,
               () => {
                 if (!opens) return void hotbar.notify(text.inventory.chestFlooded);
-                if (inventory.add(TIDE_CHEST.item, 1) === 0) hotbar.notify(`+1 ${itemDef(TIDE_CHEST.item)?.name ?? TIDE_CHEST.item}`);
+                if (got) hotbar.notify(`+1 ${itemDef(TIDE_CHEST.item)?.name ?? TIDE_CHEST.item}`);
                 sounds.pickup(); // fase 8: som próprio de pegar item
-                // A chave do templo não pode se perder: o baú aberto e ela na mochila vão já para o save
-                saveNow();
               },
               opens ? TIDE_CHEST.item : null,
             );
@@ -1236,7 +1266,7 @@ async function main(): Promise<void> {
   const nearestThreat = (): THREE.Vector3 | null => {
     let best: THREE.Vector3 | null = null;
     let bestDist = Infinity;
-    for (const enemy of mapOf()?.enemies.enemies ?? []) {
+    for (const enemy of moguFoes()) {
       if (!enemy.alive) continue;
       const d = enemy.position.distanceToSquared(player.feet);
       if (d < bestDist) [best, bestDist] = [enemy.position, d];
@@ -1327,6 +1357,9 @@ async function main(): Promise<void> {
   const saveNow = (): void => {
     const world = mapOf();
     if (!world || !canSave() || swapping) return;
+    // No título a partida já saiu (salva na volta): um gesto que ficou pendente e termina aqui
+    // (settleActs) gravaria por cima o mapa inicial e o ponto de partida
+    if (game.mode === 'title') return;
     // Montada, o último seco é onde ela subiu (pode ser do outro lado do lago): vale o seco ao lado dele
     const safe = ride?.landNear() ?? waterGuard.safe;
     const ok = saves.write({ map: world.def.id, x: safe.x, y: safe.y, z: safe.z, facing: player.facing, dish: mogu?.dish ?? 1, health: health.dead ? health.max : health.promised, ...(health.max > healthConfig.max ? { maxHealth: health.max } : {}), savedAt: Date.now(), objective: objectives.saveId, quests: questLog.serialize(), ...(pin ? { pin } : {}), ...(checkpoints.current ? { checkpoint: checkpoints.current } : {}), inventory: inventory.serialize(), pickups: pickupLedger.serialize(), tide: tide.snapshot(), waters: waterLevels.snapshot(savedWaters), ...(talkFlags.serialize().length ? { talk: talkFlags.serialize() } : {}), ...savedExtras() });
@@ -1523,7 +1556,8 @@ async function main(): Promise<void> {
               waterAt: (x, z) => world.waterDepthAtTide(x, terrain.heightAt(x, z), z, 0) > 0.05,
               flatsAt: (x, z) => world.waterDepthAtTide(x, terrain.heightAt(x, z), z, tideConfig.high) > 0.05,
               trailAt: world.def.trailAt ?? trailAt,
-              groveAt,
+              // Mapa sem árvores (o templo) não tem bosque
+              groveAt: world.def.trees?.density === 0 ? undefined : groveAt,
               paths: world.def.paths,
             },
             // ~1 amostra por metro: de perto, a margem não sai em degraus
@@ -1587,8 +1621,13 @@ async function main(): Promise<void> {
   const chapter = new ChapterScreen(uiRoot, { sounds: menuSounds, reducedMotion: () => reducedMotion });
   let chapterPending = false;
   const showChapter = (): void => {
+    // Já mostrado (a coda de novo e o "espera voltar a jogar" no mesmo instante): uma vez só
+    if (pickupLedger.isTaken(ABBOT_CHAPTER_KEY, Date.now())) return;
     chapterPending = !game.set('chapter');
     if (chapterPending) return;
+    // Mostrado de fato: vai no save (sem a marca, o salão vencido dispara o fim de novo)
+    pickupLedger.claim(ABBOT_CHAPTER_KEY);
+    saveNow();
     const seals = Math.max(0, Math.round((health.max - healthConfig.max) / healthConfig.inkSeal));
     const keys = inventory.keyItems.filter((id) => !id.startsWith('dev-')).map((id) => itemDef(id)?.name ?? id);
     void chapter.show({ title: text.chapter.temple, playTime: playTime(), found: chapterFound(seals, keys) }).then(() => game.set('playing'));
@@ -1603,6 +1642,8 @@ async function main(): Promise<void> {
   let openMap = false; // a tecla do mapa pausa já abrindo o mapa
   let openInventory = false; // e a do inventário, já no inventário
   const enterMode = (): void => {
+    // O que as features põem na tela (a barra do chefe) segue o HUD: só jogando
+    eachFeature((f) => f.setHudVisible?.(game.playing));
     // Na viagem ninguém joga nem vê menu: o véu cobre tudo, e o mouse continua preso
     if (game.mode === 'travel') {
       input.setEnabled(false);
@@ -1907,8 +1948,12 @@ async function main(): Promise<void> {
   const loadMap = async (id: string, gateId?: string): Promise<void> => {
     if (swapping || !(level instanceof WorldLevel)) return;
     swapping = true;
+    // Sem mapa nenhum no mundo (o pedido e o de antes falharam): os loops seguem parados
+    let lost = false;
     try {
       const leaving = mapOf();
+      // Onde ela estava: se o mapa novo não carregar, o de antes volta e ela fica no mesmo lugar
+      const back = leaving && { id: leaving.def.id, at: player.feet.clone(), facing: player.facing, yaw: cam.yaw, pitch: cam.pitch };
       if (leaving && village) giftMemory.set(leaving.def.id, { ago: village.giftMemory(), leftAt: performance.now() });
       ride?.reset();
       // Continuando um jogo salvo em outro mapa, a tela de início some aqui, antes de o "continuar"
@@ -1922,8 +1967,14 @@ async function main(): Promise<void> {
       yard?.dispose();
       yard = null;
       targets.clear();
-      const def = getMap(id);
-      const next = await WorldLevel.load(def, physics, scene, assets);
+      // O mapa velho já saiu da física: falhar aqui não pode deixar `level` apontando para ele
+      const swap = await loadMapOrReturn((m) => WorldLevel.load(getMap(m), physics, scene, assets), id, back?.id ?? null).catch((err) => {
+        lost = true;
+        veil.hold(text.travel.lost);
+        throw err;
+      });
+      const def = getMap(swap.id);
+      const next = swap.level;
       level = next;
       scene.add(next.root);
       yard = makeYard();
@@ -1938,8 +1989,14 @@ async function main(): Promise<void> {
       noticeWatch.clear();
       birdCalls.clear();
 
-      const gate = def.gates.find((g) => g.id === gateId);
-      if (gate) {
+      const gate = swap.failure ? undefined : def.gates.find((g) => g.id === gateId);
+      if (swap.failure && back) {
+        // O de antes voltou: ela fica onde estava, de frente para o portão
+        player.teleport(back.at);
+        player.face(back.facing);
+        cam.yaw = back.yaw;
+        cam.pitch = back.pitch;
+      } else if (gate) {
         const arrival = gateArrival(gateSiteOf(def, gate));
         player.teleport(new THREE.Vector3(arrival.x, next.terrain.heightAt(arrival.x, arrival.z) + 0.05, arrival.z));
         player.face(arrival.facing);
@@ -1950,8 +2007,9 @@ async function main(): Promise<void> {
         player.teleport(next.spawn);
       }
       waterGuard.setLevel({ spawn: player.feet.clone(), waterDepthAt: (x, y, z) => next.waterDepthAt(x, y, z) });
-      mogu?.setWorld({ waterDepth: (x, y, z) => next.waterDepthAt(x, y, z), lights: () => moguLights(next.lanterns) });
-      ride?.setWorld({ waterDepth: (x, y, z) => next.waterDepthAt(x, y, z) });
+      // O mesmo mundo da abertura (com o `noRide` da água parada do templo)
+      mogu?.setWorld(moguWorld());
+      ride?.setWorld(moguWorld());
       moguBeside();
       gates = new GateWatch(def);
       const memory = giftMemory.get(def.id);
@@ -1985,8 +2043,11 @@ async function main(): Promise<void> {
       governor.hold();
       next.addDebug(debug.gui);
       featuresIn();
+      // O mapa de antes está de volta e inteiro; quem pediu a troca fica sabendo que ela não houve
+      // (a viagem não salva nem conta a chegada)
+      if (swap.failure) throw swap.failure;
     } finally {
-      swapping = false;
+      swapping = lost;
     }
   };
 
@@ -2037,7 +2098,8 @@ async function main(): Promise<void> {
       await veil.cover();
       ride?.reset();
       const back = checkpoints.current;
-      if (back && back.map !== mapOf()?.def.id && MAPS[back.map]) await loadMap(back.map);
+      // Se o mapa da lanterna não carregar, o de agora volta: ela renasce no ponto de partida dele
+      if (back && back.map !== mapOf()?.def.id && MAPS[back.map]) await loadMap(back.map).catch((err) => console.error('A volta à lanterna falhou', err));
       const world = mapOf();
       if (back && world && back.map === world.def.id) {
         const at = new THREE.Vector3(back.x, Math.max(back.y, world.terrain.heightAt(back.x, back.z) + 0.05), back.z);
@@ -2119,11 +2181,13 @@ async function main(): Promise<void> {
       savedWaters = save.waters ?? {};
       waterLevels.restore(savedWaters);
       for (const id of waterLevels.ids) world.setWaterLevel(id, waterLevels.levelOf(id));
-      const floor = world.terrain.heightAt(save.x, save.z) + 0.05;
-      const at = new THREE.Vector3(save.x, Math.max(save.y, floor), save.z);
+      // Com as águas já no nível do save: se o lugar salvo ficou fundo (o sino tocado antes do
+      // autosave), ela aparece na lanterna do ponto de retorno ou na partida do mapa
+      const spot = continueSpot(world.def.id, save, save.checkpoint ?? null, level.spawn, { floorAt: (x, z) => world.terrain.heightAt(x, z), depthAt: (x, y, z) => world.waterDepthAt(x, y, z) }, playerConfig.wadeDepth);
+      const at = new THREE.Vector3(spot.x, spot.y, spot.z);
       player.teleport(at);
-      player.face(save.facing);
-      cam.yaw = save.facing + Math.PI;
+      player.face(spot.facing);
+      cam.yaw = spot.facing + Math.PI;
       cam.pitch = 0.22;
       waterGuard.setLevel({ spawn: at, waterDepthAt: (x, y, z) => world.waterDepthAt(x, y, z) });
       // O rumo antes de jogar: entrar em "jogando" é o que mostra ele na tela
@@ -2596,8 +2660,9 @@ async function main(): Promise<void> {
       }
       if (tutorial && game.playing && settings.value.audio.hints) updateTips(dt);
       const world = mapOf();
-      // Perto de uma lanterna de pedra acesa: ela vira o ponto de retorno
-      if (game.playing && world && player.grounded && water === 'safe' && checkpoints.update(world.def.id, world.lanterns, player.feet, waterGuard.safe, player.facing)) {
+      // Perto de uma lanterna de pedra acesa: ela vira o ponto de retorno (só pisando chão seco e
+      // firme: montada, sobre a água ou numa jangada, o lugar seguro é velho)
+      if (game.playing && world && player.grounded && waterGuard.onDryGround && checkpoints.update(world.def.id, world.lanterns, player.feet, waterGuard.safe, player.facing)) {
         healthStrokes.rest();
         saveNow();
       }

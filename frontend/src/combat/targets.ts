@@ -33,6 +33,11 @@ export interface CombatTarget {
   readonly lockable: boolean;
   /** Ainda leva golpe (o boneco desmontado não leva, até voltar). */
   readonly alive: boolean;
+  /**
+   * A trava já posta segue nele mesmo sem levar golpe (o Abade debaixo d'água: some e volta). Sem
+   * isto, a trava solta junto com `alive`. Não serve para travar de novo: escolher pede `alive`.
+   */
+  readonly holdsLock?: boolean;
   /** Recebe o golpe. Devolve se contou (para a pausa, o tranco e o som do acerto). */
   takeHit(hit: Hit): boolean;
   /**

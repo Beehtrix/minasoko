@@ -1,7 +1,8 @@
 import type { MapPin } from '../core/save-game';
 import { objectivePoint, type Objective } from '../story/objectives';
 import { gateSiteOf } from '../world/gates';
-import type { MapDefinition } from '../world/maps/map-definition';
+import { MAPS } from '../world/maps';
+import type { Gate, MapDefinition } from '../world/maps/map-definition';
 import { text } from './strings';
 import './waypoint.css';
 
@@ -33,15 +34,37 @@ export interface WaypointTarget {
 }
 
 /**
+ * O portão de `def` por onde começa o caminho mais curto (em travessias) até o mapa `map`: busca em
+ * largura pelos portões de todos os mapas (`MAPS`). Havendo portão direto, é ele (o primeiro da lista).
+ */
+function firstGateTo(def: MapDefinition, map: string): Gate | null {
+  const seen = new Set([def.id]);
+  let frontier = def.gates.map((g) => ({ first: g, at: g.to.map }));
+  while (frontier.length > 0) {
+    const hit = frontier.find((f) => f.at === map);
+    if (hit) return hit.first;
+    const next: typeof frontier = [];
+    for (const f of frontier) {
+      if (seen.has(f.at)) continue;
+      seen.add(f.at);
+      for (const g of MAPS[f.at]?.gates ?? []) if (!seen.has(g.to.map)) next.push({ first: f.first, at: g.to.map });
+    }
+    frontier = next;
+  }
+  return null;
+}
+
+/**
  * Um ponto (x, z) do mapa `map`, visto de `def`: ele mesmo, se for este mapa; senão o portão daqui
- * que leva direto até lá (ou null, se não houver).
+ * que começa o caminho mais curto até lá (ou null, se não houver caminho). `via`: o mapa do outro
+ * lado desse portão (o do alvo, quando o portão leva direto).
  */
 export function routeTo(def: MapDefinition, map: string, point: { x: number; z: number } | null, mapName: (id: string) => string | undefined): WaypointTarget | null {
   if (map === def.id) return point ? { x: point.x, z: point.z, via: null } : null;
-  const gate = def.gates.find((g) => g.to.map === map);
+  const gate = firstGateTo(def, map);
   if (!gate) return null;
   const site = gateSiteOf(def, gate);
-  return { x: site.x, z: site.z, via: mapName(map) ?? null };
+  return { x: site.x, z: site.z, via: mapName(gate.to.map) ?? null };
 }
 
 export function pinTarget(def: MapDefinition, pin: MapPin | null, mapName: (id: string) => string | undefined): WaypointTarget | null {

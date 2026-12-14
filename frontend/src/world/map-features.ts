@@ -7,6 +7,7 @@ import type { GameSounds } from '../core/game-sounds';
 import type { GenerativeMusic } from '../core/generative-music';
 import type { Physics } from '../core/physics';
 import type { Mogu } from '../companion/mogu';
+import type { CommandEnemy } from '../companion/mogu-command';
 import type { DialogueFlags } from '../dialogue/flags';
 import type { Ride } from '../companion/ride';
 import type { Inventory } from '../inventory/inventory';
@@ -97,10 +98,17 @@ export interface MapFeature {
   moguSpill?(ctx: FeatureContext, at: THREE.Vector3, amount: number): void;
   /** O jato do Mogu chegou em `at`, vindo de `from` (a boca dele): o empurrão (o Abade cambaleia). */
   moguJet?(ctx: FeatureContext, at: THREE.Vector3, from: THREE.Vector3): void;
+  /**
+   * Os inimigos da feature fora da lista do mapa (o chefe), enquanto valem: o comando do Mogu mira
+   * neles (o jato) e ele aponta para eles como ameaça, como faz com os inimigos do mapa.
+   */
+  moguFoes?(ctx: FeatureContext): readonly CommandEnemy[];
   /** Este portão deixa passar agora? (uma porta fechada não deixa). Sem isto, deixa. */
   gateOpen?(ctx: FeatureContext, gate: Gate): boolean;
   /** Jogo novo: esquecer o que estava em andamento (o save já foi apagado). */
   reset?(): void;
+  /** O HUD entra (jogando) ou sai (pausa, mapa, conversa, viagem…): o que a feature pôs na tela some junto. */
+  setHudVisible?(visible: boolean): void;
   /** O painel de debug (pasta própria), chamado uma vez por mapa montado. */
   addDebug?(gui: GUI, ctx: FeatureContext): void;
 }

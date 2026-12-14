@@ -374,7 +374,8 @@ describe('o templo: o percurso e os atalhos', () => {
     for (const s of stumps) {
       const top = s.y! + 1.2;
       expect(top - L.lake).toBeGreaterThan(0.15);
-      expect(top - L.lake).toBeLessThan(playerConfig.stepHeight);
+      // Com os mizugumo os pés ficam `sinkIn` abaixo da superfície: o degrau até o topo cabe no autostep, com folga
+      expect(top - (L.lake - mizugumoConfig.sinkIn)).toBeLessThan(playerConfig.stepHeight - 0.05);
       const at = fromSite(lakeSite, s.dx ?? 0, s.dz ?? 0);
       expect(floor(at.x, at.z)).toBeGreaterThan(s.y! - 0.2);
     }
@@ -387,11 +388,14 @@ describe('o templo: o percurso e os atalhos', () => {
     const hall = site('salão dos sinos');
     expect(hall.height).toBe(HALL_FLOOR);
     for (const piece of hall.pieces.filter((x) => x.tag?.startsWith('coluna do salão '))) {
-      expect(piece.y! + 1.2, piece.tag).toBeGreaterThan(HALL_WATER.deep + 0.2);
-      // Apoiada noutro toco, no piso
+      // Acima da água funda, e subível dela com os mizugumo (os pés `sinkIn` abaixo da superfície), com folga
+      expect(piece.y! + 1.2 - HALL_WATER.deep, piece.tag).toBeGreaterThan(0.15);
+      expect(piece.y! + 1.2 - (HALL_WATER.deep - mizugumoConfig.sinkIn), piece.tag).toBeLessThan(playerConfig.stepHeight - 0.05);
+      // Apoiada noutro toco, enterrado no piso (no máximo o plinto e a moldura do pé)
       const below = hall.pieces.find((x) => x !== piece && x.piece === piece.piece && x.dx === piece.dx && x.dz === piece.dz)!;
       expect(below.y! + 1.2, piece.tag).toBeCloseTo(piece.y!, 5);
-      expect(below.y, piece.tag).toBe(HALL_FLOOR);
+      expect(below.y!, piece.tag).toBeLessThanOrEqual(HALL_FLOOR);
+      expect(below.y!, piece.tag).toBeGreaterThan(HALL_FLOOR - 0.35);
     }
     // O patamar e o embasamento em volta seguram a água funda dentro do salão
     expect(L.landing).toBeGreaterThan(HALL_WATER.deep + 0.1);

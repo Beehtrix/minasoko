@@ -11,14 +11,15 @@ import { actPhase, angleDiff, type Abbot, type AbbotAct, type AbbotFoe, type Abb
  * golpes são do `Abbot` (abbot.ts); a ponte com o jogo (cena, sons, barra, interação) é a feature
  * `AbbotFeature` (abbot-feature.ts). Aqui só há lógica, para os testes rodarem sem o mundo.
  *
- *   Fase 1 (100–66%), água no tornozelo: varrida, estocada e "sino no chão" (salto + onda em anel);
+ *   As fases viram nos limites de `abbotConfig.phases` (frações da vida máxima, data/config.ts).
+ *   Fase 1 (vida cheia até o 1º limite), água no tornozelo: varrida, estocada e "sino no chão" (salto + onda em anel);
  *     depois do salto ele fica preso: a janela de castigo. Golpes seguidos demais (2 ou 3) e ele entra
  *     em guarda: apara e contra-ataca (a brecha é esperar o golpe dele, não martelar).
- *   Fase 2 (66–33%): toca o sino das costas → a água sobe à cintura, dois funayūrei aparecem e o véu
+ *   Fase 2 (do 1º ao 2º limite): toca o sino das costas → a água sobe à cintura, dois funayūrei aparecem e o véu
  *     d'água o protege. Cada sino lateral que a Nagi toca baixa um degrau; com os três, a água
  *     escoa e ele cai de joelhos (a janela grande, dano dobrado). Se a janela passar e ele ainda
  *     tiver vida, levanta e toca o sino das costas de novo.
- *   Fase 3 (33–0%): quebra o selo do piso → a água funda, de vez. Mergulha, anda por baixo até onde
+ *   Fase 3 (do 2º limite a zero): quebra o selo do piso → a água funda, de vez. Mergulha, anda por baixo até onde
  *     ela estava e emerge (pega em volta); exposto depois de emergir; o jato do Mogu o faz cambalear.
  *   Derrota: ajoelha, o sino racha, desfaz-se em luz; o registro (`ABBOT_KEY`) guarda, e ele não
  *     volta mais. Se a Nagi morrer (ou sair do mapa), tudo volta ao começo.
@@ -27,6 +28,11 @@ import { actPhase, angleDiff, type Abbot, type AbbotAct, type AbbotFoe, type Abb
 /** O registro de itens pegos (vai no save): o Abade vencido, e o selo de tinta que ele deixou. */
 export const ABBOT_KEY = 'templo/abade';
 export const ABBOT_SEAL_KEY = 'templo/abade-selo';
+/**
+ * O pergaminho do fim do templo já apareceu (o main marca ao mostrar). Vencido sem esta marca (a
+ * coda se perdeu: voltou ao título, fechou a aba, saiu do mapa), a coda vem de novo.
+ */
+export const ABBOT_CHAPTER_KEY = 'templo/capitulo';
 /** Os nomes do contrato do mapa (world/maps/temple.ts). */
 export const HALL = {
   site: 'salão dos sinos',
@@ -171,6 +177,8 @@ export class BossDirector {
   shortcut = false;
   private readonly news: BossNews[] = [];
   private readonly shades: unknown[] = [];
+  /** Os funayūrei que caíram: fora da conta, no mapa até a queda acabar (`left`, s; `shadeLinger`). */
+  private readonly fallen: { shade: unknown; left: number }[] = [];
   /** O fôlego até o próximo golpe (s) e quantos golpes desde o último salto. */
   private rest = 1.5;
   private sinceSlam = 0;
@@ -179,8 +187,10 @@ export class BossDirector {
   private clock = 0;
   /** A Nagi morreu no meio da luta: quando ela voltar, recomeça. */
   private nagiDown = false;
-  /** Segundos até a coda, depois que ele sumiu na luta (-1: nenhuma; vencido pelo save não tem). */
+  /** Segundos até a coda, depois que ele sumiu (-1: nenhuma; vencido pelo save só se o pergaminho não apareceu). */
   private codaLeft = -1;
+  /** Segundos esperando ela pegar o selo de tinta antes de a coda contar (até `defeat.sealWait`). */
+  private sealWait = 0;
   private readonly random: () => number;
 
   constructor(
@@ -197,7 +207,7 @@ export class BossDirector {
     return this.arena.floor + rel;
   }
 
-  /** O limite da vida de cada fase: 2/3 e 1/3 do máximo. */
+  /** O limite da vida de cada fase: as frações de `abbotConfig.phases` sobre o máximo (a 3ª vai a zero). */
   floorOf(phase: 1 | 2 | 3): number {
     if (phase === 3) return 0;
     return Math.round(this.abbot.maxHp * cfg.phases[phase - 1]);
@@ -206,6 +216,17 @@ export class BossDirector {
   /** Vencido (no registro, que vai no save)? */
   get defeated(): boolean {
     return this.hooks.ledger.isTaken(ABBOT_KEY, Date.now());
+  }
+
+  /** O pergaminho do fim do templo já apareceu (no registro, que vai no save)? */
+  get chapterSeen(): boolean {
+    return this.hooks.ledger.isTaken(ABBOT_CHAPTER_KEY, Date.now());
+  }
+
+  /** A coda volta a contar do começo (e a espera pelo selo de tinta também). */
+  private armCoda(): void {
+    this.codaLeft = cfg.defeat.coda;
+    this.sealWait = 0;
   }
 
   /** A barra aparece: do levantar até ele sumir. */
@@ -255,6 +276,8 @@ export class BossDirector {
 
   /** Já vencido (o save diz): o salão calmo, a água baixa, o selo quebrado, o atalho aberto, sem ele. */
   settle(): void {
+    // O pergaminho ainda não apareceu (a coda se perdeu no meio): o fim do templo vem de novo
+    if (this.codaLeft < 0 && this.defeated && !this.chapterSeen) this.armCoda();
     if (this.stage === 'done') return;
     this.clearShades();
     this.stage = 'done';
@@ -276,6 +299,8 @@ export class BossDirector {
    */
   watchNagi(dead: boolean): void {
     if (dead && (this.stage === 'intro' || this.stage === 'fight')) this.nagiDown = true;
+    // Um golpe que já ia (a kunai no ar) o venceu com ela caída: a derrota segue, não recomeça
+    else if (!dead && this.nagiDown && (this.stage === 'defeat' || this.stage === 'done')) this.nagiDown = false;
     else if (!dead && this.nagiDown) this.reset();
   }
 
@@ -288,9 +313,14 @@ export class BossDirector {
     const a = this.abbot;
     switch (this.stage) {
       case 'done':
-        if (this.codaLeft >= 0) {
-          this.codaLeft -= dt;
-          if (this.codaLeft < 0) this.news.push('coda');
+        // A coda só conta jogando (com ela de pé), e depois que ela pegou o selo de tinta (ou o teto
+        // passou): o pergaminho conta os selos pela vida, e o selo deixado tem de entrar
+        if (this.codaLeft >= 0 && foe) {
+          if (!this.hooks.ledger.isTaken(ABBOT_SEAL_KEY, Date.now()) && this.sealWait < cfg.defeat.sealWait) this.sealWait += dt;
+          else {
+            this.codaLeft -= dt;
+            if (this.codaLeft < 0) this.news.push('coda');
+          }
         }
         return [];
       case 'idle':
@@ -343,6 +373,9 @@ export class BossDirector {
   private fight(dt: number, foe: BossFoe | null): AbbotStrike[] {
     const a = this.abbot;
     const strikes = a.fixedUpdate(dt, foe, this.hooks.groundAt);
+    // O alvo do salto e o ponto de emergir ficam fora dos tocos (o corpo não entra na pedra)
+    if (a.act === 'slam') this.clearColumns(a.aim);
+    else if (a.act === 'emerge') this.clearColumns(a.position);
     const events = a.takeEvents();
     // Os instantes que mudam o salão vêm das ações dele (o cajado no sino, no selo)
     for (const e of events) {
@@ -358,20 +391,33 @@ export class BossDirector {
     else if (this.phase === 2 && a.hp <= this.floorOf(2)) this.enterPhase3();
     else if (this.phase === 3 && a.hp <= 0) {
       this.defeat();
-      return strikes;
+      // Morreu neste passo: os golpes calculados nele (o do emergir, a onda) não pegam mais
+      return [];
     }
-    // Os funayūrei desmaiados saem
-    this.pruneShades();
+    // Os funayūrei desmaiados saem (depois da queda)
+    this.pruneShades(dt);
 
-    // Aparou: o contra-ataque sai logo (o preparo dele é o aviso)
+    // Aparou: o contra-ataque sai logo (o preparo dele é o aviso), se ela está no alcance dele; aparou
+    // de longe (a kunai): sai da guarda e volta a andar, com o fôlego curto
     if (a.act === 'guard' && a.parried && a.t >= cfg.guard.riposte) {
-      a.start('counter', foe ?? undefined);
+      const near = foe !== null && Math.hypot(foe.x - a.position.x, foe.z - a.position.z) <= cfg.guard.counter.reach;
+      if (near) a.start('counter', foe);
+      else {
+        a.start('stand');
+        this.rest = cfg.rest[0][0];
+      }
       this.guarded();
     }
     if (a.done) this.afterAct(foe);
     if (a.act === 'stand') this.think(dt, foe);
     else if (a.act === 'under' && foe) this.stalk(dt, foe);
-    else if (a.act === 'emerge' || a.act === 'exposed' || a.act === 'kneel' || a.act === 'stagger') a.position.y = this.hooks.groundAt(a.position.x, a.position.z);
+    // Fora do salto, o pé no chão: a troca de fase (ou o debug) pode cortar o salto no ar, e a ação
+    // nova (o sino das costas, levantar, o selo) começa onde ele está
+    // (e fora dos tocos: cortado no meio do arco, ele pode ter parado dentro do raio de um)
+    else if (a.act !== 'slam') {
+      this.clearColumns(a.position);
+      a.position.y = this.hooks.groundAt(a.position.x, a.position.z);
+    }
     this.keepInside();
     return strikes;
   }
@@ -402,7 +448,7 @@ export class BossDirector {
     }
     switch (was) {
       case 'kneel':
-        // A janela passou com vida acima de 1/3: levanta e enche o salão de novo
+        // A janela passou com vida acima do limite da fase 3: levanta e enche o salão de novo
         a.start('rise');
         this.next = 'ringBack';
         return;
@@ -433,6 +479,9 @@ export class BossDirector {
         // Ela perto: uma varrida antes de afundar de novo
         if (foe && Math.hypot(foe.x - a.position.x, foe.z - a.position.z) < cfg.sweep.range[1]) {
           a.start('sweep');
+          // Ele no piso, ela sobre a água funda (ou num toco): o cajado sobe até a altura dela, no
+          // máximo rente à superfície (de pé no piso, a meia altura de sempre)
+          a.sweepLevel = Math.min(this.hooks.waters.levelOf(HALL.water) + cfg.sweep.skim, foe.y + cfg.sweep.height);
           this.next = 'sink';
         } else a.start('sink');
         return;
@@ -482,7 +531,10 @@ export class BossDirector {
   private choose(d: number): AbbotAct | null {
     const r = this.random();
     const inRange = (range: [number, number]) => d >= range[0] && d <= range[1];
-    if (this.phase === 1 && inRange(cfg.slam.range) && (this.sinceSlam >= cfg.slamEvery || d > cfg.thrust.range[1] || r < 0.3)) return 'slam';
+    // Na vez do salto ele salta mesmo com ela colada (um pulo curto e alto onde ela está): senão
+    // quem luta de perto nunca via o sino no chão nem a janela de castigo
+    const due = this.sinceSlam >= cfg.slamEvery && d <= cfg.slam.range[1];
+    if (this.phase === 1 && (due || (inRange(cfg.slam.range) && (d > cfg.thrust.range[1] || r < 0.3)))) return 'slam';
     if (inRange(cfg.sweep.range)) return d > 2 && r < 0.4 ? 'thrust' : 'sweep';
     if (inRange(cfg.thrust.range)) return 'thrust';
     return null;
@@ -510,8 +562,8 @@ export class BossDirector {
     const d = Math.hypot(dx, dz);
     if (d < 0.05) return;
     const s = Math.min(d, cfg.dive.speed * dt);
-    p.x += (dx / d) * s;
-    p.z += (dz / d) * s;
+    // Contorna os tocos como em pé: ela em cima de um, ele espera na borda (não emerge dentro da pedra)
+    this.step((dx / d) * s, (dz / d) * s);
     a.facing = Math.atan2(dx, dz);
     a.aim.set(p.x, p.y, p.z);
   }
@@ -519,19 +571,22 @@ export class BossDirector {
   /** Anda (dx, dz) contornando os tocos de coluna. */
   private step(dx: number, dz: number): void {
     const p = this.abbot.position;
-    let x = p.x + dx;
-    let z = p.z + dz;
+    p.x += dx;
+    p.z += dz;
+    this.clearColumns(p);
+  }
+
+  /** Empurra (x, z) para fora dos tocos de coluna (a `COLUMN_GAP` do meio de cada um). */
+  private clearColumns(v: { x: number; z: number }): void {
     for (const c of this.arena.columns) {
-      const ox = x - c.x;
-      const oz = z - c.z;
+      const ox = v.x - c.x;
+      const oz = v.z - c.z;
       const d = Math.hypot(ox, oz);
       if (d < COLUMN_GAP && d > 1e-4) {
-        x = c.x + (ox / d) * COLUMN_GAP;
-        z = c.z + (oz / d) * COLUMN_GAP;
+        v.x = c.x + (ox / d) * COLUMN_GAP;
+        v.z = c.z + (oz / d) * COLUMN_GAP;
       }
     }
-    p.x = x;
-    p.z = z;
   }
 
   /** Ele não sai do salão (nem pelo salto, nem debaixo d'água). */
@@ -552,7 +607,7 @@ export class BossDirector {
 
   // ---------------------------------------------------------------- fases
 
-  /** 2/3 da vida: toca o sino das costas (a água sobe quando o cajado bate). */
+  /** 1º limite de `abbotConfig.phases`: toca o sino das costas (a água sobe quando o cajado bate). */
   private enterPhase2(): void {
     const a = this.abbot;
     this.phase = 2;
@@ -603,7 +658,7 @@ export class BossDirector {
     return true;
   }
 
-  /** 1/3 da vida: levanta e quebra o selo do piso. */
+  /** 2º limite de `abbotConfig.phases`: levanta e quebra o selo do piso. */
   private enterPhase3(): void {
     const a = this.abbot;
     this.phase = 3;
@@ -649,6 +704,7 @@ export class BossDirector {
     a.start('defeat');
     this.hooks.ledger.claim(ABBOT_KEY);
     this.clearShades();
+    // A água escoa enquanto ele ajoelha: no tornozelo antes da rachadura e da luz (`water.calm`)
     this.hooks.waters.target(HALL.water, this.level(cfg.water.ankle), cfg.water.calm);
     this.news.push('defeated');
   }
@@ -656,7 +712,7 @@ export class BossDirector {
   /** Desfez-se de vez: o atalho abre. */
   private vanish(): void {
     this.stage = 'done';
-    this.codaLeft = cfg.defeat.coda;
+    this.armCoda();
     this.shortcut = true;
     this.abbot.engaged = false;
     this.abbot.object.visible = false;
@@ -679,20 +735,33 @@ export class BossDirector {
     }
   }
 
-  private pruneShades(): void {
+  /**
+   * Quem caiu (desmaio, dardo de sono, afundou) sai da conta na hora, mas fica no mapa `shadeLinger`
+   * s, para a queda (ou o afundar) aparecer; daí some de vez, antes de levantar ou voltar ao posto.
+   */
+  private pruneShades(dt = 0): void {
     const spawner = this.hooks.shades;
     if (!spawner) return;
     for (let i = this.shades.length - 1; i >= 0; i--) {
       if (spawner.alive(this.shades[i])) continue;
-      spawner.remove(this.shades[i]);
+      this.fallen.push({ shade: this.shades[i], left: cfg.shadeLinger });
       this.shades.splice(i, 1);
+    }
+    for (let i = this.fallen.length - 1; i >= 0; i--) {
+      const f = this.fallen[i];
+      f.left -= dt;
+      if (f.left > 0) continue;
+      spawner.remove(f.shade);
+      this.fallen.splice(i, 1);
     }
   }
 
   private clearShades(): void {
     const spawner = this.hooks.shades;
     for (const s of this.shades) spawner?.remove(s);
+    for (const f of this.fallen) spawner?.remove(f.shade);
     this.shades.length = 0;
+    this.fallen.length = 0;
   }
 
   // ---------------------------------------------------------------- debug

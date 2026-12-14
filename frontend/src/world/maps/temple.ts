@@ -133,7 +133,7 @@ const SHORTCUT: Ramp[] = [
 ];
 const LEDGE_TOP = 8.2;
 
-/** As colunas tombadas do lago (topo plano 0,3 m acima d'água): cada uma num montinho do fundo. */
+/** As colunas tombadas do lago (topo plano 0,2 m acima d'água): cada uma num montinho do fundo. */
 export const LAKE_STUMPS: readonly { x: number; z: number }[] = [
   { x: 31, z: 9 },
   { x: 30.5, z: -5 },
@@ -149,9 +149,20 @@ const HALL_STUMPS: readonly [number, number][] = [
 const HALL = { x: 35, z: -52 };
 /** O toco de coluna (temple-ruins.glb): 1,2 m do pé ao topo plano. */
 const STUMP_HEIGHT = 1.2;
-const LAKE_STUMP_BASE = L.lake + 0.3 - STUMP_HEIGHT;
-/** O pé do toco de cima no salão: o de baixo fica no piso; o topo, 0,5 m acima da água funda. */
-const HALL_STUMP_BASE = HALL_FLOOR + STUMP_HEIGHT;
+/**
+ * O topo dos tocos acima d'água (m). Com os mizugumo os pés ficam `sinkIn` (0,12) abaixo da
+ * superfície: o degrau da água ao topo (0,32) cabe no autostep (`stepHeight` 0,4) com folga, e ela
+ * sobe andando, sem pulo (tests/temple-stump-step.test.ts). Com 0,3 o degrau era 0,42.
+ */
+const STUMP_RISE = 0.2;
+const LAKE_STUMP_BASE = L.lake + STUMP_RISE - STUMP_HEIGHT;
+/**
+ * O pé do toco de cima no salão: o topo `STUMP_RISE` acima da água funda (fase 3 do Abade, onde ela
+ * sobe da água para recarregar o fôlego); o de baixo o segura, enterrado no piso o que sobrar (0,3 m:
+ * some o plinto). Com o de baixo no piso o topo ficava 0,5 acima d'água, um degrau de 0,62.
+ */
+const HALL_STUMP_BASE = HALL_WATER.deep + STUMP_RISE - STUMP_HEIGHT;
+const HALL_STUMP_LOW = HALL_STUMP_BASE - STUMP_HEIGHT;
 
 /** Distância (m) de (x, z) a um retângulo; 0 dentro. */
 function rectDistance(r: { minX: number; maxX: number; minZ: number; maxZ: number }, x: number, z: number): number {
@@ -174,6 +185,18 @@ function walkwayDistance(x: number, z: number): number {
     best = Math.min(best, rampDistance({ a: WALKWAY[i], b: WALKWAY[i + 1], half: 0, ha: 0, hb: 0 }, x, z).d);
   }
   return best;
+}
+
+/**
+ * Os caminhos do templo (0 a 1): as rampas, a passarela, o atalho do salão e a laje. Pedra que
+ * bloqueia não nasce neles, e o chão pinta pedra batida; sem isto, valeriam as trilhas de ruído de
+ * Minasoko, que riscam o piso de pedra e deixam rochedos no corredor do atalho.
+ */
+function templeTrailAt(x: number, z: number): number {
+  let d = Math.min(Math.max(0, walkwayDistance(x, z) - 1.5), rectDistance(ROOMS.ledge, x, z));
+  for (const r of [WALK_RAMP, WEST_STAIRS, CLOISTER_RAMP, HALL_RAMP, ...SHORTCUT]) d = Math.min(d, Math.max(0, rampDistance(r, x, z).d - r.half));
+  // 1 no piso do caminho, sumindo na largura do paredão
+  return 1 - smoothstep(0, WALL, d);
 }
 
 /** A rocha: alta, com lombadas de ruído "dobrado" (nunca abaixo de ROCK). */
@@ -326,8 +349,11 @@ const SITES: Site[] = [
     L.lake,
     LAKE_STUMPS.map((s) => ruins('temple-pillar-stump', s.x - 31, s.z + 6.5, s.x * 0.7, { y: LAKE_STUMP_BASE })),
   ),
-  // O patamar antes do salão: a lanterna de descanso (a Nagi volta aqui se cair na luta)
-  room('patamar do salão', 35, -37, 0, 11, 4, L.landing, [lantern(-6.5, 1), sacred('jizo', 7.5, 1.5, NORTH)]),
+  // O patamar antes do salão: as lanternas de descanso (a Nagi volta aqui se cair na luta), um par
+  // ladeando a boca da rampa (z = −34,6, x 32,6..37,4), no seco do patamar (a margem do lago só fica
+  // plana de z = −34 para o sul): quem desce ao salão passa a menos de `checkpointConfig.touchReach`
+  // de uma delas, venha de que ponto da margem vier
+  room('patamar do salão', 35, -37, 0, 11, 4, L.landing, [lantern(-2.8, 2.4), lantern(2.8, 2.4), sacred('jizo', 7.5, 1.5, NORTH)]),
   // O Salão dos Sinos: a peça do salão, os três sinos dos nichos (do chefe: não são mecanismos) e as
   // colunas em pedestais; o Abade nasce no centro, olhando a entrada
   room(
@@ -347,7 +373,7 @@ const SITES: Site[] = [
       { model: 'sunken-bell', piece: 'sunken-bell', dx: 9, dz: -8.2, dyaw: 0, tag: 'sino lateral 3' },
       // As colunas: um toco no piso e outro em cima dele (o de cima é o que o chefe procura pela tag)
       ...HALL_STUMPS.flatMap(([dx, dz], i): SitePiece[] => [
-        ruins('temple-pillar-stump', dx, dz, i * 1.3, { y: HALL_FLOOR }),
+        ruins('temple-pillar-stump', dx, dz, i * 1.3, { y: HALL_STUMP_LOW }),
         ruins('temple-pillar-stump', dx, dz, i * 1.3 + 0.4, { y: HALL_STUMP_BASE, tag: `coluna do salão ${i + 1}` }),
       ]),
     ],
@@ -378,7 +404,8 @@ const WATERS: WaterBody[] = [
     level: HALL_WATER.ankle,
     source: { x: HALL.x, z: HALL.z },
     covers: (x, z) => inside(ROOMS.hall, x, z, 0.6) || inside({ minX: 32, maxX: 38, minZ: -43, maxZ: -34.5 }, x, z, 0.2),
-    control: { id: 'salao', min: HALL_WATER.ankle, max: HALL_WATER.deep, start: HALL_WATER.ankle },
+    // Fora do save: continuar no meio da luta não pode encher o salão antes de o Abade recomeçar
+    control: { id: 'salao', min: HALL_WATER.ankle, max: HALL_WATER.deep, start: HALL_WATER.ankle, transient: true },
     look: { ...STILL, seed: 7711 },
   },
   // O lago do claustro, fixo e fundo, que entra na câmara como um poço
@@ -499,6 +526,7 @@ export const TEMPLE: MapDefinition = {
     { name: 'Salão dos Sinos', x: HALL.x, z: HALL.z },
   ],
   spawnNear: { x: 0, z: 94 },
+  trailAt: templeTrailAt,
   clearings: [],
   // Sem mar: a referência fica no fundo do pátio (nada de praia nem linha de árvores)
   seaLevel: L.patioFloor - 1,

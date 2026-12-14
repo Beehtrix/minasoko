@@ -257,6 +257,11 @@ export class Abbot implements CombatTarget {
   sinceHit = Infinity;
   /** Aparou algum golpe nesta guarda (o diretor solta o contra-ataque). */
   parried = false;
+  /**
+   * A altura (y do mundo) abaixo da qual a varrida não passa: na fase 3 o diretor a põe rente à
+   * água funda (quem está sobre ela ou num toco leva); -Infinity: a meia altura de sempre.
+   */
+  sweepLevel = -Infinity;
 
   private readonly pose = restBipedPose();
   private readonly turn = new THREE.Group();
@@ -316,6 +321,14 @@ export class Abbot implements CombatTarget {
     return this.alive;
   }
 
+  /**
+   * A trava já posta segue nele enquanto a luta vale, mesmo debaixo d'água (o mergulho da fase 3 não
+   * a derruba); na derrota, solta. Golpe continua não pegando (`alive`).
+   */
+  get holdsLock(): boolean {
+    return this.engaged && this.hp > 0 && this.act !== 'defeat';
+  }
+
   /** Está no meio de uma ação (golpe, sino, joelhos, mergulho)? */
   get busy(): boolean {
     return this.act !== 'stand' && this.act !== 'meditate';
@@ -342,8 +355,9 @@ export class Abbot implements CombatTarget {
       this.shrug();
       return false;
     }
-    // Em guarda (e no preparo do contra-ataque, com o cajado ainda atravessado): apara
-    if (this.act === 'guard' || (this.act === 'counter' && actPhase('counter', this.t) === 'windup')) {
+    // Em guarda (e no preparo do contra-ataque, com o cajado ainda atravessado): apara o que vem pela
+    // frente; pelas costas, pega
+    if ((this.act === 'guard' || (this.act === 'counter' && actPhase('counter', this.t) === 'windup')) && this.fromFront(hit)) {
       this.parried = true;
       this.parryAt = this.t;
       this.telegraph = 1;
@@ -378,6 +392,17 @@ export class Abbot implements CombatTarget {
   private canGuard(): boolean {
     if (this.act === 'stand') return true;
     return (this.act === 'sweep' || this.act === 'thrust') && actPhase(this.act, this.t) === 'recover';
+  }
+
+  /**
+   * O golpe vem pela frente (dentro de `guard.front` graus de onde ele olha)? `dirX/dirZ` aponta de
+   * quem bateu para ele (o empurrão; a direção da kunai): quem bateu está do lado oposto.
+   */
+  private fromFront(hit: Hit): boolean {
+    const len = Math.hypot(hit.dirX, hit.dirZ);
+    if (len < 1e-4) return true;
+    const from = Math.atan2(-hit.dirX / len, -hit.dirZ / len);
+    return Math.abs(angleDiff(this.facing, from)) <= cfg.guard.front * DEG;
   }
 
   /** Segundos desde o último golpe aparado nesta ação. */
@@ -505,6 +530,7 @@ export class Abbot implements CombatTarget {
           p.y = lerp(this.leapFrom.y, groundAt(p.x, p.z), u) + 4 * 1.6 * u * (1 - u);
         } else if (phase === 'recover' && this.lastT < c.windup + c.air) {
           // Caiu: o cajado e o sino batem no chão; quem estiver perto leva, e sai a onda
+          if (foe) this.standOff(foe);
           p.y = groundAt(p.x, p.z);
           this.emit('land', p.x, p.y, p.z, 1);
           this.wave = { x: p.x, y: p.y, z: p.z, radius: c.impact * 0.6, struck: false };
@@ -524,6 +550,7 @@ export class Abbot implements CombatTarget {
         if (this.lastT === 0) {
           p.x = this.aim.x;
           p.z = this.aim.z;
+          if (foe) this.standOff(foe);
           this.emit('emerge', p.x, p.y, p.z, 1);
         }
         if (!this.struck && this.t < c.emerge * 0.6 && foe && Math.hypot(foe.x - p.x, foe.z - p.z) < c.radius + foe.radius && foe.y - p.y < 3.2) {
@@ -582,6 +609,7 @@ export class Abbot implements CombatTarget {
     this.streak = 0;
     this.sinceHit = Infinity;
     this.parried = false;
+    this.sweepLevel = -Infinity;
     this.position.set(x, y, z);
     this.facing = facing;
     this.start('meditate');
@@ -619,17 +647,36 @@ export class Abbot implements CombatTarget {
     return Infinity;
   }
 
-  /** O salto mira onde ela está, sem passar de `leap` m. */
+  /** O salto mira onde ela está, sem passar de `leap` m nem cair em cima dela (para a `gap` dela, como o avanço). */
   private aimLeap(foe: AbbotFoe): void {
     const p = this.position;
     let dx = foe.x - p.x;
     let dz = foe.z - p.z;
     const d = Math.hypot(dx, dz);
-    if (d > cfg.slam.leap) {
-      dx *= cfg.slam.leap / d;
-      dz *= cfg.slam.leap / d;
+    const reach = Math.min(cfg.slam.leap, Math.max(0, d - (cfg.radius + foe.radius + 0.05)));
+    if (d > reach && d > 1e-4) {
+      dx *= reach / d;
+      dz *= reach / d;
     }
     this.aim.set(p.x + dx, p.y, p.z + dz);
+  }
+
+  /** Sai de dentro dela (emergiu ou caiu em cima de quem rolou): as cápsulas não se sobrepõem. O golpe não muda. */
+  private standOff(foe: AbbotFoe): void {
+    const p = this.position;
+    const gap = cfg.radius + foe.radius + 0.05;
+    let dx = p.x - foe.x;
+    let dz = p.z - foe.z;
+    let d = Math.hypot(dx, dz);
+    if (d >= gap) return;
+    if (d < 1e-4) {
+      // Bem em cima: recua para as costas dele
+      dx = -Math.sin(this.facing);
+      dz = -Math.cos(this.facing);
+      d = 1;
+    }
+    p.x = foe.x + (dx / d) * gap;
+    p.z = foe.z + (dz / d) * gap;
   }
 
   /** Anda `delta` m para a frente do golpe, sem passar por cima dela. */
@@ -685,7 +732,9 @@ export class Abbot implements CombatTarget {
     const a = this.heading + lerp(c.arc[0], c.arc[1], smooth(u)) * DEG;
     const sx = Math.sin(a);
     const sz = Math.cos(a);
-    return [p.x + sx * c.inner, p.y + c.height, p.z + sz * c.inner, p.x + sx * c.reach, p.y + c.height, p.z + sz * c.reach, c.radius];
+    // Na água funda (fase 3), rente à superfície em vez da meia altura (só a varrida, não o contra-ataque)
+    const y = c === cfg.sweep ? Math.max(p.y + c.height, this.sweepLevel) : p.y + c.height;
+    return [p.x + sx * c.inner, y, p.z + sz * c.inner, p.x + sx * c.reach, y, p.z + sz * c.reach, c.radius];
   }
 
   /** A estocada em `u`: a ponta sai do punho e vai até o alcance, na altura do peito dela. */
@@ -870,7 +919,10 @@ export class Abbot implements CombatTarget {
         add('upperArm_R', -62 * e, -30 * e);
         add('forearm_R', 20 * e);
         add('upperArm_L', -50 * e, 18 * e);
-        staff = staff.lerp(new THREE.Vector3(Math.sin(a * DEG), -0.12, Math.cos(a * DEG)).normalize(), e);
+        // Na água funda o cajado sobe inclinado: a ponta varre a superfície (onde o golpe pega)
+        const rise = act === 'sweep' ? Math.max(0, this.sweepLevel - this.position.y - c.height) : 0;
+        const tilt = -0.12 + Math.min(0.5, rise / (c.reach - c.inner));
+        staff = staff.lerp(new THREE.Vector3(Math.sin(a * DEG), tilt, Math.cos(a * DEG)).normalize(), e);
         break;
       }
       case 'thrust': {

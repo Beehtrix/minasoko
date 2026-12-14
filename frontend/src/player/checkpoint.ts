@@ -40,6 +40,9 @@ export class CheckpointTracker {
     let bestD = checkpointConfig.touchReach;
     for (const l of lanterns) {
       if (l.kind !== 'stone' || !l.lit) continue;
+      // O seco guardado tem que ser ali do lado: andando na água (mizugumo) perto da lanterna, o último
+      // seco ficou para trás (num toco do lago) e não serve de volta; ela marca ao pisar a margem
+      if (Math.hypot(l.x - stand.x, l.z - stand.z) > checkpointConfig.touchReach + 0.5) continue;
       const d = Math.hypot(l.x - feet.x, l.z - feet.z);
       if (d <= bestD) [best, bestD] = [l, d];
     }
@@ -88,4 +91,37 @@ export function sanitizeCheckpoint(raw: unknown, knownMap: (id: string) => boole
   const coord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < MAX_COORD;
   if (typeof c.map !== 'string' || !knownMap(c.map) || !coord(c.x) || !coord(c.y) || !coord(c.z)) return null;
   return { map: c.map, x: c.x, y: c.y, z: c.z, facing: coord(c.facing) ? c.facing : 0 };
+}
+
+/** Um lugar para pôr a Nagi em pé, virada para `facing`. */
+export interface StandSpot {
+  x: number;
+  y: number;
+  z: number;
+  facing: number;
+}
+
+/**
+ * Onde ela aparece ao continuar: o lugar salvo, se estiver seco o bastante com as águas já no nível
+ * do save (a água pode ter subido depois que ela pisou ali: o sino tocado antes do autosave); senão,
+ * a lanterna do ponto de retorno (se for deste mapa e não estiver funda); senão, a partida do mapa.
+ * Cada ponto sobe até o chão (`floorAt` + 5 cm) antes de medir a água.
+ */
+export function continueSpot(
+  map: string,
+  saved: StandSpot,
+  checkpoint: Checkpoint | null,
+  spawn: { x: number; y: number; z: number },
+  world: { floorAt(x: number, z: number): number; depthAt(x: number, y: number, z: number): number },
+  wadeDepth: number,
+): StandSpot {
+  const lift = (p: StandSpot): StandSpot => ({ x: p.x, y: Math.max(p.y, world.floorAt(p.x, p.z) + 0.05), z: p.z, facing: p.facing });
+  const dry = (p: StandSpot): boolean => world.depthAt(p.x, p.y, p.z) <= wadeDepth;
+  const here = lift(saved);
+  if (dry(here)) return here;
+  if (checkpoint && checkpoint.map === map) {
+    const back = lift(checkpoint);
+    if (dry(back)) return back;
+  }
+  return { x: spawn.x, y: spawn.y, z: spawn.z, facing: saved.facing };
 }

@@ -4,7 +4,7 @@ import './boss-bar.css';
  * A barra do chefe (o Abade, enemies/boss-director.ts): na base da tela, acima da legenda, o nome
  * em pincel e uma pincelada comprida de tinta vermelha, no estilo das pinceladas da vida da Nagi
  * (ui/health-strokes.ts). A tinta que sai deixa um rastro claro que acompanha devagar; dois traços
- * marcam as fases (2/3 e 1/3). Com o véu d'água, a tinta fica coberta por uma lâmina d'água.
+ * marcam as fases (nos limites de `abbotConfig.phases`). Com o véu d'água, a tinta fica coberta por uma lâmina d'água.
  * Só aparece durante a luta.
  */
 export class BossBar {
@@ -56,6 +56,14 @@ export class BossBar {
     this.root.style.setProperty('--gone', gone);
     this.root.style.setProperty('--lag', gone);
     this.root.setAttribute('aria-label', `${name}: ${Math.round((100 * hp) / Math.max(1, max))}% da vida`);
+  }
+
+  /**
+   * Some junto com o resto do HUD (pausa, mapa, bolsa, conversa, capítulo, viagem): o `update`
+   * não roda com o jogo parado, então quem esconde é o mesmo `enterMode` do main.
+   */
+  setVisible(on: boolean): void {
+    this.root.hidden = !on;
   }
 
   dispose(): void {

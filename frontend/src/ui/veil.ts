@@ -16,6 +16,8 @@ export class Veil {
   private readonly name = document.createElement('div');
   private readonly note = document.createElement('div');
   private readonly fade: number;
+  /** Preso por hold(): fica cobrindo a tela até a página recarregar. */
+  private held = false;
 
   constructor(ui: HTMLElement, reducedMotion = false) {
     this.root.className = 'veil';
@@ -33,8 +35,18 @@ export class Veil {
     return this.root.classList.contains('covering');
   }
 
+  /**
+   * Cobre a tela de vez, com um aviso: nenhum mapa ficou no mundo para jogar. Os cover() e
+   * reveal() de depois (o fim da viagem, o menu) não mexem mais nele.
+   */
+  hold(label: VeilLabel): void {
+    void this.cover(label);
+    this.held = true;
+  }
+
   /** Cobre a tela. A promessa resolve quando ela está toda escura. */
   cover(label?: VeilLabel): Promise<void> {
+    if (this.held) return wait(this.fade);
     this.kanji.textContent = label?.kanji ?? '';
     this.name.textContent = label?.name ?? '';
     this.note.textContent = label?.note ?? '';
@@ -45,6 +57,7 @@ export class Veil {
 
   /** Descobre a tela. A promessa resolve quando o véu sumiu. */
   reveal(): Promise<void> {
+    if (this.held) return wait(this.fade);
     this.root.classList.remove('covering');
     return wait(this.fade);
   }

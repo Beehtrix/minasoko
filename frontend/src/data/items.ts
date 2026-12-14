@@ -215,7 +215,6 @@ export const GAME_ITEMS: readonly ItemDef[] = [
     kind: 'key',
     maxStack: 1,
     icon: '鍵',
-    pending: true, // fase 7
     description: 'Chave de ferro, verde de limo. Abre a porta do Templo dos Sinos Afundados.',
   },
   {

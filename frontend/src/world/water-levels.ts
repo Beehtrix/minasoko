@@ -15,6 +15,8 @@ interface Controlled {
   /** Segundos para ir de `from` a `target`; 0 = já chegou. */
   rush: number;
   t: number;
+  /** Fora do save (`control.transient`): sempre volta do `start`. */
+  transient: boolean;
 }
 
 const smooth = (t: number): number => {
@@ -41,7 +43,7 @@ export class WaterLevels {
       if (!w.control) continue;
       const { id, min, max } = w.control;
       const start = clamp(w.control.start ?? w.level, min, max);
-      this.waters.set(id, { id, min, max, start, level: start, target: start, from: start, rush: 0, t: 0 });
+      this.waters.set(id, { id, min, max, start, level: start, target: start, from: start, rush: 0, t: 0, transient: !!w.control.transient });
     }
   }
 
@@ -110,19 +112,24 @@ export class WaterLevels {
 
   /**
    * Para o save: os pedidos deste mapa, somados aos de outros mapas que já estavam no save
-   * (`others`), por `mapa/id`. Uma água correndo vai como se já tivesse chegado.
+   * (`others`), por `mapa/id`. Uma água correndo vai como se já tivesse chegado. As `transient` (o
+   * salão do chefe) não vão.
    */
   snapshot(others: WaterLevelsState = {}): WaterLevelsState {
     const out: WaterLevelsState = {};
     for (const [key, v] of Object.entries(others)) if (!key.startsWith(`${this.map}/`)) out[key] = v;
-    for (const w of this.waters.values()) out[`${this.map}/${w.id}`] = w.target;
+    for (const w of this.waters.values()) if (!w.transient) out[`${this.map}/${w.id}`] = w.target;
     return out;
   }
 
-  /** Do save: põe cada água deste mapa no nível salvo (sem correr). O que não está no save fica. */
+  /**
+   * Do save: põe cada água deste mapa no nível salvo (sem correr). O que não está no save fica, e as
+   * `transient` ignoram o save (um save antigo ainda pode trazer o salão cheio).
+   */
   restore(state: WaterLevelsState | null | undefined): void {
     if (!state) return;
     for (const w of this.waters.values()) {
+      if (w.transient) continue;
       const v = state[`${this.map}/${w.id}`];
       if (typeof v === 'number' && Number.isFinite(v)) this.set(w.id, v);
     }

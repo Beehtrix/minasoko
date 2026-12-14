@@ -37,6 +37,8 @@ export const text = {
     water: 'Província da água',
     earth: 'Província da terra',
     fire: 'Província do fogo',
+    /** O mapa não carregou e nem o de antes voltou: o véu fica com este aviso. */
+    lost: { kanji: '迷', name: 'O caminho se perdeu', note: 'Recarregue a página: o jogo segue do último ponto salvo' },
   },
 
   pause: {

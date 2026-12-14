@@ -564,6 +564,7 @@ export class PlayerController {
     const next = new THREE.Vector3(t.x + moved.x, t.y + moved.y, t.z + moved.z);
     this.grounded = this.cc.computedGrounded() && !this.onSteepWall(next);
     this.standOnWater(next, t.y, dt);
+    this.stepFromWater(next);
     this.body.setNextKinematicTranslation(next);
 
     if (this.grounded && this.velocity.y < 0) this.velocity.y = 0;
@@ -600,6 +601,37 @@ export class PlayerController {
     next.y = feet + lift;
     this.grounded = true;
     this.onWater = true;
+  }
+
+  /**
+   * Os mizugumo: de pé na água e contra a beira de um degrau baixo (o topo de um toco de coluna), ela
+   * sobe andando, como no chão. O autostep do Rapier não age aqui: a água não é colisor, e para ele
+   * ela está no ar. Um raio para baixo logo depois da beira acha o topo; plano, até `stepHeight`
+   * acima dos pés e com espaço para a cápsula em cima, os pés sobem até ele (o passo seguinte já anda
+   * por cima). Parede mais alta que isso: nada (pula-se, como antes).
+   */
+  private stepFromWater(next: THREE.Vector3): void {
+    const wall = this.wallHit;
+    if (!this.onWater || !wall) return;
+    const feet = next.y - this.halfHeight - cfg.radius;
+    const ahead = cfg.radius + 0.1;
+    const from = feet + cfg.stepHeight + 0.05;
+    const hit = this.physics.world.castRayAndGetNormal(
+      new RAPIER.Ray({ x: next.x - wall.x * ahead, y: from, z: next.z - wall.z * ahead }, { x: 0, y: -1, z: 0 }),
+      cfg.stepHeight + 0.05,
+      true,
+      QUERY_FLAGS,
+      undefined,
+      this.collider,
+    );
+    if (!hit || hit.normal.y < Math.cos(THREE.MathUtils.degToRad(cfg.maxSlopeDeg))) return;
+    const top = from - hit.timeOfImpact;
+    if (top <= feet + 0.01 || top > feet + cfg.stepHeight) return;
+    const center = { x: next.x, y: top + 0.02 + cfg.radius + this.halfHeight, z: next.z };
+    if (!this.isFree(center, this.halfHeight)) return;
+    next.y = center.y;
+    this.onWater = false;
+    this.grounded = true;
   }
 
   /**
@@ -652,6 +684,26 @@ export class PlayerController {
       steep = true;
     }
     return steep;
+  }
+
+  /**
+   * Os pés dela estão sobre um corpo que se move (a jangada, as tábuas que boiam: world/floaters.ts)?
+   * Raios curtos para baixo no centro e em volta, como em `onSteepWall`: basta um bater num corpo que
+   * não é fixo. Lugar assim não serve de "último lugar seco" (player/deep-water-guard.ts).
+   */
+  standingOnMover(): boolean {
+    const t = this.body.translation();
+    const feetY = t.y - this.halfHeight - cfg.radius;
+    const world = this.physics.world;
+    for (let i = -1; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const off = i < 0 ? 0 : cfg.radius * 0.95;
+      const ray = new RAPIER.Ray({ x: t.x + Math.cos(a) * off, y: feetY + 0.3, z: t.z + Math.sin(a) * off }, { x: 0, y: -1, z: 0 });
+      const hit = world.castRay(ray, 0.6, true, STEEP_FLAGS, undefined, this.collider);
+      const body = hit?.collider.parent();
+      if (body && !body.isFixed()) return true;
+    }
+    return false;
   }
 
   /** Caindo e já quase no chão? Aí o aperto de pulo fica guardado para o pulo normal ao pousar. */
