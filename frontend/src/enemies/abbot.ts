@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { legLength, poseBiped, restBipedPose } from '../characters/biped-pose';
 import { createFigure, referenceFigure, type Figure } from '../characters/figure';
+import { abbotGuardRules, NO_DEFENSE, resolveDefense, type DefenseOutcome, type NagiDefense } from '../combat/defense';
 import type { CombatTarget, Hit } from '../combat/targets';
 import { Perlin } from '../core/noise';
 import { RAPIER, type Physics } from '../core/physics';
@@ -28,8 +29,10 @@ export interface AbbotFoe {
   readonly z: number;
   readonly radius: number;
   readonly height: number;
-  /** No meio do rolamento: nenhum golpe a acerta. */
+  /** Nos iframes do rolamento: nenhum golpe a acerta (a não ser que seja a esquiva perfeita, que vale como um). */
   readonly dodging: boolean;
+  /** A guarda dela e o rolamento (combat/defense.ts); sem isto, nenhuma defesa além do `dodging`. */
+  readonly defense?: NagiDefense;
 }
 
 /** Um golpe que pegou a Nagi: quanto tira, para onde empurra e o pulinho. */
@@ -40,6 +43,8 @@ export interface AbbotStrike {
   readonly knock: number;
   readonly lift: number;
   readonly attack: AbbotAct;
+  /** O que a defesa dela fez (combat/defense.ts; regras em `ABBOT_GUARD_RULES`). */
+  readonly outcome: DefenseOutcome;
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -58,7 +63,7 @@ export interface AbbotStrike {
  *   kneel     de joelhos, sem o véu (a janela grande da fase 2)
  *   seal      bate o cajado no selo do piso (começo da fase 3)
  *   sink · under · emerge · exposed   o mergulho da fase 3
- *   stagger   cambaleando (o jato do Mogu)
+ *   stagger   cambaleando (o jato do Mogu, ou um golpe dele que ela aparou)
  *   defeat    ajoelha, o sino racha, desfaz-se em luz
  */
 export type AbbotAct =
@@ -127,6 +132,9 @@ const qWant = new THREE.Quaternion();
 const dir = new THREE.Vector3();
 /** O colisor fica um pouco acima do chão (como o dos inimigos): degraus baixos não o prendem. */
 const LIFT = 0.12;
+/** O recuo (m) do cambaleio do aparo, e em quanto tempo (s) ele o dá. */
+const PARRY_RECOIL = 0.6;
+const RECOIL_TIME = 0.3;
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -269,6 +277,10 @@ export class Abbot implements CombatTarget {
   private lastT = 0;
   /** Quando (o `t` da guarda) aparou o último golpe. */
   private parryAt = -1;
+  /** Quanto dura a ação de agora (s): a de `actTime`, menos o cambaleio do aparo dela (`parryStagger`). */
+  private length = Infinity;
+  /** O recuo do cambaleio do aparo (m): o tranco que a lâmina dela dá no cajado; 0 no do jato. */
+  private recoil = 0;
   private readonly events: AbbotEvent[] = [];
   private materials: THREE.Material[] | null = null;
   private readonly collider: RAPIER.Collider | null;
@@ -416,6 +428,8 @@ export class Abbot implements CombatTarget {
     this.act = act;
     this.t = 0;
     this.lastT = 0;
+    this.length = actTime(act);
+    this.recoil = 0;
     this.moved = 0;
     this.struck = false;
     this.heading = this.facing;
@@ -438,7 +452,17 @@ export class Abbot implements CombatTarget {
 
   /** A ação de agora acabou (o tempo dela passou)? */
   get done(): boolean {
-    return this.t >= actTime(this.act);
+    return this.t >= this.length;
+  }
+
+  /**
+   * Ela aparou o golpe: cambaleia `parryStagger` s (menos que o jato do Mogu), com um passo de recuo;
+   * o golpe dela nele já vale `punish` (`damageScale`). Quem decide o que vem depois é o diretor.
+   */
+  private parriedByHer(): void {
+    this.start('stagger');
+    this.length = cfg.parryStagger;
+    this.recoil = PARRY_RECOIL;
   }
 
   /** Vira para (x, z) no giro dele (no máximo `rate` rad/s). */
@@ -510,9 +534,12 @@ export class Abbot implements CombatTarget {
           p.y = groundAt(p.x, p.z);
           this.emit('land', p.x, p.y, p.z, 1);
           this.wave = { x: p.x, y: p.y, z: p.z, radius: c.impact * 0.6, struck: false };
-          if (foe && !foe.dodging && Math.hypot(foe.x - p.x, foe.z - p.z) < c.impact + foe.radius && foe.y - p.y < 1.4) {
-            strikes.push(this.strikeOn(foe, c.damage, c.knock, c.lift, 'slam', p.x, p.z));
-            if (this.wave) this.wave.struck = true;
+          if (foe && Math.hypot(foe.x - p.x, foe.z - p.z) < c.impact + foe.radius && foe.y - p.y < 1.4) {
+            const strike = this.land(foe, c.damage, c.knock, c.lift, 'slam', p.x, p.z);
+            if (strike) {
+              strikes.push(strike);
+              if (this.wave) this.wave.struck = true;
+            }
           }
         }
         break;
@@ -526,9 +553,21 @@ export class Abbot implements CombatTarget {
           if (foe) this.standOff(foe);
           this.emit('emerge', p.x, p.y, p.z, 1);
         }
-        if (!this.struck && this.t < c.emerge * 0.6 && foe && !foe.dodging && Math.hypot(foe.x - p.x, foe.z - p.z) < c.radius + foe.radius && foe.y - p.y < 3.2) {
-          strikes.push(this.strikeOn(foe, c.damage, c.knock, c.lift, 'emerge', p.x, p.z));
-          this.struck = true;
+        if (!this.struck && this.t < c.emerge * 0.6 && foe && Math.hypot(foe.x - p.x, foe.z - p.z) < c.radius + foe.radius && foe.y - p.y < 3.2) {
+          const strike = this.land(foe, c.damage, c.knock, c.lift, 'emerge', p.x, p.z);
+          if (strike) {
+            strikes.push(strike);
+            this.struck = true;
+          }
+        }
+        break;
+      }
+      case 'stagger': {
+        // O passo de recuo do aparo: para trás de onde ele olhava, desacelerando
+        if (this.recoil > 0) {
+          const want = this.recoil * easeOut(this.t / RECOIL_TIME);
+          this.advance(-(want - this.moved), foe);
+          this.moved = want;
         }
         break;
       }
@@ -653,7 +692,10 @@ export class Abbot implements CombatTarget {
     p.z = z;
   }
 
-  /** Três amostras entre o passo anterior e este: o golpe rápido não pula por cima dela. */
+  /**
+   * Três amostras entre o passo anterior e este: o golpe rápido não pula por cima dela. Testa o toque
+   * mesmo com ela rolando (a esquiva perfeita é um golpe que teria pegado); a defesa dela decide.
+   */
   private check(
     foe: AbbotFoe,
     strikes: AbbotStrike[],
@@ -663,7 +705,7 @@ export class Abbot implements CombatTarget {
     shape: (u: number) => [number, number, number, number, number, number, number] | null,
     u: number,
   ): void {
-    if (this.struck || foe.dodging) return;
+    if (this.struck) return;
     const w = this.act === 'sweep' ? cfg.sweep : this.act === 'counter' ? cfg.guard.counter : cfg.thrust;
     const before = (this.lastT - w.windup) / w.strike;
     const r = foe.radius;
@@ -675,7 +717,10 @@ export class Abbot implements CombatTarget {
       const [ax, ay, az, bx, by, bz, radius] = s;
       const reach = r + radius;
       if (segmentDistanceSq(ax, ay, az, bx, by, bz, foe.x, bottom, foe.z, foe.x, top, foe.z) > reach * reach) continue;
-      strikes.push(this.strikeOn(foe, damage, knock, lift, this.act, this.position.x, this.position.z));
+      // Nos iframes sem ser a esquiva perfeita, não pega (ainda: o rolamento pode acabar no meio do golpe)
+      const strike = this.land(foe, damage, knock, lift, this.act, this.position.x, this.position.z);
+      if (!strike) return;
+      strikes.push(strike);
       this.struck = true;
       return;
     }
@@ -703,7 +748,7 @@ export class Abbot implements CombatTarget {
     return [p.x + fx * 0.5, p.y + c.height, p.z + fz * 0.5, p.x + fx * reach, p.y + c.height - 0.2, p.z + fz * reach, c.radius];
   }
 
-  /** A onda em anel: cresce até `waveReach`; pega quem estiver na faixa, no chão e sem rolar. */
+  /** A onda em anel: cresce até `waveReach`; pega quem estiver na faixa e no chão (rolando, só a esquiva perfeita conta). */
   private flyWave(dt: number, foe: AbbotFoe | null, strikes: AbbotStrike[]): void {
     const w = this.wave;
     if (!w) return;
@@ -713,16 +758,33 @@ export class Abbot implements CombatTarget {
       this.wave = null;
       return;
     }
-    if (w.struck || !foe || foe.dodging) return;
+    if (w.struck || !foe) return;
     const d = Math.hypot(foe.x - w.x, foe.z - w.z);
     if (Math.abs(d - w.radius) > c.waveWidth / 2 + foe.radius) return;
     // Baixa: pulando por cima, passa
     if (foe.y - w.y > c.waveHeight) return;
-    strikes.push(this.strikeOn(foe, c.waveDamage, c.waveKnock, c.waveLift, 'slam', w.x, w.z));
+    const strike = this.land(foe, c.waveDamage, c.waveKnock, c.waveLift, 'slam', w.x, w.z);
+    if (!strike) return;
+    strikes.push(strike);
     w.struck = true;
   }
 
-  private strikeOn(foe: AbbotFoe, damage: number, knock: number, lift: number, attack: AbbotAct, fromX: number, fromZ: number): AbbotStrike {
+  /**
+   * Um golpe tocou a Nagi (vindo de `fromX, fromZ`): a defesa dela decide o que acontece
+   * (combat/defense.ts; a varrida, a estocada e o contra-ataque se aparam e bloqueiam, o salto, a
+   * onda e o emergir são área). Null: rolando nos iframes sem ser a esquiva perfeita, não pegou.
+   * Aparado, ele cambaleia. O golpe sai com o dano e o empurrão de sempre: o main escala.
+   */
+  private land(foe: AbbotFoe, damage: number, knock: number, lift: number, attack: AbbotAct, fromX: number, fromZ: number): AbbotStrike | null {
+    const outcome = resolveDefense(foe.defense ?? NO_DEFENSE, abbotGuardRules(attack), foe.dodging, fromX - foe.x, fromZ - foe.z);
+    if (!outcome) return null;
+    const strike = this.strikeOn(foe, damage, knock, lift, attack, fromX, fromZ, outcome);
+    if (outcome === 'parried') this.parriedByHer();
+    return strike;
+  }
+
+  /** O golpe na Nagi; só o que pegou de verdade (`hit`) solta o som da pancada (o resto é do main). */
+  private strikeOn(foe: AbbotFoe, damage: number, knock: number, lift: number, attack: AbbotAct, fromX: number, fromZ: number, outcome: DefenseOutcome): AbbotStrike {
     let dx = foe.x - fromX;
     let dz = foe.z - fromZ;
     const len = Math.hypot(dx, dz);
@@ -734,8 +796,8 @@ export class Abbot implements CombatTarget {
       dz = Math.cos(this.heading);
     }
     const y = foe.y + foe.height * 0.5;
-    this.emit('hit', foe.x, y, foe.z, damage / 3);
-    return { damage, dirX: dx, dirZ: dz, knock, lift, attack, x: foe.x, y, z: foe.z };
+    if (outcome === 'hit') this.emit('hit', foe.x, y, foe.z, damage / 3);
+    return { damage, dirX: dx, dirZ: dz, knock, lift, attack, outcome, x: foe.x, y, z: foe.z };
   }
 
   private emit(kind: AbbotEvent['kind'], x: number, y: number, z: number, strength: number): void {
@@ -956,8 +1018,8 @@ export class Abbot implements CombatTarget {
         break;
       }
       case 'stagger': {
-        // Cambaleia para trás, os braços abertos, a cabeça jogada
-        const s = Math.sin(Math.min(1, t / cfg.stagger) * Math.PI);
+        // Cambaleia para trás, os braços abertos, a cabeça jogada (no tempo do cambaleio: jato ou aparo)
+        const s = Math.sin(Math.min(1, t / this.length) * Math.PI);
         const wob = noise.noise2(time * 3, 9.1) * 16 * s;
         add('spine', -18 * s, wob * 0.4);
         add('chest', -10 * s);

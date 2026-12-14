@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Hit } from '../combat/targets';
 import { RAPIER, type Physics } from '../core/physics';
-import { enemyConfig as cfg, jetPushConfig as wet } from '../data/config';
+import { enemyConfig as cfg, defenseConfig as defense, jetPushConfig as wet } from '../data/config';
 import { sightIgnored } from '../world/stealth';
 import type { EnemyKind, EnemyKindId } from './enemy-kinds';
 import type { EnemyGround } from './enemy-plan';
@@ -10,9 +10,11 @@ import type { EnemyGround } from './enemy-plan';
  * ok: a ronda de sempre · hurt: o tranco logo depois do golpe · guard: virado para a Nagi, em guarda
  * (sem atacar ainda) · down: desmaiado no chão · rising: levantando · sunk: o funayūrei afundado,
  * se refazendo debaixo d'água · flounder: quem anda (kawauso, soldado) caiu na água funda e se debate:
- * leva golpe (o dobro), não ataca, e nada para a margem mais perto.
+ * leva golpe (o dobro), não ataca, e nada para a margem mais perto · stagger: a Nagi aparou o golpe
+ * dele, e ele cambaleia (`defenseConfig.staggerTime`): leva golpe (o castigo, no Enemy), não ataca
+ * nem se vira; apanhar não o tira do cambaleio.
  */
-export type EnemyCombatState = 'ok' | 'hurt' | 'guard' | 'down' | 'rising' | 'sunk' | 'flounder';
+export type EnemyCombatState = 'ok' | 'hurt' | 'guard' | 'down' | 'rising' | 'sunk' | 'flounder' | 'stagger';
 
 /**
  * O que aconteceu com um inimigo, para o som e o efeito. `water`: aconteceu dentro d'água.
@@ -50,6 +52,10 @@ export type KnockMover = RAPIER.KinematicCharacterController;
 /** Folga entre o pé da cápsula e o chão (m): desnível pequeno não segura o recuo. */
 const LIFT = 0.12;
 const QUERY = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS;
+/** O recuo do aparo (m/s, antes do `knockScale`): um passo para trás, não um empurrão. */
+const STAGGER_KNOCK = 4;
+/** E o tombo da mola para trás, em empurrão equivalente (m/s). */
+const STAGGER_TILT = 7;
 
 function angleDiff(from: number, to: number): number {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -119,7 +125,21 @@ export class EnemyCombat {
 
   /** Leva golpe e pode ser escolhido pela trava de mira (se debatendo na água também). */
   get alive(): boolean {
-    return this.state === 'ok' || this.state === 'hurt' || this.state === 'guard' || this.state === 'flounder';
+    return this.state === 'ok' || this.state === 'hurt' || this.state === 'guard' || this.state === 'flounder' || this.state === 'stagger';
+  }
+
+  /** Cambaleando (aparado): o golpe dela vale o castigo. */
+  get staggered(): boolean {
+    return this.state === 'stagger';
+  }
+
+  /**
+   * O cambaleio, para a pose: de 0 a 1, sobe rápido no aparo, fica e se desfaz no fim. 0 fora dele.
+   */
+  get staggerAmount(): number {
+    if (this.state !== 'stagger') return 0;
+    const total = defense.staggerTime;
+    return THREE.MathUtils.smoothstep(this.time, 0, 0.12) * (1 - THREE.MathUtils.smoothstep(this.time, total - 0.35, total));
   }
 
   /** Pode atacar, se virar para a luta e se curvar: de pé e fora da água funda. */
@@ -269,7 +289,39 @@ export class EnemyCombat {
       const sink = body.kind.mover === 'floater' && this.inDeepWater;
       this.enter(sink ? 'sunk' : 'down');
       this.events.push({ kind: sink ? 'sink' : 'down', x: p.x, y: p.y, z: p.z, dirX: hit.dirX, dirZ: hit.dirZ, strength: 1, water });
-    } else if (!floundering) this.enter('hurt');
+    } else if (!floundering && this.state !== 'stagger') this.enter('hurt');
+    return true;
+  }
+
+  /**
+   * A Nagi aparou o golpe dele (vinda de `fromX, fromZ`: a direção dele para ela): cambaleia por
+   * `defenseConfig.staggerTime`, um passo para trás, sem atacar nem se virar. Só quem está de pé e
+   * fora da água funda (`canAct`). Devolve se cambaleou.
+   */
+  stagger(fromX: number, fromZ: number): boolean {
+    if (!this.canAct) return false;
+    const { body } = this;
+    let x = -fromX;
+    let z = -fromZ;
+    const len = Math.hypot(x, z);
+    if (len > 1e-6) {
+      x /= len;
+      z /= len;
+    } else {
+      // Em cima dela: para trás dele
+      x = -Math.sin(body.facing);
+      z = -Math.cos(body.facing);
+    }
+    // O passo para trás; a nure-onna, enrolada na beira, não sai do lugar (só o tronco recua, na pose)
+    if (body.kind.mover !== 'serpent') {
+      this.knockX += x * STAGGER_KNOCK * cfg.knockScale;
+      this.knockZ += z * STAGGER_KNOCK * cfg.knockScale;
+    }
+    const tilt = STAGGER_TILT * cfg.tiltPerKnock * cfg.stiffness ** 0.5;
+    this.leanVX += x * tilt;
+    this.leanVZ += z * tilt;
+    this.flinch = Math.max(this.flinch, 0.6);
+    this.enter('stagger');
     return true;
   }
 
@@ -314,6 +366,10 @@ export class EnemyCombat {
     const away = nagi ? Math.hypot(nagi.x - p.x, nagi.z - p.z) : Infinity;
 
     switch (this.state) {
+      case 'stagger':
+        // Não se vira; no fim, em guarda, de frente para a luta
+        if (this.time >= defense.staggerTime) this.enter('guard');
+        break;
       case 'hurt':
         if (this.time >= cfg.hurtTime) this.enter('guard');
         this.face(nagi, dt);

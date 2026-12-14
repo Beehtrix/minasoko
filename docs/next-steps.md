@@ -13,7 +13,7 @@
 | Troca de assets (retrô realista) | tudo aprovado até 2026-12-11; fechada com as carpas do lago |
 | 3. Água e Mogu | ✅ pronta: água com ondas, raso (mais lento) e fundo, Mogu seguindo e evitando a luz, prato d'água, microinterações, resgate, montaria, comando contextual, jato d'água e lanternas de pedra acesas |
 | Vida e inventário (adiantados das fases 5 e 8) | ✅ pronta: vida, morte e checkpoint, modelo de inventário, barra de atalhos, tela de inventário e os 23 itens da lista, com modelo 3D e ícone |
-| 5. Combate | ✅ pronta: dano nos alvos, bonecos de treino com os modelos, esquiva no rolamento, empurrão ao levar golpe, trava de mira com passos de guarda, inimigos que levam golpe, desmaiam, levantam e atacam com aviso, a kunai e o jato do Mogu empurrando |
+| 5. Combate | ✅ pronta: dano nos alvos, bonecos de treino com os modelos, esquiva no rolamento, empurrão ao levar golpe, trava de mira com passos de guarda, inimigos que levam golpe, desmaiam, levantam e atacam com aviso, a kunai e o jato do Mogu empurrando. Nova, aguardando aprovação: a defesa (aparar, bloquear com postura, esquiva perfeita e contra-golpe; §7) |
 | 6. Furtividade e inimigos | ✅ pronta: visibilidade, esconderijos, ruído, visão e ouvido, o ciclo ronda → suspeita → alerta → busca → volta, marcas acima da cabeça, ataque furtivo, reverência do kawauso, as ferramentas (pedrinha, fumaça, makibishi, dardo de sono), os disfarces (máscara kawauso, salvo-conduto), os aldeões como testemunhas e as lanternas de papel penduradas nos mapas |
 | 4. Maré | ✅ pronta: ciclo de 6 min com Perlin, sino da maré, banco de areia e porão afundado que só a baixa abre, estacas e marca da máxima nas construções, destroços que boiam |
 | 7. Dungeon | ✅ pronta: a porta trancada do templo no Alagado, o mapa do templo (átrio, pátio alagado, sala do recipiente, câmara dos sapatos, lago do claustro, Salão dos Sinos), águas controladas por sino, balança e comporta, os sapatos *mizugumo*, o Abade em três fases e os objetivos do templo. Os 7 modelos novos aprovados em 2026-12-13 |
@@ -23,6 +23,8 @@ Além de Minasoko, Iwane e Homura existem como mapas-rascunho, ligados pelos por
 templo, a primeira dungeon, pela porta do Alagado.
 
 ## 1. Aprovações
+
+**Aguardando aprovação:** a defesa da Nagi (§7), jogando: os números, os sons e as poses.
 
 Aprovados em 2026-12-13: os 7 modelos do templo (`temple-door`, `temple-hall`, `temple-cloister`,
 `sunken-bell`, `sluice-balance`, `temple-ruins` e o chefe `abade`), a dungeon e a fase 8 inteira,
@@ -236,7 +238,33 @@ se algo destoar jogando, o lugar de mexer está entre parênteses.
 - **Otimização:** normais e oclusão em 8 bits nas construções e bichos (nos prints não se vê
   diferença); a primeira abertura da mochila espera a Nagi HD baixar.
 
-## 7. Bugs do templo jogado por fora (2026-12-13, branch `fix/templo-bugs`)
+## 7. Defesa da Nagi (aguardando aprovação)
+
+Um botão só, Guarda (L, botão do meio do mouse, RB; correr no controle ficou no L3): aparar no
+aperto, bloquear segurando (com a postura e a guarda quebrada), esquiva perfeita no começo do
+rolamento (câmera lenta) e o contra-golpe que sai de qualquer um dos dois. Regras, números e o que
+cada golpe aceita em [mecânicas](design/mechanics.md#combate); números em `defenseConfig` e na pasta
+"Defesa" do painel de debug. Conquistas novas: "Aço que cede" (10 aparos) e "Por um fio" (5
+esquivas perfeitas). Quatro dicas novas na Ajuda (Movimentos).
+
+O que conferir jogando:
+- **A janela do aparo** (0,18 s) contra a estocada do soldado e a investida do kawauso: dá para
+  pegar pelo preparo (o brilho vermelho e o som)? Se ficar difícil, abrir para 0,22 s.
+- **A postura:** quantos golpes o bloqueio aguenta. Hoje um golpe de dano 2 enche 3 de 10 (2 × 1,5): a
+  quarta estocada seguida quebra a guarda (a terceira, se for uma de dano 2 depois de outras), e o que
+  esvazia entre elas (0,8 s, depois 2,5 por segundo) dá mais folga. Se ficar fácil demais, `postureCost` 2. E se o traço
+  abaixo da vida se lê.
+- **A esquiva perfeita:** rolar até 35% do rolamento (de 12% a 35%, os iframes começam em 12%); a
+  câmera lenta (×0,35 por 0,45 s) não pode enjoar repetida.
+- **O contra-golpe:** dano 3 com o castigo do cambaleio (×2) tira 6; ver se não fica forte demais
+  contra o Abade (aparado, cambaleia 1,2 s).
+- **O giratório do treino:** o braço alto se apara (ricocheteia) e se bloqueia; é o lugar de treinar.
+- **Os sons** do aparo, do bloqueio, da guarda quebrada e da esquiva perfeita (sintetizados, só
+  medidos).
+- **Dica do Mogu:** não há dica da defesa no `HintScout` (ele só aponta itens e lanternas, e uma dica
+  de combate pede dados do main); a explicação fica na Ajuda.
+
+## 8. Bugs do templo jogado por fora (2026-12-13, branch `fix/templo-bugs`)
 
 Um amigo jogou a fase 7 no site e achou bugs; a varredura do código achou 29 pontos, corrigidos
 um a um, cada um com teste. Os que mudam o jogo:

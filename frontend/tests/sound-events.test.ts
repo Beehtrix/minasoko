@@ -12,7 +12,7 @@ import { fakeAudio } from './support/fake-audio';
 const KINDS = ['kawauso', 'kurozumi-soldier', 'funayurei', 'nure-onna'] as const;
 
 describe('os sons novos tocam sem erro (o navegador recusaria rampa até zero ou valor inválido)', () => {
-  it('a Nagi, os mizugumo, os portões e a interface', () => {
+  it('a Nagi, os mizugumo, os portões, a interface e a defesa', () => {
     const { ctx, audio, out } = fakeAudio();
     const s = new GameSounds(audio, out);
     for (const play of [
@@ -33,6 +33,12 @@ describe('os sons novos tocam sem erro (o navegador recusaria rampa até zero ou
       () => s.mapOpen(),
       () => s.objective(),
       () => s.achievement(),
+      // A defesa: aparo, bloqueio (fraco e forte), guarda quebrada, esquiva perfeita
+      () => s.parry(),
+      () => s.block(0.3),
+      () => s.block(1),
+      () => s.guardBreak(),
+      () => s.perfectDodge(),
     ]) {
       const before = ctx.total;
       play();

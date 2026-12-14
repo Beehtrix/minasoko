@@ -935,6 +935,69 @@ export class GameSounds {
     [D5, E5, A5, D5 * 2].forEach((f, i) => this.pluck(t + 0.12 + i * 0.13, f, 0.12, 0.9));
   }
 
+  // --- a defesa da Nagi (combat/defense.ts) ---
+  /**
+   * O aparo: aço contra aço, forte e limpo. O estalo do choque, três parciais sem casar (soa a
+   * lâmina, não a sino) que somem devagar, e um baque curto por baixo, do tranco nos braços.
+   */
+  parry(): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = 0.96 + Math.random() * 0.08;
+    this.burst(t, 0.05, { type: 'highpass', from: 5200, to: 2600, volume: 0.3, attack: 0.001 });
+    this.burst(t, 0.12, { type: 'bandpass', from: 3400 * vary, to: 1800, q: 2.4, volume: 0.16, attack: 0.002 });
+    for (const [ratio, volume, decay] of [[1, 0.09, 0.9], [2.76, 0.05, 0.55], [5.4, 0.025, 0.3]] as const) {
+      this.tone(t, 1870 * vary * ratio, volume, decay, 'sine');
+    }
+    // Um parcial quase igual ao primeiro: o batimento lento do aço vibrando
+    this.tone(t, 1870 * vary * 1.004, 0.05, 0.8, 'sine');
+    this.thump(t, 210, 90, 0.07, 0.22);
+  }
+
+  /**
+   * O bloqueio: o golpe para na lâmina atravessada. Baque abafado (madeira e pano) com um tique
+   * curto e grave do aço, sem o canto do aparo. `strength` 0 a 1: o tamanho do golpe.
+   */
+  block(strength = 1): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    const vary = 0.92 + Math.random() * 0.16;
+    const s = 0.55 + 0.45 * Math.min(1, strength);
+    this.thump(t, 150 * vary, 60, 0.11, 0.34 * s);
+    this.burst(t, 0.09, { type: 'lowpass', from: 1500 * vary, to: 450, volume: 0.22 * s, attack: 0.002 });
+    this.burst(t, 0.04, { type: 'bandpass', from: 2300 * vary, to: 1400, q: 3, volume: 0.09 * s, attack: 0.001 });
+    this.tone(t, 980 * vary, 0.02 * s, 0.14, 'triangle');
+  }
+
+  /**
+   * A guarda quebrou: o golpe que passa por cima da lâmina, o aço raspando para o lado (o filtro
+   * descendo), um baque mais pesado e o gemido curto dela, sem fôlego.
+   */
+  guardBreak(): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    this.thump(t, 130, 45, 0.22, 0.42);
+    this.burst(t, 0.12, { type: 'lowpass', from: 1800, to: 350, volume: 0.26, attack: 0.002 });
+    this.burst(t + 0.01, 0.38, { type: 'bandpass', from: 3600, to: 900, q: 4, volume: 0.1, attack: 0.004 });
+    this.tone(t, 1400, 0.035, 0.35, 'sine');
+    this.tone(t, 1400 * 2.76, 0.015, 0.2, 'sine');
+    this.voiced(t + 0.06, [330, 300, 210], 0.24, 0.08, NH, 0.2);
+  }
+
+  /**
+   * A esquiva perfeita: um sopro grave e comprido que desce (o golpe passando rente), com um baque
+   * fundo e lento por baixo, do mundo desacelerando.
+   */
+  perfectDodge(): void {
+    if (!this.running()) return;
+    const t = this.ctx.currentTime + 0.005;
+    this.burst(t, 0.7, { type: 'bandpass', from: 900, to: 160, q: 1.3, volume: 0.3, attack: 0.05 });
+    this.burst(t, 0.5, { type: 'lowpass', from: 600, to: 120, volume: 0.18, attack: 0.12 });
+    this.thump(t, 80, 34, 0.6, 0.3);
+    this.tone(t + 0.02, 1318.5 / 2, 0.012, 0.9, 'sine');
+  }
+  // --- fim da defesa ---
+
   private running(): boolean {
     return !(typeof AudioContext !== 'undefined' && this.ctx instanceof AudioContext && this.ctx.state !== 'running');
   }

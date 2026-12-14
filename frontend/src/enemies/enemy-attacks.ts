@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { legLength } from '../characters/biped-pose';
 import type { Figure } from '../characters/figure';
+import { ENEMY_GUARD_RULES, NO_DEFENSE, resolveDefense, type DefenseOutcome } from '../combat/defense';
 import { enemyAttackConfig as cfg } from '../data/config';
 import type { EnemyStrike, NagiStealth } from './enemy-ai';
 import type { EnemyKind, EnemyKindId } from './enemy-kinds';
@@ -172,6 +173,11 @@ function touches(s: Shape, nagi: NagiStealth): boolean {
  * (a pose, o brilho de `telegraph` e o som), o golpe e a recuperação; o acerto na Nagi vira
  * `EnemyStrike`, no máximo um por ataque. No preparo ele vira para ela; depois o golpe vai reto,
  * e sair de lado (ou rolar) escapa.
+ *
+ * A defesa dela (combat/defense.ts) decide o que o toque vira: `hit` de sempre, `blocked`, `parried`
+ * ou `perfect-dodge`. Só o `hit` solta o evento de acerto; os outros saem só na lista, e o som é do
+ * main.ts. Aparado, o ataque para na hora (`parried` fica true até `takeParried`): quem cambaleia é
+ * o Enemy.
  */
 export class EnemyAttacks {
   /** O ataque em curso (id), ou null. */
@@ -196,6 +202,8 @@ export class EnemyAttacks {
   private readonly balls: Ball[] = [];
   private readonly shots: WaterShot[] = [];
   private readonly events: AttackEvent[] = [];
+  /** O último golpe foi aparado (o ataque parou): o Enemy lê com `takeParried` e cambaleia. */
+  private parriedNow = false;
   /** Ossos que só os ataques giram ou movem (a lança, a base da cauda): voltam ao descanso no fim. */
   private touched = { weapon: false, tail: false };
 
@@ -319,6 +327,8 @@ export class EnemyAttacks {
       const step = this.steps[this.index];
       const u = clamp01(this.stepTime / step.time);
       this.run(step, u, dt, body, nagi, strikes);
+      // Aparado: o ataque já parou
+      if (!this.current) break;
       this.lastU = u;
       if (this.stepTime < step.time) break;
       this.stepTime -= step.time;
@@ -335,6 +345,13 @@ export class EnemyAttacks {
   /** Os golpes de água jogados desde a última vez (o main.ts os desenha). */
   takeShots(): WaterShot[] {
     return this.shots.splice(0);
+  }
+
+  /** Algum golpe foi aparado desde a última vez? (esvazia) */
+  takeParried(): boolean {
+    const was = this.parriedNow;
+    this.parriedNow = false;
+    return was;
   }
 
   /** O que aconteceu desde a última vez (para o som e o efeito). */
@@ -358,16 +375,25 @@ export class EnemyAttacks {
     this.telegraph = step.phase === 'strike' && this.index > 0 && this.steps[this.index - 1].phase === 'windup' ? Math.max(0, 1 - u * 3) : 0;
     body.facing = this.heading;
     if (step.move !== 0) this.advance(step, u, body, nagi);
-    if (!step.hits || this.struck || !nagi || nagi.dodging) return;
+    if (!step.hits || this.struck || !nagi) return;
     // Três amostras entre o passo anterior e este: um golpe rápido não pula por cima dela
     for (let k = 1; k <= 3; k++) {
       const shape = this.shape(step.tag, lerp(this.lastU, u, k / 3), body);
       if (!shape) continue;
       if (shape.clear < Infinity && nagi.y - body.position.y > shape.clear) continue;
+      // O toque conta mesmo rolando: é ele que diz se a esquiva foi perfeita
       if (!touches(shape, nagi)) continue;
       const a = this.current!;
-      strikes.push(this.strikeOn(nagi, body, cfg[a].damage, cfg[a].knock, cfg[a].lift, a, (shape.ay + shape.by) / 2));
+      const p = body.position;
+      const outcome = resolveDefense(nagi.defense ?? NO_DEFENSE, ENEMY_GUARD_RULES[a], nagi.dodging, p.x - nagi.x, p.z - nagi.z);
+      // Rolando fora da janela perfeita: não pega agora (pode pegar se o rolamento acabar no golpe)
+      if (!outcome) return;
+      strikes.push(this.strikeOn(nagi, body, cfg[a].damage, cfg[a].knock, cfg[a].lift, a, (shape.ay + shape.by) / 2, outcome));
       this.struck = true;
+      if (outcome === 'parried') {
+        this.parriedNow = true;
+        this.cancel();
+      }
       return;
     }
   }
@@ -455,7 +481,7 @@ export class EnemyAttacks {
     return null;
   }
 
-  private strikeOn(nagi: NagiStealth, body: AttackBody, damage: number, knock: number, lift: number, attack: AttackId, y: number): EnemyStrike {
+  private strikeOn(nagi: NagiStealth, body: AttackBody, damage: number, knock: number, lift: number, attack: AttackId, y: number, outcome: DefenseOutcome): EnemyStrike {
     let dx = nagi.x - body.position.x;
     let dz = nagi.z - body.position.z;
     const len = Math.hypot(dx, dz);
@@ -467,8 +493,13 @@ export class EnemyAttacks {
       dz = Math.cos(this.heading);
     }
     const at = THREE.MathUtils.clamp(y, nagi.y, nagi.y + nagi.height);
-    this.emit('hit', nagi.x, at, nagi.z, attack);
-    return { damage, dirX: dx, dirZ: dz, knock, lift, attack, x: nagi.x, y: at, z: nagi.z };
+    if (outcome === 'hit') {
+      this.emit('hit', nagi.x, at, nagi.z, attack);
+      return { damage, dirX: dx, dirZ: dz, knock, lift, attack, outcome, x: nagi.x, y: at, z: nagi.z };
+    }
+    // Na guarda, o encontro é na lâmina, à frente dela (a faísca do main sai ali); na esquiva, no corpo
+    const front = outcome === 'perfect-dodge' ? 0 : nagi.radius * 1.3;
+    return { damage, dirX: dx, dirZ: dz, knock, lift, attack, outcome, x: nagi.x - dx * front, y: at, z: nagi.z - dz * front };
   }
 
   /** O funayūrei joga a água da concha onde ela vai estar quando a água chegar. */
@@ -493,7 +524,10 @@ export class EnemyAttacks {
     this.shots.push({ from: from.clone(), to: to.clone(), flight: l.flight });
   }
 
-  /** A água no ar: quando cai, pega se ela estiver a até `splash` da cápsula (e não rolando). */
+  /**
+   * A água no ar: quando cai, toca se ela estiver a até `splash` da cápsula; daí a defesa dela decide
+   * (a água só se bloqueia; rolando, só a esquiva perfeita conta, e o resto cai sem pegar).
+   */
   private flyBalls(dt: number, nagi: NagiStealth | null, strikes: EnemyStrike[]): void {
     for (let i = this.balls.length - 1; i >= 0; i--) {
       const ball = this.balls[i];
@@ -502,11 +536,9 @@ export class EnemyAttacks {
       this.balls.splice(i, 1);
       const l = cfg.ladle;
       const to = ball.to;
-      const hit =
-        nagi &&
-        !nagi.dodging &&
-        touches({ ax: to.x, ay: to.y, az: to.z, bx: to.x, by: to.y, bz: to.z, radius: l.splash, clear: Infinity }, nagi);
-      if (!hit || !nagi) {
+      const touched = nagi && touches({ ax: to.x, ay: to.y, az: to.z, bx: to.x, by: to.y, bz: to.z, radius: l.splash, clear: Infinity }, nagi);
+      const outcome = touched && nagi ? resolveDefense(nagi.defense ?? NO_DEFENSE, ENEMY_GUARD_RULES.ladle, nagi.dodging, ball.from.x - nagi.x, ball.from.z - nagi.z) : null;
+      if (!outcome || !nagi) {
         this.emit('splash', to.x, to.y, to.z, 'ladle');
         continue;
       }
@@ -516,8 +548,11 @@ export class EnemyAttacks {
       dx /= len;
       dz /= len;
       const y = nagi.y + nagi.height * 0.5;
-      this.emit('hit', nagi.x, y, nagi.z, 'ladle');
-      strikes.push({ damage: l.damage, dirX: dx, dirZ: dz, knock: l.knock, lift: l.lift, attack: 'ladle', x: nagi.x, y, z: nagi.z });
+      // Só o acerto de verdade solta o evento; a esquiva perfeita ainda espirra no chão, onde ela estava
+      if (outcome === 'hit') this.emit('hit', nagi.x, y, nagi.z, 'ladle');
+      else if (outcome === 'perfect-dodge') this.emit('splash', to.x, to.y, to.z, 'ladle');
+      const front = outcome === 'blocked' ? nagi.radius * 1.3 : 0;
+      strikes.push({ damage: l.damage, dirX: dx, dirZ: dz, knock: l.knock, lift: l.lift, attack: 'ladle', outcome, x: nagi.x - dx * front, y, z: nagi.z - dz * front });
     }
   }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MELEE, NO_DEFENSE, UNGUARDABLE, resolveDefense, type DefenseOutcome, type NagiDefense } from './defense';
 import { RAPIER, type Physics } from '../core/physics';
 import { trainingConfig as cfg } from '../data/config';
 import { retroMaterial } from '../render/retro-material';
@@ -18,8 +19,29 @@ export interface SpinnerVictim {
   radius: number;
   /** Altura da cápsula agora (agachada e rolando é baixa). */
   height: number;
-  /** No meio do rolamento: o braço passa sem acertar. */
+  /** Nos iframes do rolamento: o braço passa sem acertar (ou é esquiva perfeita, logo no começo dele). */
   dodging: boolean;
+  /** A guarda dela (combat/defense.ts): o braço alto se apara e bloqueia; o baixo só se pula. */
+  defense?: NagiDefense;
+}
+
+/** Um golpe do braço que tocou a Nagi: para onde empurra e o que a defesa dela fez. */
+export interface SpinnerStrike {
+  dirX: number;
+  dirZ: number;
+  outcome: DefenseOutcome;
+  /** Onde o braço tocou nela (a faísca do aparo, o clarão). */
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Um braço que passa pelo corpo dela: para onde empurra e qual dos dois. */
+export interface SpinnerTouch {
+  dirX: number;
+  dirZ: number;
+  /** O alto se apara e bloqueia; o baixo só se pula. */
+  high: boolean;
 }
 
 /** As medidas do giratório (m): o modelo do Blender segue as mesmas. */
@@ -32,6 +54,8 @@ export const SPINNER_SIZE = {
 
 /** Abaixo disto (rad/s) o braço só encosta, não machuca. */
 const HARMLESS = 3;
+/** Aparado, o braço volta para trás com esta fração do giro (e logo freia: já não machuca). */
+const RICOCHET = 0.3;
 const WOOD = '#6a5240';
 const BAMBOO = '#a9a462';
 const STRAW = '#c4a96b';
@@ -84,9 +108,10 @@ export class TrainingSpinner implements CombatTarget {
   /** O giro dos braços (rad, yaw do braço alto) e a velocidade dele (rad/s; positivo = sentido de +yaw). */
   angle: number;
   omega = 0;
-  /** Quantas vezes ele acertou a Nagi, e quantas levou golpe dela. */
+  /** Quantas vezes ele acertou a Nagi, quantas levou golpe dela e quantas ela o aparou. */
   strikes = 0;
   hits = 0;
+  parries = 0;
   private readonly tilt = new THREE.Group();
   private readonly model = new THREE.Group();
   private readonly arms: THREE.Object3D;
@@ -159,10 +184,11 @@ export class TrainingSpinner implements CombatTarget {
   }
 
   /**
-   * Passo fixo: o ritmo, o giro e o braço contra a Nagi. Devolve para onde ela é empurrada se um
-   * braço a acertou neste passo (null se não).
+   * Passo fixo: o ritmo, o giro e o braço contra a Nagi. Devolve o golpe se um braço a tocou neste
+   * passo (null se não): para onde empurra e o que a guarda dela fez (combat/defense.ts). O braço
+   * alto se apara e bloqueia; o baixo só se pula. Aparado, o braço ricocheteia e a volta rápida acaba.
    */
-  fixedUpdate(dt: number, victim: SpinnerVictim | null): { dirX: number; dirZ: number } | null {
+  fixedUpdate(dt: number, victim: SpinnerVictim | null): SpinnerStrike | null {
     this.time += dt;
     this.cooldown = Math.max(0, this.cooldown - dt);
     const approach = (want: number, rate: number): void => {
@@ -191,23 +217,47 @@ export class TrainingSpinner implements CombatTarget {
     // O balanço de quando apanha (uma mola só, para o lado de fora)
     this.wobbleVel += (-90 * this.wobble - 7 * this.wobbleVel) * dt;
     this.wobble += this.wobbleVel * dt;
-    if (!victim || !this.dangerous || this.cooldown > 0 || victim.dodging) return null;
-    const push = this.armHits(victim);
-    if (!push) return null;
+    // Rolando também testa o toque: o braço que pegaria logo no começo do rolamento é esquiva perfeita
+    if (!victim || !this.dangerous || this.cooldown > 0) return null;
+    const touch = this.armHits(victim);
+    if (!touch) return null;
+    const outcome = resolveDefense(
+      victim.defense ?? NO_DEFENSE,
+      touch.high ? MELEE : UNGUARDABLE,
+      victim.dodging,
+      this.position.x - victim.x,
+      this.position.z - victim.z,
+    );
+    // Nos iframes sem ser perfeita: só não pega (pode pegar ainda, se o rolamento acabar no caminho)
+    if (!outcome) return null;
     this.cooldown = 0.6;
-    this.strikes++;
-    this.events.push({ kind: 'strike', x: victim.x, y: victim.y + victim.height * 0.6, z: victim.z, dirX: push.dirX, dirZ: push.dirZ, strength: 1 });
-    return push;
+    const at = { x: victim.x, y: victim.y + victim.height * 0.6, z: victim.z };
+    if (outcome === 'hit') {
+      this.strikes++;
+      this.events.push({ kind: 'strike', ...at, dirX: touch.dirX, dirZ: touch.dirZ, strength: 1 });
+    } else if (outcome === 'parried') this.ricochet(at, touch);
+    // Bloqueado e esquiva perfeita: o som e o efeito são de quem recebe (receiveStrike do main.ts)
+    return { dirX: touch.dirX, dirZ: touch.dirZ, outcome, ...at };
   }
 
-  /** Algum braço passa pelo corpo dela? Devolve para onde o braço a empurra. */
-  armHits(v: SpinnerVictim): { dirX: number; dirZ: number } | null {
+  /** Aparado: o braço bate na lâmina e volta, freando; o poste chacoalha. Acaba a volta rápida. */
+  private ricochet(at: { x: number; y: number; z: number }, touch: SpinnerTouch): void {
+    this.parries++;
+    this.omega *= -RICOCHET;
+    this.wobbleVel += 3;
+    this.flash = 0.6;
+    this.enter('settle');
+    this.events.push({ kind: 'deflect', ...at, dirX: -touch.dirX, dirZ: -touch.dirZ, strength: 1 });
+  }
+
+  /** Algum braço passa pelo corpo dela? Devolve para onde o braço a empurra, e qual braço. */
+  armHits(v: SpinnerVictim): SpinnerTouch | null {
     const r = SPINNER_SIZE.armRadius;
     const rx = v.x - this.position.x;
     const rz = v.z - this.position.z;
-    for (const [h, offset] of [
-      [cfg.spinnerHighArm, 0],
-      [cfg.spinnerLowArm, Math.PI],
+    for (const [h, offset, high] of [
+      [cfg.spinnerHighArm, 0, true],
+      [cfg.spinnerLowArm, Math.PI, false],
     ] as const) {
       const y = this.position.y + h;
       if (y + r < v.y || y - r > v.y + v.height) continue;
@@ -226,7 +276,7 @@ export class TrainingSpinner implements CombatTarget {
       const px = tx * 0.8 + ax * 0.6;
       const pz = tz * 0.8 + az * 0.6;
       const len = Math.hypot(px, pz) || 1;
-      return { dirX: px / len, dirZ: pz / len };
+      return { dirX: px / len, dirZ: pz / len, high };
     }
     return null;
   }

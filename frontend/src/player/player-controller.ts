@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { RAPIER, type Physics } from '../core/physics';
 import type { Input } from '../core/input';
-import { playerConfig as cfg } from '../data/config';
+import { defenseConfig, playerConfig as cfg } from '../data/config';
 import type { CombatTargets } from '../combat/targets';
+import type { NagiDefense } from '../combat/defense';
 import { ATTACKS, attackConfig, type AttackDef, type AttackId } from './attacks';
+import { Guard } from './guard';
 
 /**
  * move: chão/ar normal · roll: rolando no chão · attack: golpeando ·
@@ -21,6 +23,17 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** Virar sozinha para o alvo de um gesto: constante de tempo (s) e giro máximo (rad/s). */
 const TURN_TOWARD_TIME = 0.16;
 const TURN_TOWARD_SPEED = 7;
+/** De Guarda, sem a mira travada, ela vira devagar para o comando: constante de tempo (s) e giro máximo (rad/s). */
+const GUARD_TURN_TIME = 0.22;
+const GUARD_TURN_SPEED = 6;
+/**
+ * O contra-golpe puxa até o alvo mais perto neste cone (cosseno do meio ângulo) em volta do comando,
+ * ou da frente dela sem comando, e para a esta folga (m) da beira dele. Na trava de mira, o alvo tem
+ * este raio (m).
+ */
+const PULL_CONE_COS = Math.cos((75 * Math.PI) / 180);
+const PULL_STOP = 0.5;
+const PULL_LOCK_RADIUS = 0.4;
 /** Bater numa parede acima desta velocidade (m/s) dá o tranco na animação. */
 const WALL_BUMP_SPEED = 4;
 /** Quanto da rampa nova entra a cada passo (suaviza os degraus da autoescada). */
@@ -100,6 +113,11 @@ export class PlayerController {
   lockTarget: { x: number; z: number } | null = null;
   /** Quantas vezes ela levou um empurrão (para a animação e os testes). */
   knocks = 0;
+  /**
+   * A Guarda (player/guard.ts): aparo, bloqueio, postura e a janela do contra-golpe. Quem pode guardar
+   * (de pé, no chão, sem atacar nem rolar) é decidido aqui, a cada passo.
+   */
+  readonly guard = new Guard();
 
   private readonly cc: RAPIER.KinematicCharacterController;
   private readonly prevPos = new THREE.Vector3();
@@ -134,6 +152,12 @@ export class PlayerController {
   private grabCooldown = 0;
   /** Segundos que faltam do empurrão de um golpe (o controle não responde). */
   private knockTimer = 0;
+  /** Segundos que faltam do empurrão de um golpe bloqueado (o direcional não anda, a guarda fica). */
+  private blockTimer = 0;
+  /** O pico do passo do golpe em curso (m/s): o da tabela, ou o do contra-golpe, que puxa até o alvo. */
+  private lungePeak = 0;
+  /** Para onde o contra-golpe puxa (o alvo, no começo do golpe); null nos outros. */
+  private pullAt: { x: number; z: number } | null = null;
   private readonly standHalf = cfg.height / 2 - cfg.radius;
   private readonly crouchHalf = cfg.crouchHeight / 2 - cfg.radius;
   private halfHeight = this.standHalf;
@@ -206,6 +230,29 @@ export class PlayerController {
     return this.lockTarget !== null && this.state === 'move' && !this.sprinting;
   }
 
+  /**
+   * A guarda e o rolamento, para os golpes dos inimigos (combat/defense.ts). A frente é a mesma dos
+   * golpes dela: (sen, cos) do `facing`.
+   */
+  get defense(): NagiDefense {
+    return this.guard.defense(Math.sin(this.facing), Math.cos(this.facing), this.state === 'roll' ? this.rollT : null);
+  }
+
+  /** A Guarda levantada (aparo ou bloqueio): para a animação. */
+  get guardRaised(): boolean {
+    return this.guard.raised;
+  }
+
+  /** A guarda quebrou: atordoada, sem agir (para a animação). */
+  get guardBroken(): boolean {
+    return this.guard.broken;
+  }
+
+  /** Os contadores da guarda (aparos, bloqueios, quebras, esquivas perfeitas): o animador toca o pulso quando mudam. */
+  get guardEvents(): Guard {
+    return this.guard;
+  }
+
   /** Progresso do golpe atual (0 a 1). */
   get attackProgress(): number {
     return this.state === 'attack' ? this.attackT : 0;
@@ -242,7 +289,10 @@ export class PlayerController {
     this.rollCooldown = Math.max(0, this.rollCooldown - dt);
     this.comboPause = Math.max(0, this.comboPause - dt);
     this.knockTimer = Math.max(0, this.knockTimer - dt);
-    this.sprinting = input.sprint;
+    this.blockTimer = Math.max(0, this.blockTimer - dt);
+    this.updateGuard(dt, input);
+    // De guarda não se corre
+    this.sprinting = input.sprint && !this.guard.raised;
 
     if (this.state !== 'move') this.turnGoal = null;
     // Montada, quem a leva é o Mogu: o Ride põe o corpo no assento a cada passo (ride())
@@ -252,20 +302,69 @@ export class PlayerController {
     else if (this.state === 'hang') this.updateHang(dt, input);
     else if (this.state === 'climb') this.updateClimb(dt);
     else this.updateMove(dt, input);
+    // Pular, rolar, agachar ou atacar baixa a guarda já neste passo: os golpes dos inimigos vêm depois
+    if (this.guard.raised && !this.canGuard()) this.guard.fixedUpdate(0, false, false, false);
 
     const target = this.crouching ? 1 : 0;
     this.crouchBlend += (target - this.crouchBlend) * Math.min(1, dt * 14);
   }
 
+  // ---------- guarda ----------
+
+  /** De pé no chão, se movendo (sem golpe, rolamento, borda nem Mogu), sem agachar e sem empurrão. */
+  private canGuard(): boolean {
+    return this.state === 'move' && this.grounded && !this.crouching && this.knockTimer <= 0 && !this.jumpRising;
+  }
+
+  /**
+   * A Guarda: o aperto abre a janela do aparo, segurando ela bloqueia. Apertada sem poder (no ar,
+   * rolando, no começo de um golpe), o aperto fica guardado no Input e vale assim que der.
+   */
+  private updateGuard(dt: number, input: Input): void {
+    let pressed = false;
+    // No fim de um golpe (onde o direcional já solta), apertar Guarda solta o golpe e levanta a guarda
+    const def = this.attack;
+    if (this.state === 'attack' && this.grounded && !def.air && !def.plunge && this.attackT >= attackConfig.moveCancelAt && input.consume('guard')) {
+      this.state = 'move';
+      this.attackQueued = false;
+      pressed = true;
+    }
+    // Agachada, o aperto a levanta (se houver espaço) para guardar
+    if (this.state === 'move' && this.grounded && this.crouching && this.knockTimer <= 0 && !this.guard.broken && input.consume('guard')) {
+      pressed = this.setCrouch(false);
+    }
+    const can = this.canGuard();
+    if (can && !pressed) pressed = input.consume('guard');
+    const still = this.wish.lengthSq() < 0.01 && Math.hypot(this.velocity.x, this.velocity.z) < 0.5;
+    this.guard.fixedUpdate(dt, !!input.guardHeld, pressed, can, still);
+  }
+
+  /**
+   * Um golpe bloqueado (o main, com o `outcome` 'blocked'): um empurrão menor, sem pulinho, que
+   * desliza no chão e vai sumindo sozinho por `knockTime`. Não tira o controle nem baixa a guarda
+   * (rolar e atacar ainda respondem); a guarda quebrada freia do mesmo jeito (o `guard.broken`
+   * segura o resto). Fora do movimento (rolando, montada, pendurada), é o `knock` de sempre.
+   */
+  shove(dx: number, dz: number, speed: number): void {
+    if (this.state !== 'move') return this.knock(dx, dz, speed);
+    const len = Math.hypot(dx, dz) || 1;
+    this.velocity.x = (dx / len) * speed;
+    this.velocity.z = (dz / len) * speed;
+    this.blockTimer = cfg.knockTime;
+  }
+
   // ---------- estado: mover ----------
 
   private updateMove(dt: number, input: Input): void {
-    // Empurrada por um golpe: o direcional não manda e nada começa até o empurrão passar
-    if (this.knockTimer > 0) {
+    // Empurrada por um golpe, ou com a guarda quebrada: o direcional não manda e nada começa até passar
+    const broken = this.guard.broken;
+    if (this.knockTimer > 0 || broken) {
       this.wish.set(0, 0, 0);
       this.heading = null;
     }
-    const free = this.knockTimer <= 0;
+    const free = this.knockTimer <= 0 && !broken;
+    // Bloqueou um golpe: o empurrão menor vai sumindo, mas rolar e atacar ainda respondem
+    const pushed = this.blockTimer > 0;
     // Rolar (só no chão; apertado no ar, fica guardado e sai ao pousar)
     if (free && this.grounded && this.rollCooldown <= 0 && input.consume('roll')) {
       this.startRoll();
@@ -278,7 +377,11 @@ export class PlayerController {
     // golpe, o giro; correndo, o corte em avanço; senão, o começo do combo
     if (free && this.grounded && input.consume('attack')) {
       const speed = Math.hypot(this.velocity.x, this.velocity.z);
-      if (this.crouching && !input.sprint) this.startAttack('sweep');
+      // Com a janela do contra-golpe aberta (aparou, ou esquivou no último instante), sai o contra-golpe
+      if (this.guard.counterReady && this.setCrouch(false)) {
+        this.guard.consumeCounter();
+        this.startAttack('riposte');
+      } else if (this.crouching && !input.sprint) this.startAttack('sweep');
       else if (this.setCrouch(false)) this.startAttack(this.comboPause > 0 ? 'spin' : speed > attackConfig.dashFrom ? 'dash' : 'slash1');
       if (this.state === 'attack') {
         this.updateAttack(dt, input);
@@ -288,7 +391,7 @@ export class PlayerController {
 
     // Agachar (só no chão); correr ou pular levanta, se houver espaço
     // Agachar no chão alterna; no ar, mergulha com a lâmina para baixo
-    if (input.consume('crouch')) {
+    if (!broken && input.consume('crouch')) {
       if (this.grounded) this.setCrouch(!this.crouching);
       else if (this.airTime > attackConfig.airAfter) {
         this.startAttack('plunge');
@@ -305,7 +408,9 @@ export class PlayerController {
     if (this.crouching && input.sprint) this.setCrouch(false);
 
     // De guarda (mira travada, sem correr) ela anda mais devagar, encarando o alvo
-    const gait = this.crouching ? cfg.crouchSpeed : input.sprint ? cfg.runSpeed : input.walk ? cfg.walkSpeed : this.lockTarget ? cfg.guardSpeed : cfg.jogSpeed;
+    let gait = this.crouching ? cfg.crouchSpeed : input.sprint ? cfg.runSpeed : input.walk ? cfg.walkSpeed : this.lockTarget ? cfg.guardSpeed : cfg.jogSpeed;
+    // Com a Guarda levantada, devagar e sem correr
+    if (this.guard.raised) gait = Math.min(gait, defenseConfig.guardSpeed);
     const speed = gait * this.wadeFactor();
 
     // Velocidade horizontal: vai até o alvo como vetor (a diagonal não acelera mais que a reta).
@@ -315,11 +420,12 @@ export class PlayerController {
     let rate = !hasInput ? cfg.deceleration : against ? cfg.turnDeceleration : cfg.acceleration;
     if (!this.grounded) rate *= cfg.airControl;
     // O empurrão do golpe vai sumindo sozinho, sem o atrito todo de quem solta o direcional
-    if (!free) rate = cfg.deceleration * 0.6;
+    if (!free || pushed) rate = cfg.deceleration * 0.6;
     this.landSlowTimer = Math.max(0, this.landSlowTimer - dt);
     if (this.landSlowTimer > 0 && hasInput) rate *= 0.4; // recuperando de um pouso pesado
-    const dx = this.wish.x * speed - this.velocity.x;
-    const dz = this.wish.z * speed - this.velocity.z;
+    const goal = pushed ? 0 : speed;
+    const dx = this.wish.x * goal - this.velocity.x;
+    const dz = this.wish.z * goal - this.velocity.z;
     const dist = Math.hypot(dx, dz);
     const maxDelta = rate * dt;
     if (dist <= maxDelta) {
@@ -392,10 +498,12 @@ export class PlayerController {
       this.facing += THREE.MathUtils.clamp(diff * (1 - Math.exp(-dt / cfg.guardTurnTime)), -maxStep, maxStep);
       this.turnGoal = null;
     } else if (this.wish.lengthSq() > 0.01) {
+      // De Guarda (sem trava) ela vira devagar: a lâmina não varre de um lado ao outro
+      const raised = this.guard.raised;
       const speedT = Math.min(1, Math.hypot(this.velocity.x, this.velocity.z) / cfg.runSpeed);
-      const turnTime = cfg.turnTime * (1 + 0.6 * speedT);
+      const turnTime = raised ? GUARD_TURN_TIME : cfg.turnTime * (1 + 0.6 * speedT);
       const diff = angleDiff(this.facing, Math.atan2(this.wish.x, this.wish.z));
-      const maxStep = cfg.maxTurnSpeed * dt;
+      const maxStep = (raised ? GUARD_TURN_SPEED : cfg.maxTurnSpeed) * dt;
       this.facing += THREE.MathUtils.clamp(diff * (1 - Math.exp(-dt / turnTime)), -maxStep, maxStep);
       this.turnGoal = null;
     } else if (this.turnGoal !== null && this.grounded) {
@@ -635,6 +743,9 @@ export class PlayerController {
     this.attackQueued = false;
     this.attackHitsDone = 0;
     const def = ATTACKS[id];
+    this.lungePeak = def.lunge;
+    this.pullAt = null;
+    if (def.pull) this.aimPull(def, def.pull);
     if (def.air || def.plunge) {
       // No ar: o mortal acaba; o corte segura a queda (a subida que sobra fica pequena)
       this.flipT = -1;
@@ -649,6 +760,39 @@ export class PlayerController {
       this.plungeImpact = -1;
       this.airAttacksLeft = 0;
     }
+  }
+
+  /**
+   * O contra-golpe puxa até o alvo: a trava de mira, ou o alvo vivo mais perto em volta do comando
+   * (ou da frente dela). O pico do passo sai da distância, para ela parar com o alvo ao alcance.
+   * Sem alvo, o passo é o da tabela.
+   */
+  private aimPull(def: AttackDef, pull: number): void {
+    const p = this.currPos;
+    let goal: { x: number; z: number; radius: number } | null = null;
+    if (this.lockTarget) goal = { x: this.lockTarget.x, z: this.lockTarget.z, radius: PULL_LOCK_RADIUS };
+    else if (this.combatTargets) {
+      const aim = this.wish.lengthSq() > 0.01 ? Math.atan2(this.wish.x, this.wish.z) : this.facing;
+      const ax = Math.sin(aim);
+      const az = Math.cos(aim);
+      let best = Infinity;
+      for (const t of this.combatTargets.all) {
+        if (!t.alive) continue;
+        const dx = t.position.x - p.x;
+        const dz = t.position.z - p.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 1e-3 || d - t.radius - PULL_STOP > pull || (dx * ax + dz * az) / d < PULL_CONE_COS || d >= best) continue;
+        best = d;
+        goal = { x: t.position.x, z: t.position.z, radius: t.radius };
+      }
+    }
+    if (!goal) return;
+    const dist = Math.hypot(goal.x - p.x, goal.z - p.z);
+    const travel = THREE.MathUtils.clamp(dist - goal.radius - PULL_STOP, 0, pull);
+    // O passo em arco anda pico × duração do trecho × 2/π
+    const [from, to] = def.lungeAt;
+    this.lungePeak = travel / (def.time * (to - from) * (2 / Math.PI));
+    this.pullAt = { x: goal.x, z: goal.z };
   }
 
   /** Pulo do chão (o botão, ou soltando um golpe). */
@@ -690,7 +834,7 @@ export class PlayerController {
     // Passo à frente junto com o golpe: sobe e desce como um arco
     const [from, to] = def.lungeAt;
     const along = THREE.MathUtils.clamp((t - from) / (to - from), 0, 1);
-    const lunge = def.lungeShape === 'carry' ? def.lunge * (1 - along * along * (3 - 2 * along)) : def.lunge * Math.sin(Math.PI * along);
+    const lunge = def.lungeShape === 'carry' ? this.lungePeak * (1 - along * along * (3 - 2 * along)) : this.lungePeak * Math.sin(Math.PI * along);
     this.velocity.x = fx * lunge;
     this.velocity.z = fz * lunge;
 
@@ -802,13 +946,17 @@ export class PlayerController {
     return dx * dx + dz * dz > 0.04 ? Math.atan2(dx, dz) : null;
   }
 
-  /** No começo do golpe ela ainda mira: no alvo travado, ou para onde o direcional aponta. */
+  /**
+   * No começo do golpe ela ainda mira: no alvo do contra-golpe, no alvo travado, ou para onde o
+   * direcional aponta.
+   */
   private aimAttack(t: number, dt: number): void {
     if (t >= attackConfig.aimUntil) return;
     let goal: number | null = null;
-    if (this.lockTarget) {
-      const dx = this.lockTarget.x - this.currPos.x;
-      const dz = this.lockTarget.z - this.currPos.z;
+    const at = this.pullAt ?? this.lockTarget;
+    if (at) {
+      const dx = at.x - this.currPos.x;
+      const dz = at.z - this.currPos.z;
       if (dx * dx + dz * dz > 0.04) goal = Math.atan2(dx, dz);
     }
     if (goal === null && this.wish.lengthSq() > 0.01) goal = Math.atan2(this.wish.x, this.wish.z);
@@ -836,6 +984,7 @@ export class PlayerController {
     this.velocity.z = (dz / len) * speed;
     if (lift > 0) this.velocity.y = Math.max(this.velocity.y, lift);
     this.knockTimer = cfg.knockTime;
+    this.blockTimer = 0;
     this.knocks++;
   }
 
@@ -918,7 +1067,8 @@ export class PlayerController {
     if (this.rollAttack && this.rollT >= attackConfig.rollAttackAt && this.grounded && this.setCrouch(false)) {
       this.rollAttack = false;
       this.rollCooldown = cfg.rollCooldown;
-      this.startAttack('rising');
+      // Esquivou no último instante: no lugar do corte subindo, o contra-golpe
+      this.startAttack(this.guard.consumeCounter() ? 'riposte' : 'rising');
       this.updateAttack(dt, input!);
       return;
     }
@@ -1216,6 +1366,8 @@ export class PlayerController {
     this.landSlowTimer = 0;
     this.rollCooldown = 0;
     this.knockTimer = 0;
+    this.blockTimer = 0;
+    this.guard.reset();
     this.airJumpsLeft = cfg.airJumps;
     this.flipT = -1;
     this.readFeet(this.currPos);

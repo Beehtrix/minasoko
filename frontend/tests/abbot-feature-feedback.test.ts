@@ -9,7 +9,7 @@ import { SUNKEN_BELL } from '../src/world/temple-mechanisms';
  * recusa), e o sino lateral recusado na deixa do gesto não soa nem fica balançando.
  */
 
-const strike = (damage: number): AbbotStrike => ({ damage, dirX: 1, dirZ: 0, knock: 5, lift: 1, attack: 'sweep', x: 0, y: 1, z: 0 });
+const strike = (damage: number): AbbotStrike => ({ damage, dirX: 1, dirZ: 0, knock: 5, lift: 1, attack: 'sweep', outcome: 'hit', x: 0, y: 1, z: 0 });
 
 /** Um salão montado de mentira: só o que o fixedUpdate e o ring do feature tocam. */
 function setup(opts: { strikes?: AbbotStrike[]; accept?: boolean; ringOk?: boolean; canRing?: boolean }) {
@@ -44,6 +44,12 @@ function setup(opts: { strikes?: AbbotStrike[]; accept?: boolean; ringOk?: boole
     playing: true,
     health: { dead: false, damage: () => opts.accept ?? true },
     player: { feet: { x: 0, y: 0, z: 0 }, collider: { halfHeight: () => 0.5 }, dodging: false, state: 'move', knock: (x: number) => void knocks.push(x) },
+    // Como o do main: aplica o golpe e devolve se o dano valeu (o empurrão só então)
+    receiveStrike: (s: AbbotStrike) => {
+      const ok = opts.accept ?? true;
+      if (ok) knocks.push(s.dirX);
+      return ok;
+    },
     targets: { add: () => {}, remove: () => {} },
     sounds: { abbot: (kind: string, volume?: number) => void sounds.push({ kind, volume }) },
     waters: { levelOf: () => 0 },

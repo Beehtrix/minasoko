@@ -383,6 +383,8 @@ export class BossDirector {
       else if (e.kind === 'seal') this.breakSeal();
     }
     this.requeue(events);
+    // Ela aparou o golpe dele: o cambaleio corta o que vinha na fila (a varrida antes de afundar, na fase 3)
+    if (strikes.some((s) => s.outcome === 'parried')) this.next = null;
 
     // A vida chegou ao limite da fase: troca
     if (this.phase === 1 && a.hp <= this.floorOf(1)) this.enterPhase2();
@@ -457,8 +459,12 @@ export class BossDirector {
         this.rest = cfg.rest[0][0];
         return;
       case 'seal':
-      case 'stagger':
         a.start(this.phase === 3 ? 'sink' : 'stand');
+        return;
+      case 'stagger':
+        // Do cambaleio (o jato, o aparo dela): na fase 3 afunda; nas outras, toma fôlego antes de atacar
+        a.start(this.phase === 3 ? 'sink' : 'stand');
+        this.rest = this.restTime();
         return;
       case 'sink':
         a.start('under', foe ?? undefined);
@@ -473,8 +479,9 @@ export class BossDirector {
         // Ela perto: uma varrida antes de afundar de novo
         if (foe && Math.hypot(foe.x - a.position.x, foe.z - a.position.z) < cfg.sweep.range[1]) {
           a.start('sweep');
-          // Ele no piso, ela sobre a água funda (ou num toco): o cajado varre rente à superfície
-          a.sweepLevel = this.hooks.waters.levelOf(HALL.water) + cfg.sweep.skim;
+          // Ele no piso, ela sobre a água funda (ou num toco): o cajado sobe até a altura dela, no
+          // máximo rente à superfície (de pé no piso, a meia altura de sempre)
+          a.sweepLevel = Math.min(this.hooks.waters.levelOf(HALL.water) + cfg.sweep.skim, foe.y + cfg.sweep.height);
           this.next = 'sink';
         } else a.start('sink');
         return;

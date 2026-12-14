@@ -39,6 +39,7 @@ export const ABBOT_TEXT = {
   name: 'Abade do Templo Afundado',
   intro: 'O abade… o rio não o deixou partir.',
   guard: 'Ele apara se eu insisto… dois golpes e saio.',
+  parried: 'Aparei no tempo: ele cede. Agora!',
   veil: 'A água o protege… os sinos do salão!',
   kneel: 'Agora! Ele caiu de joelhos.',
   seal: 'O selo quebrou… agora é fundo de vez. As colunas!',
@@ -99,9 +100,10 @@ interface Mounted {
   seals: THREE.Object3D[];
   rubbles: THREE.Object3D[];
   rubbleCollider: RAPIER.Collider | null;
-  /** Já falou a dica do véu, da guarda e do jato nesta luta? */
+  /** Já falou a dica do véu, da guarda, do aparo dela e do jato nesta luta? */
   toldVeil: boolean;
   toldGuard: boolean;
+  toldParry: boolean;
   toldJet: boolean;
   debug: GUI | null;
 }
@@ -180,6 +182,7 @@ export class AbbotFeature implements MapFeature {
       rubbleCollider: null,
       toldVeil: false,
       toldGuard: false,
+      toldParry: false,
       toldJet: false,
       debug: null,
     };
@@ -223,10 +226,13 @@ export class AbbotFeature implements MapFeature {
     director.watchNagi(ctx.health.dead);
     const strikes = director.fixedUpdate(dt, this.foe(ctx));
     for (const s of strikes) {
-      // A invencibilidade de quem acabou de apanhar segura também o empurrão e o som do acerto
-      if (!ctx.health.damage(s.damage, 'enemy')) continue;
-      ctx.sounds.abbot('hit', Math.max(0.5, s.damage / 3));
-      if (ctx.player.state !== 'ride') ctx.player.knock(s.dirX, s.dirZ, s.knock, s.lift);
+      // O som e o efeito do golpe (pegou, bloqueado, aparado, esquiva perfeita) são do main; o baque
+      // do cajado só quando o dano valeu (a invencibilidade de quem acabou de apanhar recusa)
+      if (ctx.receiveStrike(s)) ctx.sounds.abbot('hit', Math.max(0.5, s.damage / 3));
+      if (s.outcome === 'parried' && !m.toldParry) {
+        m.toldParry = true;
+        ctx.say(ABBOT_TEXT.parried);
+      }
     }
     // Na lista de alvos só enquanto a luta vale (a trava de mira e os golpes dela)
     if (abbot.engaged) ctx.targets.add(abbot);
@@ -359,6 +365,7 @@ export class AbbotFeature implements MapFeature {
       radius: playerConfig.radius,
       height: 2 * (ctx.player.collider.halfHeight() + playerConfig.radius),
       dodging: ctx.player.dodging,
+      defense: ctx.player.defense,
       inside: this.m!.director.inside(f.x, f.z),
     };
   }
@@ -490,7 +497,7 @@ export class AbbotFeature implements MapFeature {
   private news(ctx: FeatureContext, m: Mounted, n: BossNews): void {
     switch (n) {
       case 'intro':
-        m.toldVeil = m.toldGuard = m.toldJet = false;
+        m.toldVeil = m.toldGuard = m.toldParry = m.toldJet = false;
         ctx.say(ABBOT_TEXT.intro);
         return;
       case 'veilOff':
