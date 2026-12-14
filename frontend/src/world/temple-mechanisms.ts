@@ -451,20 +451,23 @@ export class TempleMechanisms implements MapFeature {
     const { m } = rig;
     if (rig.t >= 0 || ctx.ledger.isTaken(m.key, Date.now())) return;
     const opens = m.def.dry === undefined || ctx.world.waterDepthAt(m.x, m.y, m.z) < m.def.dry;
+    // O baú aberto e o item na mochila vão juntos, já, e já para o save: pausar (ou a aba sair da
+    // frente) no meio do gesto salvaria o baú aberto sem o item, e ele não abre de novo. O gesto é só
+    // a cena; `add` devolve o que não coube: 0 = guardou
+    const got = opens && ctx.inventory.add(m.def.item, 1) === 0;
     if (opens) {
       ctx.ledger.claim(m.key);
       rig.t = 0;
+      ctx.save();
     }
     ctx.nagiAct(
       'pickup',
       m,
       () => {
         if (!opens) return void ctx.notify(text.inventory.chestFlooded);
-        // `add` devolve o que não coube: 0 = guardou
-        if (ctx.inventory.add(m.def.item, 1) === 0) ctx.notify(`+1 ${itemDef(m.def.item)?.name ?? m.def.item}`);
+        if (got) ctx.notify(`+1 ${itemDef(m.def.item)?.name ?? m.def.item}`);
         ctx.confirm();
         if (m.def.line) ctx.say(m.def.line);
-        ctx.save();
       },
       opens ? m.def.item : null,
     );

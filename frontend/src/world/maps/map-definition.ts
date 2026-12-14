@@ -70,8 +70,9 @@ export interface WaterBody {
    * Água controlada (dungeons: sinos de comporta, comportas, o salão do chefe): o nível sobe e desce
    * entre `min` e `max` (m, absolutos) pelo `WaterLevels` (world/water-levels.ts), começando em
    * `start` (sem isto, `level`). O alcance (`source`) é medido no `max`. Não se soma à maré.
+   * `transient`: o nível não vai no save (o salão do chefe: a luta sempre recomeça do `start`).
    */
-  control?: { id: string; min: number; max: number; start?: number };
+  control?: { id: string; min: number; max: number; start?: number; transient?: boolean };
   /**
    * Água parada das dungeons (o pátio, o claustro de baixo e o lago do templo): o Mogu nada nela,
    * mas não leva a Nagi nas costas (nem resgate, nem montaria). Quem afunda volta ao seco, e o

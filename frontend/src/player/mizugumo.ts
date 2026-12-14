@@ -1,6 +1,7 @@
 import type GUI from 'lil-gui';
 import { RAPIER, type Physics } from '../core/physics';
 import { playerConfig } from '../data/config';
+import { sightIgnored } from '../world/stealth';
 import type { PlayerController } from './player-controller';
 
 /** Os números dos sapatos mizugumo (o painel de debug mexe aqui). */
@@ -35,6 +36,11 @@ export type StrideEvent = 'deep' | 'sink';
 const PROBE_UP = playerConfig.stepHeight;
 const PROBE_REACH = 60;
 const DOWN = { x: 0, y: -1, z: 0 };
+/**
+ * A sonda atravessa os corpos de personagem (`sightIgnored`: inimigos, Abade, a Nagi): a cápsula de
+ * um funayūrei embaixo dos pés não é o fundo. As jangadas (world/floaters.ts) não estão lá e contam.
+ */
+const notCharacter = (c: { handle: number }): boolean => !sightIgnored.has(c.handle);
 
 /**
  * Os sapatos mizugumo (item-chave `mizugumo`), passivos: com eles na bolsa, a água sob os pés com
@@ -160,6 +166,8 @@ export class WaterStride {
       RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
       undefined,
       this.player.collider,
+      undefined,
+      notCharacter,
     );
     const bottom = hit ? from - hit.timeOfImpact : from - PROBE_REACH;
     const column = this.waterDepthAt(x, bottom, z);

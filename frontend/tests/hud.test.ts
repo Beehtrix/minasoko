@@ -83,8 +83,9 @@ describe('faixa de rumo', () => {
     expect(pinTarget(minasoko, { map: 'minasoko', x: 3, z: -4 }, name)).toEqual({ x: 3, z: -4, via: null });
     const north = gateSiteOf(minasoko, minasoko.gates[0]);
     expect(pinTarget(minasoko, { map: 'iwane', x: 0, z: 0 }, name)).toEqual({ x: north.x, z: north.z, via: 'Iwane' });
-    // Homura não tem portão direto a partir de Minasoko
-    expect(pinTarget(minasoko, { map: 'homura', x: 0, z: 0 }, name)).toBeNull();
+    // Homura não tem portão direto a partir de Minasoko: o caminho passa por Iwane
+    expect(pinTarget(minasoko, { map: 'homura', x: 0, z: 0 }, name)).toEqual({ x: north.x, z: north.z, via: 'Iwane' });
+    expect(pinTarget(minasoko, { map: 'nenhum', x: 0, z: 0 }, name)).toBeNull();
   });
 });
 

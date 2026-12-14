@@ -236,6 +236,28 @@ se algo destoar jogando, o lugar de mexer está entre parênteses.
 - **Otimização:** normais e oclusão em 8 bits nas construções e bichos (nos prints não se vê
   diferença); a primeira abertura da mochila espera a Nagi HD baixar.
 
+## 7. Bugs do templo jogado por fora (2026-12-13, branch `fix/templo-bugs`)
+
+Um amigo jogou a fase 7 no site e achou bugs; a varredura do código achou 29 pontos, corrigidos
+um a um, cada um com teste. Os que mudam o jogo:
+- **Progressão e save:** o Mogu não monta nem resgata mais na água parada do templo (o `noRide`
+  sumia em toda troca de mapa e dava para pular o lago e os quebra-cabeças); baú dá o item e grava
+  no mesmo passo; mapa que falha ao carregar devolve o anterior; o pergaminho do fim volta se a
+  coda se perdeu (`templo/capitulo` no registro) e espera ela pegar o selo de tinta (até
+  `abbotConfig.defeat.sealWait`); um boulder fechava o atalho pós-chefe (o templo ganhou `trailAt`).
+- **Água:** o último lugar seco é conferido antes de cada volta (água que sobe, jangada) e cai na
+  lanterna ou na partida; o salão do Abade (`transient`) não vai no save; o "Continuar" confere a
+  água no lugar salvo. Duas lanternas novas ladeiam a rampa do Salão dos Sinos.
+- **Abade:** o jato do Mogu mira nele; a varrida da fase 3 passa rente à água (`sweep.skim`); a
+  guarda só apara pela frente (`guard.front`) e só contra-ataca de perto; salta a cada três golpes
+  também de perto; contorna os tocos debaixo d'água; a trava de mira segue no mergulho; a água baixa
+  em 1,5 s na derrota (`water.calm`); os funayūrei caem antes de sumir (`shadeLinger`).
+- **Tocos:** os do lago e as colunas do salão ficam 0,2 m acima da água, e o controle sobe de
+  degraus baixos andando sobre a água (`stepFromWater`). O toco de 1,4 m do leste, do
+  `temple-hall.glb`, fica 0,5 m debaixo da água funda e não devolve o fôlego: decidir se muda o
+  modelo.
+- Saves que já venceram o Abade antes disso veem o pergaminho mais uma vez ao entrar no templo.
+
 ## Em aberto (decisões de design)
 
 - Noite ou lugares escuros: hoje a luz de fundo é sempre a do dia, então a luz não pesa na
