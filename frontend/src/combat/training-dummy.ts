@@ -14,9 +14,12 @@ export interface TrainingSpot {
   yaw: number;
 }
 
-/** O que aconteceu com um boneco, para o som e a palha voando. */
+/**
+ * O que aconteceu com um boneco, para o som e a palha voando. `strike`: o braço do giratório pegou
+ * a Nagi; `deflect`: ela aparou o braço e ele voltou (o tinido do aparo é do receiveStrike do main).
+ */
 export interface TrainingEvent {
-  kind: 'hit' | 'break' | 'mend' | 'warn' | 'swing' | 'strike';
+  kind: 'hit' | 'break' | 'mend' | 'warn' | 'swing' | 'strike' | 'deflect';
   x: number;
   y: number;
   z: number;

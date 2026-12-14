@@ -14,6 +14,7 @@ export type Action =
   | 'jump'
   | 'attack'
   | 'roll'
+  | 'guard'
   | 'lockOn'
   | 'interact'
   | 'command'
@@ -29,7 +30,7 @@ export type Action =
   | HotbarAction;
 
 /** Ações de toque; as outras da tabela de comandos (mover, correr, andar) valem enquanto seguradas. */
-const TAP_ACTIONS: ReadonlySet<string> = new Set<Action>(['jump', 'attack', 'roll', 'lockOn', 'interact', 'command', 'crouch', 'pause', 'map', 'debug', 'useItem', 'dropItem', 'inventory', ...HOTBAR_ACTIONS]);
+const TAP_ACTIONS: ReadonlySet<string> = new Set<Action>(['jump', 'attack', 'roll', 'guard', 'lockOn', 'interact', 'command', 'crouch', 'pause', 'map', 'debug', 'useItem', 'dropItem', 'inventory', ...HOTBAR_ACTIONS]);
 
 // Layout padrão (Xbox): 0=A 1=B 2=X 3=Y 4=LB 5=RB 8=Back 9=Start
 const PAD_ACTIONS: Partial<Record<number, Action>> = {
@@ -37,6 +38,7 @@ const PAD_ACTIONS: Partial<Record<number, Action>> = {
   2: 'attack',
   1: 'roll',
   4: 'lockOn',
+  5: 'guard', // RB (correr fica no L3)
   3: 'interact',
   6: 'useItem', // gatilho esquerdo
   7: 'command', // gatilho direito
@@ -63,6 +65,13 @@ export class Input {
   walk = false;
   /** Botão de pulo segurado: soltar cedo dá um pulo mais baixo. */
   jumpHeld = false;
+  /**
+   * Guarda segurada (bloqueio; player/guard.ts). O aperto também entra como toque (`consume('guard')`),
+   * que abre a janela do aparo.
+   */
+  guardHeld = false;
+  /** Botão do meio do mouse segurado (também é Guarda). */
+  private mouseGuard = false;
   usingGamepad = false;
 
   private keys = new Set<string>();
@@ -107,7 +116,10 @@ export class Input {
       if (e.code === 'Space' || e.code === 'AltLeft' || e.code === 'AltRight') e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.mouseGuard = false;
+    });
 
     canvas.addEventListener('click', () => {
       if (this.enabled && !this.pointerLocked) this.lockPointer();
@@ -116,6 +128,14 @@ export class Input {
       if (!this.enabled || !this.pointerLocked) return;
       if (e.button === 0) this.press('attack');
       if (e.button === 2) this.press('lockOn');
+      if (e.button === 1) {
+        this.mouseGuard = true;
+        this.press('guard');
+        e.preventDefault();
+      }
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 1) this.mouseGuard = false;
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     // A roda anda na barra de atalhos (com o mouse preso no jogo; no mapa ela é do zoom)
@@ -151,6 +171,8 @@ export class Input {
     this.sprint = false;
     this.walk = false;
     this.jumpHeld = false;
+    this.guardHeld = false;
+    this.mouseGuard = false;
   }
 
   /** Pede o mouse para a câmera. O navegador pode recusar (ex.: logo depois de um Esc); aí vale o próximo clique. */
@@ -192,6 +214,7 @@ export class Input {
     }
     let sprint = this.keys.has(b.sprint);
     let jumpHeld = this.keys.has(b.jump);
+    let guardHeld = this.keys.has(b.guard) || this.mouseGuard;
     const walk = this.keys.has(b.walk);
 
     // Gamepad (o primeiro conectado)
@@ -205,8 +228,9 @@ export class Input {
         my = -ly;
         this.look.x += rx * 2.6 * stick * frameDt;
         this.look.y += ry * 2.0 * stick * frameDt;
-        sprint = sprint || !!pad.buttons[10]?.pressed || !!pad.buttons[5]?.pressed;
+        sprint = sprint || !!pad.buttons[10]?.pressed;
         jumpHeld = jumpHeld || !!pad.buttons[0]?.pressed;
+        guardHeld = guardHeld || !!pad.buttons[5]?.pressed;
       }
       pad.buttons.forEach((button, i) => {
         const was = this.padPrev[i] ?? false;
@@ -226,6 +250,7 @@ export class Input {
     this.sprint = sprint;
     this.walk = walk;
     this.jumpHeld = jumpHeld;
+    this.guardHeld = guardHeld;
   }
 
   /** Retorna true (uma única vez) se a ação foi apertada há pouco. */

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Loop } from './core/loop';
+import { Loop, TimeWarp } from './core/loop';
 import { Input } from './core/input';
 import { Physics } from './core/physics';
 import { Assets } from './core/assets';
@@ -27,10 +27,12 @@ import { STAND_GESTURES, type StandGesture } from './player/nagi-clips';
 import { GAME_FEATURES } from './world/game-features';
 import { TEMPLE_MECHANISMS } from './world/temple-mechanisms';
 import type { FeatureContext, FeatureInteraction } from './world/map-features';
+import type { StrikeReceiver } from './combat/defense';
 import { WaterLevels, type WaterLevelsState } from './world/water-levels';
 import { EdgeSense, edgeConfig, edgeReaction } from './player/edge-sense';
 import { HintScout } from './companion/mogu-hints';
 import { FootFx } from './render/foot-fx';
+import { ClashFx, clashFxConfig } from './render/clash-fx';
 import { chooseLook } from './player/look-target';
 import { IdleDirector } from './player/nagi-idle';
 import { DeepWaterGuard } from './player/deep-water-guard';
@@ -84,7 +86,7 @@ import { Veil, wait } from './ui/veil';
 import { INTRO } from './story/intro-script';
 import { ScrollCutscene } from './story/scroll-cutscene';
 import { groveAt, trailAt } from './world/ground-cover';
-import { PHYSICS_STEP, cameraConfig, enemyConfig, healthConfig, stealthConfig, lockOnConfig, playerConfig, tideConfig, trainingConfig } from './data/config';
+import { PHYSICS_STEP, cameraConfig, defenseConfig, enemyConfig, healthConfig, stealthConfig, lockOnConfig, playerConfig, tideConfig, trainingConfig } from './data/config';
 import { KunaiThrower } from './combat/kunai';
 import { CaltropField, MakibishiThrower } from './combat/caltrops';
 import { Lobber, type ToolUser } from './combat/lob';
@@ -112,6 +114,7 @@ import { Hotbar } from './ui/hotbar';
 import { PickupField, PickupLedger, PickupView, pickupConfig, placePickups, type Pickup } from './world/pickups';
 import { DEV_ITEMS, GAME_ITEMS, itemDef, registerItems } from './data/items';
 import { HealthStrokes } from './ui/health-strokes';
+import { PostureBar } from './ui/posture-bar';
 
 /** Segundos entre um salvamento automático e outro, durante o jogo. */
 const AUTOSAVE_EVERY = 15;
@@ -120,6 +123,8 @@ const HIT_STOP = 0.06;
 /** O impacto do golpe dela num alvo: a pose parada por este tempo (s). */
 const STRIKE_STOP = 0.05;
 const FLASH_TIME = 0.28;
+/** O aparo: a pose dela parada um instante (s), mais que no acerto, para o choque se ver. */
+const PARRY_STOP = 0.09;
 
 const STATE_LABEL: Record<string, string | undefined> = { hang: 'pendurada', climb: 'subindo', roll: 'rolando', attack: 'atacando', ride: 'no Mogu' };
 
@@ -611,7 +616,9 @@ async function main(): Promise<void> {
   const jets = new WaterJets();
   // Poeira, respingos e ondinhas nos pés dela (render/foot-fx.ts)
   const footFx = new FootFx();
-  scene.add(marker.object, jets.object, footFx.root);
+  // As faíscas do aço na defesa: o aparo (com clarão) e o bloqueio (render/clash-fx.ts)
+  const clashFx = new ClashFx();
+  scene.add(marker.object, jets.object, footFx.root, clashFx.root);
   const aim = new THREE.Vector3();
   const spoutFrom = new THREE.Vector3();
   const spoutTo = new THREE.Vector3();
@@ -683,6 +690,54 @@ async function main(): Promise<void> {
   };
   // Itens no chão: quais já foram pegos (de todos os mapas, vai no save) e os do mapa atual
   const pickupLedger = new PickupLedger();
+  /** A câmera lenta da esquiva perfeita: o Loop escala o tempo do mundo por ela (core/loop.ts). */
+  const timeWarp = new TimeWarp();
+  /**
+   * Um golpe que chegou à Nagi (combat/defense.ts), de qualquer lado: inimigos comuns, abade, giratório.
+   * Só o `hit` tira vida (e a invencibilidade de quem acabou de apanhar segura também o empurrão).
+   * Bloqueado enche a postura e empurra pouco; aparado tranca o golpe no aço (faísca, clarão, a pose
+   * parada um instante); a esquiva perfeita desacelera o mundo. Os dois últimos abrem o contra-golpe.
+   * Devolve se tirou vida.
+   */
+  const receiveStrike: StrikeReceiver = (s) => {
+    switch (s.outcome) {
+      case 'hit':
+        if (!health.damage(s.damage, 'enemy')) return false;
+        if (player.state !== 'ride') player.knock(s.dirX, s.dirZ, s.knock, s.lift);
+        return true;
+      case 'blocked': {
+        const held = player.guard.absorb(s.damage) === 'held';
+        // Sem o pulinho: os pés seguram no chão e ela só escorrega para trás
+        player.shove(s.dirX, s.dirZ, s.knock * defenseConfig.blockKnock);
+        clashFx.clash(s.x, s.y, s.z, s.dirX, s.dirZ, false);
+        if (held) {
+          sounds.block(Math.min(1, s.damage / 2));
+          cam.shake(0.12);
+        } else {
+          // A postura encheu: a guarda abre e ela fica atordoada (o animador cambaleia pelo contador)
+          sounds.block(1);
+          sounds.guardBreak();
+          hitStop = Math.max(hitStop, HIT_STOP);
+          cam.shake(0.45);
+        }
+        return false;
+      }
+      case 'parried':
+        player.guard.parried();
+        sounds.parry();
+        clashFx.clash(s.x, s.y, s.z, s.dirX, s.dirZ, true);
+        hitStop = Math.max(hitStop, PARRY_STOP);
+        cam.shake(0.28);
+        feats.bump('parried');
+        return false;
+      case 'perfect-dodge':
+        player.guard.perfectDodge();
+        timeWarp.slow(defenseConfig.slowScale, defenseConfig.slowTime, defenseConfig.slowEase);
+        sounds.perfectDodge();
+        feats.bump('perfectDodge');
+        return false;
+    }
+  };
   // --- features dos mapas (world/map-features.ts) ---
   // Portas, sinos de comporta, balanças, o chefe: cada uma recebe este contexto nos ganchos
   const featureCtx: FeatureContext = {
@@ -706,6 +761,7 @@ async function main(): Promise<void> {
     get waters() {
       return waterLevels;
     },
+    receiveStrike,
     targets,
     get sounds() {
       return sounds;
@@ -1097,6 +1153,7 @@ async function main(): Promise<void> {
   const dishMeter = new DishMeter(uiRoot);
   const strideRing = new StrideRing(uiRoot);
   const healthStrokes = new HealthStrokes(uiRoot);
+  const postureBar = new PostureBar(uiRoot);
   const hotbar = new Hotbar(uiRoot, inventory);
   const HOTBAR_KEYS = ['hotbar1', 'hotbar2', 'hotbar3', 'hotbar4', 'hotbar5', 'hotbar6', 'hotbar7', 'hotbar8', 'hotbar9'] as const;
   const waypoint = new Waypoint(uiRoot);
@@ -1239,6 +1296,7 @@ async function main(): Promise<void> {
       level.setWildlifeRange(g.wildlifeRange);
     }
     footFx.amount = g.effects;
+    clashFx.amount = g.effects;
     if (!s.graphics.showFps) hud.setFps(null);
     cam.invertY = s.camera.invertY;
     // Os cinco volumes: geral, música, efeitos, ambiente e vozes (fase 8)
@@ -1556,7 +1614,7 @@ async function main(): Promise<void> {
     // Fim de capítulo: o pergaminho na frente e o mouse solto para o botão; o salão segue lá atrás
     if (game.mode === 'chapter') {
       input.setEnabled(false);
-      for (const part of [hud, subtitle, tipBox, dishMeter, strideRing, healthStrokes, hotbar, waypoint, compass, prompt, commandPrompt]) part.setVisible(false);
+      for (const part of [hud, subtitle, tipBox, dishMeter, strideRing, healthStrokes, postureBar, hotbar, waypoint, compass, prompt, commandPrompt]) part.setVisible(false);
       debug.setSuppressed(true);
       if (document.pointerLockElement) document.exitPointerLock();
       return;
@@ -1574,7 +1632,7 @@ async function main(): Promise<void> {
     if (talking) {
       menu.hide();
       input.setEnabled(false);
-      for (const part of [subtitle, tipBox, dishMeter, healthStrokes, hotbar, waypoint, compass, prompt, commandPrompt]) part.setVisible(false);
+      for (const part of [subtitle, tipBox, dishMeter, healthStrokes, postureBar, hotbar, waypoint, compass, prompt, commandPrompt]) part.setVisible(false);
       debug.setSuppressed(true);
       input.lockPointer();
       return;
@@ -1589,6 +1647,7 @@ async function main(): Promise<void> {
     dishMeter.setVisible(playing);
     strideRing.setVisible(playing);
     healthStrokes.setVisible(playing);
+    postureBar.setVisible(playing);
     hotbar.setVisible(playing);
     waypoint.setVisible(playing);
     compass.setVisible(playing);
@@ -1746,6 +1805,29 @@ async function main(): Promise<void> {
   gh.add({ fill: () => health.fill() }, 'fill').name('Encher');
   gh.add({ kill: () => health.kill('debug') }, 'kill').name('Morrer');
   gh.add(healthConfig, 'iframes', 0, 3, 0.1).name('Invencibilidade (s)');
+  // A defesa (combat/defense.ts, player/guard.ts): as janelas, a postura e a câmera lenta
+  const gdf = debug.gui.addFolder('Defesa');
+  gdf.add(defenseConfig, 'parryWindow', 0.05, 0.5, 0.01).name('Aparo: janela (s)');
+  gdf.add(defenseConfig, 'parryCooldown', 0, 1.5, 0.05).name('Aparo: espera (s)');
+  gdf.add(defenseConfig, 'guardCone', 30, 360, 5).name('Guarda: cone (°)');
+  gdf.add(defenseConfig, 'guardSpeed', 0.5, 5, 0.1).name('Guarda: velocidade (m/s)');
+  gdf.add(defenseConfig, 'blockKnock', 0, 1, 0.05).name('Bloqueio: empurrão (×)');
+  gdf.add(defenseConfig, 'postureMax', 2, 30, 1).name('Postura: máximo');
+  gdf.add(defenseConfig, 'postureCost', 0, 6, 0.25).name('Postura: por dano');
+  gdf.add(defenseConfig, 'parryRelief', 0, 10, 0.5).name('Postura: alívio do aparo');
+  gdf.add(defenseConfig, 'postureRegen', 0, 10, 0.25).name('Postura: esvazia (/s)');
+  gdf.add(defenseConfig, 'postureRegenStill', 1, 4, 0.1).name('Postura: parada (×)');
+  gdf.add(defenseConfig, 'postureDelay', 0, 3, 0.1).name('Postura: espera (s)');
+  gdf.add(defenseConfig, 'guardBreakTime', 0.2, 3, 0.1).name('Guarda quebrada (s)');
+  gdf.add(defenseConfig, 'perfectWindow', 0, 1, 0.05).name('Esquiva perfeita: janela (rolamento)');
+  gdf.add(defenseConfig, 'slowScale', 0.05, 1, 0.05).name('Câmera lenta: escala');
+  gdf.add(defenseConfig, 'slowTime', 0, 2, 0.05).name('Câmera lenta: dura (s)');
+  gdf.add(defenseConfig, 'slowEase', 0, 1, 0.05).name('Câmera lenta: volta (s)');
+  gdf.add(defenseConfig, 'counterWindow', 0.1, 2, 0.05).name('Contra-golpe: janela (s)');
+  gdf.add(defenseConfig, 'staggerTime', 0.2, 3, 0.1).name('Cambaleio (s)');
+  gdf.add(clashFxConfig, 'parrySparks', 0, 60, 1).name('Faíscas do aparo');
+  gdf.add({ slow: () => timeWarp.slow(defenseConfig.slowScale, defenseConfig.slowTime, defenseConfig.slowEase) }, 'slow').name('Testar câmera lenta');
+  gdf.add({ posture: () => player.guard.absorb(2) }, 'posture').name('Encher postura (dano 2)');
   // Os gestos e camadas da Nagi, para revisar sem montar a situação
   const gn = debug.gui.addFolder('Nagi');
   const heldFor: Partial<Record<StandGesture, string>> = { pickup: 'onigiri', eat: 'onigiri', offer: 'cucumber', receive: 'onigiri', drop: 'cucumber' };
@@ -1877,6 +1959,10 @@ async function main(): Promise<void> {
       village = new VillageDirector(next.villagers, memory && new Map([...memory.ago].map(([i, ago]) => [i, ago + away])));
       pickupView.clear();
       footFx.clear();
+      // A defesa volta ao zero no mapa novo: sem postura, sem câmera lenta, sem faísca no ar
+      clashFx.clear();
+      timeWarp.reset();
+      player.guard.reset();
       pickups = makePickups();
       soundTracker.reset();
       stride.reset();
@@ -1971,6 +2057,9 @@ async function main(): Promise<void> {
     } finally {
       animator.rise();
       nagiEvents.push('rise');
+      // Renasce com a guarda inteira e o tempo normal
+      player.guard.reset();
+      timeWarp.reset();
       health.fill();
       health.protect(healthConfig.respawnGrace);
       game.set('playing');
@@ -1986,6 +2075,7 @@ async function main(): Promise<void> {
   let menuBusy = false;
   const toTitle = async (): Promise<void> => {
     if (menuBusy) return;
+    timeWarp.reset();
     // O que ela mexeu na pausa (marcador, mochila) vai junto
     saveNow();
     if (mapOf() && mapOf()!.def.id !== HOME_MAP) {
@@ -2118,6 +2208,8 @@ async function main(): Promise<void> {
   // Loop: lógica e física em passo fixo, render interpolado.
   // Pausado, o mundo congela (nem a física nem o relógio dos shaders andam) mas a cena segue
   // sendo desenhada atrás do menu. No título o mundo fica vivo, só que sem ninguém no controle.
+  // Na câmera lenta (esquiva perfeita) o `frameDt` do render vem escalado, como a física: o mundo,
+  // a animação e as partículas desaceleram; áudio, menus e HUD andam no `realDt`.
   let time = 0;
   const loop = new Loop(
     PHYSICS_STEP,
@@ -2283,17 +2375,30 @@ async function main(): Promise<void> {
         const f = player.feet;
         const victim =
           game.playing && player.state !== 'ride'
-            ? { x: f.x, y: f.y, z: f.z, radius: playerConfig.radius, height: 2 * (player.collider.halfHeight() + playerConfig.radius), dodging: player.dodging }
+            ? { x: f.x, y: f.y, z: f.z, radius: playerConfig.radius, height: 2 * (player.collider.halfHeight() + playerConfig.radius), dodging: player.dodging, defense: player.defense }
             : null;
+        // O braço que passou por ela: o mesmo caminho dos golpes dos inimigos (vida, guarda, esquiva)
         for (const push of yard.fixedUpdate(dt, victim)) {
-          // A invencibilidade de quem acabou de apanhar segura também o empurrão
-          if (health.damage(trainingConfig.spinnerDamage, 'enemy')) player.knock(push.dirX, push.dirZ, trainingConfig.spinnerKnock, trainingConfig.spinnerLift);
+          receiveStrike({
+            damage: trainingConfig.spinnerDamage,
+            dirX: push.dirX,
+            dirZ: push.dirZ,
+            knock: trainingConfig.spinnerKnock,
+            lift: trainingConfig.spinnerLift,
+            attack: 'spinner',
+            outcome: push.outcome,
+            x: push.x,
+            y: push.y,
+            z: push.z,
+          });
         }
         for (const e of yard.takeEvents()) {
           const d = Math.hypot(e.x - f.x, e.z - f.z);
           if (d > 24) continue;
           if (e.kind === 'hit') footFx.strawAt(e.x, e.y, e.z, e.dirX, e.dirZ, e.strength);
           else if (e.kind === 'break') footFx.strawAt(e.x, e.y, e.z, e.dirX, e.dirZ, 1, true);
+          // O braço aparado ricocheteia: solta uns fiapos de volta para o poste (o tinido é do receiveStrike)
+          else if (e.kind === 'deflect') footFx.strawAt(e.x, e.y, e.z, e.dirX, e.dirZ, 0.35);
           if (!game.playing) continue;
           if (e.kind === 'hit') sounds.training('straw', e.strength);
           else if (e.kind === 'break') sounds.training('break');
@@ -2334,7 +2439,8 @@ async function main(): Promise<void> {
               )
             : null;
         // Os disfarces: a máscara no rosto, o salvo-conduto ainda válido neste mapa
-        const nagiNow = seen && { ...seen, masked: mask.on && inventory.has('kawauso-mask'), pass: inventory.has('tegata') && tegata.valid };
+        // A guarda dela (aparo, bloqueio, rolamento): o golpe deles decide o que aconteceu (combat/defense.ts)
+        const nagiNow = seen && { ...seen, masked: mask.on && inventory.has('kawauso-mask'), pass: inventory.has('tegata') && tegata.valid, defense: player.defense };
         const mf = mogu?.feet;
         const step = foes.fixedUpdate(dt, {
           nagi: nagiNow,
@@ -2343,13 +2449,7 @@ async function main(): Promise<void> {
           doused,
           world: stealth,
         });
-        for (const s of step.strikes) {
-          // A invencibilidade de quem acabou de apanhar segura também o empurrão
-          if (health.damage(s.damage, 'enemy')) {
-            player.knock(s.dirX, s.dirZ, s.knock, s.lift);
-            struck = true;
-          }
-        }
+        for (const s of step.strikes) if (receiveStrike(s)) struck = true;
         // Quem vê a Nagi de máscara: o kawauso de pé mais perto que a enxerga
         for (const e of foes.enemies) {
           if (e.kind.id !== 'kawauso' || !e.combat.canAct || !e.sense.sees) continue;
@@ -2582,7 +2682,7 @@ async function main(): Promise<void> {
       }
       nagiEvents.length = 0;
     },
-    (alpha, frameDt) => {
+    (alpha, frameDt, realDt) => {
       // Na troca de mapa o mapa que saiu já foi descartado (os colisores dos inimigos dele não
       // existem mais na física): só se desenha a cena, sem atualizar o mundo, até o novo entrar
       if (game.mode !== 'paused' && !swapping) {
@@ -2603,10 +2703,10 @@ async function main(): Promise<void> {
           // Algo acabou de acontecer entre os dois: por um tempo ela não tira os olhos dele
           attention = Math.max(0, attention - frameDt);
         }
-        subtitle.update(frameDt);
+        subtitle.update(realDt);
         // A conversa: as letras, a voz e o controle dela; a câmera enquadra os dois
         const talkingTo = game.mode === 'dialogue' && talkPartner ? talkPartner() : null;
-        if (game.mode === 'dialogue') talk.update(frameDt);
+        if (game.mode === 'dialogue') talk.update(realDt);
         cam.talkFocus = talkingTo ? talkFocus.copy(talkingTo) : null;
         // A câmera em movimento: abre o campo de visão correndo, inclina nas curvas (fora da partida, nada)
         yard?.render(frameDt);
@@ -2616,7 +2716,7 @@ async function main(): Promise<void> {
         // À noite, a fumaça escurece junto com a luz do mapa
         smokeFx.light = Math.max(0.35, mapOf()?.ambientLight() ?? 1);
         smokeFx.update(frameDt, smoke);
-        enemyMarks.update(frameDt, mapOf()?.enemies.enemies ?? [], camera, lock.target);
+        enemyMarks.update(realDt, mapOf()?.enemies.enemies ?? [], camera, lock.target);
         // O "?" e o "!" dos inimigos, no timbre de cada um, e a camada de luta da música (fase 8, som)
         for (const n of noticeWatch.update(frameDt, game.playing ? (mapOf()?.enemies.enemies ?? []) : [], player.feet)) sounds.enemyNotice(n.enemy.kind.id, n.level, n.enemy.position);
         music.setCombat(game.playing && noticeWatch.combat);
@@ -2676,8 +2776,9 @@ async function main(): Promise<void> {
         pickupView.update(frameDt, time, game.mode === 'title' || game.mode === 'story' ? [] : (pickups?.visible(Date.now()) ?? []), nagi.bones.hand_R.getWorldPosition(handAt));
         jets.update(frameDt);
         footFx.update(frameDt, camera, renderer.domElement.height);
-        listen(frameDt);
-        tipBox.update(frameDt);
+        clashFx.update(frameDt, camera, renderer.domElement.height);
+        listen(realDt);
+        tipBox.update(realDt);
         const choice = game.playing && acting.length === 0 ? interactionNow() : null;
         prompt.update(choice?.at ?? null, keyFor('interact'), choice ? (choice.label ?? INTERACTION_LABELS[choice.kind]) : '', camera);
         // Para onde a cabeça dela vai: o alvo do botão, um inimigo, um item no chão, o Mogu
@@ -2692,15 +2793,16 @@ async function main(): Promise<void> {
         const locked = lock.target;
         if (locked) animator.lookAt(lookAt.set(locked.position.x, locked.position.y + locked.height * 0.8, locked.position.z), true);
         else animator.lookAt(look ? lookAt.set(look.at.x, look.at.y, look.at.z) : null, look?.attentive ?? false);
-        dishMeter.update(frameDt, game.playing && mogu?.object.visible ? mogu.dish : null);
+        dishMeter.update(realDt, game.playing && mogu?.object.visible ? mogu.dish : null);
         strideRing.update(game.playing && stride.showing ? stride.breath : null);
-        healthStrokes.update(frameDt, game.playing ? health.current : null, health.max);
-        hotbar.update(frameDt, game.playing, input.usingGamepad ? [] : HOTBAR_KEYS.map((a) => labelFor(settings.value.bindings[a])));
+        healthStrokes.update(realDt, game.playing ? health.current : null, health.max);
+        postureBar.update(game.playing ? player.guard.postureLevel : null, player.guard.broken);
+        hotbar.update(realDt, game.playing, input.usingGamepad ? [] : HOTBAR_KEYS.map((a) => labelFor(settings.value.bindings[a])));
         const world = mapOf();
         const goal = objectives.current;
         const goalAt = world ? objectiveTarget(world.def, goal, (id) => MAPS[id]) : null;
         waypoint.update(
-          frameDt,
+          realDt,
           {
             goal: goal && goalAt ? { ...goalAt, text: goal.text } : null,
             pin: world ? pinTarget(world.def, pin, (id) => MAPS[id]?.name) : null,
@@ -2712,13 +2814,13 @@ async function main(): Promise<void> {
         compass.update(cam.yaw);
         const commandNow = game.playing ? commandTarget() : null;
         commandPrompt.update(marker.update(commandNow, player.feet, time), keyFor('command'), commandNow ? COMMAND_LABELS[commandNow.kind] : '', camera);
-        sounds.update(frameDt);
+        sounds.update(realDt);
         music.update();
         storyMusic.update();
       }
       physics.updateDebug();
       // Antes do render: mudar a resolução apaga o canvas, e depois dele o quadro iria preto para a tela
-      watchFrame(frameDt);
+      watchFrame(realDt);
       renderer.render(scene, camera);
       if (strain.ms > 0) {
         const until = performance.now() + strain.ms * (renderer.getPixelRatio() / deviceResolution()) ** 2;
@@ -2726,11 +2828,11 @@ async function main(): Promise<void> {
       }
       debug.update();
       // Pausado (inventário aberto), a espera da máscara continua correndo, para o botão "Pôr (N s)"
-      if (game.mode === 'paused') mask.tickWait(frameDt);
+      if (game.mode === 'paused') mask.tickWait(realDt);
       // Tempo jogado: quadro a quadro, sem contar um quadro enorme (aba voltando do segundo plano)
-      if ((game.playing || game.mode === 'dialogue') && !swapping) playSeconds += Math.min(frameDt, 0.25);
-      menu.update(frameDt);
-      featToast.update(frameDt);
+      if ((game.playing || game.mode === 'dialogue') && !swapping) playSeconds += Math.min(realDt, 0.25);
+      menu.update(realDt);
+      featToast.update(realDt);
       if (debug.enabled) hud.setStatus(
         `${STATE_LABEL[player.state] ?? (player.grounded ? 'no chão' : 'no ar')}${player.crouching ? ' · agachada' : ''} · ${Math.hypot(player.velocity.x, player.velocity.z).toFixed(1)} m/s`,
       );
@@ -2756,6 +2858,8 @@ async function main(): Promise<void> {
         cam.addLook(frameDt * 0.06, 0);
       }
     },
+    // Pausado (ou trocando de mapa), a câmera lenta espera junto com o mundo
+    { warp: timeWarp, frozen: () => game.mode === 'paused' || swapping },
   );
   loop.start();
 

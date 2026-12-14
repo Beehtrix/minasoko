@@ -14,6 +14,7 @@ const ROWS: { label: string; actions: BindAction[] }[] = [
   { label: actionLabels.jump, actions: ['jump'] },
   { label: actionLabels.attack, actions: ['attack'] },
   { label: actionLabels.roll, actions: ['roll'] },
+  { label: actionLabels.guard, actions: ['guard'] },
   { label: actionLabels.crouch, actions: ['crouch'] },
   { label: actionLabels.interact, actions: ['interact'] },
   { label: actionLabels.command, actions: ['command'] },

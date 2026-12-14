@@ -4,7 +4,8 @@ import { Physics } from '../src/core/physics';
 import { PHYSICS_STEP, lockOnConfig, playerConfig, trainingConfig } from '../src/data/config';
 import { CombatTargets, sphereTouchesTarget, type CombatTarget, type Hit } from '../src/combat/targets';
 import { TrainingDummy } from '../src/combat/training-dummy';
-import { TrainingSpinner, type SpinnerVictim } from '../src/combat/training-spinner';
+import { NO_DEFENSE, type NagiDefense } from '../src/combat/defense';
+import { TrainingSpinner, type SpinnerStrike, type SpinnerVictim } from '../src/combat/training-spinner';
 import { TrainingYard, siteTraining } from '../src/combat/training-yard';
 import { ATTACKS, type AttackId } from '../src/player/attacks';
 import { Health } from '../src/player/health';
@@ -171,6 +172,78 @@ describe('boneco giratório', () => {
     for (let t = 0; t < 1.5 && strikes === 0; t += PHYSICS_STEP) if (s.fixedUpdate(PHYSICS_STEP, standing(0.6, 0.6))) strikes++;
     expect(strikes).toBe(1);
     s.dispose();
+  });
+
+  describe('contra a guarda dela', () => {
+    /** A guarda dela olhando para o poste (na origem) a partir de (x, z). */
+    const guard = (x: number, z: number, over: Partial<NagiDefense> = {}): NagiDefense => {
+      const len = Math.hypot(x, z);
+      return { ...NO_DEFENSE, facingX: -x / len, facingZ: -z / len, ...over };
+    };
+    /** Solta a volta rápida e devolve o primeiro golpe que tocou nela (ou null). */
+    const firstStrike = (s: TrainingSpinner, v: SpinnerVictim): SpinnerStrike | null => {
+      s.swingNow();
+      for (let t = 0; t < 1.5; t += PHYSICS_STEP) {
+        const strike = s.fixedUpdate(PHYSICS_STEP, v);
+        if (strike) return strike;
+      }
+      return null;
+    };
+
+    it('o braço alto aparado ricocheteia: volta para trás, freia e não conta como acerto', () => {
+      const s = new TrainingSpinner({ kind: 'spinner', x: 0, y: 0, z: 0, yaw: 0 }, physics);
+      const strike = firstStrike(s, standing(0.6, 0.6, { defense: guard(0.6, 0.6, { parrying: true }) }));
+      expect(strike?.outcome).toBe('parried');
+      expect(s.omega).toBeLessThan(0);
+      expect(s.phase).toBe('settle');
+      expect(s.strikes).toBe(0);
+      expect(s.parries).toBe(1);
+      const kinds = s.takeEvents().map((e) => e.kind);
+      expect(kinds).toContain('deflect');
+      expect(kinds).not.toContain('strike');
+      // Logo depois o braço já não machuca
+      for (let t = 0; t < 0.7; t += PHYSICS_STEP) s.fixedUpdate(PHYSICS_STEP, null);
+      expect(s.dangerous).toBe(false);
+      s.dispose();
+    });
+
+    it('bloqueado de frente sai marcado, sem o evento de acerto; de costas, pega', () => {
+      const s = new TrainingSpinner({ kind: 'spinner', x: 0, y: 0, z: 0, yaw: 0 }, physics);
+      const blocked = firstStrike(s, standing(0.6, 0.6, { defense: guard(0.6, 0.6, { blocking: true }) }));
+      expect(blocked).toMatchObject({ outcome: 'blocked' });
+      expect(blocked!.y).toBeGreaterThan(0);
+      expect(s.takeEvents().map((e) => e.kind)).not.toContain('strike');
+      const back = new TrainingSpinner({ kind: 'spinner', x: 0, y: 0, z: 0, yaw: 0 }, physics);
+      const behind = guard(-0.6, -0.6, { parrying: true });
+      expect(firstStrike(back, standing(0.6, 0.6, { defense: behind }))?.outcome).toBe('hit');
+      expect(back.strikes).toBe(1);
+      s.dispose();
+      back.dispose();
+    });
+
+    it('o braço baixo não se apara nem se bloqueia', () => {
+      // Em (-0.6, -0.6) o braço baixo (que aponta para -z) chega antes do alto
+      const s = new TrainingSpinner({ kind: 'spinner', x: 0, y: 0, z: 0, yaw: 0 }, physics);
+      const strike = firstStrike(s, standing(-0.6, -0.6, { defense: guard(-0.6, -0.6, { parrying: true, blocking: true }) }));
+      expect(strike?.outcome).toBe('hit');
+      s.dispose();
+    });
+
+    it('rolando: logo no começo do rolamento é esquiva perfeita; depois, o braço só passa', () => {
+      const early = new TrainingSpinner({ kind: 'spinner', x: 0, y: 0, z: 0, yaw: 0 }, physics);
+      const perfect = firstStrike(early, standing(0.6, 0.6, { dodging: true, defense: { ...NO_DEFENSE, rollT: 0.1 } }));
+      expect(perfect?.outcome).toBe('perfect-dodge');
+      expect(early.strikes).toBe(0);
+      expect(early.takeEvents().map((e) => e.kind)).not.toContain('strike');
+      // Vale para o braço baixo também
+      const low = new TrainingSpinner({ kind: 'spinner', x: 0, y: 0, z: 0, yaw: 0 }, physics);
+      expect(firstStrike(low, standing(-0.6, -0.6, { dodging: true, defense: { ...NO_DEFENSE, rollT: 0.2 } }))?.outcome).toBe('perfect-dodge');
+      const late = new TrainingSpinner({ kind: 'spinner', x: 0, y: 0, z: 0, yaw: 0 }, physics);
+      expect(firstStrike(late, standing(0.6, 0.6, { dodging: true, defense: { ...NO_DEFENSE, rollT: 0.6 } }))).toBeNull();
+      early.dispose();
+      low.dispose();
+      late.dispose();
+    });
   });
 
   it('bater nele no aviso adia a volta rápida uma vez', () => {

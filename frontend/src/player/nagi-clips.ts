@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { defenseConfig } from '../data/config';
 import { HIPS_HEIGHT, NAGI_BONES, SOLE_POINTS, buildSkeletonRig, type NagiBone } from './nagi-model';
 
 /**
@@ -40,6 +41,7 @@ export type NagiClipName =
   | 'attackAir1'
   | 'attackAir2'
   | 'attackPlunge'
+  | 'attackRiposte'
   | 'hang'
   | 'shimmy'
   | 'climb'
@@ -56,7 +58,7 @@ export type NagiClipName =
   | StandGesture;
 
 /** Os clipes dos golpes (duração 1, tempo = progresso do golpe); player/attacks.ts diz qual é qual. */
-export const ATTACK_CLIPS = ['attack1', 'attack2', 'attack3', 'attackDash', 'attackSpin', 'attackRise', 'attackSweep', 'attackSweep2', 'attackAir1', 'attackAir2', 'attackPlunge'] as const satisfies readonly NagiClipName[];
+export const ATTACK_CLIPS = ['attack1', 'attack2', 'attack3', 'attackDash', 'attackSpin', 'attackRise', 'attackSweep', 'attackSweep2', 'attackAir1', 'attackAir2', 'attackPlunge', 'attackRiposte'] as const satisfies readonly NagiClipName[];
 
 /** Gestos da Nagi sentada (tela de início). Todos começam e terminam na pose de sentar. */
 export const SEATED_GESTURES = ['sitInspect', 'sitSharpen', 'sitWarm', 'sitLook'] as const;
@@ -136,11 +138,46 @@ export const STAND_CUES: Record<StandGesture, { at?: number; hold?: [number, num
  * Tocadas uma vez (`pulse`): `reach`, o braço desce para pegar um item sem ela parar; `hurt`, o
  * recuo do golpe. Mantidas (`hold`, com peso que sobe e desce): `wary`, a cautela diante da água
  * funda; `teeter`, o equilíbrio na beira de uma queda.
+ * Defesa: `guard` (mantida) é a lâmina atravessada à frente; o animador a divide com `guardSide`
+ * (a mesma Guarda medida contra a passada de lado, que já leva as mãos à frente) e soma `guardStance`
+ * (as pernas da base, só parada). Pulsos: `parry`, o desvio seco; `blockHit`, o tranco do bloqueio;
+ * `guardBreak`, a guarda quebrada (dura `defenseConfig.guardBreakTime`, com pernas).
  */
-export const NAGI_OVERLAYS = ['reach', 'hurt', 'wary', 'teeter', 'pant', 'turnStepL', 'turnStepR', 'wade', 'wallTouchL', 'wallTouchR', 'rideLeanL', 'rideLeanR'] as const;
+export const NAGI_OVERLAYS = [
+  'reach',
+  'hurt',
+  'wary',
+  'teeter',
+  'pant',
+  'turnStepL',
+  'turnStepR',
+  'wade',
+  'wallTouchL',
+  'wallTouchR',
+  'rideLeanL',
+  'rideLeanR',
+  'guard',
+  'guardSide',
+  'guardStance',
+  'parry',
+  'blockHit',
+  'guardBreak',
+] as const;
 export type NagiOverlay = (typeof NAGI_OVERLAYS)[number];
 /** As camadas mantidas: em ciclo, com o peso dado pelo jogo. As outras tocam uma vez. `pant`: ofegante. */
-export const HELD_OVERLAYS: ReadonlySet<NagiOverlay> = new Set<NagiOverlay>(['wary', 'teeter', 'pant', 'wade', 'wallTouchL', 'wallTouchR', 'rideLeanL', 'rideLeanR']);
+export const HELD_OVERLAYS: ReadonlySet<NagiOverlay> = new Set<NagiOverlay>([
+  'wary',
+  'teeter',
+  'pant',
+  'wade',
+  'wallTouchL',
+  'wallTouchR',
+  'rideLeanL',
+  'rideLeanR',
+  'guard',
+  'guardSide',
+  'guardStance',
+]);
 
 /**
  * O que acontece dentro de cada gesto, em segundos do clipe: quando a lâmina e a pedra de amolar
@@ -202,6 +239,8 @@ interface ClipOptions {
    * sem trilha é osso sem soma. Fora delas, todo clipe tem trilha para todos os ossos.
    */
   bones?: readonly NagiBone[];
+  /** Com `bones`: os quadris também ganham trilha (camada das pernas, que desce o corpo com o `plant`). */
+  hipsTrack?: boolean;
   /**
    * Passada de lado (com `ground`): a passada se mede em x, não em z, e o vai-e-vem que segura o pé
    * de apoio vai para os quadris de lado. 1 = andando para a esquerda dela (+x), -1 = para a direita.
@@ -394,7 +433,7 @@ function makeClip(name: string, keys: [number, Pose][], opts: ClipOptions = {}):
     heights = smooth(at.map((p) => rest.low - p.low), false, 2);
     forward = smooth(at.map((p) => rest.z - p.z), false, 2);
   }
-  if (opts.bones) return new THREE.AnimationClip(name, duration, tracks);
+  if (opts.bones && !opts.hipsTrack) return new THREE.AnimationClip(name, duration, tracks);
   const hips: number[] = [];
   times.forEach((_, i) => hips.push(sideways[i], HIPS_HEIGHT + heights[i], forward[i]));
   tracks.push(new THREE.VectorKeyframeTrack('hips.position', times, hips));
@@ -1321,6 +1360,71 @@ const plungeImpact = with_(crouchA, {
   forearm_L: [-20, 0, 0],
 });
 
+// Contra-golpe (depois de um aparo ou esquiva perfeita): um passo largo com a perna esquerda, a
+// lâmina recolhida baixa junto do quadril direito com a ponta já para a frente, e a estocada sobe
+// dali até a altura do peito do outro, o corpo levantando junto. O acerto é perto de 0,4
+const riposteReady = with_(STANCE, {
+  spine: [8, -4, 0],
+  chest: [2, -4, 0],
+  head: [-8, 4, 0],
+  upperArm_R: [8, 0, -22],
+  forearm_R: [-84, 0, 0],
+  hand_R: [36, 0, 0],
+});
+const riposteCoil = with_(STANCE, {
+  hipsY: -0.2,
+  hips: [0, -10, 0],
+  spine: [20, -6, 0],
+  chest: [4, -8, 0],
+  head: [-18, 12, 0],
+  thigh_L: [-58, 0, 8],
+  shin_L: [64, 0, 0],
+  foot_L: [-8, 0, 0],
+  thigh_R: [32, 0, -8],
+  shin_R: [34, 0, 0],
+  foot_R: [-34, 0, 0],
+  upperArm_R: [-6, 0, -26],
+  forearm_R: [-84, 0, 0],
+  hand_R: [24, 0, 0],
+  upperArm_L: [-52, 0, 18],
+  forearm_L: [-40, 0, 0],
+});
+const riposteThrust = with_(riposteCoil, {
+  hipsY: -0.15,
+  hips: [0, 4, 0],
+  spine: [12, 4, 0],
+  chest: [0, 4, 0],
+  head: [-12, -4, 0],
+  thigh_L: [-52, 0, 8],
+  shin_L: [56, 0, 0],
+  thigh_R: [30, 0, -8],
+  shin_R: [24, 0, 0],
+  foot_R: [-26, 0, 0],
+  upperArm_R: [-108, 0, -12],
+  forearm_R: [-4, 0, 0],
+  hand_R: [74, 0, 0],
+  upperArm_L: [12, 0, 26],
+  forearm_L: [-64, 0, 0],
+});
+const riposteFollow = with_(riposteThrust, {
+  hipsY: -0.12,
+  spine: [6, 4, 0],
+  chest: [-2, 4, 0],
+  head: [-16, -4, 0],
+  upperArm_R: [-122, 0, -10],
+  hand_R: [90, 0, 0],
+});
+const riposteRecover = with_(STANCE, {
+  hipsY: -0.09,
+  spine: [8, 2, 0],
+  head: [-6, -2, 0],
+  thigh_L: [-34, 0, 6],
+  shin_L: [40, 0, 0],
+  upperArm_R: [-44, 0, -14],
+  forearm_R: [-46, 0, 0],
+  hand_R: [66, 0, 0],
+});
+
 /**
  * Os pés ficam apontados para a frente enquanto o quadril gira no golpe: as coxas giram ao contrário
  * do quadril (o pé não "patina" girando junto).
@@ -2012,6 +2116,93 @@ const pushPose: Pose = {
 };
 const pushPoseB = with_(pushPose, { spine: [32, 0, 0], head: [-18, 0, 0] });
 
+// ---- defesa (player/guard.ts) ----
+// A Guarda: a lâmina atravessada à frente do peito, a ponta para a esquerda e um pouco para cima; o
+// punho direito à frente do ombro direito e a mão esquerda espalmada atrás do dorso, perto da ponta.
+// Os ângulos dos braços saem de uma busca (IK) com o esqueleto: o punho no lugar e a lâmina na direção
+const guardArms: Pose = {
+  spine: [8, 0, 0],
+  chest: [3, 0, 0],
+  neck: [4, 0, 0],
+  head: [-8, 0, 0],
+  upperArm_R: [-15, 18, -3],
+  forearm_R: [-122, 61, 0],
+  hand_R: [29, 22, -27],
+  upperArm_L: [-43, 2, 3],
+  forearm_L: [-119, -79, 0],
+  hand_L: [-14, -22, 11],
+};
+const guardHold = with_(idleA, guardArms);
+const guardHoldB = with_(guardHold, { spine: [9, 0, 0], chest: [4, 0, 0] });
+// As pernas da Guarda parada: a base dos golpes (pé esquerdo à frente, joelhos soltos)
+const guardFeet = with_(idleA, {
+  thigh_L: STANCE.thigh_L,
+  shin_L: STANCE.shin_L,
+  foot_L: STANCE.foot_L,
+  thigh_R: STANCE.thigh_R,
+  shin_R: STANCE.shin_R,
+  foot_R: STANCE.foot_R,
+});
+// Aparo: um desvio curto e seco; o punho vai à frente e para fora, a ponta da lâmina sobe e vira
+// para a frente (joga o golpe de lado), o peito gira para a direita e a mão esquerda empurra à frente
+const parryFlick = with_(guardHold, {
+  spine: [4, -8, 0],
+  chest: [0, -14, 0],
+  head: [-10, 8, 0],
+  upperArm_R: [-64, 15, 7],
+  forearm_R: [-87, 18, 0],
+  hand_R: [89, 33, 27],
+  upperArm_L: [-56, 2, 8],
+  forearm_L: [-104, -79, 0],
+});
+// Golpe no bloqueio: os braços cedem para o peito, o tronco recua e a cabeça encolhe
+const blockJolt = with_(guardHold, {
+  spine: [-5, 0, 0],
+  chest: [-4, 0, 0],
+  head: [-2, 0, 0],
+  upperArm_R: [2, 18, -8],
+  forearm_R: [-132, 61, 0],
+  upperArm_L: [-26, 2, 8],
+  forearm_L: [-130, -79, 0],
+});
+// Guarda quebrada: os braços abrem com o tranco, o tronco vai para trás e o pé direito recua; depois
+// o corpo cede, atordoado (braços soltos, cabeça baixa), balança e volta
+const breakFlung = with_(idleA, {
+  spine: [-12, 0, 0],
+  chest: [-8, 0, 0],
+  neck: [-6, 0, 0],
+  head: [-16, 0, 6],
+  upperArm_L: [-34, 0, 58],
+  forearm_L: [-26, 0, 0],
+  upperArm_R: [-46, 0, -50],
+  forearm_R: [-20, 0, 0],
+  hand_R: [30, 0, 0],
+  thigh_L: [-14, 0, 6],
+  shin_L: [20, 0, 0],
+  foot_L: [-6, 0, 0],
+  thigh_R: [18, 0, -6],
+  shin_R: [16, 0, 0],
+  foot_R: [-30, 0, 0],
+});
+const breakSlump = with_(idleA, {
+  spine: [20, 0, 5],
+  chest: [6, 0, 2],
+  neck: [6, 0, 0],
+  head: [18, 0, -6],
+  upperArm_L: [4, 0, 16],
+  forearm_L: [-14, 0, 0],
+  upperArm_R: [-4, 0, -18],
+  forearm_R: [-18, 0, 0],
+  hand_R: [20, 0, 0],
+  thigh_L: [-22, 0, 6],
+  shin_L: [40, 0, 0],
+  foot_L: [-18, 0, 0],
+  thigh_R: [8, 0, -6],
+  shin_R: [36, 0, 0],
+  foot_R: [-40, 0, 0],
+});
+const breakSway = with_(breakSlump, { spine: [16, 0, -4], chest: [4, 0, -2], head: [12, 0, 6], upperArm_L: [-2, 0, 12], upperArm_R: [2, 0, -22] });
+
 // ---- camadas aditivas (a diferença para idleA é o que se soma) ----
 /** Os ossos de uma camada aditiva: tronco, cabeça e braços (as pernas são da passada). */
 const UPPER_BODY: readonly NagiBone[] = ['spine', 'chest', 'neck', 'head', 'upperArm_L', 'forearm_L', 'hand_L', 'upperArm_R', 'forearm_R', 'hand_R'];
@@ -2224,6 +2415,14 @@ export function createNagiClips(): Record<NagiClipName, THREE.AnimationClip> {
       [0.7, plungeImpact],
       [0.8, plungeImpact],
       [1, STANCE],
+    ]),
+    attackRiposte: makeClip('attackRiposte', [
+      [0, feetForward(riposteReady)],
+      [0.14, feetForward(riposteCoil)],
+      [0.2, feetForward(riposteCoil)],
+      [0.42, feetForward(riposteThrust)],
+      [0.58, feetForward(riposteFollow)],
+      [1, feetForward(riposteRecover)],
     ]),
     hang: cycle('hang', 4.8, [hangA, hangB, hangA, hangC]),
     shimmy: cycle('shimmy', 0.8, [shimmyReach, hangA, mirror(shimmyReach), hangA]),
@@ -2685,6 +2884,28 @@ export function createNagiOverlays(): Record<NagiOverlay, THREE.AnimationClip> {
     keys.push([duration, poses[0]]);
     return THREE.AnimationUtils.makeClipAdditive(makeClip(name, keys, { loop: true, bones: UPPER_BODY }), 0, rest);
   };
+  // As pernas e os quadris da Guarda parada, contra as de idleA (os pés ficam plantados)
+  const legs: ClipOptions = { bones: [...LEG_L, ...LEG_R], hipsTrack: true, plant: true };
+  const still = (name: string, pose: Pose): THREE.AnimationClip =>
+    makeClip(name, [
+      [0, pose],
+      [1, pose],
+    ], legs);
+  // A Guarda contra a passada de lado (guardTop já leva as mãos à frente): somada a ela dá a mesma Guarda
+  const sideRest = makeClip(
+    'sideRest',
+    [
+      [0, with_(idleA, guardTop)],
+      [1, with_(idleA, guardTop)],
+    ],
+    { bones: UPPER_BODY },
+  );
+  const guardLoop = (): [number, Pose][] => [
+    [0, guardHold],
+    [1.2, guardHoldB],
+    [2.4, guardHold],
+  ];
+  const T = defenseConfig.guardBreakTime;
   return {
     hurt: additive(
       makeClip(
@@ -2726,6 +2947,48 @@ export function createNagiOverlays(): Record<NagiOverlay, THREE.AnimationClip> {
           [0.32, idleA],
         ],
         { bones: LEG_R },
+      ),
+    ),
+    guard: THREE.AnimationUtils.makeClipAdditive(makeClip('guard', guardLoop(), { loop: true, bones: UPPER_BODY }), 0, rest),
+    guardSide: THREE.AnimationUtils.makeClipAdditive(makeClip('guardSide', guardLoop(), { loop: true, bones: UPPER_BODY }), 0, sideRest),
+    guardStance: THREE.AnimationUtils.makeClipAdditive(still('guardStance', guardFeet), 0, still('legsRest', idleA)),
+    // Os pulsos da Guarda: a diferença para a Guarda levantada (a camada `guard` já está por baixo)
+    parry: additive(
+      makeClip(
+        'parry',
+        [
+          [0, guardHold],
+          [0.08, parryFlick],
+          [0.16, parryFlick],
+          [0.4, guardHold],
+        ],
+        { bones: UPPER_BODY },
+      ),
+    ),
+    blockHit: additive(
+      makeClip(
+        'blockHit',
+        [
+          [0, guardHold],
+          [0.05, blockJolt],
+          [0.3, guardHold],
+        ],
+        { bones: UPPER_BODY },
+      ),
+    ),
+    // A quebra começa da pose parada: a camada `guard` desce enquanto esta sobe
+    guardBreak: additive(
+      makeClip(
+        'guardBreak',
+        [
+          [0, idleA],
+          [0.09 * T, breakFlung],
+          [0.3 * T, breakSlump],
+          [0.52 * T, breakSway],
+          [0.74 * T, breakSlump],
+          [T, idleA],
+        ],
+        { bones: [...UPPER_BODY, ...LEG_L, ...LEG_R], hipsTrack: true, plant: true },
       ),
     ),
     reach: additive(

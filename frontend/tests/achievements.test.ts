@@ -52,6 +52,19 @@ describe('conquistas', () => {
     expect(odd.views().find((v) => v.def.id === 'mao-aberta')!.progress).toBe(1);
   });
 
+  it('a defesa: dez aparos e cinco esquivas perfeitas', () => {
+    const feats = new AchievementTracker(storage());
+    for (let i = 0; i < 9; i++) feats.bump('parried');
+    expect(feats.has('aparo')).toBe(false);
+    expect(feats.views().find((v) => v.def.id === 'aparo')).toMatchObject({ progress: 9, goal: 10 });
+    feats.bump('parried');
+    expect(feats.has('aparo')).toBe(true);
+    for (let i = 0; i < 4; i++) feats.bump('perfectDodge');
+    expect(feats.has('esquiva')).toBe(false);
+    feats.bump('perfectDodge');
+    expect(feats.has('esquiva')).toBe(true);
+  });
+
   it('sem armazenamento, valem na sessão', () => {
     const feats = new AchievementTracker(null);
     feats.bump('returned');

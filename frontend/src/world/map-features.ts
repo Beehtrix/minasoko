@@ -1,3 +1,4 @@
+import type { StrikeReceiver } from '../combat/defense';
 import type * as THREE from 'three';
 import type GUI from 'lil-gui';
 import type { CombatTargets } from '../combat/targets';
@@ -56,6 +57,8 @@ export interface FeatureContext {
   readonly talk: DialogueFlags;
   /** As águas controladas do mapa montado. */
   readonly waters: WaterLevels;
+  /** Aplica um golpe na Nagi (combat/defense.ts): vida, guarda, empurrão, som e efeito, conforme o `outcome`. */
+  receiveStrike: StrikeReceiver;
   /** Os alvos de golpe (o chefe se registra aqui). */
   readonly targets: CombatTargets;
   readonly sounds: GameSounds;

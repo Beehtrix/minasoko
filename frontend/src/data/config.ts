@@ -108,6 +108,44 @@ export const healthConfig = {
   voidCost: 2,
 };
 
+/**
+ * A defesa da Nagi (combat/defense.ts, player/guard.ts): o aparo, o bloqueio com a postura e a
+ * esquiva perfeita. Um botão só, Guarda: aperto = janela do aparo; segurando depois dela, bloqueio.
+ */
+export const defenseConfig = {
+  /** A janela do aparo depois do aperto (s). */
+  parryWindow: 0.18,
+  /** Um novo aperto antes disto (s, contado do aperto anterior) não reabre a janela: nada de metralhar. */
+  parryCooldown: 0.45,
+  /** O cone da frente (graus, no total) em que um golpe se apara ou bloqueia. */
+  guardCone: 120,
+  /** Bloqueando, anda a esta velocidade (m/s), sem correr. */
+  guardSpeed: 1.8,
+  /** O empurrão de um golpe bloqueado vale ×isto (o pulinho some). */
+  blockKnock: 0.35,
+  /** A postura: enche com o que se bloqueia (dano do golpe × `postureCost`); cheia, a guarda quebra. */
+  postureMax: 10,
+  postureCost: 1.5,
+  /** Um aparo bem feito tira isto da postura. */
+  parryRelief: 2,
+  /** Esvazia a tanto por segundo, depois de `postureDelay` s sem bloquear nada; ×`postureRegenStill` parada sem guarda. */
+  postureRegen: 2.5,
+  postureRegenStill: 1.8,
+  postureDelay: 0.8,
+  /** Guarda quebrada: atordoada (s), sem agir nem guardar; a postura volta a zero no fim. */
+  guardBreakTime: 1.1,
+  /** Esquiva perfeita: o golpe teria pegado com o rolamento até esta fração (o rolamento dura `playerConfig.rollTime`). */
+  perfectWindow: 0.35,
+  /** Câmera lenta da esquiva perfeita: escala do tempo, quanto dura (s reais) e a volta (s reais). */
+  slowScale: 0.35,
+  slowTime: 0.45,
+  slowEase: 0.2,
+  /** Depois de um aparo ou esquiva perfeita, atacar até isto (s) sai o contra-golpe. */
+  counterWindow: 0.7,
+  /** Quem foi aparado cambaleia (s): não ataca nem se vira; o golpe dela vale ×`enemyAiConfig.punishScale`. */
+  staggerTime: 1.1,
+};
+
 /** Os bonecos de treino do pátio do dojo (combat/training-dummy.ts e training-spinner.ts). */
 export const trainingConfig = {
   // Boneco de palha: aguenta `toughness` pontos e desmonta; volta amarrado em `respawn` s
@@ -779,6 +817,8 @@ export const abbotConfig = {
   dive: { sink: 0.9, under: 2.3, emerge: 0.55, exposed: 3.4, radius: 3, damage: 3, knock: 9, lift: 6, speed: 4.5, depth: 2.6, warn: 0.9 },
   /** O jato do Mogu o faz cambalear (só de pé, na fase 3). */
   stagger: 2.4,
+  /** Aparado pela Nagi (golpes corpo a corpo): cambaleia menos que com o jato (s). */
+  parryStagger: 1.2,
   /** Levantar do chão para começar a luta e quebrar o selo. */
   intro: 3.2,
   rise: 1.2,

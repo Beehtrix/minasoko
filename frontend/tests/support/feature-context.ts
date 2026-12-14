@@ -64,6 +64,7 @@ export function fakeFeatureContext(opts: {
     say: (line: string) => void log.lines.push(line),
     confirm: () => {},
     save: () => void log.saves++,
+    receiveStrike: () => false,
   } as unknown as FeatureContext;
   return { ctx, log, feet, ledger, inventory, waters };
 }

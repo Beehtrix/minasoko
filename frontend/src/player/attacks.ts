@@ -1,7 +1,7 @@
 import type { NagiClipName } from './nagi-clips';
 
 /** Os golpes da Nagi. Um botão só: o contexto (parada, correndo, agachada, no ar...) escolhe qual. */
-export type AttackId = 'slash1' | 'slash2' | 'slash3' | 'dash' | 'spin' | 'rising' | 'sweep' | 'sweep2' | 'air1' | 'air2' | 'plunge';
+export type AttackId = 'slash1' | 'slash2' | 'slash3' | 'dash' | 'spin' | 'rising' | 'sweep' | 'sweep2' | 'air1' | 'air2' | 'plunge' | 'riposte';
 
 export interface AttackDef {
   /** O clipe do golpe (duração 1: o tempo é o progresso do golpe). */
@@ -43,6 +43,11 @@ export interface AttackDef {
   lift: number;
   /** O último golpe do combo: som mais longo, pausa e tranco maiores no acerto. */
   finisher?: boolean;
+  /**
+   * Puxa até o alvo (o contra-golpe): o passo vai até a trava de mira, ou o alvo mais perto à frente,
+   * a até isto (m) de distância; o pico do passo sai da distância. Sem alvo, o passo é o `lunge`.
+   */
+  pull?: number;
 }
 
 /** A tabela dos golpes (o painel de debug e os testes leem daqui). */
@@ -240,6 +245,25 @@ export const ATTACKS: Record<AttackId, AttackDef> = {
     knockback: 4,
     lift: 0.6,
     crouched: true,
+  },
+  // O contra-golpe (depois de aparar ou da esquiva perfeita): passo largo até o alvo e estocada de
+  // baixo para cima. Rápido e pesado; sai do movimento, da guarda e do fim do rolamento
+  riposte: {
+    clip: 'attackRiposte',
+    time: 0.45,
+    step: 2,
+    hits: [0.42],
+    chainAt: 1,
+    lunge: 6,
+    lungeAt: [0, 0.42],
+    reach: 1.1,
+    radius: 0.9,
+    height: 0.15,
+    damage: 3,
+    knockback: 7,
+    lift: 0.8,
+    finisher: true,
+    pull: 3.5,
   },
 };
 
