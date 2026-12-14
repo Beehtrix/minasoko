@@ -213,10 +213,7 @@ export class AbbotFeature implements MapFeature {
     const { director, abbot } = m;
     director.watchNagi(ctx.health.dead);
     const strikes = director.fixedUpdate(dt, this.foe(ctx));
-    for (const s of strikes) {
-      // A invencibilidade de quem acabou de apanhar segura também o empurrão
-      if (ctx.health.damage(s.damage, 'enemy') && ctx.player.state !== 'ride') ctx.player.knock(s.dirX, s.dirZ, s.knock, s.lift);
-    }
+    for (const s of strikes) ctx.receiveStrike(s);
     // Na lista de alvos só enquanto a luta vale (a trava de mira e os golpes dela)
     if (abbot.engaged) ctx.targets.add(abbot);
     else ctx.targets.remove(abbot);

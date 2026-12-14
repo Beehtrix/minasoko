@@ -27,6 +27,7 @@ import { STAND_GESTURES, type StandGesture } from './player/nagi-clips';
 import { GAME_FEATURES } from './world/game-features';
 import { TEMPLE_MECHANISMS } from './world/temple-mechanisms';
 import type { FeatureContext, FeatureInteraction } from './world/map-features';
+import type { StrikeReceiver } from './combat/defense';
 import { WaterLevels, type WaterLevelsState } from './world/water-levels';
 import { EdgeSense, edgeConfig, edgeReaction } from './player/edge-sense';
 import { HintScout } from './companion/mogu-hints';
@@ -683,6 +684,16 @@ async function main(): Promise<void> {
   };
   // Itens no chão: quais já foram pegos (de todos os mapas, vai no save) e os do mapa atual
   const pickupLedger = new PickupLedger();
+  /**
+   * Um golpe que chegou à Nagi (combat/defense.ts). A invencibilidade de quem acabou de apanhar segura
+   * também o empurrão. (Contrato da defesa: a parte de ligação trata blocked/parried/perfect-dodge.)
+   */
+  const receiveStrike: StrikeReceiver = (s) => {
+    if (s.outcome !== 'hit') return false;
+    if (!health.damage(s.damage, 'enemy')) return false;
+    if (player.state !== 'ride') player.knock(s.dirX, s.dirZ, s.knock, s.lift);
+    return true;
+  };
   // --- features dos mapas (world/map-features.ts) ---
   // Portas, sinos de comporta, balanças, o chefe: cada uma recebe este contexto nos ganchos
   const featureCtx: FeatureContext = {
@@ -706,6 +717,7 @@ async function main(): Promise<void> {
     get waters() {
       return waterLevels;
     },
+    receiveStrike,
     targets,
     get sounds() {
       return sounds;
@@ -2343,13 +2355,7 @@ async function main(): Promise<void> {
           doused,
           world: stealth,
         });
-        for (const s of step.strikes) {
-          // A invencibilidade de quem acabou de apanhar segura também o empurrão
-          if (health.damage(s.damage, 'enemy')) {
-            player.knock(s.dirX, s.dirZ, s.knock, s.lift);
-            struck = true;
-          }
-        }
+        for (const s of step.strikes) if (receiveStrike(s)) struck = true;
         // Quem vê a Nagi de máscara: o kawauso de pé mais perto que a enxerga
         for (const e of foes.enemies) {
           if (e.kind.id !== 'kawauso' || !e.combat.canAct || !e.sense.sees) continue;

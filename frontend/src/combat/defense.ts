@@ -17,6 +17,28 @@ import type { AbbotAct } from '../enemies/abbot';
  */
 export type DefenseOutcome = 'hit' | 'blocked' | 'parried' | 'perfect-dodge';
 
+/**
+ * Um golpe que chegou à Nagi, de qualquer lado (inimigos comuns, abade, giratório de treino): quem
+ * aplica é um só, o `receiveStrike` do main.ts (vida, postura, empurrão, som, efeito, câmera lenta).
+ * `EnemyStrike` e `AbbotStrike` já têm este formato.
+ */
+export interface IncomingStrike {
+  readonly damage: number;
+  /** Para onde empurra (unitário, no plano): de quem bateu para ela. */
+  readonly dirX: number;
+  readonly dirZ: number;
+  readonly knock: number;
+  readonly lift: number;
+  readonly attack: string;
+  readonly outcome: DefenseOutcome;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/** Aplica um golpe que chegou. Devolve se tirou vida (para quem precisa saber, ex. o tranco da câmera). */
+export type StrikeReceiver = (strike: IncomingStrike) => boolean;
+
 /** O estado da guarda da Nagi, visto pelos golpes. */
 export interface NagiDefense {
   /** Dentro da janela do aparo (logo depois de apertar Guarda). */
