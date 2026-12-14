@@ -5,6 +5,7 @@ import type { AmbientShot } from '../core/ambience';
 import { gameAssets } from '../core/assets';
 import { Perlin } from '../core/noise';
 import { RAPIER } from '../core/physics';
+import type { CommandEnemy } from '../companion/mogu-command';
 import { abbotConfig as cfg, playerConfig } from '../data/config';
 import { itemDef } from '../data/items';
 import { itemModelUrl } from '../inventory/item-art';
@@ -15,7 +16,7 @@ import type { FeatureContext, FeatureInteraction, MapFeature } from '../world/ma
 import { SUNKEN_BELL } from '../world/temple-mechanisms';
 import { bellAngle, pivotNodes, strikerAngle } from '../world/tide-bells';
 import { Abbot, type AbbotEvent } from './abbot';
-import { ABBOT_KEY, ABBOT_SEAL_KEY, BossDirector, HALL, findArena, pieceToWorld, type BossArena, type BossFoe, type BossNews, type ShadeSpawner } from './boss-director';
+import { ABBOT_CHAPTER_KEY, ABBOT_KEY, ABBOT_SEAL_KEY, BossDirector, HALL, findArena, pieceToWorld, type BossArena, type BossFoe, type BossNews, type ShadeSpawner } from './boss-director';
 import type { Enemy } from './enemies';
 import { bossModelUrl } from './enemy-kinds';
 
@@ -125,14 +126,16 @@ function shadeSpawner(ctx: FeatureContext): ShadeSpawner {
 export class AbbotFeature implements MapFeature {
   readonly id = 'abade';
   /**
-   * O fim do templo: chamado uma vez quando o Abade é vencido na luta (não ao montar o salão já
-   * vencido pelo save), depois de ele se desfazer e a luz subir (`abbotConfig.defeat.coda`). O main
-   * liga aqui o painel do capítulo.
+   * O fim do templo: chamado quando o Abade é vencido na luta, depois de ele se desfazer, ela pegar o
+   * selo de tinta e a luz subir (`abbotConfig.defeat`). O main liga aqui o painel do capítulo e marca
+   * `ABBOT_CHAPTER_KEY` ao mostrar; o salão vencido sem a marca (a coda se perdeu) chama de novo.
    */
   onDefeated?: () => void;
   private m: Mounted | null = null;
   /** Cada montagem do mapa tem a sua vez: o modelo que chega depois de sair não monta nada. */
   private mount = 0;
+  /** O HUD está na tela? (o main avisa em `setHudVisible`; a barra montada depois obedece também) */
+  private hudVisible = true;
 
   /** O diretor da luta (null fora do templo): para o debug e os testes. */
   get director(): BossDirector | null {
@@ -180,6 +183,7 @@ export class AbbotFeature implements MapFeature {
       toldJet: false,
       debug: null,
     };
+    this.m.bar.setVisible(this.hudVisible);
     this.syncHall(ctx);
     if (this.pendingDebug) this.addDebug(this.pendingDebug, ctx);
   }
@@ -207,6 +211,11 @@ export class AbbotFeature implements MapFeature {
     if (this.m) this.m.director.reset();
   }
 
+  setHudVisible(visible: boolean): void {
+    this.hudVisible = visible;
+    this.m?.bar.setVisible(visible);
+  }
+
   fixedUpdate(ctx: FeatureContext, dt: number): void {
     const m = this.m;
     if (!m) return;
@@ -214,8 +223,10 @@ export class AbbotFeature implements MapFeature {
     director.watchNagi(ctx.health.dead);
     const strikes = director.fixedUpdate(dt, this.foe(ctx));
     for (const s of strikes) {
-      // A invencibilidade de quem acabou de apanhar segura também o empurrão
-      if (ctx.health.damage(s.damage, 'enemy') && ctx.player.state !== 'ride') ctx.player.knock(s.dirX, s.dirZ, s.knock, s.lift);
+      // A invencibilidade de quem acabou de apanhar segura também o empurrão e o som do acerto
+      if (!ctx.health.damage(s.damage, 'enemy')) continue;
+      ctx.sounds.abbot('hit', Math.max(0.5, s.damage / 3));
+      if (ctx.player.state !== 'ride') ctx.player.knock(s.dirX, s.dirZ, s.knock, s.lift);
     }
     // Na lista de alvos só enquanto a luta vale (a trava de mira e os golpes dela)
     if (abbot.engaged) ctx.targets.add(abbot);
@@ -274,6 +285,12 @@ export class AbbotFeature implements MapFeature {
     this.m?.director.jet(at);
   }
 
+  /** O Abade, enquanto a luta vale: o comando do Mogu mira nele (sem isto, na fase 3 o salão fundo viraria "encher o prato"). */
+  moguFoes(): readonly CommandEnemy[] {
+    const abbot = this.m?.abbot;
+    return abbot?.engaged ? [abbot] : [];
+  }
+
   /** O painel de debug: a pasta "Abade" (só no templo). */
   addDebug(gui: GUI, ctx: FeatureContext): void {
     const m = this.m;
@@ -296,6 +313,7 @@ export class AbbotFeature implements MapFeature {
         const kept = ctx.ledger.serialize();
         delete kept[ABBOT_KEY];
         delete kept[ABBOT_SEAL_KEY];
+        delete kept[ABBOT_CHAPTER_KEY];
         ctx.ledger.restore(kept);
         m.director.stage = 'idle';
         m.director.reset();
@@ -368,13 +386,18 @@ export class AbbotFeature implements MapFeature {
 
   /** "Tocar o sino": a Nagi puxa o tronco, ele bate, e a água do salão baixa um degrau. */
   private ring(ctx: FeatureContext, m: Mounted, rig: BellRig): void {
-    if (rig.t >= 0) return;
+    if (rig.t >= 0 || !m.director.canRing(rig.index)) return;
+    // O balanço começa com o gesto (o badalo vem junto com o puxão)
     rig.t = 0;
     const b = m.arena.bells[rig.index];
     ctx.nagiAct('ring', b, () => {
+      // Recusado na deixa (a fase mudou no meio do puxão): sem o som, e o sino volta ao repouso
+      if (!m.director.ringBell(rig.index)) {
+        rig.t = SUNKEN_BELL.swing + 1;
+        return;
+      }
       const feet = ctx.player.feet;
       ctx.ambience.shot(BELL_SHOT, b.x, b.z, ctx.hearing, Math.hypot(b.x - feet.x, b.z - feet.z));
-      m.director.ringBell(rig.index);
     });
   }
 
@@ -408,7 +431,8 @@ export class AbbotFeature implements MapFeature {
         s.abbot('land');
         return fx.splash(e.x, surface, e.z, 1.6);
       case 'hit':
-        return s.abbot('hit', Math.max(0.5, e.strength));
+        // O som do acerto sai em fixedUpdate, só quando o dano valeu (a invencibilidade recusa)
+        return;
       case 'hurt':
         s.abbot('hurt', 0.6 + 0.4 * e.strength);
         if (wet) fx.splash(e.x, surface, e.z, 0.5);

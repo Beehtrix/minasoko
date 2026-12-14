@@ -24,7 +24,7 @@
 .boss-ghost { background: var(--paper); opacity: 0.26; }
 .boss-lag { background: var(--paper); opacity: 0.55; clip-path: inset(0 var(--lag, 0%) 0 0); transition: clip-path 0.9s cubic-bezier(0.3, 0, 0.2, 1) 0.35s; }
 .boss-ink { background: var(--seal); clip-path: inset(0 var(--gone, 0%) 0 0); transition: clip-path 0.2s ease; }
-/* As marcas das fases (2/3 e 1/3): dois traços finos de tinta escura */
+/* As marcas das fases (nos limites de `abbotConfig.phases`): dois traços finos de tinta escura */
 .boss-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); opacity: 0.8; transform: rotate(4deg); }
 /* O véu d'água: a tinta fica coberta por uma lâmina d'água que ondula */
 .boss.veiled .boss-ink { background: linear-gradient(90deg, var(--seal), var(--water) 140%); filter: saturate(0.45) brightness(1.15); }

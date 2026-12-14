@@ -92,7 +92,9 @@ export class LockOn {
     this.flick *= Math.exp(-dt * 6);
     const t = this.target;
     if (!t) return;
-    const gone = !targets || !targets.all.includes(t) || !t.alive || !t.lockable;
+    // Quem só some por um tempo (holdsLock: o Abade mergulhado) segura a trava sem levar golpe
+    const holds = t.alive ? t.lockable : t.holdsLock === true;
+    const gone = !targets || !targets.all.includes(t) || !holds;
     if (gone || Math.hypot(t.position.x - from.x, t.position.z - from.z) > cfg.release) this.release();
   }
 
