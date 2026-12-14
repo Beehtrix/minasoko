@@ -54,9 +54,10 @@ evento on-line ou presencial.
 
 ## Aplicação
 
-Casos de comportamento abusivo, de assédio ou de algum modo inaceitável podem ser denunciados aos
-mantenedores pelo botão **⋯ → Report content → Report to repository admins** do GitHub, no
-comentário, issue ou PR em questão. Todas as denúncias serão analisadas e investigadas com rapidez e
+Casos de comportamento abusivo, de assédio ou de algum modo inaceitável podem ser denunciados ao
+mantenedor, [@IcaroWuandson](https://github.com/IcaroWuandson), pelos contatos do perfil dele, ou à
+equipe do GitHub, pelo botão **⋯ → Report content** no comentário, issue ou PR em questão. Todas as
+denúncias serão analisadas e investigadas com rapidez e
 imparcialidade.
 
 Os mantenedores são obrigados a respeitar a privacidade e a segurança de quem denuncia qualquer
