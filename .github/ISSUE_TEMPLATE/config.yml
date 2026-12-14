@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Dúvidas e conversa (Discussions)
+    url: https://github.com/IcaroWuandson/minasoko/discussions
+    about: Perguntas, ideias ainda soltas e mostrar o que você fez.
+  - name: Jogar o Minasoko
+    url: https://minasoko.pages.dev
+    about: A versão publicada da main.
+  - name: Falha de segurança
+    url: https://github.com/IcaroWuandson/minasoko/security/advisories/new
+    about: Relate em particular, não em issue pública.
