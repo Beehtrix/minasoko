@@ -1,6 +1,7 @@
 {
   "name": "minasoko",
   "private": true,
+  "license": "MIT",
   "workspaces": [
     "frontend",
     "backend"

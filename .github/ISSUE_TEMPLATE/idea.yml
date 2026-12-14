@@ -1,0 +1,52 @@
+name: Ideia ou melhoria
+description: Uma mecânica, mapa, modelo ou melhoria (an idea or improvement)
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideias ainda soltas podem começar nas [Discussions](https://github.com/IcaroWuandson/minasoko/discussions).
+        Antes de propor, vale ler o design em [`docs/design/`](https://github.com/IcaroWuandson/minasoko/tree/main/docs/design).
+        *English is fine too.*
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área
+      options:
+        - Jogabilidade (mecânica, combate, furtividade, maré)
+        - Mapa ou fase
+        - Arte (modelo, textura, animação)
+        - Som e música
+        - Interface e menus
+        - Desempenho
+        - Acessibilidade
+        - Documentação
+        - Ferramentas e código
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: O problema ou a vontade
+      description: O que falta ou o que poderia ser melhor, do ponto de vista de quem joga (ou de quem desenvolve).
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: A proposta
+      description: Como você imagina. Esboços e referências ajudam.
+    validations:
+      required: true
+  - type: input
+    id: design
+    attributes:
+      label: Seção do design ligada
+      description: Se a ideia mexe em algo descrito em docs/design, qual seção.
+      placeholder: docs/design/mechanics.md#maré
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Ajuda
+      options:
+        - label: Quero implementar isso eu mesmo(a)

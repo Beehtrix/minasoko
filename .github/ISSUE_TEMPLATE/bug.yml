@@ -1,0 +1,76 @@
+name: Bug
+description: Algo no jogo não funciona como deveria (something is broken)
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por relatar! Quanto mais fácil de reproduzir, mais rápido sai a correção.
+        *English is fine too.*
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu
+      description: O que você viu e o que esperava ver.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Como reproduzir
+      description: Os passos, a partir de um jogo novo ou de um mapa (`?debug&notitle&map=...`).
+      placeholder: |
+        1. Abri o jogo e escolhi Continuar
+        2. Fui até o sino da maré no Alagado
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: map
+    attributes:
+      label: Mapa
+      options:
+        - Minasoko (o mapa principal)
+        - Iwane
+        - Homura
+        - Templo dos Sinos Afundados
+        - Tela de início / abertura
+        - Menus
+        - Não sei / outro
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Endereço
+      description: O endereço do jogo, com os parâmetros, se houver.
+      placeholder: https://minasoko.pages.dev/?debug&map=templo
+  - type: input
+    id: browser
+    attributes:
+      label: Navegador e sistema
+      placeholder: Chrome 140 no Windows 11, Safari no macOS 16...
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: Placa de vídeo (se souber)
+      description: Ajuda em bugs de imagem e desempenho. No Chrome, aparece em chrome://gpu.
+  - type: dropdown
+    id: quality
+    attributes:
+      label: Qualidade gráfica
+      description: Em Configurações → Gráficos.
+      options:
+        - Automática
+        - Baixa
+        - Média
+        - Alta
+        - Personalizada
+        - Não sei
+  - type: textarea
+    id: media
+    attributes:
+      label: Print, vídeo ou console
+      description: Arraste imagens ou vídeos para cá. Erros do console (F12) ajudam muito.

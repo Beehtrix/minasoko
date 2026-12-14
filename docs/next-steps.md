@@ -2,7 +2,7 @@
 
 > Atualizado em 2026-12-13, com a fase 8 pronta e aprovada (e os ajustes de maré, combate e
 > dungeon) e os modelos da fase 7 aprovados. As fases são as do
-> [readme](../readme.md#fases) e de [mecânicas](design/mechanics.md).
+> [roadmap de mecânicas](design/mechanics.md#roadmap).
 
 ## Onde estamos
 
