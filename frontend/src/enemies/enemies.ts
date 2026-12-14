@@ -5,7 +5,7 @@ import { createFigure, referenceFigure, type Figure } from '../characters/figure
 import type { CombatTarget, CombatTargets, Hit } from '../combat/targets';
 import { Perlin } from '../core/noise';
 import type { Physics } from '../core/physics';
-import { enemyAiConfig as ai } from '../data/config';
+import { enemyAiConfig as ai, defenseConfig } from '../data/config';
 import { sleepConfig as sleepCfg } from '../data/config'; // o dardo de sono (bloco do dardo de sono)
 import { distanceToSite, type Site } from '../world/village-layout';
 import type { Awareness, EnemyAiContext, EnemyStepResult, EnemyStrike, SenseReport } from './enemy-ai';
@@ -91,7 +91,7 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
   lastSneak = false;
   /** Ataques furtivos ainda não lidos (`Enemies.takeSneaks`). */
   sneakPending = false;
-  /** O último golpe pegou na recuperação de um ataque, por trás (dano dobrado). */
+  /** O último golpe pegou na recuperação de um ataque, por trás, ou com ele cambaleando (dano dobrado). */
   lastPunish = false;
   /** Os ataques (enemy-attacks.ts). */
   readonly attacks: EnemyAttacks;
@@ -189,8 +189,10 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
     const sneak = this.sneakable(hit);
     this.lastSneak = sneak;
     if (sneak) this.sneakPending = true;
-    // Na recuperação de um ataque (a janela para bater nele), por trás dói o dobro
-    const punish = !sneak && this.attacks.phase === 'recover' && hit.damage > 0 && this.fromBehind(hit);
+    // Na recuperação de um ataque (a janela para bater nele), por trás dói o dobro; cambaleando
+    // (ela aparou), de qualquer lado
+    const opening = this.combat.staggered || (this.attacks.phase === 'recover' && this.fromBehind(hit));
+    const punish = !sneak && hit.damage > 0 && opening;
     this.lastPunish = punish;
     this.brain.onHit(hit);
     this.bow.interrupt();
@@ -307,6 +309,12 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
     if (combat.lying && combat.time > 2) this.attacks.reset();
     // Sem poder agir, o ataque já parou: só a água no ar segue o voo
     const strikes = this.attacks.fixedUpdate(dt, this, ctx.nagi);
+    // Ela aparou: cambaleia para longe dela (o cérebro, parado enquanto isso, volta depois)
+    if (this.attacks.takeParried()) {
+      const n = ctx.nagi;
+      const p = this.position;
+      combat.stagger(n ? n.x - p.x : Math.sin(this.facing), n ? n.z - p.z : Math.cos(this.facing));
+    }
     this.lastCombat = combat.state;
     this.lastHits = combat.hits;
     return { strikes, bowed };
@@ -680,6 +688,9 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
     add('chest', -10 * f);
     add('neck', -8 * f);
     add('head', -12 * f);
+    // Aparado: cambaleia para trás
+    const st = combat.staggerAmount;
+    if (st > 0) this.staggerPose(add, st, combat.time, legs);
     // Os braços da guarda, de cada um
     if (kind.id === 'kurozumi-soldier') {
       // A lança desce para a frente, as duas mãos nela, com a ponta para ela
@@ -733,6 +744,41 @@ export class Enemy implements CombatTarget, CombatBody, BrainBody {
       if (side > 0) this.sidePose(add, fallen * side, sign, legs);
     }
     this.layWeapon(fallen);
+  }
+
+  /**
+   * O cambaleio do aparo, por `w` (0 a 1), `time` s depois dele: o tronco e a cabeça jogados para
+   * trás, os braços abertos (a arma desviada para fora) e, em quem tem pernas, um passo de recuo
+   * com a perna direita, a esquerda meio dobrada. O corpo balança de um lado para o outro, cada vez
+   * menos. A nure-onna, sem pernas, recua o tronco inteiro sobre a cauda.
+   */
+  private staggerPose(add: (name: string, x: number, z?: number, y?: number) => void, w: number, time: number, legs: boolean): void {
+    const b = this.figure.bones;
+    const sway = Math.sin(time * 11) * Math.max(0, 1 - time / defenseConfig.staggerTime) * w;
+    add('spine', -16 * w, 7 * sway);
+    add('chest', -10 * w, 5 * sway);
+    add('neck', -8 * w);
+    add('head', -14 * w, -6 * sway);
+    // Os braços se abrem para os lados, um pouco erguidos, os cotovelos meio dobrados
+    add('upperArm_L', -18 * w, 58 * w);
+    add('upperArm_R', -18 * w, -58 * w);
+    add('forearm_L', -28 * w);
+    add('forearm_R', -28 * w);
+    if (legs) {
+      // A perna direita vai para trás (o passo de recuo), a esquerda dobra um pouco; os pés chapados
+      add('thigh_R', 26 * w);
+      add('shin_R', 22 * w);
+      add('foot_R', -48 * w);
+      add('thigh_L', -12 * w);
+      add('shin_L', 20 * w);
+      add('foot_L', -8 * w);
+      b.hips.position.y -= legLength(this.figure) * 0.05 * w;
+    } else if (this.kind.mover === 'serpent') {
+      // O tronco recua e sobe sobre a cauda, como quem leva um susto
+      b.hips.position.z -= 0.2 * w;
+      b.hips.position.y += 0.06 * w;
+      add('spine', -12 * w);
+    }
   }
 
   /**

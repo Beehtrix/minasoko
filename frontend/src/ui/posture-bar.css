@@ -1,0 +1,36 @@
+/* A postura da Nagi: um traço fino de tinta no vão entre as pinceladas da vida e o cinto
+   (medidas no hud.css e no health-strokes.css), que cresce do meio para as pontas */
+.posture {
+  position: absolute; left: 50%; margin-left: calc(var(--belt-w) / -2);
+  bottom: calc(var(--belt-bottom) + var(--belt-slot) + 2px);
+  width: var(--belt-w); height: 4px;
+  opacity: 0; transition: opacity 0.5s ease; pointer-events: none;
+  transform: rotate(0.4deg);
+  filter: drop-shadow(0 1px 1px rgb(13 10 16 / 0.9));
+}
+.posture.visible { opacity: 1; transition-duration: 0.15s; }
+.posture[hidden] { display: none; }
+.posture-ghost, .posture-ink {
+  position: absolute; inset: 0;
+  -webkit-mask: var(--stroke-img) center / 100% 100% no-repeat; mask: var(--stroke-img) center / 100% 100% no-repeat;
+}
+/* O rastro: papel quase sumido, para ver quanto falta */
+.posture-ghost { background: var(--paper); opacity: 0.18; }
+/* A tinta: clara (papel) enquanto aguenta; o corte sai igual das duas pontas */
+.posture-ink {
+  background: var(--paper);
+  clip-path: inset(0 calc((1 - var(--fill, 0)) * 50%));
+  transition: clip-path 0.12s ease-out, background-color 0.2s ease;
+}
+/* Perto de quebrar: vermelho de selo */
+.posture.danger .posture-ink { background: var(--seal); }
+/* Quebrada: cheia, vermelha, piscando até ela se recompor */
+.posture.broken .posture-ink { background: var(--seal); animation: posture-broken 0.44s step-end infinite; }
+.posture.broken { animation: posture-shake 0.3s ease-out; }
+@keyframes posture-broken { 50% { opacity: 0.25; } }
+@keyframes posture-shake { 30% { transform: rotate(0.4deg) translateX(-3px); } 60% { transform: rotate(0.4deg) translateX(2px); } }
+@media (prefers-reduced-motion: reduce) {
+  .posture, .posture-ink { transition: none; }
+  .posture.broken { animation: none; }
+  .posture.broken .posture-ink { animation: none; opacity: 0.7; }
+}

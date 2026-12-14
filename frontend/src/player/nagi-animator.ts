@@ -86,6 +86,13 @@ const LOOK_YAW = 62 * (Math.PI / 180);
 const LOOK_DOWN = 0.5;
 const EYES = 1.62;
 
+/**
+ * Segundos para uma camada mantida subir até o peso pedido, e para descer. A Guarda sobe depressa
+ * (o aparo é nos primeiros 0,18 s), mas não num quadro só: seriam mais de 30° por quadro nos braços.
+ */
+const HELD_FADE: Partial<Record<NagiOverlay, [number, number]>> = { guard: [0.12, 0.15] };
+const HELD_FADE_DEFAULT = 0.35;
+
 /** Fôlego: segundos de corrida até ele acabar, segundos parada até voltar, e o quanto cada pulo gasta. */
 const BREATH_FILL = 14;
 const BREATH_REST = 12;
@@ -195,6 +202,10 @@ export class NagiAnimator {
   /** Camadas mantidas: o peso pedido pelo jogo e o peso atual (que vai até ele aos poucos). */
   private readonly heldTarget: Partial<Record<NagiOverlay, number>> = {};
   private readonly heldLevel: Partial<Record<NagiOverlay, number>> = {};
+  /** Os contadores da guarda vistos no quadro anterior (null antes do primeiro: não toca nada ao começar). */
+  private lastGuard: { parries: number; blocks: number; breaks: number } | null = null;
+  /** Quanto das pernas da Guarda parada entra (suavizado). */
+  private guardStanceW = 0;
   /** Caída (a vida acabou): caindo, ajoelhada ou levantando; cobre tudo enquanto dura. */
   private down: 'none' | 'falling' | 'kneeling' | 'rising' = 'none';
   private downWeight = 0;
@@ -312,7 +323,7 @@ export class NagiAnimator {
    * duração (s), ou 0 se não dá agora.
    */
   playGesture(name: StandGesture): number {
-    if (this.seat !== 'none' || this.group !== 'ground' || this.animSpeed > STAND_BREAK) return 0;
+    if (this.seat !== 'none' || this.group !== 'ground' || this.animSpeed > STAND_BREAK || this.guardUp) return 0;
     if (this.stand && this.stand !== name) this.actions[this.stand].setEffectiveWeight(0);
     // Um gesto que entra por cima de outro não engole a deixa dele
     this.cueStand();
@@ -346,6 +357,11 @@ export class NagiAnimator {
   /** Quanto (0 a 1) de uma camada mantida (`wary`, `teeter`) ela deve mostrar; o peso vai aos poucos. */
   hold(name: NagiOverlay, weight: number): void {
     this.heldTarget[name] = THREE.MathUtils.clamp(weight, 0, 1);
+  }
+
+  /** A Guarda está pedida (levantando ou levantada): nada de gestos nem de olhar o Mogu. */
+  private get guardUp(): boolean {
+    return (this.heldTarget.guard ?? 0) > 0;
   }
 
   /** Quanto da camada mantida está aparecendo agora (0 a 1). */
@@ -506,6 +522,7 @@ export class NagiAnimator {
       this.lastWallBumps = p.wallBumps ?? 0;
       this.pulse('hurt', 0.45);
     }
+    this.updateGuard(p);
 
     // ---- passinho ao girar parada: um passo a cada tanto de giro, o pé de dentro da curva primeiro ----
     const pivoting = target === 'ground' && p.state === 'move' && this.seat === 'none' && this.down === 'none' && speed < 0.8;
@@ -559,7 +576,7 @@ export class NagiAnimator {
     if (this.stand) {
       const action = this.actions[this.stand];
       const cue = STAND_CUES[this.stand];
-      const interrupted = target !== 'ground' || speed > STAND_BREAK || this.seat !== 'none';
+      const interrupted = target !== 'ground' || speed > STAND_BREAK || this.seat !== 'none' || this.guardUp;
       const ending = action.time >= action.getClip().duration - STAND_FADE || interrupted;
       if (interrupted || (cue.at !== undefined && action.time >= cue.at)) this.cueStand();
       holding = !interrupted && !!cue.hold && action.time >= cue.hold[0] && action.time <= cue.hold[1];
@@ -582,7 +599,8 @@ export class NagiAnimator {
       if (HELD_OVERLAYS.has(name)) {
         const want = this.down === 'none' ? (this.heldTarget[name] ?? 0) : 0;
         const level = this.heldLevel[name] ?? 0;
-        this.heldLevel[name] = want > level ? Math.min(want, level + dt / 0.35) : Math.max(want, level - dt / 0.35);
+        const [up, down] = HELD_FADE[name] ?? [HELD_FADE_DEFAULT, HELD_FADE_DEFAULT];
+        this.heldLevel[name] = want > level ? Math.min(want, level + dt / up) : Math.max(want, level - dt / down);
         action.setEffectiveWeight(this.holding(name));
         continue;
       }
@@ -647,6 +665,17 @@ export class NagiAnimator {
     const sideRate = Math.max(0.3, Math.abs(latV)) / (this.stride.strafeL * Math.max(0.4, moveW));
     this.actions.strafeL.timeScale = sideRate;
     this.actions.strafeR.timeScale = sideRate;
+    // A Guarda: sobre a passada de lado ela é medida contra as mãos que a passada já leva à frente
+    // (senão somaria duas vezes); parada, as pernas abrem na base. Só no chão: entrando num golpe ou
+    // num rolamento, some junto com o chão
+    const guardW = this.holding('guard') * G.ground;
+    const sideW = moveW * this.sideBlend;
+    this.overlays.guard.setEffectiveWeight(guardW * (1 - sideW));
+    this.overlays.guardSide.setEffectiveWeight(guardW * sideW);
+    // As pernas da base entram e saem aos poucos: arrancar de uma vez não pode dar tranco nos quadris
+    const stanceWant = idleW * (1 - standW) * (1 - stopW);
+    this.guardStanceW += (stanceWant - this.guardStanceW) * (1 - Math.exp(-10 * dt));
+    this.overlays.guardStance.setEffectiveWeight(guardW * this.guardStanceW);
 
     // ---- agachada ----
     const crouchMove = smoothstep(0.1, 0.8, speed);
@@ -697,7 +726,9 @@ export class NagiAnimator {
       attackSum += this.attackRamp[i];
     });
     ATTACK_CLIPS.forEach((name, i) => this.setWeight(name, G.attack * (attackSum > 1e-6 ? this.attackRamp[i] / attackSum : i === 0 ? 1 : 0)));
-    this.model.blade.visible = G.attack * this.bodyScale > 0.25 || this.seatedBlade;
+    // A lâmina também sai com a Guarda (e fica na mão enquanto a guarda quebrada dura)
+    const guardBlade = this.holding('guard') > 0.2 || this.pulsing.has('guardBreak');
+    this.model.blade.visible = (G.attack + (guardBlade ? 1 : 0)) * this.bodyScale > 0.25 || this.seatedBlade;
 
     this.mixer.update(dt);
     this.proceduralLayers(dt, p, speed, idleW);
@@ -743,7 +774,7 @@ export class NagiAnimator {
     const glance = this.attentive || noise.noise1(t * 0.13 + 40) > -0.1;
     const calm = this.groupWeight.ground * (1 - smoothstep(3, 6, speed)) + this.groupWeight.crouch;
     // Com medo da água, a cabeça fica na água (a camada de cautela já a baixa)
-    const wanted = this.looking && inView && glance && !this.stand ? calm * (1 - this.holding('wary')) : 0;
+    const wanted = this.looking && inView && glance && !this.stand && !this.guardUp ? calm * (1 - this.holding('wary')) : 0;
     this.lookWeight += (wanted - this.lookWeight) * (1 - Math.exp(-(wanted > this.lookWeight ? 4 : 3) * dt));
     if (this.looking && inView) {
       const k = 1 - Math.exp(-8 * dt);
@@ -752,7 +783,8 @@ export class NagiAnimator {
       this.lookPitch += (THREE.MathUtils.clamp(down, -0.2, LOOK_DOWN) - this.lookPitch) * k;
     }
     const w = smoothstep(0, 1, this.lookWeight);
-    const wander = idleLook * (1 - 0.75 * w);
+    // De guarda os olhos ficam à frente: nada de olhar em volta
+    const wander = idleLook * (1 - 0.75 * w) * (1 - this.holding('guard'));
     // A cabeça antecipa a curva: vira para onde o comando aponta antes do corpo chegar lá
     const leadMax = 50 * (Math.PI / 180);
     // De guarda a cabeça fica no alvo, não para onde ela anda
@@ -764,6 +796,27 @@ export class NagiAnimator {
       noise.noise1(t * 0.18) * 0.45 * wander + this.lookYaw * w + this.leadYaw * (1 - 0.6 * w),
       noise.noise1(t * 0.2 + 5) * 0.05 * wander,
     );
+  }
+
+  /**
+   * A Guarda: a camada sobe com a guarda levantada (só de pé, fora de golpe e rolamento) e cada
+   * evento novo da guarda (os contadores subiram) toca o seu pulso. A quebra vem junto com um golpe
+   * bloqueado (os dois contadores sobem): toca só ela, por cima dos outros.
+   */
+  private updateGuard(p: AnimationInput): void {
+    this.hold('guard', p.guardRaised && !p.guardBroken && p.state === 'move' ? 1 : 0);
+    const ev = p.guardEvents;
+    if (!ev) return;
+    const last = this.lastGuard;
+    if (last) {
+      if (ev.breaks !== last.breaks) {
+        this.pulsing.delete('parry');
+        this.pulsing.delete('blockHit');
+        this.pulse('guardBreak');
+      } else if (ev.parries !== last.parries) this.pulse('parry');
+      else if (ev.blocks !== last.blocks) this.pulse('blockHit');
+    }
+    this.lastGuard = { parries: ev.parries, blocks: ev.blocks, breaks: ev.breaks };
   }
 
   /**

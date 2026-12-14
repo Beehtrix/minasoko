@@ -416,6 +416,9 @@ dano no limite dela até virar.
   2,4 s preso: a janela de castigo. **Guarda:** depois de 2 ou 3 golpes seguidos dela (menos de 1 s
   entre um e outro), ele atravessa o cajado e apara por 0,7 s; aparou, contra-ataca com uma varrida
   curta (0,5 s de aviso, dano 2), e a recuperação dela é a brecha. Não guarda na janela do salto.
+  **A guarda dela:** a varrida, a estocada e o contra-ataque se aparam e se bloqueiam; aparado, ele
+  cambaleia 1,2 s (o golpe dela vale o castigo). O sino no chão, a onda e o emergir são área: só a
+  esquiva perfeita (ou sair do caminho).
 - **Fase 2 (a partir de 60% da vida):** toca o sino das costas, o salão enche até a cintura, dois funayūrei
   aparecem e um véu d'água o protege de tudo. Cada um dos três **sinos laterais** que a Nagi toca
   baixa a água um degrau; com os três, a água escoa, o véu cai e ele fica 7 s de joelhos levando dano
@@ -555,7 +558,7 @@ Feito (`world/stealth.ts`, `enemies/enemy-senses.ts`, `enemies/enemy-brain.ts`; 
 - **Golpes da Nagi** (tabela em `player/attacks.ts`). Um botão só; o contexto escolhe o golpe.
   Empurram o que é empurrável (caixas) e tiram vida de quem é alvo (`combat/targets.ts`: os bonecos
   de treino e os inimigos): 1 ponto nos golpes comuns, 2 no finalizador, no corte em
-  avanço e no mergulho; o giro tira 1 em cada uma das duas passadas.
+  avanço e no mergulho; o giro tira 1 em cada uma das duas passadas; o contra-golpe tira 3.
 
   | Golpe | Como sai | O que faz | Emenda |
   |---|---|---|---|
@@ -568,6 +571,7 @@ Feito (`world/stealth.ts`, `enemies/enemy-senses.ts`, `enemies/enemy-brain.ts`; 
   | Rasteira | atacar agachada | corte rente ao chão, sem levantar | outra rasteira, de revés (e assim por diante) |
   | No ar 1 e 2 | atacar no ar | dois cortes por pulo (ida e revés); durante cada um a queda quase para; pousar termina o golpe | 2 (no ar) |
   | Mergulho | agachar no ar (também depois dos cortes) | um instante suspensa erguendo a lâmina, desce rápido com ela para baixo e, no chão, acerta tudo em volta (empurra para fora) com um pouso pesado | — |
+  | Contra-golpe | atacar com a janela do contra-golpe aberta (depois de aparar ou da esquiva perfeita): parada, de guarda ou no fim do rolamento | passo largo até o alvo e estocada de baixo para cima (~0,45 s), puxa até ele | — |
 
   Rolar cancela qualquer golpe; depois do acerto, pular solta o golpe; no fim da recuperação, o
   direcional leva embora. O aperto fica guardado e emenda na hora certa. Cada acerto para a pose um
@@ -584,6 +588,40 @@ Feito (`world/stealth.ts`, `enemies/enemy-senses.ts`, `enemies/enemy-brain.ts`; 
 - **Levar golpe:** tira vida (com a invencibilidade de sempre) e dá um empurrão que tira o golpe ou
   o rolamento em curso e deixa a Nagi sem controle por 0,32 s.
 - **Esquiva:** o meio do rolamento (de 12% a 62% dele) não leva golpe nenhum.
+- **Defesa** (`combat/defense.ts`, `player/guard.ts`; números em `defenseConfig` e na pasta "Defesa"
+  do painel de debug). Um botão só, **Guarda**: L, o botão do meio do mouse ou RB (correr no controle
+  ficou só no L3). Quem decide o que houve com um golpe é o teste de acerto de quem bateu; o golpe
+  chega à Nagi marcado (acertou, bloqueado, aparado, esquiva perfeita) e um só lugar aplica vida,
+  postura, empurrão, som e efeito (o `receiveStrike` do `main.ts`).
+  - **De frente:** aparar e bloquear só valem para o golpe que vem dentro do cone da frente dela
+    (120° no total). De costas ou de lado, pega.
+  - **Aparar:** os primeiros 0,18 s depois do aperto. O golpe corpo a corpo de frente é anulado (sem
+    vida nem empurrão), com tinido e faísca. Quem bateu **cambaleia** 1,1 s: não ataca nem se vira, e o
+    golpe dela nele vale o dobro. Abre a janela do contra-golpe (0,7 s) e tira 2 da postura. Apertar de
+    novo antes de 0,45 s do aperto anterior não reabre a janela: nada de metralhar o botão.
+  - **Bloquear:** segurando depois da janela. Anda a 1,8 m/s, sem correr. O golpe de frente não tira
+    vida; empurra só 35% do normal, sem o pulinho. Cada golpe bloqueado enche a **postura** (dano ×
+    1,5; máximo 10, um traço fino abaixo das pinceladas de vida, vermelho perto de quebrar). Cheia, a
+    **guarda quebra**: 1,1 s atordoada, sem agir nem andar, e a postura volta a zero. Ela esvazia
+    sozinha (2,5 por segundo) depois de 0,8 s sem bloquear nada.
+  - **Esquiva perfeita:** o golpe que *teria tocado* a Nagi nos iframes do rolamento, com o rolamento
+    até 35% (o começo dos iframes, de 12% a 35%: rolar no último instante). O tempo desacelera (×0,35
+    por 0,45 s, volta em 0,2 s) e abre a janela do contra-golpe. Nos iframes depois disso, o golpe só
+    não pega, como sempre. Vale para todos os golpes, inclusive os que não se aparam.
+  - **Contra-golpe:** atacar com a janela aberta sai o golpe novo (tabela acima). Atacar de guarda sem
+    a janela baixa a guarda e sai o golpe comum.
+  - Pular ou rolar baixa a guarda; apertar Guarda no fim de um golpe (onde o rolamento já cancelaria)
+    corta o golpe e levanta a guarda. Com a mira travada, ela já guarda encarando o alvo.
+  - **O que cada golpe aceita:**
+
+    | Golpe | Aparar | Bloquear |
+    |---|---|---|
+    | Estocada do soldado, investida do kawauso, bote da nure-onna | sim | sim |
+    | Varrida, estocada e contra-ataque do Abade | sim | sim |
+    | Braço alto do giratório de treino | sim | sim |
+    | Água da concha do funayūrei | não | sim |
+    | Varredura do soldado, cauda da nure-onna, braço baixo do giratório | não (se pulam) | não |
+    | Golpes de área do Abade (sino no chão, onda, emergir) | não | não |
 - **Pátio de treino** (`combat/`): no salão de treino de Minasoko e na fase de teste.
   - **Boneco de palha** (wara-ningyō): balança para o lado do golpe numa mola, pisca e solta palha.
     Aguenta 12 pontos; aí o corpo de palha cai do poste e volta amarrado 4 s depois. O poste tem
@@ -591,7 +629,9 @@ Feito (`world/stealth.ts`, `enemies/enemy-senses.ts`, `enemies/enemy-brain.ts`; 
   - **Boneco giratório:** dois braços de bambu num eixo, um alto (1,3 m: passa agachada ou rolando)
     e um baixo (0,35 m: passa pulando). Gira devagar, para, chacoalha (o aviso, com som) e dá uma
     volta e meia rápida; só a rápida machuca (1 ponto e o empurrão). Bater nele durante o aviso adia
-    a volta rápida, uma vez por aviso.
+    a volta rápida, uma vez por aviso. Serve de treino para a defesa: o braço alto se apara (ele
+    ricocheteia para trás, freia e a volta rápida acaba) e se bloqueia; o baixo só se pula. A esquiva
+    perfeita vale para os dois.
   - Os números ficam em `data/config.ts` (`trainingConfig`, `lockOnConfig`) e na pasta "Combate" do
     painel de debug.
 - **Inimigos apanhando** (`enemies/enemy-combat.ts`; números em `enemyConfig`).
@@ -612,7 +652,8 @@ Feito (`world/stealth.ts`, `enemies/enemy-senses.ts`, `enemies/enemy-brain.ts`; 
 - **Inimigos atacando** (`enemies/enemy-attacks.ts`; números em `enemyAttackConfig`). Só em
   alerta. Todo ataque tem preparo (a pose, um brilho vermelho e um som), golpe e recuperação (a
   janela para bater). Depois do preparo ele trava a direção: passo de lado escapa. Rolando, a Nagi
-  não leva nada.
+  não leva nada. O que se apara e bloqueia está na tabela da **Defesa**, acima; aparado, ele
+  cambaleia.
 
   | Tipo | Ataque | Dano | Escapa |
   |---|---|---|---|

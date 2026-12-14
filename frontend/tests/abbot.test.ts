@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { NagiDefense } from '../src/combat/defense';
 import type { Hit } from '../src/combat/targets';
 import { abbotConfig as cfg } from '../src/data/config';
-import { Abbot } from '../src/enemies/abbot';
+import { Abbot, type AbbotStrike } from '../src/enemies/abbot';
 import { ABBOT_KEY, BossDirector, HALL, findArena, type BossFoe, type ShadeSpawner } from '../src/enemies/boss-director';
 import type { MapDefinition, WaterBody } from '../src/world/maps/map-definition';
 import { PickupLedger } from '../src/world/pickups';
@@ -411,6 +412,170 @@ describe('o Abade', () => {
       // De joelhos: martelar vale (e dobra)
       expect(combo(f, 6, 0.2)).toBe(6);
       expect(f.abbot.act).toBe('kneel');
+    });
+  });
+
+  describe('a defesa da Nagi (aparar, bloquear, esquiva perfeita)', () => {
+    /** A Nagi colada nele (1,5 m à frente), no chão, olhando para ele, com a defesa `over`. */
+    function facing(f: Fight, over: Partial<NagiDefense> = {}, dodging = false): BossFoe {
+      const p = f.abbot.position;
+      const x = p.x + Math.sin(f.abbot.facing) * 1.5;
+      const z = p.z + Math.cos(f.abbot.facing) * 1.5;
+      const d = Math.hypot(p.x - x, p.z - z);
+      const defense: NagiDefense = { parrying: false, blocking: false, facingX: (p.x - x) / d, facingZ: (p.z - z) / d, rollT: null, ...over };
+      return nagi({ x, z, dodging, defense });
+    }
+    /** Roda o diretor `seconds` s (ou até o primeiro golpe, com `first`) e devolve os golpes que chegaram nela. */
+    function strikesFor(f: Fight, seconds: number, foe: BossFoe, first = false): AbbotStrike[] {
+      const out: AbbotStrike[] = [];
+      for (let t = 0; t < seconds && !(first && out.length); t += DT) out.push(...f.director.fixedUpdate(DT, foe));
+      return out;
+    }
+    /** Roda até ele sair do cambaleio; devolve quanto (s) levou. */
+    function outOfStagger(f: Fight, foe: BossFoe): number {
+      let t = 0;
+      for (; t < 5 && f.abbot.act === 'stagger'; t += DT) f.director.fixedUpdate(DT, foe);
+      expect(f.abbot.act).not.toBe('stagger');
+      return t;
+    }
+
+    it('a varrida aparada de frente: nada de pancada, ele cambaleia (parryStagger), recua, e o golpe dela vale punish', () => {
+      const f = setup();
+      engage(f);
+      const foe = facing(f, { parrying: true });
+      f.abbot.start('sweep');
+      f.director.takeAbbotEvents();
+      const got = strikesFor(f, cfg.sweep.windup + cfg.sweep.strike, foe, true);
+      expect(got).toHaveLength(1);
+      // O golpe sai com o resultado, o dano e o empurrão de sempre (o main usa o dano na postura)
+      expect(got[0]).toMatchObject({ attack: 'sweep', outcome: 'parried', damage: cfg.sweep.damage, knock: cfg.sweep.knock });
+      expect(f.director.takeAbbotEvents().some((e) => e.kind === 'hit')).toBe(false);
+      expect(f.abbot.act).toBe('stagger');
+      // O passo de recuo: ele se afasta dela
+      const gap = Math.hypot(foe.x - f.abbot.position.x, foe.z - f.abbot.position.z);
+      run(f, 0.4, foe);
+      expect(Math.hypot(foe.x - f.abbot.position.x, foe.z - f.abbot.position.z)).toBeGreaterThan(gap + 0.5);
+      // No cambaleio, o golpe dela dói mais e não acende a guarda dele
+      expect(f.abbot.damageScale()).toBe(cfg.punish);
+      const hp = f.abbot.hp;
+      for (let i = 0; i < 4; i++) expect(f.abbot.takeHit(hit(1))).toBe(true);
+      expect(f.abbot.hp).toBe(hp - 4 * cfg.punish);
+      expect(f.abbot.act).toBe('stagger');
+      // Dura o do aparo (menos que o jato), e volta de pé, tomando fôlego antes de atacar de novo
+      const left = outOfStagger(f, foe);
+      expect(0.4 + left).toBeCloseTo(cfg.parryStagger, 1);
+      expect(f.abbot.act).toBe('stand');
+      run(f, cfg.rest[0][0] * 0.8, foe);
+      expect(f.abbot.act).toBe('stand');
+    });
+
+    it('a estocada bloqueada de frente: não cambaleia; de costas (ou sem guarda), pega', () => {
+      const cases: [Partial<NagiDefense>, string][] = [
+        [{ blocking: true }, 'blocked'],
+        // A janela do aparo vale para o contra-ataque também
+        [{ parrying: true }, 'parried'],
+        [{}, 'hit'],
+      ];
+      for (const [over, outcome] of cases) {
+        const f = setup();
+        engage(f);
+        const foe = facing(f, over);
+        f.abbot.start('thrust');
+        f.director.takeAbbotEvents();
+        const got = strikesFor(f, cfg.thrust.windup + cfg.thrust.strike, foe);
+        expect(got.map((s) => s.outcome)).toEqual([outcome]);
+        expect(f.director.takeAbbotEvents().some((e) => e.kind === 'hit')).toBe(outcome === 'hit');
+        expect(f.abbot.act).toBe(outcome === 'parried' ? 'stagger' : 'thrust');
+      }
+      // De costas para ele: a guarda não vale
+      const f = setup();
+      engage(f);
+      const front = facing(f, { blocking: true });
+      const back = { ...front, defense: { ...front.defense!, facingX: -front.defense!.facingX, facingZ: -front.defense!.facingZ } };
+      f.abbot.start('thrust');
+      expect(strikesFor(f, cfg.thrust.windup + cfg.thrust.strike, back).map((s) => s.outcome)).toEqual(['hit']);
+    });
+
+    it('o contra-ataque dele se apara (e ele cambaleia)', () => {
+      const f = setup();
+      engage(f);
+      const foe = facing(f, { parrying: true });
+      f.abbot.start('counter');
+      const got = strikesFor(f, cfg.guard.counter.windup + cfg.guard.counter.strike, foe);
+      expect(got.map((s) => [s.attack, s.outcome])).toEqual([['counter', 'parried']]);
+      expect(f.abbot.act).toBe('stagger');
+    });
+
+    it('o salto (área) não se apara nem se bloqueia; a esquiva perfeita vale; rolando tarde, só não pega', () => {
+      const cases: [Partial<NagiDefense>, boolean, string[]][] = [
+        [{ parrying: true, blocking: true }, false, ['hit']],
+        [{ rollT: 0.2 }, true, ['perfect-dodge']],
+        [{ rollT: 0.6 }, true, []],
+      ];
+      for (const [over, dodging, outcomes] of cases) {
+        const f = setup();
+        engage(f);
+        const foe = facing(f, over, dodging);
+        f.abbot.start('slam');
+        f.director.takeAbbotEvents();
+        const got = strikesFor(f, cfg.slam.windup + cfg.slam.air + 0.1, foe);
+        expect(got.map((s) => s.outcome)).toEqual(outcomes);
+        expect(f.director.takeAbbotEvents().some((e) => e.kind === 'hit')).toBe(outcomes[0] === 'hit');
+        // Ninguém cambaleia de golpe de área
+        expect(f.abbot.act).toBe('slam');
+      }
+    });
+
+    it('a onda e o emergir: rolando tarde não pegam; a esquiva perfeita conta como o acerto único', () => {
+      const a = new Abbot(null, null);
+      a.reset(0, FLOOR, 0, 0);
+      a.engaged = true;
+      a.start('stand');
+      const at = (over: Partial<NagiDefense>, dodging: boolean): BossFoe =>
+        nagi({ x: 0, z: 4, dodging, defense: { parrying: false, blocking: false, facingX: 0, facingZ: -1, rollT: null, ...over } });
+      const step = (foe: BossFoe, seconds: number): AbbotStrike[] => {
+        const out: AbbotStrike[] = [];
+        for (let t = 0; t < seconds; t += DT) out.push(...a.fixedUpdate(DT, foe, () => FLOOR));
+        return out;
+      };
+      // A onda passa por ela rolando tarde: nada
+      a.wave = { x: 0, y: FLOOR, z: 0, radius: 1, struck: false };
+      expect(step(at({ rollT: 0.6 }, true), 1.5)).toEqual([]);
+      // Bloqueando de frente: a onda é baixa, pega
+      a.wave = { x: 0, y: FLOOR, z: 0, radius: 1, struck: false };
+      expect(step(at({ blocking: true }, false), 1.5).map((s) => s.outcome)).toEqual(['hit']);
+      // Perfeita: uma vez só
+      a.wave = { x: 0, y: FLOOR, z: 0, radius: 1, struck: false };
+      expect(step(at({ rollT: 0.1 }, true), 1.5).map((s) => s.outcome)).toEqual(['perfect-dodge']);
+      // Emergindo embaixo dela: perfeita, e depois não pega mais
+      a.start('emerge', { x: 0, z: 4 });
+      expect(step(at({ rollT: 0.1 }, true), DT).map((s) => [s.attack, s.outcome])).toEqual([['emerge', 'perfect-dodge']]);
+      expect(step(at({}, false), cfg.dive.emerge * 0.5)).toEqual([]);
+    });
+
+    it('o diretor sai bem do cambaleio do aparo: de pé na fase 2 (com o véu), afunda na fase 3', () => {
+      const f = setup();
+      toFlood(f);
+      f.abbot.start('sweep');
+      let foe = facing(f, { parrying: true });
+      expect(strikesFor(f, cfg.sweep.windup + cfg.sweep.strike, foe).map((s) => s.outcome)).toEqual(['parried']);
+      expect(f.abbot.act).toBe('stagger');
+      // Com o véu, cambaleando ou não, o golpe dela escorre
+      expect(f.abbot.takeHit(hit(2))).toBe(false);
+      outOfStagger(f, foe);
+      expect(f.abbot.act).toBe('stand');
+      expect(f.abbot.veil).toBe(true);
+      run(f, cfg.rest[1][0] * 0.8, foe);
+      expect(f.abbot.act).toBe('stand');
+
+      // Fase 3: exposto, ela perto, ele varre antes de afundar; aparado, cambaleia e afunda
+      ringAll(f);
+      f.abbot.takeHit(hit(999));
+      until(f, () => f.abbot.act === 'exposed', 40);
+      foe = facing(f, { parrying: true });
+      until(f, () => f.abbot.act === 'stagger', cfg.dive.exposed + cfg.sweep.windup + cfg.sweep.strike + 0.5, foe);
+      outOfStagger(f, foe);
+      expect(f.abbot.act).toBe('sink');
     });
   });
 });

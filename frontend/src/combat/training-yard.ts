@@ -63,7 +63,10 @@ export class TrainingYard {
     return this.dummies.length + this.spinners.length === 0;
   }
 
-  /** Passo fixo. Devolve os empurrões dos braços que acertaram a Nagi neste passo. */
+  /**
+   * Passo fixo. Devolve os golpes dos braços que tocaram a Nagi neste passo, cada um com o que a
+   * guarda dela fez (`outcome`): quem aplica é o receiveStrike do main.ts.
+   */
   fixedUpdate(dt: number, victim: SpinnerVictim | null): SpinnerStrike[] {
     for (const d of this.dummies) d.fixedUpdate(dt);
     const strikes: SpinnerStrike[] = [];

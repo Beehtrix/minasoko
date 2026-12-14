@@ -61,6 +61,8 @@ export const ACHIEVEMENTS: readonly FeatDef[] = [
   { id: 'mochila', name: 'Mochila cheia', kanji: '荷', description: 'Ocupar todos os espaços da mochila e da barra.', counter: 'filled', goal: TOTAL_SLOTS },
   { id: 'mogu', name: 'Amiga do Mogu', kanji: '河', description: 'Oferecer algo ao Mogu: um pepino, água para o prato.', counter: 'fedMogu' },
   { id: 'selo', name: 'Selo de tinta', kanji: '墨', description: 'Aumentar a vida com um selo de tinta.', counter: 'inkSeal' },
+  { id: 'aparo', name: 'Aço que cede', kanji: '弾', description: 'Aparar 10 golpes no tempo certo.', counter: 'parried', goal: 10 },
+  { id: 'esquiva', name: 'Por um fio', kanji: '躱', description: 'Rolar no último instante 5 vezes: esquivas perfeitas.', counter: 'perfectDodge', goal: 5 },
   { id: 'distraida', name: 'Distraída', kanji: '忘', description: 'Um aldeão devolveu algo que a Nagi deixou cair.', counter: 'returned', hidden: true },
 ];
 

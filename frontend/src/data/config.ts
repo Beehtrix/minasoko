@@ -125,7 +125,7 @@ export const defenseConfig = {
   blockKnock: 0.35,
   /** A postura: enche com o que se bloqueia (dano do golpe × `postureCost`); cheia, a guarda quebra. */
   postureMax: 10,
-  postureCost: 2.5,
+  postureCost: 1.5,
   /** Um aparo bem feito tira isto da postura. */
   parryRelief: 2,
   /** Esvazia a tanto por segundo, depois de `postureDelay` s sem bloquear nada; ×`postureRegenStill` parada sem guarda. */
