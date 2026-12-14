@@ -26,7 +26,10 @@ export type FeatCounter =
   | 'filled'
   | 'fedMogu'
   | 'inkSeal'
-  | 'returned';
+  | 'returned'
+  /** A defesa (combat/defense.ts): aparos bem feitos e esquivas perfeitas. */
+  | 'parried'
+  | 'perfectDodge';
 
 export interface FeatDef {
   id: string;
