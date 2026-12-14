@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { DefenseOutcome, NagiDefense } from './defense';
 import { RAPIER, type Physics } from '../core/physics';
 import { trainingConfig as cfg } from '../data/config';
 import { retroMaterial } from '../render/retro-material';
@@ -20,6 +21,15 @@ export interface SpinnerVictim {
   height: number;
   /** No meio do rolamento: o braço passa sem acertar. */
   dodging: boolean;
+  /** A guarda dela (combat/defense.ts): o braço alto se apara e bloqueia; o baixo só se pula. */
+  defense?: NagiDefense;
+}
+
+/** Um golpe do braço que tocou a Nagi: para onde empurra e o que a defesa dela fez. */
+export interface SpinnerStrike {
+  dirX: number;
+  dirZ: number;
+  outcome: DefenseOutcome;
 }
 
 /** As medidas do giratório (m): o modelo do Blender segue as mesmas. */
@@ -162,7 +172,7 @@ export class TrainingSpinner implements CombatTarget {
    * Passo fixo: o ritmo, o giro e o braço contra a Nagi. Devolve para onde ela é empurrada se um
    * braço a acertou neste passo (null se não).
    */
-  fixedUpdate(dt: number, victim: SpinnerVictim | null): { dirX: number; dirZ: number } | null {
+  fixedUpdate(dt: number, victim: SpinnerVictim | null): SpinnerStrike | null {
     this.time += dt;
     this.cooldown = Math.max(0, this.cooldown - dt);
     const approach = (want: number, rate: number): void => {
@@ -197,7 +207,7 @@ export class TrainingSpinner implements CombatTarget {
     this.cooldown = 0.6;
     this.strikes++;
     this.events.push({ kind: 'strike', x: victim.x, y: victim.y + victim.height * 0.6, z: victim.z, dirX: push.dirX, dirZ: push.dirZ, strength: 1 });
-    return push;
+    return { ...push, outcome: 'hit' };
   }
 
   /** Algum braço passa pelo corpo dela? Devolve para onde o braço a empurra. */

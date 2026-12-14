@@ -52,6 +52,15 @@ export interface AnimationInput {
   readonly wallBumps?: number;
   /** De guarda (mira travada, sem correr): anda de lado e de costas encarando o alvo. */
   readonly guarding?: boolean;
+  /** A Guarda levantada (aparo ou bloqueio, player/guard.ts): lâmina atravessada à frente. */
+  readonly guardRaised?: boolean;
+  /** Guarda quebrada: atordoada, braços abertos. */
+  readonly guardBroken?: boolean;
+  /**
+   * Contadores da guarda (sobem a cada evento; o animador toca o pulso quando mudam): aparos,
+   * golpes bloqueados, quebras e esquivas perfeitas.
+   */
+  readonly guardEvents?: { readonly parries: number; readonly blocks: number; readonly breaks: number; readonly perfects: number };
 }
 
 export type AnimGroup = 'ground' | 'crouch' | 'air' | 'land' | 'roll' | 'attack' | 'hang' | 'climb';

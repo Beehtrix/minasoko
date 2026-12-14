@@ -468,7 +468,7 @@ export class EnemyAttacks {
     }
     const at = THREE.MathUtils.clamp(y, nagi.y, nagi.y + nagi.height);
     this.emit('hit', nagi.x, at, nagi.z, attack);
-    return { damage, dirX: dx, dirZ: dz, knock, lift, attack, x: nagi.x, y: at, z: nagi.z };
+    return { damage, dirX: dx, dirZ: dz, knock, lift, attack, outcome: 'hit', x: nagi.x, y: at, z: nagi.z };
   }
 
   /** O funayūrei joga a água da concha onde ela vai estar quando a água chegar. */
@@ -517,7 +517,7 @@ export class EnemyAttacks {
       dz /= len;
       const y = nagi.y + nagi.height * 0.5;
       this.emit('hit', nagi.x, y, nagi.z, 'ladle');
-      strikes.push({ damage: l.damage, dirX: dx, dirZ: dz, knock: l.knock, lift: l.lift, attack: 'ladle', x: nagi.x, y, z: nagi.z });
+      strikes.push({ damage: l.damage, dirX: dx, dirZ: dz, knock: l.knock, lift: l.lift, attack: 'ladle', outcome: 'hit', x: nagi.x, y, z: nagi.z });
     }
   }
 

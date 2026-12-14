@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { legLength, poseBiped, restBipedPose } from '../characters/biped-pose';
 import { createFigure, referenceFigure, type Figure } from '../characters/figure';
+import type { DefenseOutcome, NagiDefense } from '../combat/defense';
 import type { CombatTarget, Hit } from '../combat/targets';
 import { Perlin } from '../core/noise';
 import { RAPIER, type Physics } from '../core/physics';
@@ -30,6 +31,8 @@ export interface AbbotFoe {
   readonly height: number;
   /** No meio do rolamento: nenhum golpe a acerta. */
   readonly dodging: boolean;
+  /** A guarda dela e o rolamento (combat/defense.ts); sem isto, nenhuma defesa além do `dodging`. */
+  readonly defense?: NagiDefense;
 }
 
 /** Um golpe que pegou a Nagi: quanto tira, para onde empurra e o pulinho. */
@@ -40,6 +43,8 @@ export interface AbbotStrike {
   readonly knock: number;
   readonly lift: number;
   readonly attack: AbbotAct;
+  /** O que a defesa dela fez (combat/defense.ts; regras em `ABBOT_GUARD_RULES`). */
+  readonly outcome: DefenseOutcome;
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -686,7 +691,7 @@ export class Abbot implements CombatTarget {
     }
     const y = foe.y + foe.height * 0.5;
     this.emit('hit', foe.x, y, foe.z, damage / 3);
-    return { damage, dirX: dx, dirZ: dz, knock, lift, attack, x: foe.x, y, z: foe.z };
+    return { damage, dirX: dx, dirZ: dz, knock, lift, attack, outcome: 'hit', x: foe.x, y, z: foe.z };
   }
 
   private emit(kind: AbbotEvent['kind'], x: number, y: number, z: number, strength: number): void {

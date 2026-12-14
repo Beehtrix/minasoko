@@ -5,7 +5,7 @@ import { loadBuilding, type BuildingModel } from '../world/buildings';
 import { fromSite, type Site } from '../world/village-layout';
 import { CombatTargets } from './targets';
 import { TrainingDummy, type TrainingEvent, type TrainingSpot } from './training-dummy';
-import { TrainingSpinner, type SpinnerVictim } from './training-spinner';
+import { TrainingSpinner, type SpinnerStrike, type SpinnerVictim } from './training-spinner';
 
 export type { TrainingEvent, TrainingSpot } from './training-dummy';
 
@@ -64,9 +64,9 @@ export class TrainingYard {
   }
 
   /** Passo fixo. Devolve os empurrões dos braços que acertaram a Nagi neste passo. */
-  fixedUpdate(dt: number, victim: SpinnerVictim | null): { dirX: number; dirZ: number }[] {
+  fixedUpdate(dt: number, victim: SpinnerVictim | null): SpinnerStrike[] {
     for (const d of this.dummies) d.fixedUpdate(dt);
-    const strikes: { dirX: number; dirZ: number }[] = [];
+    const strikes: SpinnerStrike[] = [];
     for (const s of this.spinners) {
       const push = s.fixedUpdate(dt, victim);
       if (push) strikes.push(push);

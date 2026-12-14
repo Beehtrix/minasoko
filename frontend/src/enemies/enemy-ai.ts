@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { DefenseOutcome, NagiDefense } from '../combat/defense';
 
 /**
  * Os contratos da IA dos inimigos: o que entra a cada passo (a Nagi, os ruídos, o Mogu, as
@@ -32,6 +33,8 @@ export interface NagiStealth {
   readonly crouching: boolean;
   /** No meio do rolamento: não leva golpe. */
   readonly dodging: boolean;
+  /** A guarda dela e o rolamento (combat/defense.ts); sem isto, nenhuma defesa além do `dodging`. */
+  readonly defense?: NagiDefense;
   readonly grounded: boolean;
   /** Água acima dos pés (m; 0 no seco). */
   readonly water: number;
@@ -124,6 +127,11 @@ export interface EnemyStrike {
   readonly lift: number;
   /** Qual ataque, para o som. */
   readonly attack: string;
+  /**
+   * O que a defesa dela fez (combat/defense.ts): `hit` como sempre; `blocked` sem vida, empurrão menor;
+   * `parried` e `perfect-dodge` sem vida nem empurrão (quem bateu já cambaleou, no aparo).
+   */
+  readonly outcome: DefenseOutcome;
   /** Onde pegou. */
   readonly x: number;
   readonly y: number;
